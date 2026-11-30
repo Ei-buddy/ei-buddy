@@ -208,6 +208,11 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
         valor_unitario_comercial: reaisDeCentavos(item.unitPriceCents),
         valor_unitario_tributavel: reaisDeCentavos(item.unitPriceCents),
         valor_bruto: reaisDeCentavos(item.unitPriceCents * item.quantity),
+        /* O desconto da venda rateado no item — NR-243. O total da nota e o
+           bruto menos ele, e e esse total que os pagamentos fecham. */
+        ...(item.discountCents === undefined || item.discountCents === 0
+          ? {}
+          : { valor_desconto: reaisDeCentavos(item.discountCents) }),
         /* A origem vem no CSOSN de 4 digitos (0102 = nacional + 102); com 3,
            e 0 (nacional) — assumir importado seria pior que assumir nacional. */
         icms_origem: separarOrigem(item.taxSituationCode).origem,

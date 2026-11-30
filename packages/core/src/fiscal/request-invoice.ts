@@ -76,15 +76,27 @@ export async function requestInvoice(
     ])
   }
 
+  /*
+   * O desconto da venda e no TOTAL — NR-243. A NFS-e leva a parte dos
+   * servicos (na proporcao do valor deles, como `montarServico` calcula), e a
+   * NFC-e leva o resto: assim as duas notas somam o desconto inteiro.
+   */
+  const bruto = somaDosItens(venda.items)
+  const desconto = venda.discountCents ?? 0
+  const parteDosServicos =
+    bruto > 0 ? Math.round((desconto * (bruto - somaDosItens(mercadorias))) / bruto) : 0
+  const descontoDaMercadoria = desconto - parteDosServicos
+
   const request: IssueInvoiceRequest = {
     companyId: ctx.companyId,
     saleId: venda.saleId,
     series: SERIE_PADRAO,
-    items: mercadorias.map(paraItemDaNota),
+    items: comDesconto(mercadorias.map(paraItemDaNota), descontoDaMercadoria),
+    /* Os pagamentos fecham no total DESTA nota: so a mercadoria, ja com o
+       desconto dela. */
     payments: pagamentosDaParte(
       venda.payments,
-      somaDosItens(mercadorias),
-      somaDosItens(venda.items),
+      somaDosItens(mercadorias) - descontoDaMercadoria,
     ).map((p) => ({ method: p.method, amountCents: p.amountCents })),
     ...(venda.recipient === undefined ? {} : { recipient: venda.recipient }),
     requestedAt: ctx.now.toISOString(),
@@ -149,26 +161,46 @@ const somaDosItens = (itens: readonly ItemFiscalDaVenda[]): number =>
   itens.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0)
 
 /**
- * Os pagamentos na proporcao da parte da venda que a nota leva — NR-241.
+ * O desconto da nota rateado entre os itens, na proporcao do valor de cada um
+ * — NR-243. Cada item fica com a sua parte arredondada para baixo, e o
+ * centavo que sobra vai para o item de maior valor: a soma fecha exata e
+ * nenhum item recebe desconto maior que ele.
+ */
+export function comDesconto(itens: InvoiceItem[], desconto: number): InvoiceItem[] {
+  const total = itens.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0)
+  if (desconto <= 0 || total <= 0) return itens
+
+  const partes = itens.map((i) => Math.floor((desconto * i.unitPriceCents * i.quantity) / total))
+  const sobra = desconto - partes.reduce((s, v) => s + v, 0)
+  let maior = 0
+  itens.forEach((i, n) => {
+    const atual = itens[maior]!
+    if (i.unitPriceCents * i.quantity > atual.unitPriceCents * atual.quantity) maior = n
+  })
+  partes[maior] = (partes[maior] ?? 0) + sobra
+
+  return itens.map((i, n) => (partes[n] === 0 ? i : { ...i, discountCents: partes[n]! }))
+}
+
+/**
+ * Os pagamentos ajustados ao total que a nota leva — NR-241, NR-243.
  *
  * Venda com mercadoria e servico tem duas notas, e a NFC-e so pode dizer que
  * foi paga a parte DELA: com o pagamento inteiro, o valor pago passaria do
  * total da nota. Cada forma fica com a sua proporcao, arredondada para baixo,
- * e o centavo que sobra vai para a ultima — a soma fecha exata. Sem servico
- * na venda, parte e todo sao iguais e os pagamentos voltam intactos.
+ * e o centavo que sobra vai para a ultima — a soma fecha exata no total da
+ * nota. Quando os pagamentos ja somam o total, voltam intactos.
  */
 export function pagamentosDaParte<P extends { readonly amountCents: number }>(
   pagamentos: readonly P[],
-  parte: number,
-  todo: number,
+  alvo: number,
 ): P[] {
-  if (todo <= 0 || parte >= todo) return [...pagamentos]
-
   const pago = pagamentos.reduce((s, p) => s + p.amountCents, 0)
-  const alvo = Math.round((pago * parte) / todo)
+  if (pago <= 0 || pago === alvo) return [...pagamentos]
+
   const proporcionais = pagamentos.map((p) => ({
     ...p,
-    amountCents: Math.floor((p.amountCents * parte) / todo),
+    amountCents: Math.floor((p.amountCents * alvo) / pago),
   }))
   const sobra = alvo - proporcionais.reduce((s, p) => s + p.amountCents, 0)
   const ultimo = proporcionais.at(-1)

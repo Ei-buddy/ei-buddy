@@ -238,6 +238,28 @@ describe('o que so o adapter Focus NFe faz', () => {
     expect(corpo.items[0]?.valor_bruto).toMatch(/^\d+\.\d{2}$/)
   })
 
+  it('manda o desconto rateado do item em `valor_desconto` — NR-243', async () => {
+    const c = emissor()
+    const base = pedidoValido()
+    const item = base.items[0]!
+
+    await c.emissor.issue({
+      ...base,
+      items: [{ ...item, discountCents: 380 }],
+      payments: [{ method: 'pix', amountCents: item.unitPriceCents * item.quantity - 380 }],
+    })
+
+    const corpo = c.focus.chamadas[0]?.body as { items: Record<string, unknown>[] }
+    expect(corpo.items[0]?.valor_desconto).toBe('3.80')
+  })
+
+  it('sem desconto, o item nao leva `valor_desconto`', async () => {
+    const c = emissor()
+    await c.emissor.issue(pedidoValido())
+    const corpo = c.focus.chamadas[0]?.body as { items: Record<string, unknown>[] }
+    expect(corpo.items[0]).not.toHaveProperty('valor_desconto')
+  })
+
   it('contingencia offline volta como `contingency`, e nao como autorizada', async () => {
     const c = emissor({ contingencia: true })
 
