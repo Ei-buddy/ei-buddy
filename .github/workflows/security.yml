@@ -26,14 +26,22 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Testes do gate de auditoria
+        # A decisao (achado, limpo, nao rodou, excecao vencida) conferida sem
+        # rede — NR-244.
+        run: node --test scripts/audit.test.mjs
       - name: Vulnerabilidades conhecidas
         # RNF-029: bloqueante em severidade alta.
         #
-        # Via script, e nao `pnpm audit --audit-level high` direto, porque o
-        # pnpm sai com codigo 1 tanto quando ACHA vulnerabilidade quanto quando
-        # nao consegue falar com o registry. As duas terminam em vermelho — nao
-        # verificar nao e verificar e estar limpo — mas o motivo precisa
-        # aparecer na primeira linha do log. Ver scripts/audit.mjs.
+        # Via script, e nao `pnpm audit`: o pnpm manda a arvore inteira do
+        # monorepo para o endpoint antigo do npm, que deixou de responder a
+        # esse corpo — o passo passava semanas "verde" sem ter verificado nada.
+        # O script pergunta pelo endpoint em lote. Ver scripts/audit.mjs.
+        #
+        # Estrito fora de PR: no push para dev/main e na execucao semanal,
+        # "nao rodou" reprova — e o que faz alguem notar o gate cego.
+        env:
+          AUDITORIA_ESTRITA: ${{ github.event_name != 'pull_request' }}
         run: node scripts/audit.mjs
 
   # Desativado: dependency-review-action exige GitHub Advanced Security

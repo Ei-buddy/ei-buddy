@@ -38,8 +38,12 @@ minimumReleaseAgeExclude:
 # O gate de auditoria da CI e bloqueante em severidade alta (RNF-029), entao
 # forcamos a faixa ja corrigida. O teto <8 existe porque o peer do vitest 3.2
 # aceita ate a major 7.
+#
+# NR-244: o piso subiu para 7.3.8 — a 7.3.6 carrega GHSA-587h-7wmj-h5pm (alta,
+# via launch-editor) e mais quatro avisos moderados/baixos, todos corrigidos na
+# 7.3.8.
 overrides:
-  vite: '>=7.3.6 <8'
+  vite: '>=7.3.8 <8'
   # Prende o metro-config na linha 0.86, alinhada com o react-native 0.86.2 que
   # o app usa. Sem isto o peer opcional do react-native-worklets (que vem do
   # Reanimated, exigido pelo drawer) resolve para 0.87.1 e arrasta um segundo
@@ -70,15 +74,17 @@ overrides:
   # onde a promessa de compatibilidade acaba — como o override do vite acima.
   js-yaml: '>=4.3.2 <5'
 
-# Excecoes de auditoria — RNF-029. So para aviso SEM versao corrigida, e com
-# prazo: passado o prazo, a linha sai e o gate volta a barrar.
+# Excecoes de auditoria — RNF-029. So para aviso SEM versao corrigida
+# alcancavel, e com prazo no comentario da propria linha (`# prazo AAAA-MM-DD`).
+# O scripts/audit.mjs le o prazo: vencido, a excecao deixa de valer e o gate
+# volta a barrar sozinho (NR-244). Excecao sem prazo nao vale.
 auditConfig:
   ignoreGhsas:
-    # node-forge <=1.4.0 aceita assinatura PKCS#1 v1.5 com DigestAlgorithm
-    # aninhado a mais (alta). Publicado em 2026-10-01 sem versao corrigida
-    # (first_patched_version nulo). Chega so pelo @expo/cli, que usa o pacote
-    # para gerar o certificado HTTPS do servidor de DESENVOLVIMENTO do mobile:
-    # nao vai no app, na api nem no worker, e nada aqui verifica assinatura
-    # RSA de terceiros com ele. Prazo: 2026-11-01 — revisar se saiu a 1.4.1
-    # ou se o Expo trocou de biblioteca.
-    - GHSA-86w9-cpqp-85rv
+    # decode-uri-component <=0.5.0 tem custo quadratico em entrada maliciosa
+    # (alta). A correcao, 0.5.1, so existe em ESM, e quem traz o pacote e o
+    # query-string@7 do expo-router 57 — CommonJS, com `require()`. Forcar a
+    # 0.5.1 por override quebra o parse de URL do app. Alcance real: o app
+    # mobile decodificando a URL do proprio deep link, no aparelho de quem o
+    # abriu — sem servidor envolvido. Revisar quando o expo-router trocar de
+    # query-string (o Expo 58 ainda nao trocou) ou subir para a 8+.
+    - GHSA-qr28-fpjm-wq7f # prazo 2027-02-28
