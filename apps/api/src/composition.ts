@@ -1259,11 +1259,15 @@ export function buildNfseDeps(): NfseDeps {
  * emissor que nao sai do banco: a consulta nao acha nada (quem acompanha a
  * nota e o worker) e o cancelamento so marca — o mesmo comportamento do modo
  * falso do worker, onde nenhuma nota chega a provedor nenhum.
+ *
+ * O mesmo com `FISCAL_PROVIDER=fake` (NR-246): o worker emite no falso, e
+ * perguntar a Focus por uma nota que so existe la e, para empresa sem token,
+ * um erro que derrubava a tela.
  */
 function montarEmissorNfsenDaApi(
   sql: ReturnType<typeof getClient>,
 ): Pick<ServiceInvoiceIssuer, 'consult' | 'cancel'> {
-  if (env.SECRETS_KEY === undefined) {
+  if (env.SECRETS_KEY === undefined || env.FISCAL_PROVIDER === 'fake') {
     return {
       consult: async () => undefined,
       cancel: async () => ({ status: 'cancelled' }),

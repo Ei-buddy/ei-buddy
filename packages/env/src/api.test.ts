@@ -238,3 +238,14 @@ describe('FOCUS_WEBHOOK_BASE_URL — NR-245', () => {
     ).toThrow(/https/)
   })
 })
+
+describe('FISCAL_PROVIDER na api — NR-246', () => {
+  it('o padrao e o falso, como no worker', () => {
+    expect(loadApiEnv(base).FISCAL_PROVIDER).toBe('fake')
+  })
+
+  it('aceita focusnfe e recusa o que nao conhece', () => {
+    expect(loadApiEnv({ ...base, FISCAL_PROVIDER: 'focusnfe' }).FISCAL_PROVIDER).toBe('focusnfe')
+    expect(() => loadApiEnv({ ...base, FISCAL_PROVIDER: 'outro' })).toThrow()
+  })
+})

@@ -219,6 +219,17 @@ export const apiEnvSchema = baseEnvSchema.extend({
   FISCAL_AMBIENTE: z.enum(['homologacao', 'producao']).default('homologacao'),
 
   /**
+   * De onde sai a nota — o MESMO do worker (DEC-004). NR-246.
+   *
+   * A api nao emite, mas consulta e cancela a NFS-e. Antes ela decidia so pela
+   * `SECRETS_KEY`: com a chave, ia a Focus mesmo com o worker emitindo no
+   * falso — e a consulta de uma nota que so existe no falso, de uma empresa
+   * sem token, derrubava a tela com 500. Com `fake`, a api nao fala com
+   * provedor nenhum, como o worker.
+   */
+  FISCAL_PROVIDER: z.enum(['fake', 'focusnfe']).default('fake'),
+
+  /**
    * Endereco PUBLICO da api, de onde a Focus alcanca o gatilho da NFS-e —
    * NR-245. Ex.: `https://api.eibuddy.com.br`, sem barra no fim.
    *
