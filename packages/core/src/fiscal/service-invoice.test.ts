@@ -443,6 +443,32 @@ describe('worker: enviar e consultar de novo — NR-241', () => {
     expect(r).toBe('nada-a-fazer')
     expect(consultou).toBe(false)
   })
+
+  it('consulta avulsa do aviso da Focus grava, mas nao agenda outra — NR-245', async () => {
+    const { g, f } = await pedida()
+    const deps = {
+      nfse: g.repo,
+      issuer: { issue: async () => AUTORIZADA, consult: async () => undefined },
+      queue: f.queue,
+      now: () => AGORA,
+    }
+    const r = await checkServiceInvoiceJob(deps, {
+      companyId: EMPRESA,
+      saleId: 'venda-1',
+      checks: 0,
+      oneOff: true,
+    })
+    expect(r).toMatchObject({ status: 'processing' })
+    expect(f.consultas).toHaveLength(0)
+    expect(g.notas.get('venda-1')?.checks).toBe(1)
+
+    const autorizou = await checkServiceInvoiceJob(
+      { ...deps, issuer: { issue: async () => AUTORIZADA, consult: async () => AUTORIZADA } },
+      { companyId: EMPRESA, saleId: 'venda-1', checks: 1, oneOff: true },
+    )
+    expect(autorizou).toMatchObject({ status: 'authorized' })
+    expect(g.notas.get('venda-1')).toMatchObject({ status: 'authorized', number: '74798' })
+  })
 })
 
 describe('a tela e o cancelamento — NR-241', () => {

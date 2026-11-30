@@ -547,3 +547,83 @@ describe('cadastro na Focus como revenda — NR-183', () => {
     expect(r.json().focus.error).toMatch(/salve de novo/)
   })
 })
+
+describe('gatilho da NFS-e depois do cadastro na Focus — NR-245', () => {
+  const SO_CERTIFICADO = { certificateBase64: CERTIFICADO, certificatePassword: SENHA }
+
+  async function comGatilho(
+    garantir: NonNullable<CredenciaisFiscaisDeps['garantirGatilhoNfsen']>,
+    cadastro: NonNullable<
+      CredenciaisFiscaisDeps['cadastroFocus']
+    > = criarCadastroDeEmpresasFocusFalso(),
+  ) {
+    const memoria = guardaEmMemoria(ENDERECO, true)
+    const a = Fastify({ logger: false })
+    registerErrorHandler(a)
+    await registerRateLimit(a)
+    a.addHook('onRequest', async (request) => {
+      request.principal = PRINCIPAL
+    })
+    registerFiscalRoutes(a, {
+      ...memoria.deps,
+      cadastroFocus: cadastro,
+      garantirGatilhoNfsen: garantir,
+    })
+    return a
+  }
+
+  it('cadastro aceito garante o gatilho, com o CNPJ e a NFS-e da empresa', async () => {
+    const pedidos: Array<{ companyId: string; cnpj: string; emiteNfse: boolean }> = []
+    app = await comGatilho(async (e) => {
+      pedidos.push(e)
+      return 'criado'
+    })
+
+    const r = await app.inject({
+      method: 'PUT',
+      url: '/empresa/credenciais-fiscais',
+      payload: SO_CERTIFICADO,
+    })
+
+    expect(r.statusCode).toBe(200)
+    expect(pedidos).toEqual([{ companyId: 'empresa-1', cnpj: '12345678000195', emiteNfse: true }])
+  })
+
+  it('gatilho recusado nao vira erro na tela: a nota segue pela consulta do worker', async () => {
+    app = await comGatilho(async () => {
+      throw new ErroDeIntegracao('Focus NFe recusou o gatilho da NFS-e (400).', {
+        provedor: 'focusnfe',
+        operacao: 'POST /hooks',
+        status: 400,
+      })
+    })
+
+    const r = await app.inject({
+      method: 'PUT',
+      url: '/empresa/credenciais-fiscais',
+      payload: SO_CERTIFICADO,
+    })
+
+    expect(r.statusCode).toBe(200)
+    expect(r.json().focus).toMatchObject({ available: true, error: null })
+  })
+
+  it('cadastro recusado pela Focus nao tenta o gatilho', async () => {
+    let chamou = false
+    app = await comGatilho(
+      async () => {
+        chamou = true
+        return 'criado'
+      },
+      { salvar: async () => ({ ok: false, mensagem: 'certificado nao abre' }) },
+    )
+
+    await app.inject({
+      method: 'PUT',
+      url: '/empresa/credenciais-fiscais',
+      payload: SO_CERTIFICADO,
+    })
+
+    expect(chamou).toBe(false)
+  })
+})

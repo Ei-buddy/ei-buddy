@@ -262,6 +262,27 @@ validarmos o POST deles (RNF-028). Responder **2xx** na hora; processar na
 fila `webhook-process`. Idempotência: `ref` + status (emitidas) ou
 `chave` + `versao` (recebidas).
 
+**Como ficou o `nfsen` (NR-245):**
+
+- **Cadastro:** depois de um cadastro da empresa ACEITO, a api cria o gatilho
+  com o token de emissão da empresa (o gatilho vale para o ambiente desse
+  token). O id fica em `company_fiscal_credentials.focus_nfsen_hook_{producao,homologacao}`,
+  então salvar a tela de novo não cria outro. Se a Focus recusar, o cadastro
+  continua aceito e só o log registra.
+- **URL:** `{FOCUS_WEBHOOK_BASE_URL}/webhooks/focus/nfsen/{companyId}`. Em
+  produção o deploy usa `https://api.eibuddy.com.br`; sem a variável, nenhum
+  gatilho é cadastrado.
+- **Segredo:** `authorization` = HMAC-SHA256 da `SECRETS_KEY` com o id da
+  empresa. Não vai para o banco, e o de uma loja não vale na URL de outra. A
+  rota confere em tempo constante: errado é `401`.
+- **O corpo não vira estado.** A rota lê só o `ref`, enfileira uma consulta
+  **avulsa** (`service-invoice-check` com `oneOff: true`) e responde `202`.
+  Quem grava é o worker, com a resposta do `GET /v2/nfsen/{ref}` ao nosso
+  token. Um aviso forjado, no máximo, adianta uma consulta. A avulsa não
+  agenda outra: a fila que o envio abriu continua sendo o plano B.
+- `ref` que não é de NFS-e nossa → `200` (reenviar não adianta). Fila fora →
+  `503` (o reenvio da Focus faz o papel de nova tentativa).
+
 Se o POST deles falhar, a Focus reenvia: 1 min, 30 min, 1 h, 3 h, 24 h — e
 para. Por isso o worker também **consulta** (`GET …/{ref}`) em timeout e em
 job de reconciliação. Dá para forçar reenvio: `POST /v2/nfsen/{ref}/hook`.

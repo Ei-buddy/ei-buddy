@@ -294,6 +294,12 @@ jobs:
           FOCUS_REVENDA_TOKEN: ${{ secrets.FOCUS_REVENDA_TOKEN }}
           FISCAL_AMBIENTE: ${{ vars.FISCAL_AMBIENTE || 'homologacao' }}
           FISCAL_PROVIDER: ${{ vars.FISCAL_PROVIDER || 'focusnfe' }}
+          # NR-245: de onde a Focus alcanca o aviso da NFS-e. Em producao, o
+          # endereco publico da api (o SITE_API do Caddy); nos outros, so se a
+          # variable do Environment disser — o padrao de producao numa VM de
+          # teste faria a Focus de homologacao avisar a api de producao.
+          FOCUS_WEBHOOK_BASE_URL: ${{ vars.FOCUS_WEBHOOK_BASE_URL }}
+          AMBIENTE_DO_DEPLOY: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
         run: |
           if [ -z "$FOCUS_REVENDA_TOKEN" ]; then
             echo "::notice::Secret FOCUS_REVENDA_TOKEN ausente — emissao fiscal do servidor nao foi alterada."
@@ -308,6 +314,15 @@ jobs:
             *) echo "::error::FISCAL_PROVIDER deve ser fake ou focusnfe (veio '$FISCAL_PROVIDER')."; exit 1 ;;
           esac
           case "$FOCUS_REVENDA_TOKEN" in *"'"*) echo "::error::O token da Focus contem aspa simples, que o env_file nao aceita literal."; exit 1 ;; esac
+          if [ -z "$FOCUS_WEBHOOK_BASE_URL" ] && [ "$AMBIENTE_DO_DEPLOY" = production ]; then
+            FOCUS_WEBHOOK_BASE_URL='https://api.eibuddy.com.br'
+          fi
+          case "$FOCUS_WEBHOOK_BASE_URL" in
+            '') echo "::notice::Sem FOCUS_WEBHOOK_BASE_URL — a NFS-e segue so pela consulta do worker, sem aviso da Focus." ;;
+            https://*[!A-Za-z0-9./:-]*) echo "::error::FOCUS_WEBHOOK_BASE_URL com caractere inesperado."; exit 1 ;;
+            https://*) ;;
+            *) echo "::error::FOCUS_WEBHOOK_BASE_URL precisa comecar com https:// (veio '$FOCUS_WEBHOOK_BASE_URL')."; exit 1 ;;
+          esac
 
           linha() { printf "%s='%s'\n" "$1" "$2"; }
           {
@@ -318,6 +333,7 @@ jobs:
             linha FOCUS_REVENDA_TOKEN "$FOCUS_REVENDA_TOKEN"
             linha FISCAL_AMBIENTE "$FISCAL_AMBIENTE"
             linha FISCAL_PROVIDER "$FISCAL_PROVIDER"
+            if [ -n "$FOCUS_WEBHOOK_BASE_URL" ]; then linha FOCUS_WEBHOOK_BASE_URL "$FOCUS_WEBHOOK_BASE_URL"; fi
             echo "FIM_DO_FISCAL"
             cat <<'TROCA'
           touch .env.production
