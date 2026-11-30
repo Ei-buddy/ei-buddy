@@ -30,8 +30,10 @@ export function createSaleFiscalReader(sql: Sql): SaleFiscalReader {
   return {
     forInvoice: async (companyId, saleId): Promise<VendaParaNota | undefined> => {
       return withTenant(sql, companyId, async (tx) => {
-        const [venda] = await tx<{ id: string; customer_id: string | null }[]>`
-          SELECT id, customer_id FROM sales
+        const [venda] = await tx<
+          { id: string; customer_id: string | null; discount_cents: string | number }[]
+        >`
+          SELECT id, customer_id, discount_cents FROM sales
           WHERE id = ${saleId} AND status <> 'cancelled'
         `
 
@@ -63,6 +65,7 @@ export function createSaleFiscalReader(sql: Sql): SaleFiscalReader {
 
         return {
           saleId: venda.id,
+          discountCents: numero(venda.discount_cents),
           items: itens.map((i): ItemFiscalDaVenda => ({
             productId: i.product_id,
             description: i.description,

@@ -183,8 +183,18 @@ export const invoiceItemSchema = z
     ncm: ncmSchema,
     cfop: cfopSchema,
     taxSituationCode: taxSituationCodeSchema,
+    /**
+     * A parte do desconto da venda que cabe a este item, ja rateada — NR-243.
+     * Sem ela, a nota saia pelo preco cheio enquanto os pagamentos somavam o
+     * valor com desconto, e o total pago ficava menor que o da nota.
+     */
+    discountCents: moneyCentsSchema.optional(),
   })
   .strict()
+  .refine((i) => (i.discountCents ?? 0) <= i.unitPriceCents * i.quantity, {
+    message: 'Desconto do item maior que o valor dele.',
+    path: ['discountCents'],
+  })
 
 export type InvoiceItem = z.infer<typeof invoiceItemSchema>
 

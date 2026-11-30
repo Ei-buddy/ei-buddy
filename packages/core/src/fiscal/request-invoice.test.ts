@@ -203,24 +203,111 @@ describe('servico fica fora da NFC-e — NR-241', () => {
   })
 })
 
-describe('pagamentos da parte da venda — NR-241', () => {
-  it('divide na proporcao e a soma fecha no centavo', async () => {
+describe('pagamentos da parte da venda — NR-241, NR-243', () => {
+  it('ajusta ao total da nota na proporcao, e a soma fecha no centavo', async () => {
     const { pagamentosDaParte } = await import('./request-invoice.js')
     const r = pagamentosDaParte(
       [
         { method: 'cash', amountCents: 3333 },
         { method: 'pix', amountCents: 3334 },
       ],
-      1,
-      3,
+      2222,
     )
-    expect(r.reduce((s, p) => s + p.amountCents, 0)).toBe(Math.round(6667 / 3))
+    expect(r.reduce((s, p) => s + p.amountCents, 0)).toBe(2222)
     expect(r.map((p) => p.method)).toEqual(['cash', 'pix'])
   })
 
-  it('sem servico na venda, os pagamentos voltam intactos', async () => {
+  it('pagamentos que ja somam o total voltam intactos', async () => {
     const { pagamentosDaParte } = await import('./request-invoice.js')
     const pagamentos = [{ method: 'cash', amountCents: 1990 }]
-    expect(pagamentosDaParte(pagamentos, 1990, 1990)).toEqual(pagamentos)
+    expect(pagamentosDaParte(pagamentos, 1990)).toEqual(pagamentos)
+  })
+})
+
+describe('desconto da venda na NFC-e — NR-243', () => {
+  it('rateia o desconto entre os itens e os pagamentos fecham no total da nota', async () => {
+    const c = cenario({
+      ...vendaValida,
+      discountCents: 1000,
+      items: [
+        item({ productId: 'a', unitPriceCents: 3000 }),
+        item({ productId: 'b', unitPriceCents: 1000, quantity: 2 }),
+      ],
+      payments: [{ method: 'pix', amountCents: 4000 }],
+    })
+
+    await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
+
+    const pedido = c.enfileirados[0] as {
+      items: { productId: string; discountCents?: number }[]
+      payments: { amountCents: number }[]
+    }
+    /* R$ 10 de desconto em R$ 50: R$ 6 no item de R$ 30, R$ 4 no de R$ 20. */
+    expect(pedido.items.map((i) => i.discountCents)).toEqual([600, 400])
+    /* Total da nota: 50 - 10 = 40, o que foi pago. */
+    expect(pedido.payments.reduce((s, p) => s + p.amountCents, 0)).toBe(4000)
+  })
+
+  it('o centavo que sobra do rateio vai para o item de maior valor', async () => {
+    const { comDesconto } = await import('./request-invoice.js')
+    const itens = [
+      {
+        ...item({ productId: 'a', unitPriceCents: 100 }),
+        ncm: '09011110',
+        cfop: '5102',
+        taxSituationCode: '102',
+      },
+      {
+        ...item({ productId: 'b', unitPriceCents: 100 }),
+        ncm: '09011110',
+        cfop: '5102',
+        taxSituationCode: '102',
+      },
+      {
+        ...item({ productId: 'c', unitPriceCents: 101 }),
+        ncm: '09011110',
+        cfop: '5102',
+        taxSituationCode: '102',
+      },
+    ] as Parameters<typeof comDesconto>[0]
+    const r = comDesconto(itens, 10)
+    expect(r.map((i) => i.discountCents ?? 0)).toEqual([3, 3, 4])
+  })
+
+  it('venda mista: a NFC-e leva so o desconto que nao e dos servicos', async () => {
+    const c = cenario({
+      ...vendaValida,
+      discountCents: 1000,
+      items: [
+        item({ unitPriceCents: 4000 }),
+        item({
+          productId: 'prod-corte',
+          description: 'Corte',
+          unitPriceCents: 6000,
+          ncm: null,
+          cfop: null,
+          taxSituationCode: null,
+          nbsCode: '101011000',
+        }),
+      ],
+      payments: [{ method: 'pix', amountCents: 9000 }],
+    })
+
+    await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
+
+    const pedido = c.enfileirados[0] as {
+      items: { discountCents?: number }[]
+      payments: { amountCents: number }[]
+    }
+    /* Dos R$ 10, R$ 6 sao do servico (60% do bruto) e R$ 4 da mercadoria. */
+    expect(pedido.items.map((i) => i.discountCents)).toEqual([400])
+    expect(pedido.payments).toEqual([{ method: 'pix', amountCents: 3600 }])
+  })
+
+  it('sem desconto, nada muda no item', async () => {
+    const c = cenario(vendaValida)
+    await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
+    const pedido = c.enfileirados[0] as { items: Record<string, unknown>[] }
+    expect(pedido.items[0]).not.toHaveProperty('discountCents')
   })
 })

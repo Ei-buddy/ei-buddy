@@ -362,3 +362,23 @@ describe('codigos de rejeicao local', () => {
     }
   })
 })
+
+describe('desconto do item — NR-243', () => {
+  const item = {
+    productId: 'p1',
+    description: 'Cafe',
+    quantity: 2,
+    unitPriceCents: 1000,
+    unitOfMeasure: 'un',
+    ncm: '09011110',
+    cfop: '5102',
+    taxSituationCode: '102',
+  }
+
+  it('aceita desconto ate o valor do item, e recusa acima', () => {
+    expect(invoiceItemSchema.safeParse({ ...item, discountCents: 2000 }).success).toBe(true)
+    const r = invoiceItemSchema.safeParse({ ...item, discountCents: 2001 })
+    expect(r.success).toBe(false)
+    expect(r.error?.issues[0]?.path).toEqual(['discountCents'])
+  })
+})
