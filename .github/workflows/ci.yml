@@ -144,8 +144,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Banco como o local
+        # A SECRETS_KEY e de descarte, gerada aqui: sem ela a api nao guarda o
+        # certificado A1, e o fluxo 8 (NFS-e, NR-246) precisa de um valido.
         run: |
           cp .env.example .env
+          sed -i "s|^SECRETS_KEY=.*|SECRETS_KEY=$(openssl rand -base64 32)|" .env
+          grep -q '^SECRETS_KEY=.\{40,\}' .env
           PGPASSWORD=naregua psql -h localhost -U naregua -d naregua -v ON_ERROR_STOP=1 \
             -f infra/postgres/init/01-extensions.sql
           pnpm db:migrate

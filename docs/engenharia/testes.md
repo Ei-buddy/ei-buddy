@@ -166,11 +166,12 @@ aí não serve para nada.
 
 ### Onde eles rodam hoje — NR-049
 
-| Fluxo                                        | Onde                                                                                                                     |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 1 — Onboarding → primeira venda              | **Navegador** — [`e2e/1-onboarding-primeira-venda.spec.ts`](../../e2e/1-onboarding-primeira-venda.spec.ts)               |
-| 2 — Código de barras → pagamento → recebível | **Navegador** — [`e2e/2-codigo-de-barras-ate-o-recebivel.spec.ts`](../../e2e/2-codigo-de-barras-ate-o-recebivel.spec.ts) |
-| 3 — WhatsApp → link de pagamento → webhook   | API — [`cobranca-ate-a-baixa.test.ts`](../../apps/api/src/e2e/cobranca-ate-a-baixa.test.ts)                              |
+| Fluxo                                           | Onde                                                                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1 — Onboarding → primeira venda                 | **Navegador** — [`e2e/1-onboarding-primeira-venda.spec.ts`](../../e2e/1-onboarding-primeira-venda.spec.ts)               |
+| 2 — Código de barras → pagamento → recebível    | **Navegador** — [`e2e/2-codigo-de-barras-ate-o-recebivel.spec.ts`](../../e2e/2-codigo-de-barras-ate-o-recebivel.spec.ts) |
+| 3 — WhatsApp → link de pagamento → webhook      | API — [`cobranca-ate-a-baixa.test.ts`](../../apps/api/src/e2e/cobranca-ate-a-baixa.test.ts)                              |
+| 8 — Serviço vendido → NFS-e autorizada (NR-246) | **Navegador** — [`e2e/8-nfse-da-venda.spec.ts`](../../e2e/8-nfse-da-venda.spec.ts)                                       |
 
 **Navegador** (Playwright, `pnpm test:e2e`): tela → BFF → api → Postgres, tudo
 de verdade. O cadastro do fluxo 1 é feito pela tela; o que é só preparação (o
@@ -179,8 +180,14 @@ prova. O leitor de código usa a entrada manual — a CI não tem câmera.
 
 Na CI é o job **E2E navegador**: sobe o mesmo banco do `.env.example` (com os
 papéis do script de init, porque a api recusa superusuário), faz o build do
-web e deixa o `webServer` do `playwright.config.ts` subir api e web. Uma nova
+web e deixa o `webServer` do `playwright.config.ts` subir api, web e worker. Uma nova
 tentativa, só na CI; teste que precisa de mais que isso está quebrado.
+
+O **fluxo 8** (NFS-e, NR-246) é o único que precisa do worker: a NFS-e é
+assíncrona, e quem envia e consulta é a fila. O emissor é o falso
+(`FISCAL_PROVIDER=fake`, "processando" no envio e "autorizada" na primeira
+consulta). O certificado é o A1 de teste, então o job gera uma `SECRETS_KEY` de
+descarte. O código IBGE da cidade vem da BrasilAPI de verdade, como em produção.
 
 Localmente, com `pnpm dev` no ar: `pnpm test:e2e`. Na sessão de nuvem,
 `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium pnpm test:e2e`.
