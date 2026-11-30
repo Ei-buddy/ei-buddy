@@ -113,6 +113,8 @@ export type ServiceInvoiceCheck = {
   readonly saleId: string
   /** Quantas consultas ja foram feitas por este pedido. */
   readonly checks: number
+  /** Avulsa (aviso da Focus — NR-245): consulta uma vez e nao agenda a proxima. */
+  readonly oneOff?: true | undefined
 }
 
 export type ServiceInvoiceQueue = {

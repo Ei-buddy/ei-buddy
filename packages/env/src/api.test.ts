@@ -216,3 +216,36 @@ describe('ASAAS_AMBIENTE — NR-182', () => {
     expect(() => loadApiEnv({ ...base, ASAAS_AMBIENTE: 'production' })).toThrow()
   })
 })
+
+describe('FOCUS_WEBHOOK_BASE_URL — NR-245', () => {
+  it('ausente ou vazia fica indefinida: sem gatilho, so a consulta do worker', () => {
+    expect(loadApiEnv(base).FOCUS_WEBHOOK_BASE_URL).toBeUndefined()
+    expect(
+      loadApiEnv({ ...base, FOCUS_WEBHOOK_BASE_URL: '' }).FOCUS_WEBHOOK_BASE_URL,
+    ).toBeUndefined()
+  })
+
+  it('aceita https e tira a barra do fim', () => {
+    expect(
+      loadApiEnv({ ...base, FOCUS_WEBHOOK_BASE_URL: 'https://api.eibuddy.com.br/' })
+        .FOCUS_WEBHOOK_BASE_URL,
+    ).toBe('https://api.eibuddy.com.br')
+  })
+
+  it('recusa http: o aviso leva o segredo no cabecalho', () => {
+    expect(() =>
+      loadApiEnv({ ...base, FOCUS_WEBHOOK_BASE_URL: 'http://api.eibuddy.com.br' }),
+    ).toThrow(/https/)
+  })
+})
+
+describe('FISCAL_PROVIDER na api — NR-246', () => {
+  it('o padrao e o falso, como no worker', () => {
+    expect(loadApiEnv(base).FISCAL_PROVIDER).toBe('fake')
+  })
+
+  it('aceita focusnfe e recusa o que nao conhece', () => {
+    expect(loadApiEnv({ ...base, FISCAL_PROVIDER: 'focusnfe' }).FISCAL_PROVIDER).toBe('focusnfe')
+    expect(() => loadApiEnv({ ...base, FISCAL_PROVIDER: 'outro' })).toThrow()
+  })
+})

@@ -8,8 +8,8 @@ import { defineConfig, devices } from '@playwright/test'
  * exemplo. O fluxo 3 continua na api (`apps/api/src/e2e`), porque o envio pelo
  * WhatsApp ainda e o remetente falso.
  *
- * Localmente reaproveita o `pnpm dev` que estiver no ar. Na CI, sobe api e web
- * a partir do build (`webServer`).
+ * Localmente reaproveita o `pnpm dev` que estiver no ar (o fluxo 8 precisa do
+ * worker tambem). Na CI, sobe api, web e worker a partir do build (`webServer`).
  */
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const API = process.env.E2E_API_URL ?? 'http://localhost:3333'
@@ -58,6 +58,15 @@ export default defineConfig({
         {
           command: 'pnpm --filter @na-regua/web start',
           url: BASE,
+          timeout: 120_000,
+          reuseExistingServer: false,
+        },
+        /* O worker, para a NFS-e (fluxo 8): ela e assincrona, e quem a envia e
+           consulta e a fila. Sem porta HTTP — pronto e a linha que ele escreve
+           ao subir. */
+        {
+          command: 'pnpm --filter @na-regua/worker start',
+          wait: { stdout: /"msg":"worker iniciado"/ },
           timeout: 120_000,
           reuseExistingServer: false,
         },

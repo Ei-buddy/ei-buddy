@@ -102,6 +102,15 @@ export function createFiscalCredentials(
 
   /** O que esta configurado, sem os segredos — para a tela de Empresa. */
   situacao(companyId: string): Promise<SituacaoFiscalDaEmpresa>
+
+  /**
+   * O id do gatilho da NFS-e na Focus, no ambiente configurado — NR-245.
+   * `null` quando ainda nao foi cadastrado.
+   */
+  gatilhoNfsen(companyId: string): Promise<string | null>
+
+  /** Guarda o id do gatilho que a Focus deu, no ambiente configurado. */
+  registrarGatilhoNfsen(companyId: string, gatilhoId: string): Promise<void>
 } {
   type Linha = {
     focus_token: string | null
@@ -315,6 +324,43 @@ export function createFiscalCredentials(
            NFS-e nacional — DEC-031, NR-240. */
         emiteNfse: empresa.national_service_code !== null,
       }
+    },
+
+    gatilhoNfsen: async (companyId) => {
+      const [linha] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<
+          {
+            focus_nfsen_hook_producao: string | null
+            focus_nfsen_hook_homologacao: string | null
+          }[]
+        >`
+          SELECT focus_nfsen_hook_producao, focus_nfsen_hook_homologacao
+          FROM company_fiscal_credentials WHERE company_id = ${companyId}
+        `,
+      )
+      return (
+        (opcoes.ambiente === 'homologacao'
+          ? linha?.focus_nfsen_hook_homologacao
+          : linha?.focus_nfsen_hook_producao) ?? null
+      )
+    },
+
+    /* A coluna e escolhida aqui, e nao interpolada: nome de coluna nao passa
+       por parametro, e montar SQL com texto e o que nao se faz. */
+    registrarGatilhoNfsen: async (companyId, gatilhoId) => {
+      await withTenant(sql, companyId, (tx) =>
+        opcoes.ambiente === 'homologacao'
+          ? tx`
+              UPDATE company_fiscal_credentials SET focus_nfsen_hook_homologacao = ${gatilhoId}
+              WHERE company_id = ${companyId}
+            `
+          : tx`
+              UPDATE company_fiscal_credentials SET focus_nfsen_hook_producao = ${gatilhoId}
+              WHERE company_id = ${companyId}
+            `,
+      )
     },
 
     registrarFocus: async (companyId, resultado) => {

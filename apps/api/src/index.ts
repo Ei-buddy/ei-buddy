@@ -21,6 +21,7 @@ import {
   buildWhatsAppWebhookDeps,
   buildEmissaoDeps,
   buildNfseDeps,
+  buildFocusWebhookDeps,
   buildFiscalDeps,
   buildContasDeps,
   buildCrmDeps,
@@ -65,6 +66,7 @@ import { registerTaxasDeRecebimentoRoutes } from './routes/taxas-de-recebimento.
 import { registerCaixaRoutes } from './routes/caixa.js'
 import { registerWaitlistRoutes } from './routes/waitlist.js'
 import { registerWebhookRoutes } from './routes/webhooks.js'
+import { registerFocusWebhookRoutes } from './routes/focus-webhook.js'
 import { registerWhatsAppWebhookRoutes } from './routes/whatsapp-webhook.js'
 import { registerBaixasRoutes } from './routes/baixas.js'
 import { registerContasRoutes } from './routes/contas.js'
@@ -168,6 +170,7 @@ async function registrarRotas(): Promise<void> {
   /* Sem sessao e sem limitador: quem chama e o provedor, e um 429 aqui faria
      ele pausar a fila de avisos — e fila pausada e loja que nao destrava. */
   registerWebhookRoutes(app, buildWebhookDeps())
+  registerFocusWebhookRoutes(app, buildFocusWebhookDeps())
   registerRelatoriosRoutes(app, buildRelatoriosDeps())
   registerAuditoriaRoutes(app, buildAuditoriaDeps())
   registerEstoqueRoutes(app, buildEstoqueDeps())

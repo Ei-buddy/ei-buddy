@@ -75,13 +75,21 @@ aceita `feat(core): registrar venda com cálculo de líquido`.
 
 | Job                        | O quê                                                                                                                                    | Requisito                                          |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Auditoria de dependências  | `pnpm audit --audit-level high`                                                                                                          | [RNF-029](../produto/requisitos-nao-funcionais.md) |
+| Auditoria de dependências  | `scripts/audit.mjs`: lockfile → endpoint em lote do npm; alto/crítico reprova; exceção só com `# prazo` (NR-244)                         | [RNF-029](../produto/requisitos-nao-funcionais.md) |
 | ~~Revisão de dependência~~ | ⬜ desativado — exige GitHub Advanced Security, pago pra repo privado de organização (desde que o repo virou privado sob a org Ei-buddy) | idem                                               |
 | Varredura de segredos      | gitleaks (binário direto, não a action — v3 dela passou a exigir licença paga) no histórico                                              | [RNF-022](../produto/requisitos-nao-funcionais.md) |
 | ~~CodeQL~~                 | ⬜ desativado — mesma exigência de GitHub Advanced Security                                                                              | —                                                  |
 
 Roda também **toda segunda de manhã**: dependência vulnerável não espera alguém
 abrir PR.
+
+**Por que não `pnpm audit`** (NR-244): ele manda a árvore inteira do monorepo
+para o endpoint antigo do npm, que deixou de responder a esse corpo. O passo
+caía no "não rodou", que só avisava, e passou semanas verde sem verificar nada
+— enquanto o lockfile juntava 1 aviso crítico e 12 altos. O script pergunta
+pelo endpoint em lote (`/-/npm/v1/security/advisories/bulk`), responde em menos
+de um segundo, e é estrito fora de PR: no push para `dev`/`main` e na execução
+de segunda, "não rodou" reprova. Para auditar na máquina: `node scripts/audit.mjs`.
 
 ## Hooks locais
 

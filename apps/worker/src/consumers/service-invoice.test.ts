@@ -98,6 +98,19 @@ describe('NFS-e nacional no worker — NR-241', () => {
     expect(n.consultas).toHaveLength(0)
   })
 
+  it('consulta avulsa do aviso da Focus passa pelo payload e nao agenda outra — NR-245', async () => {
+    const n = nfse({ status: 'processing' })
+    const r = await consumirConsultaDeServico(deps({ nfse: n.deps }), {
+      companyId: 'empresa-1',
+      saleId: 'venda-1',
+      checks: 0,
+      oneOff: true,
+    })
+    expect(r.outcome).toBe('processing')
+    expect(n.gravados).toEqual([{ status: 'processing' }])
+    expect(n.consultas).toHaveLength(0)
+  })
+
   it('payload invalido e falha permanente, nao retentativa', async () => {
     const n = nfse({ status: 'processing' })
     const erro = await pegaErro(() =>

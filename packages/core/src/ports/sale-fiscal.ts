@@ -31,6 +31,8 @@ export type ItemFiscalDaVenda = {
 
 export type VendaParaNota = {
   readonly saleId: string
+  /** Desconto no total da venda — NR-243. Ausente vale zero. */
+  readonly discountCents?: number
   readonly items: readonly ItemFiscalDaVenda[]
   readonly payments: readonly { readonly method: PaymentMethod; readonly amountCents: number }[]
   /** Nome e documento do cliente, quando a venda teve um. */
