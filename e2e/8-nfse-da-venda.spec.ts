@@ -80,6 +80,9 @@ async function preparar(request: APIRequestContext): Promise<{ vendaId: string }
 test('servico vendido: pede a NFS-e na tela, ve processando e depois autorizada', async ({
   page,
 }) => {
+  /* Ate um minuto esperando o limitador de cadastro (`lojaNova`), mais os ~15 s
+     ate o worker consultar: o teto padrao de 90 s nao cabe os dois. */
+  test.setTimeout(180_000)
   await lojaNova(page.request)
   const { vendaId } = await preparar(page.request)
 

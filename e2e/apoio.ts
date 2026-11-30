@@ -45,23 +45,46 @@ export async function aceitarCookies(page: Page): Promise<void> {
 }
 
 /**
+ * Quantos segundos o 429 manda esperar — "Tente de novo em N segundos.".
+ * Sem o numero, um minuto: e a janela do limitador de autenticacao.
+ */
+export function esperaDoLimite(corpo: string): number {
+  const m = /em (\d+) segundos/.exec(corpo)
+  return Math.min(m === null ? 60 : Number(m[1]) + 1, 61)
+}
+
+/**
  * Cadastro pela api, para os fluxos que NAO sao o cadastro. A sessao volta no
  * cookie do proprio contexto, como no navegador.
+ *
+ * Espera e tenta UMA vez mais quando bate no limitador (NR-246). O cadastro
+ * e login dividem o limite de 10 por minuto por IP, e a suite inteira faz mais
+ * que isso no mesmo minuto — todos do mesmo IP, o do runner. Afrouxar o
+ * limitador para o teste seria testar outra api; esperar e o que um lojista
+ * de verdade faria.
  */
 export async function lojaNova(request: APIRequestContext): Promise<{ cnpj: string }> {
   const cnpj = cnpjNovo()
-  const r = await request.post('/api/auth/signup', {
-    data: {
-      name: 'Dona E2E',
-      email: `e2e-${cnpj}@teste.local`,
-      /* Celular obrigatorio e unico no cadastro: derivado do CNPJ, que ja e unico. */
-      phone: `419${cnpj.slice(0, 8)}`,
-      secret: 'Senha-e2e-forte-123',
-      legalName: 'Loja E2E Ficticia LTDA',
-      cnpj,
-      acceptedLegalTerms: true,
-    },
-  })
+  const cadastrar = () =>
+    request.post('/api/auth/signup', {
+      data: {
+        name: 'Dona E2E',
+        email: `e2e-${cnpj}@teste.local`,
+        /* Celular obrigatorio e unico no cadastro: derivado do CNPJ, que ja e unico. */
+        phone: `419${cnpj.slice(0, 8)}`,
+        secret: 'Senha-e2e-forte-123',
+        legalName: 'Loja E2E Ficticia LTDA',
+        cnpj,
+        acceptedLegalTerms: true,
+      },
+    })
+
+  let r = await cadastrar()
+  if (r.status() === 429) {
+    const segundos = esperaDoLimite(await r.text())
+    await new Promise((ok) => setTimeout(ok, segundos * 1000))
+    r = await cadastrar()
+  }
   if (r.status() !== 201) throw new Error(`cadastro ${r.status()}: ${await r.text()}`)
   return { cnpj }
 }
