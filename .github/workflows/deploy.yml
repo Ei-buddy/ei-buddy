@@ -192,9 +192,11 @@ jobs:
           fi
 
           # O Google exibe a senha de app em quatro blocos com espaco; colada
-          # assim no secret, o Gmail recusa (535). Senha de app nao tem espaco.
+          # assim no secret, o Gmail recusa (535). Senha de app nao tem espaco
+          # — nem quebra de linha, que vem junto quando se copia o bloco
+          # inteiro (NR-247: foi assim em 30/11).
           case "$SMTP_HOST" in
-            *gmail*) SMTP_PASSWORD=${SMTP_PASSWORD// /} ;;
+            *gmail*) SMTP_PASSWORD=$(printf '%s' "$SMTP_PASSWORD" | tr -d '[:space:]') ;;
           esac
 
           # Valor entre aspas simples: o compose le o `env_file` com interpolacao,
@@ -203,7 +205,7 @@ jobs:
           # literais para o compose; uma aspa simples dentro do valor nao tem
           # escape la, entao e recusada ANTES do pipe — dentro dele, o `exit`
           # so mataria o subshell e o ssh rodaria com o arquivo pela metade.
-          linha() { printf "%s='%s'\n" "$1" "$2"; }
+          linha() { printf "%s='%s'\n" "$1" "$(printf '%s' "$2" | tr -d '\r\n')"; }
           for valor in "$SMTP_HOST" "$SMTP_USER" "$SMTP_PASSWORD" "$SMTP_FROM" "$AVISO_PARCEIRO_EMAIL"; do
             case "$valor" in *"'"*) echo "::error::Um valor de e-mail contem aspa simples, que o env_file nao aceita literal."; exit 1 ;; esac
           done
@@ -225,7 +227,20 @@ jobs:
             cat <<'TROCA'
           touch .env.production
           chaves=$(cut -d= -f1 .email.env.novo | paste -sd'|')
-          grep -Ev "^(${chaves})=" .env.production > .env.production.novo || true
+          # Tira as linhas das chaves trocadas — e, se um valor entre aspas
+          # ficou ABERTO numa linha (secret com quebra de linha, NR-247), as
+          # linhas seguintes ate a aspa que o fecha. Um `grep` linha a linha
+          # deixava a continuacao orfa no arquivo, e uma aspa solta quebra a
+          # leitura do env_file inteiro no proximo `compose up`.
+          awk -v padrao="^(${chaves})=" -v q="'" '
+            pular { if (index($0, q)) pular = 0; next }
+            $0 ~ padrao {
+              v = substr($0, index($0, "=") + 1)
+              if (substr(v, 1, 1) == q && !index(substr(v, 2), q)) pular = 1
+              next
+            }
+            { print }
+          ' .env.production > .env.production.novo
           cat .email.env.novo >> .env.production.novo
           mv .env.production.novo .env.production
           chmod 600 .env.production
@@ -256,7 +271,7 @@ jobs:
 
           # Aspas simples pelo mesmo motivo do e-mail — aqui e onde ele morde:
           # a chave do Asaas comeca com `$`.
-          linha() { printf "%s='%s'\n" "$1" "$2"; }
+          linha() { printf "%s='%s'\n" "$1" "$(printf '%s' "$2" | tr -d '\r\n')"; }
           for valor in "$ASAAS_API_KEY" "$ASAAS_WEBHOOK_AUTH_TOKEN"; do
             case "$valor" in *"'"*) echo "::error::Um valor do Asaas contem aspa simples, que o env_file nao aceita literal."; exit 1 ;; esac
           done
@@ -275,7 +290,20 @@ jobs:
             cat <<'TROCA'
           touch .env.production
           chaves=$(cut -d= -f1 .asaas.env.novo | paste -sd'|')
-          grep -Ev "^(${chaves})=" .env.production > .env.production.novo || true
+          # Tira as linhas das chaves trocadas — e, se um valor entre aspas
+          # ficou ABERTO numa linha (secret com quebra de linha, NR-247), as
+          # linhas seguintes ate a aspa que o fecha. Um `grep` linha a linha
+          # deixava a continuacao orfa no arquivo, e uma aspa solta quebra a
+          # leitura do env_file inteiro no proximo `compose up`.
+          awk -v padrao="^(${chaves})=" -v q="'" '
+            pular { if (index($0, q)) pular = 0; next }
+            $0 ~ padrao {
+              v = substr($0, index($0, "=") + 1)
+              if (substr(v, 1, 1) == q && !index(substr(v, 2), q)) pular = 1
+              next
+            }
+            { print }
+          ' .env.production > .env.production.novo
           cat .asaas.env.novo >> .env.production.novo
           mv .env.production.novo .env.production
           chmod 600 .env.production
@@ -324,7 +352,7 @@ jobs:
             *) echo "::error::FOCUS_WEBHOOK_BASE_URL precisa comecar com https:// (veio '$FOCUS_WEBHOOK_BASE_URL')."; exit 1 ;;
           esac
 
-          linha() { printf "%s='%s'\n" "$1" "$2"; }
+          linha() { printf "%s='%s'\n" "$1" "$(printf '%s' "$2" | tr -d '\r\n')"; }
           {
             echo "set -eu"
             echo "cd '$CAMINHO'"
@@ -338,7 +366,20 @@ jobs:
             cat <<'TROCA'
           touch .env.production
           chaves=$(cut -d= -f1 .fiscal.env.novo | paste -sd'|')
-          grep -Ev "^(${chaves})=" .env.production > .env.production.novo || true
+          # Tira as linhas das chaves trocadas — e, se um valor entre aspas
+          # ficou ABERTO numa linha (secret com quebra de linha, NR-247), as
+          # linhas seguintes ate a aspa que o fecha. Um `grep` linha a linha
+          # deixava a continuacao orfa no arquivo, e uma aspa solta quebra a
+          # leitura do env_file inteiro no proximo `compose up`.
+          awk -v padrao="^(${chaves})=" -v q="'" '
+            pular { if (index($0, q)) pular = 0; next }
+            $0 ~ padrao {
+              v = substr($0, index($0, "=") + 1)
+              if (substr(v, 1, 1) == q && !index(substr(v, 2), q)) pular = 1
+              next
+            }
+            { print }
+          ' .env.production > .env.production.novo
           cat .fiscal.env.novo >> .env.production.novo
           mv .env.production.novo .env.production
           chmod 600 .env.production
