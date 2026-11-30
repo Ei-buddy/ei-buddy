@@ -237,5 +237,11 @@ export const serviceInvoiceCheckSchema = z
     saleId: idSchema,
     /** Quantas consultas ja foram feitas por este pedido. */
     checks: z.number().int().min(0),
+    /**
+     * Consulta avulsa, disparada pelo aviso da Focus — NR-245. Consulta uma vez
+     * e nao agenda a proxima: a fila de consultas que o envio abriu segue por
+     * conta propria, e duas filas para a mesma nota so dobrariam as idas.
+     */
+    oneOff: z.literal(true).optional(),
   })
   .strict()

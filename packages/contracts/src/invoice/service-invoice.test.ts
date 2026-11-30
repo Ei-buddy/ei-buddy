@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   cancelServiceInvoiceRequestSchema,
+  serviceInvoiceCheckSchema,
   serviceInvoiceRequestSchema,
   serviceInvoiceResultSchema,
 } from './service-invoice.js'
@@ -81,5 +82,26 @@ describe('resultado e cancelamento da NFS-e — NR-240', () => {
       cancelServiceInvoiceRequestSchema.safeParse({ companyId: 'e', saleId: 'v', reason: 'curta' })
         .success,
     ).toBe(false)
+  })
+})
+
+describe('consulta da NFS-e na fila — NR-241, NR-245', () => {
+  const CHECK = {
+    companyId: '11111111-1111-4111-8111-111111111111',
+    saleId: '22222222-2222-4222-8222-222222222222',
+    checks: 0,
+  }
+
+  it('a avulsa, do aviso da Focus, e marcada com oneOff: true', () => {
+    expect(serviceInvoiceCheckSchema.parse({ ...CHECK, oneOff: true })).toEqual({
+      ...CHECK,
+      oneOff: true,
+    })
+    expect(serviceInvoiceCheckSchema.parse(CHECK)).toEqual(CHECK)
+  })
+
+  it('oneOff so aceita true, e campo a mais e recusado', () => {
+    expect(serviceInvoiceCheckSchema.safeParse({ ...CHECK, oneOff: false }).success).toBe(false)
+    expect(serviceInvoiceCheckSchema.safeParse({ ...CHECK, origem: 'x' }).success).toBe(false)
   })
 })

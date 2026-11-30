@@ -29,6 +29,9 @@ export {
 } from './focusnfe-nfsen.js'
 export type { CredenciaisNfsen, EmissorNfsen, EmissorNfsenOptions } from './focusnfe-nfsen.js'
 export { criarEmissorNfsenFalso } from './fake-nfsen.js'
+/* Gatilho (webhook) da NFS-e nacional — NR-245. */
+export { criarGatilhosFocus, criarGatilhosFocusFalso } from './focusnfe-gatilhos.js'
+export type { GatilhosFocus, GatilhosFocusOptions } from './focusnfe-gatilhos.js'
 export { InMemoryInvoiceStore } from './invoice-store.js'
 export type { InvoiceStore, NotaGuardada } from './invoice-store.js'
 

@@ -13,21 +13,24 @@ import { motivoDoErro } from './motivo-do-erro.js'
  * instante nao chegam aqui: o caso de uso so enfileira quem abriu o pedido.
  */
 const FILA = 'service-invoice-issue'
+/** A mesma fila em que o worker agenda as consultas — `QUEUES.serviceInvoiceCheck`. */
+const FILA_DE_CONSULTA = 'service-invoice-check'
 
-export function createServiceInvoiceQueue(
-  connection: Redis,
-): Pick<ServiceInvoiceQueue, 'enqueueIssue'> {
+export function createServiceInvoiceQueue(connection: Redis): ServiceInvoiceQueue {
   const fila = new Queue(FILA, { connection })
+  const consultas = new Queue(FILA_DE_CONSULTA, { connection })
 
-  fila.on('error', (erro: Error) => {
-    console.warn(
-      JSON.stringify({
-        level: 40,
-        msg: 'fila da NFS-e indisponivel — o pedido nao sera enfileirado; ver /health',
-        motivo: motivoDoErro(erro),
-      }),
-    )
-  })
+  for (const f of [fila, consultas]) {
+    f.on('error', (erro: Error) => {
+      console.warn(
+        JSON.stringify({
+          level: 40,
+          msg: 'fila da NFS-e indisponivel — o pedido nao sera enfileirado; ver /health',
+          motivo: motivoDoErro(erro),
+        }),
+      )
+    })
+  }
 
   return {
     enqueueIssue: async (request: ServiceInvoiceRequest) => {
@@ -37,6 +40,20 @@ export function createServiceInvoiceQueue(
         backoff: { type: 'exponential', delay: 5_000 },
         removeOnComplete: { age: 24 * 3600, count: 1_000 },
         removeOnFail: false,
+      })
+    },
+    /*
+     * A consulta avulsa do aviso da Focus — NR-245. Sem `jobId`, como as do
+     * worker: dois avisos da mesma nota sao duas consultas, e a segunda acha a
+     * nota fora de "processando" e nao faz nada.
+     */
+    enqueueCheck: async (check, delayMs) => {
+      await consultas.add(FILA_DE_CONSULTA, check, {
+        delay: delayMs,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5_000 },
+        removeOnComplete: { age: 24 * 3600, count: 1_000 },
+        removeOnFail: { age: 7 * 24 * 3600 },
       })
     },
   }

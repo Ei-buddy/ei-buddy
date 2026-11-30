@@ -310,6 +310,11 @@ export async function issueServiceInvoiceJob(
 /**
  * Consulta de novo uma nota "processando". Para quando ela sai desse estado,
  * ou depois de `CONSULTAS_MAXIMAS` — dali em diante, quem consulta e a tela.
+ *
+ * A consulta AVULSA (`oneOff`) vem do aviso da Focus — NR-245 — e nunca agenda
+ * outra: a fila que o envio abriu continua andando, e e ela o plano B se o
+ * aviso nao chegar. O aviso so adianta a consulta; quem diz o estado e sempre
+ * a resposta da Focus ao NOSSO token, nunca o corpo do aviso.
  */
 export async function checkServiceInvoiceJob(
   deps: ServiceInvoiceJobDeps,
@@ -327,7 +332,7 @@ export async function checkServiceInvoiceJob(
   await deps.nfse.record(job.companyId, job.saleId, r, deps.now())
 
   const proxima = job.checks + 1
-  if (r.status === 'processing' && proxima < CONSULTAS_MAXIMAS) {
+  if (r.status === 'processing' && job.oneOff !== true && proxima < CONSULTAS_MAXIMAS) {
     await deps.queue.enqueueCheck({ ...job, checks: proxima }, esperaDaConsulta(proxima))
   }
   return r

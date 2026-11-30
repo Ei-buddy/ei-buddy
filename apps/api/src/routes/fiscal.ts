@@ -15,6 +15,7 @@ import {
 import type { CadastroDeEmpresasFocus, DadosDaEmpresaFocus, EmpresaNaFocus } from '@na-regua/fiscal'
 import type { FastifyInstance, FastifyBaseLogger } from 'fastify'
 import { lerCertificadoA1, validadeConferida } from '../certificado-a1.js'
+import type { DesfechoDoGatilho } from '../gatilho-da-nfse.js'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
 import { validate } from '../plugins/validate.js'
@@ -78,6 +79,16 @@ export type CredenciaisFiscaisDeps = {
    * a tela diz que o cadastro na Focus ainda nao esta disponivel.
    */
   readonly cadastroFocus?: CadastroDeEmpresasFocus
+  /**
+   * Cadastra o gatilho (webhook) da NFS-e depois de um cadastro aceito —
+   * NR-245. Ausente sem `FOCUS_WEBHOOK_BASE_URL`: ai a nota segue so pela
+   * consulta do worker, que e o plano B de qualquer jeito.
+   */
+  readonly garantirGatilhoNfsen?: (empresa: {
+    readonly companyId: string
+    readonly cnpj: string
+    readonly emiteNfse: boolean
+  }) => Promise<DesfechoDoGatilho>
 }
 
 /**
@@ -138,6 +149,10 @@ async function sincronizarComFocus(
       regimeTributario: regime === 'simples_nacional' ? 1 : 3,
     })
     await deps.fiscalCredentials.registrarFocus(companyId, r)
+    if (r.ok) {
+      const empresa = { companyId, cnpj: dados.cnpj, emiteNfse: dados.emiteNfse === true }
+      await cadastrarGatilho(deps, empresa, log)
+    }
   } catch (erro) {
     if (!(erro instanceof ErroDeIntegracao)) throw erro
     log.error({ err: erro, companyId }, 'cadastro na Focus NFe falhou por infraestrutura')
@@ -146,6 +161,31 @@ async function sincronizarComFocus(
       mensagem:
         'Nao deu para falar com a Focus NFe agora. Os dados foram guardados; salve de novo em alguns minutos.',
     })
+  }
+}
+
+/**
+ * O gatilho e um ADIANTAMENTO, e nao a fonte da verdade — NR-245. Se a Focus
+ * recusar ou estiver fora, o cadastro da empresa continua aceito e a tela nao
+ * mostra erro: a nota segue acompanhada pela consulta do worker, e salvar de
+ * novo tenta de novo. So o log registra.
+ */
+async function cadastrarGatilho(
+  deps: CredenciaisFiscaisDeps,
+  empresa: { readonly companyId: string; readonly cnpj: string; readonly emiteNfse: boolean },
+  log: FastifyBaseLogger,
+): Promise<void> {
+  if (deps.garantirGatilhoNfsen === undefined) return
+  try {
+    const desfecho = await deps.garantirGatilhoNfsen(empresa)
+    if (desfecho === 'criado') {
+      log.info({ companyId: empresa.companyId }, 'gatilho da NFS-e cadastrado na Focus')
+    }
+  } catch (erro) {
+    log.warn(
+      { err: erro, companyId: empresa.companyId },
+      'gatilho da NFS-e nao foi cadastrado na Focus — a nota segue pela consulta do worker',
+    )
   }
 }
 

@@ -219,6 +219,26 @@ export const apiEnvSchema = baseEnvSchema.extend({
   FISCAL_AMBIENTE: z.enum(['homologacao', 'producao']).default('homologacao'),
 
   /**
+   * Endereco PUBLICO da api, de onde a Focus alcanca o gatilho da NFS-e —
+   * NR-245. Ex.: `https://api.eibuddy.com.br`, sem barra no fim.
+   *
+   * Nao e o `API_URL`: em producao esse aponta para a rede interna do compose
+   * (`http://api:3333`), que a Focus nao enxerga. Opcional: sem ele nenhum
+   * gatilho e cadastrado, e a nota segue acompanhada so pela consulta do
+   * worker — que e o plano B de qualquer jeito.
+   *
+   * So HTTPS: o aviso leva no cabecalho o segredo do gatilho.
+   */
+  FOCUS_WEBHOOK_BASE_URL: opcionalNaoVazia.pipe(
+    z
+      .string()
+      .url('FOCUS_WEBHOOK_BASE_URL precisa ser uma URL, ex.: https://api.eibuddy.com.br')
+      .refine((v) => v.startsWith('https://'), 'FOCUS_WEBHOOK_BASE_URL precisa ser https://.')
+      .transform((v) => v.replace(/\/+$/, ''))
+      .optional(),
+  ),
+
+  /**
    * Segredo do webhook do Asaas — RNF-028, NR-044.
    *
    * Da PLATAFORMA e nao da loja: o corpo precisa ser verificado antes de se

@@ -164,7 +164,10 @@ import {
   criarCadastroDeEmpresasFocus,
   criarEmissorFocusNfe,
   criarEmissorNfsenFocus,
+  criarGatilhosFocus,
 } from '@na-regua/fiscal'
+import { garantirGatilhoNfsen } from './gatilho-da-nfse.js'
+import type { FocusWebhookDeps } from './routes/focus-webhook.js'
 import { criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
 import { criarGatewayAsaas } from '@na-regua/payments'
 import type { InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
@@ -1133,16 +1136,50 @@ export function buildFiscalDeps(): CredenciaisFiscaisDeps {
   }
 
   const sql = getClient(env.DATABASE_URL)
+  const chave = lerChaveDeSegredo(env.SECRETS_KEY)
+  const fiscalCredentials = createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE })
+  const baseUrl = env.FOCUS_WEBHOOK_BASE_URL
   return {
-    fiscalCredentials: createFiscalCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY), {
-      ambiente: env.FISCAL_AMBIENTE,
-    }),
+    fiscalCredentials,
     /* Sem o token da revenda, nada vai para a Focus — e a tela diz isso. */
     ...(env.FOCUS_REVENDA_TOKEN === undefined
       ? {}
       : {
           cadastroFocus: criarCadastroDeEmpresasFocus({ tokenDaRevenda: env.FOCUS_REVENDA_TOKEN }),
         }),
+    /* Sem o endereco publico, nenhum gatilho e cadastrado: a Focus nao teria
+       onde avisar. A NFS-e segue pela consulta do worker — NR-245. */
+    ...(baseUrl === undefined
+      ? {}
+      : {
+          garantirGatilhoNfsen: (empresa) =>
+            garantirGatilhoNfsen(
+              {
+                credenciais: fiscalCredentials,
+                gatilhos: criarGatilhosFocus({ ambiente: env.FISCAL_AMBIENTE }),
+                baseUrl,
+                chave,
+              },
+              empresa,
+            ),
+        }),
+  }
+}
+
+/**
+ * O aviso da Focus sobre a NFS-e — NR-245.
+ *
+ * Ligado sempre que ha `SECRETS_KEY`, mesmo sem `FOCUS_WEBHOOK_BASE_URL`: o
+ * endereco so decide se gatilhos NOVOS sao cadastrados, e um que ja existe
+ * continua avisando se alguem tirar a variavel. Sem a chave nao ha segredo a
+ * conferir, e a rota responde 503.
+ */
+export function buildFocusWebhookDeps(): FocusWebhookDeps | undefined {
+  if (env.SECRETS_KEY === undefined) return undefined
+  const fila = createServiceInvoiceQueue(getRedis())
+  return {
+    chave: lerChaveDeSegredo(env.SECRETS_KEY),
+    consultarAgora: (check) => fila.enqueueCheck(check, 0),
   }
 }
 

@@ -250,4 +250,40 @@ describe.skipIf(!DATABASE_URL)('credenciais fiscais — NR-042', () => {
       ).rejects.toThrow(/fiscal_csc_homologacao_completo/)
     })
   })
+
+  describe('gatilho da NFS-e — NR-245', () => {
+    it('sem cadastro, nao ha gatilho', async () => {
+      expect(await repo.gatilhoNfsen(empresaB)).toBeNull()
+    })
+
+    it('cada ambiente guarda e le o seu id, sem mexer no do outro', async () => {
+      const homo = createFiscalCredentials(sql, CHAVE, { ambiente: 'homologacao' })
+      const prod = createFiscalCredentials(sql, CHAVE, { ambiente: 'producao' })
+
+      expect(await homo.gatilhoNfsen(empresaA)).toBeNull()
+      await homo.registrarGatilhoNfsen(empresaA, 'gatilho-homo')
+      expect(await homo.gatilhoNfsen(empresaA)).toBe('gatilho-homo')
+      expect(await prod.gatilhoNfsen(empresaA)).toBeNull()
+
+      await prod.registrarGatilhoNfsen(empresaA, 'gatilho-prod')
+      expect(await prod.gatilhoNfsen(empresaA)).toBe('gatilho-prod')
+      expect(await homo.gatilhoNfsen(empresaA)).toBe('gatilho-homo')
+      /* Sem ambiente explicito, e producao — como o `tokenDe`. */
+      expect(await repo.gatilhoNfsen(empresaA)).toBe('gatilho-prod')
+    })
+
+    it('salvar a tela de novo nao apaga o gatilho', async () => {
+      await repo.salvar({ companyId: empresaA, focusToken: 'outro', atualizadoPor: usuario })
+      await repo.registrarFocus(empresaA, {
+        ok: true,
+        empresa: { focusId: '77', tokenProducao: 'tok-prod', tokenHomologacao: 'tok-homo' },
+      })
+      expect(await repo.gatilhoNfsen(empresaA)).toBe('gatilho-prod')
+    })
+
+    it('o gatilho de uma empresa nao aparece para a outra (RLS)', async () => {
+      await repo.salvar({ companyId: empresaB, focusToken: 'tok-b', atualizadoPor: usuario })
+      expect(await repo.gatilhoNfsen(empresaB)).toBeNull()
+    })
+  })
 })
