@@ -36,6 +36,7 @@ import {
   myAccount,
   type MyAccountDeps,
   type TestEmailDeps,
+  type PlatformAuditQueries,
   type SupportInbox,
 } from '@na-regua/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -89,6 +90,8 @@ export type AuthRouteDeps = AuthDeps &
   Pick<TestEmailDeps, 'emailTester'> & {
     /* Fila de chamados do Super Admin (`/admin/chamados`) — NR-215, idem. */
     readonly supportInbox: SupportInbox
+    /* Auditoria de todas as lojas (`/admin/auditoria`) — NR-251, idem. */
+    readonly platformAudit: PlatformAuditQueries
   }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
@@ -180,7 +183,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     { config: { rateLimit: LIMITE_DE_AUTENTICACAO } },
     async (request, reply) => {
       const input = validate(passwordResetRequestSchema, request.body)
-      await requestPasswordReset(deps, input, new Date())
+      const resultado = await requestPasswordReset(deps, input, new Date())
+      /* So o resultado, nunca o endereco: e o que diz por que "pedi e nao
+         chegou" (NR-250). A resposta continua igual nos tres casos (RF-120). */
+      request.log.info({ resultado }, 'pedido de redefinicao de senha')
       return reply.code(204).send()
     },
   )

@@ -5,6 +5,8 @@ import type {
   AuditLogEntry,
   AuditQueryInput,
   AuditValues,
+  PlatformAuditActor,
+  PlatformAuditLogEntry,
 } from '@na-regua/contracts'
 import type { Channel, CompanyId, UserId } from '../context.js'
 
@@ -100,4 +102,21 @@ export type AuditQueries = {
     companyId: CompanyId,
     filtro: AuditQueryInput,
   ): Promise<{ readonly entries: readonly AuditLogEntry[]; readonly total: number }>
+}
+
+/**
+ * A trilha de TODAS as lojas, para o Super Admin — NR-251, DEC-033.
+ *
+ * Recebe quem pede porque o banco confere de novo (`platform_admin_is` dentro
+ * das funcoes da migration 0056), no mesmo molde da fila de chamados: o caso de
+ * uso responde 403 claro, e o banco garante que nenhum caminho novo atravesse
+ * lojas sem a checagem.
+ */
+export type PlatformAuditQueries = {
+  listActors(requestedBy: UserId): Promise<readonly PlatformAuditActor[]>
+
+  list(
+    requestedBy: UserId,
+    filtro: AuditQueryInput,
+  ): Promise<{ readonly entries: readonly PlatformAuditLogEntry[]; readonly total: number }>
 }

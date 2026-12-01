@@ -115,8 +115,9 @@ const navItems: NavItem[] = [
  * significava digitar endereco. Agora sao uma secao a mais da MESMA barra,
  * que so existe para quem tem o acesso.
  *
- * Fora desta lista, de proposito: Auditoria. Ela e por LOJA, e por isso mora
- * entre os modulos da loja — o Super Admin a ve depois de entrar numa.
+ * Auditoria aparece nos dois lugares, com escopos diferentes: entre os
+ * modulos da loja fica a da LOJA, so do dono; aqui fica a de TODAS as lojas,
+ * so do Super Admin (NR-251, DEC-033).
  */
 const itensDaPlataforma: NavItem[] = [
   { href: '/app/plataforma/cargos', label: 'Cargos e Super Admin', icon: IconShield },
@@ -126,6 +127,8 @@ const itensDaPlataforma: NavItem[] = [
   { href: '/app/plataforma/assinaturas', label: 'Assinaturas', icon: IconWallet },
   { href: '/app/plataforma/lista-vip', label: 'Lista de espera', icon: IconList },
   { href: '/app/plataforma/parceiros', label: 'Parceiros', icon: IconHeart },
+  /* A trilha de todas as lojas — NR-251, DEC-033. */
+  { href: '/app/plataforma/auditoria', label: 'Auditoria', icon: IconClipboard },
   /* Envio de teste — achado do QA: os e-mails nao saiam e ninguem via. */
   { href: '/app/plataforma/email', label: 'E-mail', icon: IconBell },
 ]

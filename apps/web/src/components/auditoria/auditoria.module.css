@@ -87,6 +87,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A loja do registro, so na auditoria da Plataforma (NR-251). */
+.loja {
+  font-weight: 600;
+  color: var(--app-text);
+}
+
 @media (max-width: 560px) {
   .meta {
     margin-left: 0;

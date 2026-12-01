@@ -1,4 +1,5 @@
 import {
+  auditQueryInputSchema,
   enterCompanyInputSchema,
   grantPlatformAdminInputSchema,
   platformUserQuerySchema,
@@ -19,10 +20,13 @@ import {
   listPlatformAdmins,
   listPlatformCompanies,
   listPlatformUsers,
+  listPlatformAuditActors,
+  listPlatformAuditTrail,
   sendTestEmail,
   type EmailTester,
   type IdentityRegistrar,
   type PlatformAdminAccess,
+  type PlatformAuditQueries,
   type SessionClaims,
   type SessionIssuer,
   type SupportInbox,
@@ -50,6 +54,8 @@ export type AdminRouteDeps = {
   readonly emailTester: EmailTester
   /** Os chamados de todas as lojas — NR-215. */
   readonly supportInbox: SupportInbox
+  /** A trilha de auditoria de todas as lojas — NR-251, DEC-033. */
+  readonly platformAudit: PlatformAuditQueries
 }
 
 function sessaoOuFalha(request: FastifyRequest): SessionClaims {
@@ -208,5 +214,26 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     const sessao = sessaoOuFalha(request)
     const { id } = request.params as { id: string }
     return reply.code(200).send(await closeSupportTicket(filaDeps, sessao.userId, id))
+  })
+
+  /* ------------------------------------------------------------------
+   * Auditoria da plataforma — NR-251, DEC-033.
+   *
+   * A mesma pergunta da auditoria da loja (`/auditoria/pessoas` e
+   * `/auditoria`), feita sobre TODAS as lojas, e cada registro diz em qual
+   * aconteceu. A auditoria da loja continua so do dono; esta e so do Super
+   * Admin, conferido no caso de uso e de novo no banco (migration 0056).
+   * ------------------------------------------------------------------ */
+  const auditoriaDeps = { access: deps.platformAdmin, queries: deps.platformAudit }
+
+  app.get('/admin/auditoria/pessoas', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    return reply.code(200).send(await listPlatformAuditActors(auditoriaDeps, sessao.userId))
+  })
+
+  app.get('/admin/auditoria', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const input = validate(auditQueryInputSchema, request.query ?? {})
+    return reply.code(200).send(await listPlatformAuditTrail(auditoriaDeps, sessao.userId, input))
   })
 }

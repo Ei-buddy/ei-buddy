@@ -9,6 +9,14 @@ vi.mock('nodemailer', () => ({
 const { criarEmailSmtp } = await import('./email-smtp.js')
 const { criarEmailEmLog } = await import('./email-em-log.js')
 
+/* O que o nodemailer devolve quando o servidor aceita (`SentMessageInfo`). */
+const ACEITO = {
+  messageId: '<id@local>',
+  accepted: ['a@b.local'],
+  rejected: [],
+  response: '250 2.0.0 OK  1796138991 gsmtp',
+}
+
 const CONFIG = {
   host: 'smtp.local',
   port: 587,
@@ -18,13 +26,37 @@ const CONFIG = {
 
 describe('e-mail por SMTP — NR-014', () => {
   it('envia com o remetente da configuracao', async () => {
-    enviar.mockResolvedValueOnce(undefined)
+    enviar.mockResolvedValueOnce(ACEITO)
 
     await criarEmailSmtp(CONFIG).send({ to: 'a@b.local', subject: 'Assunto', text: 'Corpo' })
 
     expect(enviar).toHaveBeenCalledWith(
       expect.objectContaining({ from: CONFIG.from, to: 'a@b.local' }),
     )
+  })
+
+  /*
+   * NR-250: sem esta linha, o envio aceito e o que nunca aconteceu eram o mesmo
+   * silencio no log, e "nao chegou" nao se separava de "caiu no spam".
+   */
+  it('registra o aceite do servidor, sem o endereco', async () => {
+    enviar.mockResolvedValueOnce(ACEITO)
+    const log = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+
+    await criarEmailSmtp(CONFIG).send({ to: 'a@b.local', subject: 'Assunto', text: 'Corpo' })
+
+    expect(log).toHaveBeenCalledTimes(1)
+    const linha = String(log.mock.calls[0]?.[0])
+    expect(JSON.parse(linha)).toEqual({
+      level: 30,
+      msg: 'e-mail entregue ao servidor SMTP',
+      assunto: 'Assunto',
+      aceitos: 1,
+      recusados: 0,
+      resposta: '250 2.0.0 OK  1796138991 gsmtp',
+    })
+    expect(linha).not.toContain('a@b.local')
+    log.mockRestore()
   })
 
   /*
@@ -53,7 +85,7 @@ describe('e-mail por SMTP — NR-014', () => {
   })
 
   it('o envio de teste que sai responde ok', async () => {
-    enviar.mockResolvedValueOnce(undefined)
+    enviar.mockResolvedValueOnce(ACEITO)
     expect(await criarEmailSmtp(CONFIG).test('eu@loja.local')).toEqual({ ok: true })
     expect(enviar).toHaveBeenLastCalledWith(
       expect.objectContaining({ to: 'eu@loja.local', subject: 'Teste de e-mail do EiBuddy' }),
