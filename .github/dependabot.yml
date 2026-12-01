@@ -41,6 +41,11 @@ updates:
       # (`npx expo install --check`). Foram o #332 e o #333.
       - dependency-name: 'react-native-*'
       - dependency-name: '@react-native-async-storage/*'
+      # O preset do Babel tem o numero do SDK (57.x e do Expo 57, 58.x do 58) e
+      # nao casa com `expo-*`. O major veio sozinho no #496 — o preset do 58
+      # compilando um app do 57 —, e a CI ficou verde porque nao compila o app.
+      - dependency-name: babel-preset-expo
+        update-types: [version-update:semver-major]
       # ESLint 10 ainda nao da para adotar, e nao e escolha nossa.
       #
       # O `eslint-config-next` puxa `eslint-plugin-react`, cuja ULTIMA versao
