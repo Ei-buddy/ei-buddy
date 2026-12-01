@@ -7,10 +7,10 @@ import { validate } from '../plugins/validate.js'
 /**
  * Consultar a trilha de auditoria — US-061.
  *
- * Exige empresa ativa, e isso e a decisao de produto e nao um detalhe: a trilha
- * e da LOJA. O Super Admin ve a lista de todas as lojas no painel, mas so le a
- * trilha de uma depois de entrar nela — e a entrada dele fica registrada na
- * propria trilha que ele vai ler.
+ * Exige empresa ativa: esta e a trilha da LOJA, para o dono. O Super Admin le a
+ * trilha de uma loja entrando nela (a entrada fica registrada na propria
+ * trilha), ou a de todas as lojas pela Plataforma — `/admin/auditoria`, NR-251,
+ * DEC-033.
  *
  * Quem pode ler (so o dono) e decidido no caso de uso, nao aqui: o WhatsApp usa
  * os mesmos casos de uso, e uma regra de papel no handler HTTP deixaria o outro

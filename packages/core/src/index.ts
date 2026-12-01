@@ -469,6 +469,10 @@ export { listAuditActors, listAuditTrail } from './audit/list-audit-trail.js'
 export type { ListAuditTrailDeps } from './audit/list-audit-trail.js'
 export type { AuditQueries } from './ports/audit-trail.js'
 export { InMemoryAuditQueries } from './audit/fakes.js'
+/* A trilha de todas as lojas, para o Super Admin — NR-251, DEC-033. */
+export { listPlatformAuditActors, listPlatformAuditTrail } from './audit/platform-audit.js'
+export type { PlatformAuditDeps } from './audit/platform-audit.js'
+export type { PlatformAuditQueries } from './ports/audit-trail.js'
 
 /* --- Super Admin — ADR-0007, RF-131 --- */
 export {

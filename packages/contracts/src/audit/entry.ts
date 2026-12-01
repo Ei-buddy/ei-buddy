@@ -169,3 +169,48 @@ export type AuditActor = z.infer<typeof auditActorSchema>
 export const auditActorsOutputSchema = z.object({ actors: z.array(auditActorSchema) })
 
 export type AuditActorsOutput = z.infer<typeof auditActorsOutputSchema>
+
+/* --------------------------------------------------------------------------
+   Auditoria da plataforma — NR-251, DEC-033
+   -------------------------------------------------------------------------- */
+
+/**
+ * Quem agiu em TODAS as lojas, para o Super Admin.
+ *
+ * A mesma pessoa da lista da loja, com uma contagem a mais: em quantas lojas
+ * ela agiu. O filtro da trilha e o mesmo da loja (`auditQueryInputSchema`).
+ */
+export const platformAuditActorSchema = auditActorSchema.extend({
+  companies: z.number().int(),
+})
+
+export type PlatformAuditActor = z.infer<typeof platformAuditActorSchema>
+
+export const platformAuditActorsOutputSchema = z.object({
+  actors: z.array(platformAuditActorSchema),
+})
+
+export type PlatformAuditActorsOutput = z.infer<typeof platformAuditActorsOutputSchema>
+
+/**
+ * Um registro da trilha com a loja onde aconteceu. Sem a loja, a mesma pessoa
+ * agindo em duas lojas viraria uma trilha so, sem dizer onde.
+ *
+ * `companyName` e nulo quando a loja nao existe mais: a trilha nao tem chave
+ * estrangeira para a empresa, de proposito (migration 0007).
+ */
+export const platformAuditLogEntrySchema = auditLogEntrySchema.extend({
+  companyId: idSchema,
+  companyName: z.string().nullable(),
+})
+
+export type PlatformAuditLogEntry = z.infer<typeof platformAuditLogEntrySchema>
+
+export const platformAuditLogOutputSchema = z.object({
+  entries: z.array(platformAuditLogEntrySchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+})
+
+export type PlatformAuditLogOutput = z.infer<typeof platformAuditLogOutputSchema>

@@ -47,7 +47,7 @@ PR**, e a linha sai da tabela de abertas.
 | 🔴 Aberta          |   5 | DEC-005, 013, 016, 018, 030                 |
 | 🟡 Em análise      |   0 | —                                           |
 | ⚪ Adiada          |   1 | DEC-014                                     |
-| 🟢 Decidida        |  25 | DEC-001–004, 006–012, 015, 019–029, 031–032 |
+| 🟢 Decidida        |  26 | DEC-001–004, 006–012, 015, 019–029, 031–033 |
 | ❓ Pergunta aberta |   5 | QST-001, QST-006 a QST-008, QST-012         |
 
 **Respostas de 2026-11-15** (arquivo "Pendências que não são de código",
@@ -793,6 +793,35 @@ servir a todos. Os três campos são os do padrão nacional da NFS-e.
 Fluxo: quem responde pelo produto diz "pode publicar", a publicação é
 disparada e o aprovador aprova no GitHub (Environment `production` →
 Required reviewers).
+
+---
+
+### <a id="dec-033"></a>DEC-033 — Super Admin vê a auditoria de todas as lojas
+
+|             |                                                                     |
+| ----------- | ------------------------------------------------------------------- |
+| **Status**  | 🟢 Decidida — NR-251                                                |
+| **Escolha** | Auditoria na Plataforma: a trilha de todas as lojas, só Super Admin |
+| **Data**    | 2026-12-01                                                          |
+
+Pedido de quem responde pelo produto: "colocar Auditoria na seção Plataforma,
+e que só os Super Admin possam olhar a auditoria de todos os usuários".
+
+**O que muda.** Até aqui a trilha era só da loja (US-061): o Super Admin a lia
+depois de entrar numa loja, e a entrada pedia justificativa, que ficava
+registrada (ADR-0007). Agora ele também vê, pela Plataforma, quem agiu em
+todas as lojas, em que loja, o que fez e quando, sem entrar em nenhuma.
+
+**O que continua.** A auditoria da loja segue igual e só para o dono. A
+leitura entre lojas passa só por funções do banco que conferem
+`platform_admin_is` (migration 0056), como a fila de chamados. A trilha
+continua somente-inserção.
+
+**O que se aceita.** Ler a trilha pela Plataforma não pede justificativa nem
+fica registrado na loja, ao contrário de entrar nela. A trilha guarda os
+campos que mudaram, e alguns são dados de cliente. Se isso passar a pesar
+(LGPD, auditoria externa), o próximo passo é registrar cada consulta da
+Plataforma.
 
 ## Documentos relacionados
 
