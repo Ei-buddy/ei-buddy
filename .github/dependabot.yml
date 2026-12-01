@@ -24,6 +24,15 @@ updates:
     groups:
       # Um PR por grupo, nao um por pacote — dependabot barulhento vira ruido
       # ignorado, e ai a atualizacao de seguranca passa despercebida.
+      #
+      # O Mastra vem PRIMEIRO (o pacote cai no primeiro grupo que casa) e com
+      # minor: o adapter `@mastra/fastify` e a CLI `mastra` publicam patch que
+      # exige um MINOR novo do `@mastra/core`. Separados, o patch do adapter
+      # chegava no grupo de producao sem o core e quebrava na carga — foi o
+      # #547 (`toPersistedErrorIdentity` nao existia no core 1.78; NR-249).
+      mastra:
+        patterns: ['@mastra/*', 'mastra']
+        update-types: [minor, patch]
       dev:
         dependency-type: development
         update-types: [minor, patch]

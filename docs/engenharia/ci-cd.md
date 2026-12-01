@@ -218,7 +218,12 @@ em _Repository secrets_: assim um workflow de PR de fork não os alcança.
 barulhento vira ruído ignorado, e aí a atualização de segurança passa
 despercebida junto com o resto.
 
-`expo` e `react-native` ficam de fora: sobem junto com o SDK, nunca isolados.
+`expo` e `react-native` ficam de fora: sobem junto com o SDK, nunca isolados. O
+major do `babel-preset-expo` também, porque o número dele é o do SDK.
+
+O Mastra tem grupo próprio, com minor: o patch do adapter `@mastra/fastify` e
+o da CLI `mastra` costumam exigir um minor novo do `@mastra/core`, e só sobem
+juntos (NR-249).
 
 ## Estado atual
 
