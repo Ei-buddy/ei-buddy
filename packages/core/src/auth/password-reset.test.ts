@@ -44,7 +44,9 @@ function cenario() {
 describe('recuperar senha — NR-014', () => {
   it('manda o link para a conta que existe, com o endereco da configuracao', async () => {
     const c = cenario()
-    await requestPasswordReset(c.deps, { email: ' Ana@Loja.com ' }, AGORA)
+    await expect(requestPasswordReset(c.deps, { email: ' Ana@Loja.com ' }, AGORA)).resolves.toBe(
+      'link-emitido',
+    )
 
     expect(c.emitidos[0]?.expiresAt.getTime()).toBe(AGORA.getTime() + 60 * 60_000)
     expect(c.enviados[0]?.to).toBe('ana@loja.com')
@@ -53,10 +55,25 @@ describe('recuperar senha — NR-014', () => {
 
   it('e-mail sem conta nao emite nem envia nada, e nao lanca (RF-120)', async () => {
     const c = cenario()
-    await expect(
-      requestPasswordReset(c.deps, { email: 'ninguem@loja.com' }, AGORA),
-    ).resolves.toBeUndefined()
+    /* O resultado e so para o log do servidor (NR-250): a rota responde igual. */
+    await expect(requestPasswordReset(c.deps, { email: 'ninguem@loja.com' }, AGORA)).resolves.toBe(
+      'sem-conta',
+    )
 
+    expect(c.emitidos).toHaveLength(0)
+    expect(c.enviados).toHaveLength(0)
+  })
+
+  it('conta inativa nao recebe link, e o motivo fica distinguivel no log (NR-250)', async () => {
+    const c = cenario()
+    const deps = {
+      ...c.deps,
+      users: { findByEmail: async () => ({ id: 'usr-2', name: 'Bia', isActive: false }) },
+    }
+
+    await expect(requestPasswordReset(deps, { email: 'bia@loja.com' }, AGORA)).resolves.toBe(
+      'conta-inativa',
+    )
     expect(c.emitidos).toHaveLength(0)
     expect(c.enviados).toHaveLength(0)
   })

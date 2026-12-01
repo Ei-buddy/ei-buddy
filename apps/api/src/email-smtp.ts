@@ -86,12 +86,29 @@ export function criarEmailSmtp(config: ConfiguracaoSmtp): EmailSender & EmailTes
 
     send: async (mensagem) => {
       try {
-        await transporte.sendMail({
+        const envio = await transporte.sendMail({
           from: config.from,
           to: mensagem.to,
           subject: mensagem.subject,
           text: mensagem.text,
         })
+        /*
+         * O ACEITE do servidor tambem vai para o log — NR-250. Sem ele, o envio
+         * que deu certo e o que nunca aconteceu eram o mesmo silencio, e "nao
+         * chegou" nao dava para separar de "caiu no spam". Contagens e a
+         * resposta SMTP ("250 2.0.0 OK ..."), nunca os enderecos: mesmo motivo
+         * do aviso de falha abaixo.
+         */
+        console.info(
+          JSON.stringify({
+            level: 30,
+            msg: 'e-mail entregue ao servidor SMTP',
+            assunto: mensagem.subject,
+            aceitos: envio.accepted.length,
+            recusados: envio.rejected.length,
+            resposta: envio.response,
+          }),
+        )
       } catch (erro) {
         /*
          * O DESTINATARIO nao entra no log. Ver o comentario do adapter de log:

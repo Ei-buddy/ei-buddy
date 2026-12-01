@@ -151,6 +151,20 @@ jobs:
             docker logs --tail 60 "$c" 2>&1 | cut -c1-300
           done
 
+          # Avisos, erros e e-mails das ultimas 24h — NR-250. As 60 linhas acima
+          # sao os ultimos SEGUNDOS da api com alguem usando o sistema: o pedido
+          # de nova senha feito dez minutos antes ja tinha saido delas, e "o
+          # e-mail nao chegou" ficou sem resposta. Aqui so entra o que explica
+          # um problema — nivel de aviso para cima, o resultado do pedido de
+          # nova senha e o aceite do servidor de e-mail (nenhum dos dois leva o
+          # endereco).
+          for c in naregua-api naregua-worker; do
+            titulo "Avisos, erros e e-mails de ${c} (24h, ultimos 60)"
+            docker logs --since 24h "$c" 2>&1 \
+              | grep -E '"level":(40|50|60)|"level":"(warn|error|fatal)"|"msg":"(pedido de redefinicao de senha|e-mail entregue ao servidor SMTP)"|^\[email\]' \
+              | tail -60 | cut -c1-300 || true
+          done
+
           # O que o Redis tem no volume: e o AOF que ele le ao subir. So LISTA,
           # com o volume montado somente leitura e a imagem que ja esta na maquina.
           titulo 'Volume do Redis (somente leitura)'

@@ -14,6 +14,17 @@ export type RequestPasswordResetDeps = {
 }
 
 /**
+ * O que aconteceu com o pedido — NR-250. Vai para o LOG do servidor e para
+ * mais lugar nenhum: a resposta HTTP e a mesma nos tres casos (RF-120).
+ *
+ * Sem isto, "pedi e nao chegou" nao tinha como ser investigado: e-mail que nao
+ * e o da conta, conta inativa e link enviado (e caido no spam) eram o mesmo
+ * silencio. `link-emitido` quer dizer que o link foi gerado e passado ao
+ * envio; se o servidor de e-mail recusar, o adapter registra o motivo.
+ */
+export type ResultadoDoPedidoDeRedefinicao = 'link-emitido' | 'sem-conta' | 'conta-inativa'
+
+/**
  * Pedir o link — NR-014, RF-119, RF-120.
  *
  * Responde IGUAL exista ou nao a conta: dizer "esse e-mail nao tem cadastro"
@@ -28,10 +39,11 @@ export async function requestPasswordReset(
   deps: RequestPasswordResetDeps,
   entrada: { readonly email: string },
   agora: Date,
-): Promise<void> {
+): Promise<ResultadoDoPedidoDeRedefinicao> {
   const email = entrada.email.trim().toLowerCase()
   const usuario = await deps.users.findByEmail(email)
-  if (usuario === undefined || !usuario.isActive) return
+  if (usuario === undefined) return 'sem-conta'
+  if (!usuario.isActive) return 'conta-inativa'
 
   const expiraEm = new Date(agora.getTime() + VALIDADE_DO_LINK_MINUTOS * 60_000)
   const token = await deps.resetTokens.issue(usuario.id, email, expiraEm)
@@ -52,6 +64,8 @@ export async function requestPasswordReset(
       'Se não foi você, ignore este e-mail: a sua senha continua a mesma.',
     ].join('\n'),
   })
+
+  return 'link-emitido'
 }
 
 export type ResetPasswordDeps = {

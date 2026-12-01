@@ -224,6 +224,15 @@ apaga nada. **Não** apague o log e religue: com o AOF ligado e sem log, o
 Redis ignora o `dump.rdb` e sobe vazio. Para ver estado, saúde e log de cada
 container: **Diagnostico — VPS**.
 
+**"Pedi nova senha e o e-mail não chegou" (NR-250).** O mesmo diagnóstico
+mostra os avisos, erros e e-mails da api e do worker nas últimas 24h. O pedido
+aparece como `"msg":"pedido de redefinicao de senha"` com o `resultado`:
+`sem-conta` (o e-mail digitado não é o de nenhuma conta), `conta-inativa`, ou
+`link-emitido`. No último caso, a linha seguinte é o aceite do servidor de
+e-mail (`e-mail entregue ao servidor SMTP`, com a resposta dele). Se o servidor
+aceitou e a pessoa não achou o e-mail, ele está no spam. Nenhuma das linhas
+leva o endereço.
+
 À mão, na própria máquina, é o mesmo caminho:
 
 ```bash
