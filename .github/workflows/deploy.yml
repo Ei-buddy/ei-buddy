@@ -249,6 +249,51 @@ jobs:
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 
+      # NR-253. Onde a web mora: vai nos links dos e-mails (nova senha, convite,
+      # aviso de Parceiro). O `.env.production` da VPS nao tinha a linha, e a
+      # api caiu no padrao de desenvolvimento — o e-mail de nova senha de 01/12
+      # chegou com link para http://localhost:3000.
+      #
+      # Em producao, o SITE_WEB do Caddy; nos outros, so se a variable do
+      # Environment disser — o padrao de producao numa VM de teste mandaria
+      # quem clica para o sistema de producao. Mesmo desenho do e-mail: so esta
+      # linha e trocada, o resto do arquivo continua sendo do servidor.
+      - name: Configurar o endereco da web
+        env:
+          WEB_URL: ${{ vars.WEB_URL }}
+          AMBIENTE_DO_DEPLOY: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
+        run: |
+          if [ -z "$WEB_URL" ] && [ "$AMBIENTE_DO_DEPLOY" = production ]; then
+            WEB_URL='https://eibuddy.com.br'
+          fi
+          if [ -z "$WEB_URL" ]; then
+            echo "::notice::Variable WEB_URL ausente — o endereco da web do servidor nao foi alterado."
+            exit 0
+          fi
+          # Sem a barra final: a api monta `${WEB_URL}/login` em mais de um lugar.
+          WEB_URL=${WEB_URL%/}
+          case "$WEB_URL" in
+            *://localhost*|*://127.0.0.1*|*://\[::1\]*) echo "::error::WEB_URL nao pode ser localhost no servidor (veio '$WEB_URL'): o link do e-mail nao abriria para quem recebe."; exit 1 ;;
+            http*://*[!A-Za-z0-9./:-]*) echo "::error::WEB_URL com caractere inesperado."; exit 1 ;;
+            https://*|http://*) ;;
+            *) echo "::error::WEB_URL precisa comecar com https:// (veio '$WEB_URL')."; exit 1 ;;
+          esac
+
+          {
+            echo "set -eu"
+            echo "cd '$CAMINHO'"
+            echo "umask 077"
+            echo "nova='$WEB_URL'"
+            cat <<'TROCA'
+          touch .env.production
+          grep -v '^WEB_URL=' .env.production > .env.production.novo || true
+          printf "WEB_URL='%s'\n" "$nova" >> .env.production.novo
+          mv .env.production.novo .env.production
+          chmod 600 .env.production
+          echo "endereco da web configurado: $nova"
+          TROCA
+          } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
+
       # Mesmo desenho do e-mail: so as linhas do Asaas sao trocadas, o resto do
       # `.env.production` e do servidor. Secrets por Environment do GitHub — o
       # `dev` leva a chave de SANDBOX, o `production` a de producao — e o

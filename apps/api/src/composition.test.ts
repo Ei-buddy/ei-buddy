@@ -267,6 +267,54 @@ describe('assertAuthUsavelEmProducao — ADR-0002', () => {
 })
 
 /**
+ * NR-253. O e-mail de nova senha de 01/12 chegou com link para
+ * `http://localhost:3000`: o `.env.production` da VPS nao tinha `WEB_URL`, e
+ * valeu o padrao de desenvolvimento. Avisa no log de subida, sem derrubar.
+ */
+describe('avisoDoEnderecoDaWeb — NR-253', () => {
+  async function comAmbiente(over: Record<string, string | undefined>) {
+    vi.resetModules()
+    vi.unstubAllEnvs()
+    for (const [chave, valor] of Object.entries({ ...AMBIENTE, ...over })) {
+      vi.stubEnv(chave, valor)
+    }
+    return import('./composition.js')
+  }
+
+  it('producao sem WEB_URL avisa que o link do e-mail nao abre', async () => {
+    const { avisoDoEnderecoDaWeb } = await comAmbiente({
+      NODE_ENV: 'production',
+      WEB_URL: undefined,
+    })
+
+    const aviso = avisoDoEnderecoDaWeb()
+    expect(aviso).toMatch(/localhost:3000/)
+    expect(aviso).toMatch(/Defina WEB_URL/)
+  })
+
+  it.each(['http://127.0.0.1:3000', 'http://[::1]:3000'])(
+    'producao com %s tambem avisa',
+    async (WEB_URL) => {
+      const { avisoDoEnderecoDaWeb } = await comAmbiente({ NODE_ENV: 'production', WEB_URL })
+      expect(avisoDoEnderecoDaWeb()).toMatch(/nao abrem/)
+    },
+  )
+
+  it('producao com o endereco publico nao avisa', async () => {
+    const { avisoDoEnderecoDaWeb } = await comAmbiente({
+      NODE_ENV: 'production',
+      WEB_URL: 'https://eibuddy.com.br',
+    })
+    expect(avisoDoEnderecoDaWeb()).toBeUndefined()
+  })
+
+  it.each(['development', 'test'])('%s com localhost e o previsto', async (NODE_ENV) => {
+    const { avisoDoEnderecoDaWeb } = await comAmbiente({ NODE_ENV, WEB_URL: undefined })
+    expect(avisoDoEnderecoDaWeb()).toBeUndefined()
+  })
+})
+
+/**
  * O assistente desliga a rota, nao a api — ADR-0010, FR-001b.
  *
  * Sem `OPENAI_API_KEY` o runtime nao monta. Producao sem `AGENT_HARNESS=1`

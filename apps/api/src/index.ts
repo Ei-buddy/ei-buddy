@@ -2,6 +2,7 @@ import Fastify from 'fastify'
 import {
   motivoDoAgenteIndisponivel,
   assertAuthUsavelEmProducao,
+  avisoDoEnderecoDaWeb,
   buildAgendaDeps,
   buildAgentDeps,
   buildAuthDeps,
@@ -230,6 +231,11 @@ async function main(): Promise<void> {
   /* Antes de tudo: autenticacao de desenvolvimento nao sobe em producao.
      Sincrono e sem I/O, entao vem antes ate da checagem de isolamento. */
   assertAuthUsavelEmProducao()
+
+  /* NR-253: link de e-mail para `localhost` em producao avisa, nao derruba. */
+  const avisoDaWeb = avisoDoEnderecoDaWeb()
+  if (avisoDaWeb !== undefined)
+    app.log.warn({ motivo: avisoDaWeb }, 'endereco da web invalido para e-mail')
 
   await registrarRotas()
 
