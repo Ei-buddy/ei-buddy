@@ -273,6 +273,16 @@ Os valores que não são segredo têm padrão no workflow (o Gmail
 `AVISO_PARCEIRO_EMAIL`. Sem as variáveis de e-mail, produção não envia nada —
 nem redefinir senha, nem o aviso de candidatura de Parceiro.
 
+**O endereço dos links (NR-253).** Os links dos e-mails (nova senha, convite,
+aviso de Parceiro) usam `WEB_URL`. Cada deploy de produção grava
+`WEB_URL='https://eibuddy.com.br'` no `.env.production`; outro endereço vai na
+**variable** `WEB_URL` do Environment. Fora de produção, só a variable grava —
+sem ela, a linha do servidor fica como está. Sem a linha, a api cai no padrão
+de desenvolvimento, e foi assim que o e-mail de nova senha de 01/12 chegou com
+link para `http://localhost:3000`. Se acontecer de novo, a subida da api avisa
+no log (`endereco da web invalido para e-mail`), e o **Diagnostico — VPS**
+mostra.
+
 O clone na VM precisa conseguir `git fetch` sozinho — deploy key de leitura no
 repositório, ou credencial já configurada na máquina.
 

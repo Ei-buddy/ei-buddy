@@ -544,6 +544,33 @@ export function assertAuthUsavelEmProducao(): void {
 }
 
 /**
+ * Por que os links dos e-mails nao abririam — NR-253.
+ *
+ * `WEB_URL` tem `http://localhost:3000` como padrao, que e o certo na maquina
+ * de quem desenvolve. Em producao, o `.env.production` da VPS nao tinha a
+ * linha, e o e-mail de nova senha de 01/12 chegou com o link para
+ * `localhost` — que no celular de quem clica nao e lugar nenhum. O mesmo valia
+ * para o convite e o aviso de candidatura de Parceiro.
+ *
+ * Aviso, e nao recusa de boot: o criterio de `motivoDoAgenteIndisponivel`.
+ * Link quebrado nao vaza nada de ninguem; derrubar a api por ele tiraria venda
+ * e caixa do ar junto. O aviso vai para o log de subida, que o workflow
+ * "Diagnostico — VPS" mostra.
+ */
+export function avisoDoEnderecoDaWeb(): string | undefined {
+  if (env.NODE_ENV !== 'production') return undefined
+
+  const host = new URL(env.WEB_URL).hostname
+  if (host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]') return undefined
+
+  return (
+    `WEB_URL aponta para ${env.WEB_URL} em producao: os links dos e-mails ` +
+    '(nova senha, convite, aviso de Parceiro) nao abrem para quem recebe. ' +
+    'Defina WEB_URL com o endereco publico da web (o deploy grava a de producao).'
+  )
+}
+
+/**
  * Dependencias de cadastro — NR-026.
  *
  * Os tres repositorios sao reais. `companies` e o unico que precisa de
