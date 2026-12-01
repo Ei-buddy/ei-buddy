@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   listarTrilha,
+  listarTrilhaDaPlataforma,
   ROTULO_ACAO,
   ROTULO_CANAL,
   ROTULO_ENTIDADE,
@@ -38,9 +39,22 @@ const TAMANHO_DA_PAGINA = 50
  * O nome sai da primeira linha que voltar, e nao de uma consulta a parte:
  * quem tem trilha aqui tem pelo menos um registro, e o registro ja carrega o
  * nome (inclusive de quem saiu da loja).
+ *
+ * Com `plataforma`, a trilha e de TODAS as lojas (NR-251, DEC-033), e cada
+ * linha diz em qual loja aconteceu.
  */
-export default function TrilhaDaPessoa({ actorId }: { actorId: string }) {
-  const [pagina, setPagina] = useState<PaginaDaTrilha | null>(null)
+type Registro = RegistroDaTrilha & { companyName?: string | null }
+
+export default function TrilhaDaPessoa({
+  actorId,
+  plataforma = false,
+}: {
+  actorId: string
+  plataforma?: boolean
+}) {
+  const [pagina, setPagina] = useState<
+    (Omit<PaginaDaTrilha, 'entries'> & { entries: Registro[] }) | null
+  >(null)
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
 
@@ -54,7 +68,7 @@ export default function TrilhaDaPessoa({ actorId }: { actorId: string }) {
      sincrono no corpo do efeito renderiza em cascata. */
   useEffect(() => {
     void (async () => {
-      const r = await listarTrilha({
+      const filtro = {
         actorId,
         ...(entidade === '' ? {} : { entity: entidade }),
         ...(acao === '' ? {} : { action: acao }),
@@ -64,7 +78,8 @@ export default function TrilhaDaPessoa({ actorId }: { actorId: string }) {
         ...(ate === '' ? {} : { to: new Date(`${ate}T23:59:59.999`).toISOString() }),
         page: paginaAtual,
         pageSize: TAMANHO_DA_PAGINA,
-      })
+      }
+      const r = plataforma ? await listarTrilhaDaPlataforma(filtro) : await listarTrilha(filtro)
       setCarregando(false)
       if (r.ok) {
         setErro(null)
@@ -73,7 +88,7 @@ export default function TrilhaDaPessoa({ actorId }: { actorId: string }) {
         setErro(r.erro)
       }
     })()
-  }, [actorId, entidade, acao, de, ate, paginaAtual])
+  }, [actorId, plataforma, entidade, acao, de, ate, paginaAtual])
 
   /** Toda mudanca de filtro volta para a primeira pagina. */
   function filtrar(aplicar: () => void) {
@@ -88,7 +103,10 @@ export default function TrilhaDaPessoa({ actorId }: { actorId: string }) {
 
   return (
     <>
-      <Link href="/app/auditoria" className={styles.voltar}>
+      <Link
+        href={plataforma ? '/app/plataforma/auditoria' : '/app/auditoria'}
+        className={styles.voltar}
+      >
         <IconArrowLeft size={16} />
         Todas as pessoas
       </Link>
@@ -98,7 +116,7 @@ export default function TrilhaDaPessoa({ actorId }: { actorId: string }) {
         subtitle={
           pagina === null
             ? 'Auditoria'
-            : `${pagina.total} ${pagina.total === 1 ? 'ação registrada' : 'ações registradas'} nesta loja.`
+            : `${pagina.total} ${pagina.total === 1 ? 'ação registrada' : 'ações registradas'} ${plataforma ? 'em todas as lojas' : 'nesta loja'}.`
         }
       />
 
@@ -233,7 +251,7 @@ export default function TrilhaDaPessoa({ actorId }: { actorId: string }) {
  * Sem o nome de quem fez: a tela inteira e de uma pessoa so, e repetir o nome
  * em cada linha seria a poluicao que esta separacao veio resolver.
  */
-function Linha({ registro: r }: { registro: RegistroDaTrilha }) {
+function Linha({ registro: r }: { registro: Registro }) {
   const mudancas = diferencas(r.before, r.after)
 
   return (
@@ -244,6 +262,10 @@ function Linha({ registro: r }: { registro: RegistroDaTrilha }) {
           <strong>{ROTULO_ENTIDADE[r.entity] ?? r.entity}</strong>
         </span>
         <span className={styles.meta}>
+          {/* So na Plataforma: na loja, a loja e sempre a mesma. */}
+          {r.companyName === undefined ? null : (
+            <span className={styles.loja}>{r.companyName ?? 'Loja removida'}</span>
+          )}
           <Badge tone="neutral">{ROTULO_CANAL[r.channel] ?? r.channel}</Badge>
           <time dateTime={r.occurredAt}>{formatDateTime(r.occurredAt)}</time>
         </span>

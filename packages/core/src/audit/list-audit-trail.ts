@@ -22,8 +22,8 @@ import type { AuditQueries } from '../ports/audit-trail.js'
  * dele e o dado contabil, nao o comportamento de quem opera.
  *
  * O Super Admin cai aqui como `owner` (ADR-0007, `PAPEL_AO_ENTRAR`) quando
- * entra numa loja — que e exatamente o caminho previsto para ele ver a trilha,
- * e que exige justificativa registrada.
+ * entra numa loja, com justificativa registrada. A trilha de TODAS as lojas,
+ * sem entrar em nenhuma, e outra porta: `platform-audit.ts` (NR-251, DEC-033).
  */
 
 export type ListAuditTrailDeps = {

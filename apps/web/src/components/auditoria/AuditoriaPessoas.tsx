@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { listarPessoasDaTrilha, type PessoaDaTrilha } from '@/lib/auditoria-api'
+import {
+  listarPessoasDaPlataforma,
+  listarPessoasDaTrilha,
+  type PessoaDaTrilha,
+} from '@/lib/auditoria-api'
 import { formatDateTime } from '@/lib/format'
 import { Card, EmptyState, Input, PageHeader } from '@/components/ui/UI'
 import { IconArrowRight } from '@/components/Icons'
@@ -19,15 +23,21 @@ import styles from './auditoria.module.css'
  * Quem nao existe mais continua na lista, sem nome: `actor_id` nao tem chave
  * estrangeira de proposito, e "o que o funcionario que saiu fez" e uma das
  * perguntas que a trilha existe para responder.
+ *
+ * Com `plataforma`, a mesma tela vale para TODAS as lojas, na secao
+ * Plataforma, so para o Super Admin (NR-251, DEC-033): cada pessoa diz em
+ * quantas lojas agiu, e a trilha dela mostra a loja de cada registro.
  */
-export default function AuditoriaPessoas() {
-  const [pessoas, setPessoas] = useState<PessoaDaTrilha[] | null>(null)
+type Pessoa = PessoaDaTrilha & { companies?: number }
+
+export default function AuditoriaPessoas({ plataforma = false }: { plataforma?: boolean }) {
+  const [pessoas, setPessoas] = useState<Pessoa[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
 
   useEffect(() => {
     void (async () => {
-      const r = await listarPessoasDaTrilha()
+      const r = plataforma ? await listarPessoasDaPlataforma() : await listarPessoasDaTrilha()
       if (r.ok) {
         setErro(null)
         setPessoas(r.dados.actors)
@@ -35,7 +45,9 @@ export default function AuditoriaPessoas() {
         setErro(r.erro)
       }
     })()
-  }, [])
+  }, [plataforma])
+
+  const base = plataforma ? '/app/plataforma/auditoria' : '/app/auditoria'
 
   const termo = busca.trim().toLowerCase()
   const filtradas = (pessoas ?? []).filter(
@@ -46,7 +58,11 @@ export default function AuditoriaPessoas() {
     <>
       <PageHeader
         title="Auditoria"
-        subtitle="Escolha uma pessoa para ver o que ela fez na loja. Nenhum registro pode ser apagado ou editado."
+        subtitle={
+          plataforma
+            ? 'Quem agiu em todas as lojas. Escolha uma pessoa para ver o que ela fez e onde. Nenhum registro pode ser apagado ou editado.'
+            : 'Escolha uma pessoa para ver o que ela fez na loja. Nenhum registro pode ser apagado ou editado.'
+        }
       />
 
       <Card>
@@ -70,7 +86,9 @@ export default function AuditoriaPessoas() {
             title={busca === '' ? 'Nada registrado ainda' : 'Ninguém com esse nome'}
             description={
               busca === ''
-                ? 'Assim que alguém mexer em algo na loja, aparece aqui.'
+                ? plataforma
+                  ? 'Assim que alguém mexer em algo em qualquer loja, aparece aqui.'
+                  : 'Assim que alguém mexer em algo na loja, aparece aqui.'
                 : 'Tente outro termo de busca.'
             }
           />
@@ -78,7 +96,7 @@ export default function AuditoriaPessoas() {
           <ul className={styles.pessoas}>
             {filtradas.map((p) => (
               <li key={p.actorId}>
-                <Link href={`/app/auditoria/${p.actorId}`} className={styles.pessoa}>
+                <Link href={`${base}/${p.actorId}`} className={styles.pessoa}>
                   <span className={styles.pessoaAvatar} aria-hidden="true">
                     {iniciais(p.actorName)}
                   </span>
@@ -87,6 +105,9 @@ export default function AuditoriaPessoas() {
                     <span className={styles.pessoaNome}>{p.actorName ?? 'Usuário removido'}</span>
                     <span className={styles.pessoaDetalhe}>
                       Última ação em {formatDateTime(p.lastActionAt)}
+                      {p.companies === undefined
+                        ? null
+                        : ` · ${p.companies} ${p.companies === 1 ? 'loja' : 'lojas'}`}
                     </span>
                   </span>
 

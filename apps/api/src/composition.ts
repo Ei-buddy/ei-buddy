@@ -112,6 +112,7 @@ import {
   createPlatformAdminAccess,
   createSupportAlertDirectory,
   createSupportInboxRepository,
+  createPlatformAuditQueries,
   createSessionIssuer,
   createSettlementQueries,
   createSettlementTotals,
@@ -411,6 +412,8 @@ export function buildAuthDeps(): AuthRouteDeps {
     platformAdmin: createPlatformAdminAccess(sql),
     /* Chamados vistos pela plataforma — NR-215. */
     supportInbox: createSupportInboxRepository(sql),
+    /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
+    platformAudit: createPlatformAuditQueries(sql),
     /*
      * Candidatura de Parceiro — NR-115, ADR-0013.
      *

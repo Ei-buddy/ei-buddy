@@ -113,3 +113,34 @@ export type PessoaDaTrilha = {
 
 export const listarPessoasDaTrilha = (): Promise<Resultado<{ actors: PessoaDaTrilha[] }>> =>
   pedir('/api/auditoria/pessoas')
+
+/* --- Auditoria da plataforma — NR-251, DEC-033 ------------------------- */
+
+/**
+ * A mesma pessoa, vista em todas as lojas: `companies` diz em quantas ela
+ * agiu. So o Super Admin recebe isto — a api confere, e o banco de novo.
+ */
+export type PessoaDaPlataforma = PessoaDaTrilha & { companies: number }
+
+/** Um registro com a loja onde aconteceu. `companyName` e nulo se a loja sumiu. */
+export type RegistroDaPlataforma = RegistroDaTrilha & {
+  companyId: string
+  companyName: string | null
+}
+
+export type PaginaDaPlataforma = Omit<PaginaDaTrilha, 'entries'> & {
+  entries: RegistroDaPlataforma[]
+}
+
+export const listarPessoasDaPlataforma = (): Promise<Resultado<{ actors: PessoaDaPlataforma[] }>> =>
+  pedir('/api/admin/auditoria/pessoas')
+
+export function listarTrilhaDaPlataforma(
+  filtro: FiltroDaTrilha,
+): Promise<Resultado<PaginaDaPlataforma>> {
+  const params = new URLSearchParams()
+  for (const [chave, valor] of Object.entries(filtro)) {
+    if (valor !== undefined && valor !== '') params.set(chave, String(valor))
+  }
+  return pedir(`/api/admin/auditoria?${params.toString()}`)
+}
