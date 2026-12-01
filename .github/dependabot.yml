@@ -24,6 +24,15 @@ updates:
     groups:
       # Um PR por grupo, nao um por pacote — dependabot barulhento vira ruido
       # ignorado, e ai a atualizacao de seguranca passa despercebida.
+      #
+      # O Mastra vem PRIMEIRO (o pacote cai no primeiro grupo que casa) e com
+      # minor: o adapter `@mastra/fastify` e a CLI `mastra` publicam patch que
+      # exige um MINOR novo do `@mastra/core`. Separados, o patch do adapter
+      # chegava no grupo de producao sem o core e quebrava na carga — foi o
+      # #547 (`toPersistedErrorIdentity` nao existia no core 1.78; NR-249).
+      mastra:
+        patterns: ['@mastra/*', 'mastra']
+        update-types: [minor, patch]
       dev:
         dependency-type: development
         update-types: [minor, patch]
@@ -41,6 +50,11 @@ updates:
       # (`npx expo install --check`). Foram o #332 e o #333.
       - dependency-name: 'react-native-*'
       - dependency-name: '@react-native-async-storage/*'
+      # O preset do Babel tem o numero do SDK (57.x e do Expo 57, 58.x do 58) e
+      # nao casa com `expo-*`. O major veio sozinho no #496 — o preset do 58
+      # compilando um app do 57 —, e a CI ficou verde porque nao compila o app.
+      - dependency-name: babel-preset-expo
+        update-types: [version-update:semver-major]
       # ESLint 10 ainda nao da para adotar, e nao e escolha nossa.
       #
       # O `eslint-config-next` puxa `eslint-plugin-react`, cuja ULTIMA versao
