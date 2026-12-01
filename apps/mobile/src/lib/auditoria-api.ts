@@ -92,3 +92,35 @@ export async function listarTrilha(filtro: {
   )
   return r.ok ? { ok: true, dados: r.dados } : { ok: false, erro: r.message }
 }
+
+/* --- Auditoria da plataforma — NR-251, DEC-033 ------------------------- */
+
+/** A mesma pessoa, vista em todas as lojas: `companies` diz em quantas agiu. */
+export type PessoaDaPlataforma = PessoaDaTrilha & { companies: number }
+
+/** Um registro com a loja onde aconteceu. `companyName` e nulo se a loja sumiu. */
+export type RegistroDaPlataforma = RegistroDaTrilha & {
+  companyId: string
+  companyName: string | null
+}
+
+/** So o Super Admin recebe isto — a api confere, e o banco de novo. */
+export async function listarPessoasDaPlataforma(): Promise<Resultado<PessoaDaPlataforma[]>> {
+  const r = await chamarApi<{ actors: PessoaDaPlataforma[] }>('/admin/auditoria/pessoas')
+  return r.ok ? { ok: true, dados: r.dados.actors } : { ok: false, erro: r.message }
+}
+
+export async function listarTrilhaDaPlataforma(filtro: {
+  actorId: string
+  page: number
+}): Promise<Resultado<{ entries: RegistroDaPlataforma[]; total: number }>> {
+  const query = new URLSearchParams({
+    actorId: filtro.actorId,
+    page: String(filtro.page),
+    pageSize: '30',
+  })
+  const r = await chamarApi<{ entries: RegistroDaPlataforma[]; total: number }>(
+    `/admin/auditoria?${query.toString()}`,
+  )
+  return r.ok ? { ok: true, dados: r.dados } : { ok: false, erro: r.message }
+}

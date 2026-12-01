@@ -134,6 +134,8 @@ export { createPasswordResetTokens } from './password-reset-repository.js'
 export { createUserContacts } from './user-contacts.js'
 export { createPlatformAdminAccess } from './platform-admin-repository.js'
 export { createSupportInboxRepository } from './support-inbox-repository.js'
+/* A trilha de todas as lojas, para o Super Admin — NR-251, DEC-033. */
+export { createPlatformAuditQueries } from './platform-audit-repository.js'
 export { createSupportAlertDirectory } from './support-alert-directory.js'
 export { createConnectionRequests, createSupplierDirectory } from './connection-repository.js'
 /* Conta de Parceiro — NR-115, ADR-0013. */

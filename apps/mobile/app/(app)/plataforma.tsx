@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import AssinaturasDaPlataforma from '@/components/AssinaturasDaPlataforma'
+import AuditoriaDaPlataforma from '@/components/AuditoriaDaPlataforma'
 import Cabecalho from '@/components/Cabecalho'
 import ChamadosDaPlataforma from '@/components/ChamadosDaPlataforma'
 import ConfirmarModal from '@/components/ConfirmarModal'
@@ -42,7 +43,15 @@ import { maskCNPJ, maskPhone } from '@/lib/validation'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
-type Aba = 'empresas' | 'chamados' | 'assinaturas' | 'usuarios' | 'lista' | 'parceiros' | 'email'
+type Aba =
+  | 'empresas'
+  | 'chamados'
+  | 'assinaturas'
+  | 'usuarios'
+  | 'auditoria'
+  | 'lista'
+  | 'parceiros'
+  | 'email'
 
 const ABAS: [Aba, string][] = [
   ['empresas', 'Empresas'],
@@ -51,6 +60,8 @@ const ABAS: [Aba, string][] = [
   /* Quem esta em teste, em dia, atrasado ou restrito — NR-216. */
   ['assinaturas', 'Assinaturas'],
   ['usuarios', 'Usuários'],
+  /* A trilha de todas as lojas — NR-251, DEC-033. */
+  ['auditoria', 'Auditoria'],
   ['lista', 'Lista de espera'],
   ['parceiros', 'Parceiros'],
   ['email', 'E-mail'],
@@ -63,8 +74,8 @@ const MOTIVO_MINIMO = 10
  * Plataforma — area do Super Admin (ADR-0007), a mesma do web.
  *
  * Empresas (entrar numa, com justificativa que vai para a trilha), usuarios e
- * quem e Super Admin, a lista de espera do pre-lancamento e os pedidos de
- * Parceiro. O menu so mostra esta tela a quem e Super Admin, e o servidor
+ * quem e Super Admin, a auditoria de todas as lojas (NR-251), a lista de
+ * espera do pre-lancamento e os pedidos de Parceiro. O menu so mostra esta tela a quem e Super Admin, e o servidor
  * recusa as rotas para quem nao e.
  */
 export default function Plataforma() {
@@ -162,6 +173,8 @@ export default function Plataforma() {
           <AssinaturasDaPlataforma />
         ) : aba === 'usuarios' ? (
           <Usuarios />
+        ) : aba === 'auditoria' ? (
+          <AuditoriaDaPlataforma />
         ) : aba === 'lista' ? (
           <ListaDeEspera />
         ) : aba === 'parceiros' ? (
