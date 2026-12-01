@@ -64,3 +64,6 @@ playwright-report/
 
 # Transcrições da avaliação do Buddy com modelo real (anexar ao PR, não versionar)
 packages/agent/eval/.transcricoes/
+
+# graphify: grafo local do codigo (graphify update .), refeito em menos de um minuto — NR-248
+graphify-out/

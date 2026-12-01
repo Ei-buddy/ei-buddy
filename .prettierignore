@@ -18,3 +18,7 @@ docs/assets/focus-nfse-nacional/*.html
 
 # Ponteiro local do Spec Kit (gitignored).
 .specify
+
+# Skill do graphify (NR-248): o `graphify install --project` reescreve a pasta
+# inteira a cada versao, entao reformatar seria editar a fonte de terceiro.
+.claude/skills/graphify
