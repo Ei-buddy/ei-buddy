@@ -233,6 +233,12 @@ e-mail (`e-mail entregue ao servidor SMTP`, com a resposta dele). Se o servidor
 aceitou e a pessoa não achou o e-mail, ele está no spam. Nenhuma das linhas
 leva o endereço.
 
+**"Abriram um chamado e o e-mail não chegou" (NR-252).** Mesma seção: o aviso
+aparece como `"msg":"aviso de chamado novo"` com o protocolo, quantos Super
+Admins receberam e quantos envios falharam, seguido de um `e-mail entregue ao
+servidor SMTP` por destinatário. Se nenhum Super Admin estiver ativo, ou se o
+aviso não conseguir ler o banco, sai um aviso (`level` 40) com o motivo.
+
 À mão, na própria máquina, é o mesmo caminho:
 
 ```bash

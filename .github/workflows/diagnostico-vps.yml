@@ -161,7 +161,7 @@ jobs:
           for c in naregua-api naregua-worker; do
             titulo "Avisos, erros e e-mails de ${c} (24h, ultimos 60)"
             docker logs --since 24h "$c" 2>&1 \
-              | grep -E '"level":(40|50|60)|"level":"(warn|error|fatal)"|"msg":"(pedido de redefinicao de senha|e-mail entregue ao servidor SMTP)"|^\[email\]' \
+              | grep -E '"level":(40|50|60)|"level":"(warn|error|fatal)"|"msg":"(pedido de redefinicao de senha|e-mail entregue ao servidor SMTP|aviso de chamado novo)"|^\[email\]' \
               | tail -60 | cut -c1-300 || true
           done
 
