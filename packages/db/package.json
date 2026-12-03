@@ -22,7 +22,7 @@
     "@na-regua/env": "workspace:*",
     "@na-regua/fiscal": "workspace:*",
     "@na-regua/money": "workspace:*",
-    "postgres": "^3.4.9"
+    "postgres": "^4.1.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
