@@ -176,6 +176,8 @@ processor Mastra.
 
 Trocar o modelo (tamanho ou provedor que o Mastra roteie) é configuração. Trocar
 o framework reabre a [ADR-0010](../../decisoes/adr/0010-mastra-e-gpt-4o-mini.md).
+CPU, RAM, disco e a fatura por loja estão em
+[`analise-de-infra-do-agente.md`](../analise-de-infra-do-agente.md).
 
 ## Memória
 
