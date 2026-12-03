@@ -16,7 +16,7 @@
     "@na-regua/money": "workspace:*",
     "@na-regua/ui": "workspace:*",
     "@react-three/fiber": "^9.8.2",
-    "framer-motion": "^14.3.0",
+    "framer-motion": "^14.14.0",
     "next": "16.4.6",
     "qrcode": "^1.5.4",
     "react": "19.2.9",
