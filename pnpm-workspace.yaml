@@ -73,6 +73,13 @@ overrides:
   # O teto preserva a correcao de seguranca e para na fronteira do major, que e
   # onde a promessa de compatibilidade acaba — como o override do vite acima.
   js-yaml: '>=4.3.2 <5'
+  # GHSA-37g9-w4hg-h9qr (alta): o `ws` <7.5.14 responde a todo ping com pong
+  # sem limite e esgota a memoria. Chega pelo `react-native` 0.86.2, que pede
+  # `ws ^7.5.10` e estava resolvido em 7.5.13 no lock. O aviso saiu depois do
+  # ultimo PR verde, como o do js-yaml. A 7.5.14 ja atende o `^7.5.10`.
+  # O seletor so pega a linha 7 vulneravel: o `ws` 8 de quem pede 8 fica como
+  # esta, e o teto <8 nao deixa o override trocar de major.
+  'ws@>=7 <7.5.14': '>=7.5.14 <8'
 
 # Excecoes de auditoria — RNF-029. So para aviso SEM versao corrigida
 # alcancavel, e com prazo no comentario da propria linha (`# prazo AAAA-MM-DD`).
