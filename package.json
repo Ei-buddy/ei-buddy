@@ -37,10 +37,10 @@
     "pendencias": "node scripts/pendencias.mjs"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^4.1.12",
     "dependency-cruiser": "^18.9.0",
@@ -48,7 +48,7 @@
     "eslint-config-prettier": "^10.1.9",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.2",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "turbo": "^2.11.13",
     "typescript": "^6.0.3",
