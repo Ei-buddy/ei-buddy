@@ -1,0 +1,99 @@
+name: Debug temporario — rastro do webhook WhatsApp
+
+# Workflow descartavel para investigar um incidente: o Buddy nao respondeu
+# uma mensagem de WhatsApp e os containers estao saudaveis. So LE logs que
+# ja existem (api, worker, caddy), sem filtro por nivel, procurando por
+# qualquer tentativa de POST em /webhooks/whatsapp. Nao apaga, nao reinicia.
+# Sera removido depois da investigacao.
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Maquina a examinar
+        required: true
+        default: production
+        type: choice
+        options: [production, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  rastro:
+    name: Rastro do webhook
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    env:
+      HOST: ${{ secrets.VPS_HOST }}
+      USUARIO: ${{ secrets.VPS_USER }}
+      PORTA: ${{ vars.VPS_SSH_PORT || '22' }}
+      CAMINHO: ${{ vars.VPS_DEPLOY_PATH || '/opt/na-regua' }}
+
+    steps:
+      - name: Entrar na tailnet
+        if: vars.VPS_VIA_TAILSCALE == 'sim'
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Chave de acesso
+        env:
+          CHAVE: ${{ secrets.VPS_SSH_KEY }}
+          FINGERPRINT: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$CHAVE" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$FINGERPRINT" ]; then
+            printf '%s\n' "$FINGERPRINT" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$PORTA" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Procurar o webhook nos logs
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" "CAMINHO='$CAMINHO' bash -s" <<'DIAGNOSTICO'
+          titulo() { printf '\n==> %s\n' "$1"; }
+
+          titulo 'Containers'
+          docker ps -a --format '{{.Names}}  {{.Status}}' 2>/dev/null
+
+          titulo 'Tamanho do log bruto de cada container (nao o --since, o arquivo inteiro)'
+          for c in naregua-api naregua-worker naregua-caddy; do
+            arquivo=$(docker inspect -f '{{.LogPath}}' "$c" 2>/dev/null)
+            tamanho=$(sudo -n du -h "$arquivo" 2>/dev/null | cut -f1)
+            linhas=$(sudo -n wc -l < "$arquivo" 2>/dev/null)
+            echo "${c}  ${tamanho:-?}  ${linhas:-?} linhas"
+          done
+
+          titulo 'Primeira e ultima linha com timestamp de cada log (janela coberta)'
+          for c in naregua-api naregua-worker naregua-caddy; do
+            echo "--- ${c}"
+            docker logs "$c" 2>&1 | head -1 | cut -c1-200
+            docker logs "$c" 2>&1 | tail -1 | cut -c1-200
+          done
+
+          titulo 'TODA mencao a /webhooks/whatsapp no log da api (sem filtro de nivel, log inteiro)'
+          docker logs naregua-api 2>&1 | grep -i 'webhooks/whatsapp' | cut -c1-300 | tail -200
+          echo '(fim; vazio significa nenhuma linha encontrada no log retido)'
+
+          titulo 'TODA mencao a whatsapp no log do worker (log inteiro)'
+          docker logs naregua-worker 2>&1 | grep -i 'whatsapp' | cut -c1-300 | tail -100
+
+          titulo 'Toda mencao a /webhooks no log do caddy (log inteiro, se caddy logar acesso)'
+          docker logs naregua-caddy 2>&1 | grep -i 'webhooks' | cut -c1-300 | tail -100
+          echo '(vazio pode significar so que o Caddy nao loga acesso, nao que nao houve requisicao)'
+
+          titulo 'Erros e avisos do worker, log inteiro (fila whatsapp-send, webhook-process)'
+          docker logs naregua-worker 2>&1 | grep -E '"level":(40|50|60)' | cut -c1-300 | tail -60
+
+          titulo 'Config do Caddy: tem log de acesso?'
+          docker exec naregua-caddy cat /etc/caddy/Caddyfile 2>/dev/null | grep -B2 -A2 -i 'log' || echo 'sem acesso ao Caddyfile ou sem diretiva log'
+          DIAGNOSTICO
+
+      - name: Apagar a chave
+        if: always()
+        run: rm -f ~/.ssh/id_deploy
