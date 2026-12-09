@@ -62,7 +62,7 @@ describe('montarStudio — porteiro', () => {
 
   it('harness off: adapter nao monta e /api/agents e 404', async () => {
     const app = await appComStudio({
-      motivo: 'Harness do assistente desligado em producao (FR-001b).',
+      motivo: 'Studio do assistente desligado em producao (FR-001b).',
       runtime: runtime(),
       directory,
     })

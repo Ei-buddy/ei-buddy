@@ -3,10 +3,12 @@
  * ASSISTENTE — perguntas prontas respondidas com os dados da loja
  * ============================================================================
  *
- * O agente com modelo de linguagem (DEC-007) ainda nao esta ligado. Ate la, a
- * frase e reconhecida aqui por palavra-chave — mas TODA resposta sai das
- * mesmas consultas que as telas usam (historico de vendas, relatorios,
- * catalogo, contas, DRE). Antes, metade das respostas lia `lib/mock-data`: o
+ * Quem responde e o agente (Buddy, ADR-0010), o mesmo do WhatsApp: a
+ * pergunta vai para `POST /api/assistente/mensagens` -> `POST /agent/messages`
+ * com a sessao do lojista (NR-254). Quando a instalacao nao tem modelo
+ * configurado (a api responde 503), a frase e reconhecida aqui por
+ * palavra-chave — e TODA resposta desse caminho sai das mesmas consultas que
+ * as telas usam (historico de vendas, relatorios, catalogo, contas, DRE). Antes, metade das respostas lia `lib/mock-data`: o
  * QA perguntou "ranking dos clientes" e recebeu "Padaria Sol LTDA, 112
  * compras", que nao existia na loja. Numero inventado num assistente
  * financeiro e pior que "nao sei".
@@ -14,15 +16,14 @@
  * Por isso a regra deste arquivo: se a resposta nao sai de uma consulta real,
  * ela diz que nao sabe e aponta a tela — nunca preenche com exemplo.
  *
- * MESMA CONVERSA EM VARIOS CANAIS. `Mensagem` com `canal` e `Contexto`
- * separado do historico existem para que a conversa do app e a do WhatsApp
- * sejam a MESMA thread quando o backend do assistente entrar
- * (POST /assistente/mensagens). Manter a assinatura de `enviarMensagem` faz o
- * backend entrar sem mexer na tela.
+ * O HISTORICO FICA NO SERVIDOR. O agente guarda a conversa por loja e por
+ * pessoa (NR-062) e resolve pronome ("o que ele comprou") com ela. O
+ * `Contexto` daqui so serve ao caminho por palavra-chave.
  *
- * ACAO SEMPRE CONFIRMA. Consulta responde direto; o que grava (cadastrar,
- * baixar titulo, mandar mensagem ao cliente) nao e feito por aqui: a resposta
- * leva para a tela que faz.
+ * ACAO SEMPRE CONFIRMA. Consulta responde direto. O que grava, o agente
+ * propoe e espera o "sim" (NR-061): a tela desenha os botoes, e o clique
+ * manda a resposta como mensagem. No caminho por palavra-chave nada grava: a
+ * resposta leva para a tela que faz.
  */
 
 import {
@@ -79,8 +80,13 @@ export type BlocoResposta =
   | {
       tipo: 'confirmacao'
       pergunta: string
-      /** `abrir_cadastro_cliente`, `cancelar` ou uma rota `/app/...` para abrir. */
+      /**
+       * `abrir_cadastro_cliente`, `cancelar`, uma rota `/app/...` para abrir,
+       * ou `responder:<texto>` — o texto vai ao agente como mensagem.
+       */
       acao: string
+      /** O que o "Agora nao" faz. Ausente = `cancelar`, so na tela. */
+      acaoRecusar?: string
     }
 
 export type Mensagem = {
@@ -141,6 +147,21 @@ const usoDaSessao: RegistroUso[] = []
 
 export function registrarUso(intencao: string, texto: string): void {
   usoDaSessao.push({ intencao, texto, data: new Date().toISOString() })
+}
+
+/**
+ * Se a mensagem pode virar chip de "Voce costuma perguntar" — NR-254.
+ *
+ * Chip e atalho para PERGUNTA. Nao entram:
+ * - a resposta de um botao de proposta ("Sim, pode confirmar.", "Nao,
+ *   cancela."): repetida depois, responderia a uma proposta que ja nao existe;
+ * - a mensagem que gerou proposta: e um pedido de gravacao, nao algo que se
+ *   repete com um toque;
+ * - a que falhou: o chip ensinaria a repetir o erro.
+ */
+export function viraSugestao(intencao: string, origem: 'digitada' | 'botao'): boolean {
+  if (origem === 'botao') return false
+  return intencao !== 'agente:confirmacao' && intencao !== 'agente:falha'
 }
 
 /** Comandos mais repetidos nesta sessao — prototipo do ranking real. */
@@ -1074,12 +1095,126 @@ export async function responder(
   )
 }
 
+/* -------------------------------------------------------------------------- */
+/* Agente                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** Prefixo de acao que vira mensagem ao agente — ver `BlocoResposta`. */
+export const ACAO_RESPONDER = 'responder:'
+
+export const RESPOSTA_SIM = 'Sim, pode confirmar.'
+export const RESPOSTA_NAO = 'Não, cancela.'
+
+/** O que `POST /agent/messages` devolve — `AgentReply` em `@na-regua/contracts`. */
+type RespostaDoAgente = {
+  kind: 'answer' | 'clarify' | 'unknown' | 'confirmation' | 'ignored'
+  text: string
+  confirmationId?: string
+}
+
 /**
- * SUBSTITUIR POR: POST /assistente/mensagens
+ * Como o pedido ao agente terminou.
  *
- * Recebe a pergunta e o contexto corrente e devolve a resposta com o
- * contexto atualizado.
+ * `indisponivel` e so o 503 da api (instalacao sem modelo): ai a tela cai no
+ * caminho por palavra-chave. Qualquer outra falha e mostrada como falha —
+ * responder com outro "cerebro" depois de um erro faria a mesma pergunta ter
+ * duas respostas diferentes conforme o humor da rede.
  */
-export function enviarMensagem(texto: string, contexto: Contexto): Promise<Resposta> {
-  return responder(texto, contexto, FONTES_REAIS, diaLocal(new Date()))
+export type TurnoDoAgente =
+  | { status: 'respondeu'; resposta: RespostaDoAgente }
+  | { status: 'indisponivel' }
+  | { status: 'falhou'; erro: string }
+
+export type EnviarAoAgente = (texto: string) => Promise<TurnoDoAgente>
+
+export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto) => {
+  let resposta: Response
+  try {
+    resposta = await fetch('/api/assistente/mensagens', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ text: texto }),
+    })
+  } catch {
+    return { status: 'falhou', erro: 'Sem conexão. Verifique sua internet.' }
+  }
+
+  if (resposta.status === 503) return { status: 'indisponivel' }
+
+  const corpo = (await resposta.json().catch(() => ({}))) as {
+    error?: { message?: string; fields?: { message?: string }[] }
+  } & Partial<RespostaDoAgente>
+
+  if (!resposta.ok) {
+    const doCampo = corpo.error?.fields?.find((f) => f.message)?.message
+    return {
+      status: 'falhou',
+      erro: doCampo ?? corpo.error?.message ?? 'Não consegui falar com o assistente agora.',
+    }
+  }
+
+  if (typeof corpo.kind !== 'string' || typeof corpo.text !== 'string') {
+    return { status: 'falhou', erro: 'Não consegui ler a resposta do assistente.' }
+  }
+
+  return {
+    status: 'respondeu',
+    resposta: {
+      kind: corpo.kind,
+      text: corpo.text,
+      ...(corpo.confirmationId === undefined ? {} : { confirmationId: corpo.confirmationId }),
+    },
+  }
+}
+
+/** A resposta do agente no formato da tela. */
+export function respostaDoAgente(r: RespostaDoAgente, contexto: Contexto): Resposta {
+  if (r.kind === 'confirmation') {
+    return {
+      texto: r.text,
+      blocos: [
+        {
+          tipo: 'confirmacao',
+          pergunta: 'Confirma?',
+          acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
+          acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+        },
+      ],
+      contexto,
+      intencao: 'agente:confirmacao',
+    }
+  }
+
+  /* `ignored` so acontece quando a api nao achou quem fala — com sessao,
+     nao devia. Balao vazio seria pior que dizer o que houve. */
+  const texto =
+    r.kind === 'ignored' || r.text.trim() === ''
+      ? 'Não consegui responder agora. Tenta de novo em instantes?'
+      : r.text
+
+  return { texto, blocos: [], contexto, intencao: `agente:${r.kind}` }
+}
+
+/**
+ * Pergunta ao agente; sem modelo na instalacao, responde por palavra-chave.
+ *
+ * Devolve a resposta com o contexto atualizado. O contexto so muda no
+ * caminho por palavra-chave: o do agente fica no servidor.
+ */
+export async function enviarMensagem(
+  texto: string,
+  contexto: Contexto,
+  agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
+  fontes: FontesDoAssistente = FONTES_REAIS,
+): Promise<Resposta> {
+  const turno = await agente(texto)
+
+  if (turno.status === 'respondeu') return respostaDoAgente(turno.resposta, contexto)
+
+  if (turno.status === 'falhou') {
+    return { texto: turno.erro, blocos: [], contexto, intencao: 'agente:falha' }
+  }
+
+  return responder(texto, contexto, fontes, diaLocal(new Date()))
 }
