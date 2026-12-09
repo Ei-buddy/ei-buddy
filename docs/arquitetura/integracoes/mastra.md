@@ -85,19 +85,21 @@ contracts (Zod)  ──→  createTool (Mastra)  → consulta executa core; grav
                  ──→  rota HTTP            → mesmo schema
 ```
 
-O processo que serve só monta o brain quando `OPENAI_API_KEY` existe e o
-porteiro está aberto; a chave vai na configuração do modelo
+O processo que serve só monta o brain quando `OPENAI_API_KEY` existe; a chave vai na configuração do modelo
 (`{ id: AGENT_MODEL, apiKey }`), não em `process.env`. A CI não chama a
 OpenAI: os testes usam o `MastraLanguageModelV2Mock` do próprio Mastra no
 `Agent` real. A avaliação com o modelo real é `pnpm --filter @na-regua/agent eval`.
 
-| Ambiente     | Chave    | `AGENT_HARNESS` | Runtime |
-| ------------ | -------- | --------------- | ------- |
-| Não produção | presente | irrelevante     | Mastra  |
-| Não produção | ausente  | irrelevante     | Ausente |
-| Produção     | presente | `1`             | Mastra  |
-| Produção     | presente | desligado       | Ausente |
-| Produção     | ausente  | qualquer        | Ausente |
+| Ambiente     | Chave    | `AGENT_HARNESS` | Runtime (web e WhatsApp) | Studio  |
+| ------------ | -------- | --------------- | ------------------------ | ------- |
+| Não produção | presente | irrelevante     | Mastra                   | Monta   |
+| Não produção | ausente  | irrelevante     | Ausente                  | Ausente |
+| Produção     | presente | `1`             | Mastra                   | Monta   |
+| Produção     | presente | desligado       | Mastra                   | Ausente |
+| Produção     | ausente  | qualquer        | Ausente                  | Ausente |
+
+Até a NR-254 a linha "produção, chave, harness desligado" deixava o runtime
+ausente, e com ele o agente do webhook do WhatsApp.
 
 ## Catálogo
 
@@ -111,14 +113,14 @@ Contrato: [`buddy-runtime.md`](../../../specs/013-buddy-conversa-natural/contrac
 | Aceite   | `accept_proposal`, `cancel_proposal`                                                                                                                                                                                                                                                       | Só com pendente; trava antes de gravar       |
 | Recusa   | `refuse_certificate`, `refuse_banking`, `refuse_invoice_command`, `refuse_delete_account_or_contact`                                                                                                                                                                                       | Devolve a regra; o modelo redige             |
 
-## Harness (NR-060)
+## Canal app e harness (NR-060, NR-254)
 
-`POST /agent/messages` é canal de **desenvolvedor**, não produto do lojista.
-A sessão é de **fixture** (criar usuário/empresa de teste, popular dados,
-autenticar); `companyId` nunca vem no body. Serve em não-produção; em staging,
-`AGENT_HARNESS=1`. Produção: `POST /agent/messages` desligado até NR-113;
-o Studio (NR-121) é só harness de engenharia e **não** monta o adapter.
-Sem chave, o mesmo endpoint responde 503 mesmo com a flag. Teto de IA:
+`POST /agent/messages` é o canal `app`: a tela **Assistente** da web chama a
+rota pelo BFF (`POST /api/assistente/mensagens`) com a sessão do lojista
+(NR-254). `companyId`, papel e situação da assinatura vêm da sessão, nunca do
+body. Sem chave a rota responde 503, e a tela cai nas perguntas prontas por
+palavra-chave. O Studio (NR-121) segue harness de engenharia: em produção só
+monta com `AGENT_HARNESS=1` (`motivoDoStudioIndisponivel`). Teto de IA:
 `AGENT_MONTHLY_BUDGET_CENTS` (degradação avisada; não executa tool que muta
 valor). A CI prova o laço com o modelo dublê do Mastra, sem OpenAI:
 [quickstart](../../../specs/010-assistente-sempre-openai/quickstart.md).
@@ -169,7 +171,7 @@ processor Mastra.
 | Variável                     | Valor inicial                        | Notas                                                              |
 | ---------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
 | `AGENT_MODEL`                | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe  |
-| `AGENT_HARNESS`              | ausente                              | `1` libera HTTP + Studio em produção (staging). Mesmo porteiro     |
+| `AGENT_HARNESS`              | ausente                              | `1` libera o Studio em produção (staging). Não toca web/WhatsApp   |
 | `AGENT_STUDIO_PRESETS`       | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default     |
 | `AGENT_MONTHLY_BUDGET_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês (RNF-073)                               |
 | `OPENAI_API_KEY`             | vazia no parse                       | Opcional para a API subir; obrigatória só para o assistente montar |
