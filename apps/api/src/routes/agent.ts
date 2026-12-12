@@ -7,13 +7,13 @@ import { validate } from '../plugins/validate.js'
 import type { RotulosDoOperador } from '../rotulos-do-operador.js'
 
 /**
- * Canal HTTP do assistente — NR-060, FR-001b, sem WhatsApp.
+ * Canal HTTP do assistente — NR-060, NR-254.
  *
- * Harness de engenharia: a mesma `processMessage` do webhook futuro. O
- * contexto vem da sessao autenticada da fixture (`channel: 'app'`), nunca de
- * `companyId` no body (schema strict so aceita `text` e `image`). Nao e canal de
- * produto do lojista nesta fatia. Sem `OPENAI_API_KEY`, ou em producao sem
- * `AGENT_HARNESS=1`, a rota responde 503 `UNAVAILABLE` e o processo segue.
+ * E o canal `app`: a tela de assistente da web chama esta rota pelo BFF, com a
+ * sessao do lojista. A mesma `processMessage` do webhook do WhatsApp. O
+ * contexto (loja, papel, assinatura) vem da sessao autenticada, nunca de
+ * `companyId` no body (schema strict so aceita `text` e `image`). Sem
+ * `OPENAI_API_KEY` a rota responde 503 `UNAVAILABLE` e o processo segue.
  */
 
 export type AgentRouteDeps = {
@@ -24,10 +24,8 @@ export type AgentRouteDeps = {
   }) => Promise<RotulosDoOperador>
 }
 
-const MENSAGEM_HARNESS_DESLIGADO =
-  'Assistente indisponivel: harness de engenharia desligado (FR-001b). ' +
-  'Use sessao de fixture em nao-producao, ou AGENT_HARNESS=1 em staging. ' +
-  'Nenhum usuario final do produto usa este canal.'
+const MENSAGEM_ASSISTENTE_DESLIGADO =
+  'Assistente indisponivel: o modelo nao esta configurado nesta instalacao.'
 
 export function registerAgentRoutes(
   app: FastifyInstance,
@@ -48,7 +46,7 @@ export function registerAgentRoutes(
         reply.code(503).send({
           error: {
             code: 'UNAVAILABLE',
-            message: motivo ?? MENSAGEM_HARNESS_DESLIGADO,
+            message: motivo ?? MENSAGEM_ASSISTENTE_DESLIGADO,
           },
         }),
     )

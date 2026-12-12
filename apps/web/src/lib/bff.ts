@@ -38,6 +38,8 @@ export type OpcoesDeEncaminhamento = {
   readonly okStatus?: number
   /** Cabecalhos extras. Ver `chamarApi`. */
   readonly headers?: Record<string, string>
+  /** Teto de espera proprio. Ver `chamarApi`; diga no handler por que precisa. */
+  readonly timeoutMs?: number
 }
 
 export async function encaminhar(
@@ -52,6 +54,7 @@ export async function encaminhar(
     body: opcoes.body,
     token,
     headers: opcoes.headers,
+    ...(opcoes.timeoutMs === undefined ? {} : { timeoutMs: opcoes.timeoutMs }),
   })
 
   const status = opcoes.okStatus ?? r.status

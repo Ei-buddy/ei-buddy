@@ -1,6 +1,7 @@
 import Fastify from 'fastify'
 import {
   motivoDoAgenteIndisponivel,
+  motivoDoStudioIndisponivel,
   assertAuthUsavelEmProducao,
   avisoDoEnderecoDaWeb,
   buildAgendaDeps,
@@ -197,8 +198,10 @@ async function registrarRotas(): Promise<void> {
   registerAgentRoutes(app, agentDeps, motivoDoAgente)
   const whatsappDeps = buildWhatsAppWebhookDeps(agentDeps)
   registerWhatsAppWebhookRoutes(app, whatsappDeps)
+  /* O Studio tem porteiro proprio (FR-001b): o assistente do lojista, na web
+     e no WhatsApp, nao depende dele. */
   await montarStudio(app, {
-    motivo: motivoDoAgente,
+    motivo: motivoDoStudioIndisponivel(),
     runtime: agentDeps?.runtime ?? null,
     directory: agentDeps?.studioDirectory ?? null,
   })

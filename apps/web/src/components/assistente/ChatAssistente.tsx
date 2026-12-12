@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
+  ACAO_RESPONDER,
   CONTEXTO_VAZIO,
   comandosMaisUsados,
   enviarMensagem,
   registrarUso,
+  viraSugestao,
   type Contexto,
   type Mensagem,
 } from '@/lib/assistente-api'
@@ -74,7 +76,7 @@ export default function ChatAssistente() {
     caixa.scrollTo({ top: caixa.scrollHeight, behavior: 'smooth' })
   }, [mensagens, pensando])
 
-  async function perguntar(texto: string) {
+  async function perguntar(texto: string, origem: 'digitada' | 'botao' = 'digitada') {
     const limpo = texto.trim()
     if (!limpo || pensando) return
 
@@ -90,12 +92,12 @@ export default function ChatAssistente() {
     setEntrada('')
     setPensando(true)
 
-    /* SUBSTITUIR POR: POST /assistente/mensagens — o contexto vai junto
-       para o servidor resolver pronome ("o que ele comprou"). */
+    /* O agente responde (NR-254); sem modelo na instalacao, a palavra-chave.
+       O contexto so serve a esse segundo caminho — o agente guarda o dele. */
     const r = await enviarMensagem(limpo, contexto)
 
     /* SUBSTITUIR POR: POST /assistente/uso */
-    registrarUso(r.intencao, limpo)
+    if (viraSugestao(r.intencao, origem)) registrarUso(r.intencao, limpo)
 
     setContexto(r.contexto)
     setMensagens((atual) => [
@@ -113,6 +115,12 @@ export default function ChatAssistente() {
   }
 
   function executarAcao(acao: string) {
+    /* Sim/nao de uma proposta do agente: vai como mensagem, igual ao
+       WhatsApp, e e o agente quem grava ou desiste. */
+    if (acao.startsWith(ACAO_RESPONDER)) {
+      void perguntar(acao.slice(ACAO_RESPONDER.length), 'botao')
+      return
+    }
     if (acao === 'cancelar') {
       setToast('Tudo bem, não fiz nada.')
       return
@@ -126,7 +134,7 @@ export default function ChatAssistente() {
       router.push(acao)
       return
     }
-    setToast('Esta ação entra quando o assistente estiver ligado ao backend.')
+    setToast('Não reconheci esta ação.')
   }
 
   const sugeridos = comandosMaisUsados(3)
@@ -271,12 +279,12 @@ export default function ChatAssistente() {
             void perguntar(entrada)
           }}
         >
-          {/* Anexo e audio espelham o uso no WhatsApp. A captura real entra
-              com o backend — hoje avisam que ainda nao processam. */}
+          {/* Anexo e audio espelham o uso no WhatsApp. O agente ainda pede
+              texto para foto (FRASE_PEDIDO_DE_TEXTO), entao avisam aqui. */}
           <button
             type="button"
             className={styles.entradaBotao}
-            onClick={() => setToast('Envio de foto entra junto com o backend do assistente.')}
+            onClick={() => setToast('Por enquanto o assistente entende só texto.')}
             aria-label="Anexar foto"
           >
             <IconClipe />
@@ -302,7 +310,7 @@ export default function ChatAssistente() {
           <button
             type="button"
             className={styles.entradaBotao}
-            onClick={() => setToast('Gravação de áudio entra junto com o backend do assistente.')}
+            onClick={() => setToast('Por enquanto o assistente entende só texto.')}
             aria-label="Gravar áudio"
           >
             <IconMicrofone />

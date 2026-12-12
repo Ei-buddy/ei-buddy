@@ -315,12 +315,13 @@ describe('avisoDoEnderecoDaWeb — NR-253', () => {
 })
 
 /**
- * O assistente desliga a rota, nao a api — ADR-0010, FR-001b.
+ * O assistente desliga a rota, nao a api — ADR-0010, NR-254.
  *
- * Sem `OPENAI_API_KEY` o runtime nao monta. Producao sem `AGENT_HARNESS=1`
- * continua desligada mesmo com a chave. Nenhum destes casos derruba o processo.
+ * So a `OPENAI_API_KEY` decide o assistente do lojista (web e WhatsApp).
+ * `AGENT_HARNESS` e o porteiro do Studio, de engenharia (FR-001b). Nenhum
+ * destes casos derruba o processo.
  */
-describe('motivoDoAgenteIndisponivel — chave e harness', () => {
+describe('motivoDoAgenteIndisponivel e motivoDoStudioIndisponivel', () => {
   async function comAmbiente(over: Record<string, string>) {
     vi.resetModules()
     vi.unstubAllEnvs()
@@ -360,41 +361,55 @@ describe('motivoDoAgenteIndisponivel — chave e harness', () => {
     expect(await buildAgentDeps()).toBeNull()
   })
 
+  /* O defeito da NR-254: o harness desligado tirava o agente do WhatsApp. */
   it.each([
     ['ausente', undefined],
     ['vazio', ''],
     ['zero', '0'],
-  ] as const)('producao com chave e harness %s continua no porteiro', async (_rotulo, harness) => {
-    const over: Record<string, string> = {
-      NODE_ENV: 'production',
-      OPENAI_API_KEY: 'sk-de-teste',
-    }
-    if (harness !== undefined) over.AGENT_HARNESS = harness
-    const { motivoDoAgenteIndisponivel, buildAgentDeps } = await comAmbiente(over)
-    expect(motivoDoAgenteIndisponivel()).toMatch(/Harness do assistente desligado/)
-    expect(motivoDoAgenteIndisponivel()).not.toMatch(/AGENT_PROVIDER/)
-    expect(await buildAgentDeps()).toBeNull()
-  })
+  ] as const)(
+    'producao com chave e harness %s serve o assistente, mas nao o Studio',
+    async (_rotulo, harness) => {
+      const over: Record<string, string> = {
+        NODE_ENV: 'production',
+        OPENAI_API_KEY: 'sk-de-teste',
+      }
+      if (harness !== undefined) over.AGENT_HARNESS = harness
+      const { motivoDoAgenteIndisponivel, motivoDoStudioIndisponivel } = await comAmbiente(over)
+      expect(motivoDoAgenteIndisponivel()).toBeUndefined()
+      expect(motivoDoStudioIndisponivel()).toMatch(/Studio do assistente desligado/)
+    },
+  )
 
-  it('producao com harness ligado e sem chave cita a chave, nao um modo falso', async () => {
-    const { motivoDoAgenteIndisponivel, buildAgentDeps } = await comAmbiente({
-      NODE_ENV: 'production',
-      AGENT_HARNESS: '1',
-      OPENAI_API_KEY: '',
-    })
+  it('producao com harness ligado e sem chave cita a chave, nos dois porteiros', async () => {
+    const { motivoDoAgenteIndisponivel, motivoDoStudioIndisponivel, buildAgentDeps } =
+      await comAmbiente({
+        NODE_ENV: 'production',
+        AGENT_HARNESS: '1',
+        OPENAI_API_KEY: '',
+      })
     expect(() => motivoDoAgenteIndisponivel()).not.toThrow()
     expect(motivoDoAgenteIndisponivel()).toMatch(/OPENAI_API_KEY/)
     expect(motivoDoAgenteIndisponivel()).not.toMatch(/AGENT_PROVIDER=fake/)
+    expect(motivoDoStudioIndisponivel()).toMatch(/OPENAI_API_KEY/)
     expect(await buildAgentDeps()).toBeNull()
   })
 
-  it('producao com harness e chave libera o assistente', async () => {
-    const { motivoDoAgenteIndisponivel } = await comAmbiente({
+  it('producao com harness e chave libera o assistente e o Studio', async () => {
+    const { motivoDoAgenteIndisponivel, motivoDoStudioIndisponivel } = await comAmbiente({
       NODE_ENV: 'production',
       OPENAI_API_KEY: 'sk-de-teste',
       AGENT_HARNESS: '1',
     })
     expect(motivoDoAgenteIndisponivel()).toBeUndefined()
+    expect(motivoDoStudioIndisponivel()).toBeUndefined()
+  })
+
+  it.each(['development', 'test'])('%s com chave libera o Studio sem harness', async (NODE_ENV) => {
+    const { motivoDoStudioIndisponivel } = await comAmbiente({
+      NODE_ENV,
+      OPENAI_API_KEY: 'sk-de-teste',
+    })
+    expect(motivoDoStudioIndisponivel()).toBeUndefined()
   })
 })
 describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
@@ -416,6 +431,17 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
         model: { id: 'openai/gpt-6-luna', apiKey: 'sk-de-teste' },
       }),
     )
+  })
+
+  it('producao com chave e sem AGENT_HARNESS monta o brain, sem presets do Studio', async () => {
+    const { buildAgentDeps } = await carregar({
+      NODE_ENV: 'production',
+      OPENAI_API_KEY: 'sk-de-teste',
+    })
+    const deps = await buildAgentDeps()
+    expect(deps).not.toBeNull()
+    expect(typeof deps?.runtime.brain.conversar).toBe('function')
+    expect(deps?.studioDirectory).toBeUndefined()
   })
 
   it('producao com AGENT_HARNESS=1 e chave tambem monta o brain', async () => {

@@ -273,14 +273,14 @@ chave por ambiente.
 
 Quase nada além do que a ADR-0015 já lista.
 
-| Item                 | Exigência                                                                                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Processo             | o `api` que já está no Compose. Sem serviço novo                                                                  |
-| Saída HTTPS          | `api.openai.com` (e a Graph API da Meta, que o canal já exige)                                                    |
-| Segredo              | `OPENAI_API_KEY` no `.env.production`, fora do git. Sem a chave a API sobe e o assistente responde indisponível   |
-| Porteiro de produção | `AGENT_HARNESS` **não** liga o agente do lojista. Liga o harness HTTP e o Studio. Produção do lojista é o webhook |
-| Relógio              | o mês do teto e o “hoje” do prompt usam `America/Sao_Paulo`                                                       |
-| Disco                | os ~5 GB de `messages` no pico das 1.000 lojas cabem no volume do Postgres                                        |
+| Item                 | Exigência                                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Processo             | o `api` que já está no Compose. Sem serviço novo                                                                |
+| Saída HTTPS          | `api.openai.com` (e a Graph API da Meta, que o canal já exige)                                                  |
+| Segredo              | `OPENAI_API_KEY` no `.env.production`, fora do git. Sem a chave a API sobe e o assistente responde indisponível |
+| Porteiro de produção | Só a chave liga o agente do lojista (web e WhatsApp). `AGENT_HARNESS` liga só o Studio (NR-254)                 |
+| Relógio              | o mês do teto e o “hoje” do prompt usam `America/Sao_Paulo`                                                     |
+| Disco                | os ~5 GB de `messages` no pico das 1.000 lojas cabem no volume do Postgres                                      |
 
 Não entra no compose de produção: Studio, `mastra dev`, porta 4111, MinIO por
 causa do agente, extensão `pgvector`.

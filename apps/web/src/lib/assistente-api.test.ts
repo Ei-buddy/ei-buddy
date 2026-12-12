@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ACAO_RESPONDER,
   CONTEXTO_VAZIO,
+  RESPOSTA_NAO,
+  RESPOSTA_SIM,
+  enviarMensagem,
   responder,
   resumoDasCompras,
+  viraSugestao,
+  type EnviarAoAgente,
   type FontesDoAssistente,
 } from './assistente-api'
 
@@ -367,5 +373,116 @@ describe('resumo das compras do cliente', () => {
     expect(resumoDasCompras(7)).toBe('com 7 compras')
     /* A lista do cliente vem com no maximo 20 vendas. */
     expect(resumoDasCompras(20)).toBe('com 20 compras ou mais')
+  })
+})
+
+/**
+ * O agente responde na web — NR-254.
+ *
+ * O caminho por palavra-chave so entra quando a instalacao nao tem modelo
+ * (503). Falha de rede ou erro da api aparece como falha, e nao como uma
+ * resposta de outro "cerebro".
+ */
+describe('enviarMensagem — agente primeiro', () => {
+  const agenteQue =
+    (turno: Awaited<ReturnType<EnviarAoAgente>>): EnviarAoAgente =>
+    async () =>
+      turno
+
+  it('devolve o texto do agente, sem blocos, e nao mexe no contexto', async () => {
+    const r = await enviarMensagem(
+      'quanto vendi hoje?',
+      CONTEXTO_VAZIO,
+      agenteQue({ status: 'respondeu', resposta: { kind: 'answer', text: 'Hoje: R$ 120,00.' } }),
+      fontes({}),
+    )
+    expect(r.texto).toBe('Hoje: R$ 120,00.')
+    expect(r.blocos).toEqual([])
+    expect(r.contexto).toBe(CONTEXTO_VAZIO)
+    expect(r.intencao).toBe('agente:answer')
+  })
+
+  it('proposta do agente vira sim/nao que voltam como mensagem', async () => {
+    const r = await enviarMensagem(
+      'cadastra o cliente Joao',
+      CONTEXTO_VAZIO,
+      agenteQue({
+        status: 'respondeu',
+        resposta: { kind: 'confirmation', text: 'Cadastro o Joao?', confirmationId: 'c-1' },
+      }),
+      fontes({}),
+    )
+    expect(r.texto).toBe('Cadastro o Joao?')
+    expect(r.blocos).toEqual([
+      {
+        tipo: 'confirmacao',
+        pergunta: 'Confirma?',
+        acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
+        acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+      },
+    ])
+  })
+
+  it('resposta ignorada nao vira balao vazio', async () => {
+    const r = await enviarMensagem(
+      'oi',
+      CONTEXTO_VAZIO,
+      agenteQue({ status: 'respondeu', resposta: { kind: 'ignored', text: '' } }),
+      fontes({}),
+    )
+    expect(r.texto).not.toBe('')
+  })
+
+  it('falha da api aparece como falha, sem cair na palavra-chave', async () => {
+    let consultou = false
+    const r = await enviarMensagem(
+      'quanto vendi hoje?',
+      CONTEXTO_VAZIO,
+      agenteQue({ status: 'falhou', erro: 'Sem conexão. Verifique sua internet.' }),
+      fontes({
+        historico: async () => {
+          consultou = true
+          return { ok: false as const, erro: 'x' }
+        },
+      }),
+    )
+    expect(r.texto).toBe('Sem conexão. Verifique sua internet.')
+    expect(r.intencao).toBe('agente:falha')
+    expect(consultou).toBe(false)
+  })
+
+  it('instalacao sem modelo (503) responde pela palavra-chave', async () => {
+    const r = await enviarMensagem(
+      'bom dia, tudo bem?',
+      CONTEXTO_VAZIO,
+      agenteQue({ status: 'indisponivel' }),
+      fontes({}),
+    )
+    expect(r.intencao).not.toMatch(/^agente:/)
+  })
+})
+
+/**
+ * Chip de sugestao e atalho para pergunta — NR-254.
+ *
+ * No teste no navegador, "Sim, pode confirmar." e o pedido de cadastro
+ * viraram chips: um toque depois responderia a proposta que ja nao existe.
+ */
+describe('viraSugestao', () => {
+  it('pergunta digitada e respondida vira sugestao', () => {
+    expect(viraSugestao('agente:answer', 'digitada')).toBe(true)
+    expect(viraSugestao('faturamento-hoje', 'digitada')).toBe(true)
+  })
+
+  it('resposta de botao de proposta nao vira', () => {
+    expect(viraSugestao('agente:answer', 'botao')).toBe(false)
+  })
+
+  it('mensagem que gerou proposta nao vira', () => {
+    expect(viraSugestao('agente:confirmacao', 'digitada')).toBe(false)
+  })
+
+  it('mensagem que falhou nao vira', () => {
+    expect(viraSugestao('agente:falha', 'digitada')).toBe(false)
   })
 })
