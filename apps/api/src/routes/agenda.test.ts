@@ -1,7 +1,7 @@
 import type { AppointmentOutput } from '@na-regua/contracts'
 import type { AppointmentRepository, NewAppointment, ReminderScheduler } from '@na-regua/core'
 import Fastify, { type FastifyInstance } from 'fastify'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerErrorHandler } from '../plugins/error-handler.js'
 import type { AuthenticatedPrincipal } from '../plugins/execution-context.js'
 import { registerRateLimit } from '../plugins/rate-limit.js'
@@ -111,11 +111,23 @@ async function buildApp(principal: AuthenticatedPrincipal | null = PRINCIPAL) {
 
 let app: FastifyInstance
 
-afterEach(async () => {
-  await app?.close()
+/**
+ * Relogio congelado na vespera de `AMANHA`: lembrete so e agendado para o
+ * futuro, e uma data fixa vira passado (e o teste quebra) quando o calendario
+ * a alcanca.
+ */
+const HOJE = '2026-12-09T12:00:00.000Z'
+const AMANHA = '2026-12-10T14:00:00.000Z'
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(HOJE))
 })
 
-const AMANHA = '2026-12-10T14:00:00.000Z'
+afterEach(async () => {
+  vi.useRealTimers()
+  await app?.close()
+})
 
 const marcar = (a: FastifyInstance, body: Record<string, unknown>) =>
   a.inject({ method: 'POST', url: '/agenda', payload: body })
