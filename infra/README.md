@@ -319,7 +319,13 @@ endereços do Caddy, que por padrão são os de produção:
 ```bash
 SITE_WEB=http://<nome-da-vm>.<tailnet>.ts.net   # http:// = sem pedir certificado
 SITE_API=http://:8081                           # api não exposta na dev, por ora
+CADDY_PORTA_HTTPS=127.0.0.1:8443                # 443 é do Funnel do Tailscale
 ```
+
+O Funnel (`tailscale funnel status`) escuta em `100.x:443` para o webhook do
+WhatsApp. Com o padrão `443:443` o caddy tenta `0.0.0.0:443`, e quem subir
+depois falha (`address already in use`). Na dev o site é `http://`, então o 443
+do caddy não serve para nada e fica só no loopback.
 
 **A primeira subida numa máquina nova é à mão**, como foi na produção. O
 `deploy.sh` roda `db:migrate`, que cria o schema `identidade` (Better Auth) sem
