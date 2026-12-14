@@ -1329,14 +1329,16 @@ export function buildContasDeps(): ContasDeps {
 }
 
 /**
- * Por que o assistente nao pode ser servido — ADR-0010, FR-001b, NR-060.
+ * Por que o assistente nao pode ser servido — ADR-0010, NR-060, NR-254.
  *
  * Devolve o motivo, ou `undefined` quando da para servir. Repare no que ela
- * NAO faz: derrubar o processo. Quem chama desliga so a rota do assistente.
+ * NAO faz: derrubar o processo. Quem chama desliga so o assistente.
  *
- * Producao sem `AGENT_HARNESS=1` continua desligada, mesmo com chave.
- * Sem `OPENAI_API_KEY` o assistente nao monta em ambiente nenhum. O unico
- * runtime servido e o Mastra.
+ * So a chave decide. O assistente do lojista (web e WhatsApp) e produto: com
+ * `OPENAI_API_KEY` ele monta em qualquer ambiente. `AGENT_HARNESS` NAO entra
+ * aqui — ate a NR-254 entrava, e o webhook do WhatsApp em producao ficava sem
+ * agente mesmo com chave e Meta configuradas. O porteiro de engenharia (Studio)
+ * e o `motivoDoStudioIndisponivel`.
  *
  * Recusa de boot fica para falha de SEGURANCA, onde servir seria ativamente
  * nocivo: RLS furada (vaza linha de outra loja) e `AUTH_PROVIDER=fake`
@@ -1344,18 +1346,31 @@ export function buildContasDeps(): ContasDeps {
  * ninguem — derrubava venda, financeiro e estoque junto por tabela.
  */
 export function motivoDoAgenteIndisponivel(): string | undefined {
-  if (env.NODE_ENV === 'production' && !env.AGENT_HARNESS) {
-    return (
-      'Harness do assistente desligado em producao (FR-001b). ' +
-      'Defina AGENT_HARNESS=1 so para staging de engenharia, ' +
-      'ou aguarde o canal real (NR-113 / NR-121).'
-    )
-  }
-
   if (env.OPENAI_API_KEY === undefined) {
     return (
       'OPENAI_API_KEY ausente: o assistente fica indisponivel e o restante da API segue. ' +
       'Defina a chave para montar o modelo (ADR-0010).'
+    )
+  }
+
+  return undefined
+}
+
+/**
+ * Por que o Mastra Studio nao pode ser servido — FR-001b, NR-121.
+ *
+ * O Studio e ferramenta de ENGENHARIA: escolhe a loja por preset de fixture,
+ * sem sessao de lojista. Em producao ele so sobe com `AGENT_HARNESS=1`
+ * (staging). Fora de producao, basta o assistente estar de pe.
+ */
+export function motivoDoStudioIndisponivel(): string | undefined {
+  const doAgente = motivoDoAgenteIndisponivel()
+  if (doAgente !== undefined) return doAgente
+
+  if (env.NODE_ENV === 'production' && !env.AGENT_HARNESS) {
+    return (
+      'Studio do assistente desligado em producao (FR-001b). ' +
+      'Defina AGENT_HARNESS=1 so para staging de engenharia.'
     )
   }
 
@@ -1377,10 +1392,10 @@ function modeloDoAgente(): CreateBuddyBrainOptions['model'] {
 /**
  * Runtime do assistente — NR-060, ADR-0010, FR-001b.
  *
- * Canal de engenharia: `POST /agent/messages` com sessao autenticada da
- * fixture (owner de teste criado pelo desenvolvedor). `companyId` vem do
- * contexto da sessao, nunca do body. Producao sem `AGENT_HARNESS=1` nao
- * monta runtime. Confirmacoes vao para `createConfirmationStore` (Postgres);
+ * Canal do app: `POST /agent/messages` com a sessao autenticada do lojista
+ * (a tela de assistente da web, NR-254). `companyId`, papel e situacao da
+ * assinatura vem do contexto da sessao, nunca do body. O mesmo runtime vai
+ * para o webhook do WhatsApp. Confirmacoes vao para `createConfirmationStore` (Postgres);
  * historico para `createConversationStore` (NR-062). `InMemoryConfirmations`
  * e `InMemoryConversationStore` ficam so no teste unitario do agente.
  */
@@ -1666,7 +1681,10 @@ export async function buildAgentDeps(): Promise<AgentComposition | null> {
   if (motivoDoAgenteIndisponivel() !== undefined) return null
 
   const useCases = buildAgentUseCases()
-  const studioDirectory = tentarDiretorioStudio()
+  /* Presets de fixture so quando o Studio pode subir: em producao sem
+     harness eles nao tem uso, e o aviso de "presets ausentes" seria ruido. */
+  const studioDirectory =
+    motivoDoStudioIndisponivel() === undefined ? tentarDiretorioStudio() : undefined
   const sql = getClient(env.DATABASE_URL)
   const users = createUserDirectory(sql)
   const companies = createCompanyRepository(sql)

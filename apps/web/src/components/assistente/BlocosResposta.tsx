@@ -93,7 +93,11 @@ export default function BlocosResposta({
                   <Button size="sm" onClick={() => onAcao(bloco.acao)}>
                     Confirmar
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => onAcao('cancelar')}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onAcao(bloco.acaoRecusar ?? 'cancelar')}
+                  >
                     Agora não
                   </Button>
                 </div>

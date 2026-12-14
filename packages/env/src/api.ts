@@ -110,10 +110,10 @@ export const apiEnvSchema = baseEnvSchema.extend({
   /**
    * Porteiro do harness (FR-001b / NR-060).
    *
-   * `1` libera `POST /agent/messages` quando `NODE_ENV=production` (staging
-   * com env proximo de prod). Ausente, vazio ou `0` = desligado em producao.
-   * Nao-producao nao precisa desta flag. Sem a chave o assistente nao monta
-   * em ambiente nenhum. O canal nao e produto do lojista nesta fatia.
+   * `1` libera o Mastra Studio quando `NODE_ENV=production` (staging com env
+   * proximo de prod). Ausente, vazio ou `0` = Studio desligado em producao.
+   * Nao-producao nao precisa desta flag. NAO decide o assistente do lojista
+   * (web e WhatsApp): esse monta so com a chave — NR-254.
    */
   AGENT_HARNESS: z.preprocess((v) => {
     if (v === undefined || v === '' || v === '0') return false

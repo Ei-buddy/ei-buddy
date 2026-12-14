@@ -103,7 +103,7 @@ describe('POST /agent/messages', () => {
     await app.close()
   })
 
-  it('recusa companyId no body — tenant vem so da sessao da fixture', async () => {
+  it('recusa companyId no body — tenant vem so da sessao', async () => {
     const app = buildApp()
     const res = await enviar(app, { text: 'quanto vendi hoje?', companyId: 'outra-loja' })
     expect(res.statusCode).toBe(400)
@@ -232,23 +232,21 @@ describe('POST /agent/messages sem runtime', () => {
     const corpo = JSON.parse(res.body) as { error: { code: string; message: string } }
     expect(corpo.error.code).toBe('UNAVAILABLE')
     expect(corpo.error.message).toMatch(/indisponivel/i)
-    expect(corpo.error.message).toMatch(/harness/i)
-    expect(corpo.error.message).toMatch(/fixture/i)
+    /* A tela da web mostra a recusa: nada de jargao de engenharia nela. */
+    expect(corpo.error.message).not.toMatch(/harness|fixture|AGENT_HARNESS/i)
     await app.close()
   })
 
-  it('propaga o motivo de harness off em prod (FR-001b)', async () => {
+  it('propaga o motivo que a composicao deu', async () => {
     const app = buildAppSemRuntime(
-      'Harness do assistente desligado em producao (FR-001b). ' +
-        'Defina AGENT_HARNESS=1 so para staging de engenharia.',
+      'OPENAI_API_KEY ausente: o assistente fica indisponivel e o restante da API segue.',
     )
     const res = await enviar(app, { text: 'quanto vendi hoje?' })
 
     expect(res.statusCode).toBe(503)
     const corpo = JSON.parse(res.body) as { error: { code: string; message: string } }
     expect(corpo.error.code).toBe('UNAVAILABLE')
-    expect(corpo.error.message).toMatch(/FR-001b/)
-    expect(corpo.error.message).toMatch(/AGENT_HARNESS=1/)
+    expect(corpo.error.message).toMatch(/OPENAI_API_KEY/)
     await app.close()
   })
 })
