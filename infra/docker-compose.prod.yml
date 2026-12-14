@@ -169,7 +169,9 @@ services:
       SITE_API: ${SITE_API:-api.eibuddy.com.br}
     ports:
       - '80:80'
-      - '443:443'
+      # Na VM de dev o Funnel do Tailscale ja ocupa 100.x:443 (webhook do
+      # WhatsApp); la o infra/.env tira o 443 do caddy do ar. Ver infra/README.md.
+      - '${CADDY_PORTA_HTTPS:-443}:443'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
