@@ -55,7 +55,13 @@ COPY . .
 
 WORKDIR /app/apps/web
 
-RUN pnpm build
+# Sem a conferencia de dependencias do pnpm 11 antes do script — NR-256. O
+# install acima ja e `--frozen-lockfile`. Quando o checkout da maquina deixa
+# os manifestos mais novos que a camada do install em cache (um rollback e um
+# deploy de volta bastam), o pnpm reinstala antes do `next build`, sem o
+# `--store-dir` de cima, quer apagar o node_modules e aborta sem TTY
+# (ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY) — deploy da dev em 14/12.
+RUN pnpm --config.verify-deps-before-run=false build
 
 # A imagem que roda leva so o servidor standalone do Next e os arquivos que ele
 # carrega (~65 MB), e nao o node_modules do build (~2 GB) — NR-238. Na VPS,
