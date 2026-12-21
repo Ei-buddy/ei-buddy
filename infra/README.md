@@ -241,6 +241,19 @@ que está no ar e não grava nada; o protocolo começa com `TESTE-`. O resumo do
 job diz quantos Super Admin receberam e se algum envio falhou. Depois, confira a
 caixa de entrada e o spam de cada um.
 
+Quando falha, o job já diz a causa (NR-259):
+
+- **"Senha do e-mail recusada"**: o Gmail respondeu `535 Username and Password
+not accepted`. A senha de app em `SMTP_PASSWORD` foi revogada ou trocada.
+  Gere uma senha de app nova na conta do remetente (Conta Google → Segurança →
+  Senhas de app; exige verificação em duas etapas), troque o secret
+  `SMTP_PASSWORD` do Environment e rode o deploy. Isso derruba **todo** e-mail
+  do servidor, inclusive o de nova senha.
+- **"Sem SMTP"**: o servidor está em modo log, porque falta o secret.
+
+Até a NR-259, o envio engolia o erro e o aviso contava "0 falhas" com os três
+envios recusados. Foi assim que o teste de 21/12 em produção passou verde.
+
 **Contagens sem dado pessoal (NR-258).** O **Diagnostico — VPS** mostra também o
 `FISCAL_AMBIENTE` em uso e, dos últimos 30 dias, as notas por situação (NFC-e/NF-e
 e NFS-e), os chamados abertos, quantos Super Admin recebem o aviso e as

@@ -78,12 +78,21 @@ jobs:
           falhas=$(printf '%s' "$resumo" | sed -E 's/.*"falhas":([0-9]+).*/\1/')
           aceitos=$(grep -cF '"msg":"e-mail entregue ao servidor SMTP"' saida.txt || true)
           echo "Destinatarios: $destinatarios · falhas: $falhas · aceitos pelo SMTP: $aceitos"
+          # O motivo da recusa, sem endereco (o envio ja o registra assim).
+          motivo=$(grep -F '"msg":"envio de e-mail falhou"' saida.txt | tail -1 \
+            | sed -E 's/.*"motivo":"([^"]*)".*/\1/' | cut -c1-240 || true)
           if [ "$falhas" != "0" ]; then
-            echo "::error title=Envio com falha::$falhas de $destinatarios e-mails falharam. O motivo esta nas linhas acima."
+            if grep -qF 'provedor de e-mail nao configurado' saida.txt; then
+              echo "::error title=Sem SMTP::Nenhum dos $destinatarios e-mails saiu: o servidor esta em modo log. Falta o secret SMTP_PASSWORD no Environment; depois dele, rode o deploy de novo."
+            elif printf '%s' "$motivo" | grep -qE '535|BadCredentials|Username and Password'; then
+              echo "::error title=Senha do e-mail recusada::O Gmail recusou o login ($falhas de $destinatarios envios). A senha de app em SMTP_PASSWORD nao vale mais: gere uma nova senha de app na conta do remetente, troque o secret SMTP_PASSWORD do Environment e rode o deploy de novo."
+            else
+              echo "::error title=Envio com falha::$falhas de $destinatarios e-mails falharam. Motivo: ${motivo:-veja as linhas acima}"
+            fi
             exit 1
           fi
           if [ "$aceitos" = "0" ]; then
-            echo "::warning title=Sem SMTP::Nenhum e-mail foi entregue ao servidor SMTP: o envio esta em modo log (sem SMTP_PASSWORD no Environment)."
+            echo "::warning title=Sem SMTP::Nenhum e-mail foi entregue ao servidor SMTP: o envio esta em modo log (fora de producao, ou sem SMTP_PASSWORD no Environment)."
           fi
           echo "::notice title=Aviso enviado::$destinatarios Super Admin(s). Confira a caixa de entrada e o spam de cada um."
 
