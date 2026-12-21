@@ -233,6 +233,20 @@ e-mail (`e-mail entregue ao servidor SMTP`, com a resposta dele). Se o servidor
 aceitou e a pessoa não achou o e-mail, ele está no spam. Nenhuma das linhas
 leva o endereço.
 
+**Testar o aviso de chamado sem abrir chamado (NR-258).** O workflow
+**Testar aviso de chamado — VPS** manda o e-mail de "chamado novo" para todos os
+Super Admin, pelo mesmo caminho do chamado de verdade: os mesmos destinatários
+(`platform_alert_recipients`) e o mesmo SMTP. Ele roda dentro do container da api
+que está no ar e não grava nada; o protocolo começa com `TESTE-`. O resumo do
+job diz quantos Super Admin receberam e se algum envio falhou. Depois, confira a
+caixa de entrada e o spam de cada um.
+
+**Contagens sem dado pessoal (NR-258).** O **Diagnostico — VPS** mostra também o
+`FISCAL_AMBIENTE` em uso e, dos últimos 30 dias, as notas por situação (NFC-e/NF-e
+e NFS-e), os chamados abertos, quantos Super Admin recebem o aviso e as
+assinaturas por situação. São só números: nenhuma linha leva nome, e-mail,
+documento ou valor.
+
 **"Abriram um chamado e o e-mail não chegou" (NR-252).** Mesma seção: o aviso
 aparece como `"msg":"aviso de chamado novo"` com o protocolo, quantos Super
 Admins receberam e quantos envios falharam, seguido de um `e-mail entregue ao

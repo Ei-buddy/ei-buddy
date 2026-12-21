@@ -196,6 +196,30 @@ jobs:
           titulo 'Maiores pastas (ate 2 niveis, mesmo disco)'
           du -xh --max-depth=2 /home /var /opt 2>/dev/null | sort -rh | head -15
 
+          # NR-258. O que o sistema registrou, em NUMEROS: nenhuma linha com nome,
+          # e-mail, documento ou valor. Responde "a nota de homologacao saiu?",
+          # "quantos Super Admin recebem o aviso de chamado?" e "em que ambiente
+          # a emissao esta?" sem ninguem abrir o banco. So le (SELECT).
+          titulo 'Emissao fiscal, chamados e assinaturas (30 dias, so contagens)'
+          grep -E '^FISCAL_(AMBIENTE|PROVIDER)=' "$CAMINHO/.env.production" 2>/dev/null | tr -d "'\"" \
+            || echo 'FISCAL_AMBIENTE nao encontrado no .env.production'
+          docker exec -i naregua-postgres sh -c 'psql -X -q -A -F " | " -P footer=off -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' 2>&1 | head -40 || echo 'sem acesso ao banco'
+          SELECT 'notas (NFC-e/NF-e)' AS o_que, kind || ' · ' || status AS situacao, count(*) AS quantas
+            FROM invoices WHERE created_at > now() - interval '30 days' GROUP BY kind, status
+          UNION ALL
+          SELECT 'NFS-e', status, count(*)
+            FROM service_invoices WHERE created_at > now() - interval '30 days' GROUP BY status
+          UNION ALL
+          SELECT 'chamados abertos', '30 dias', count(*)
+            FROM support_tickets WHERE created_at > now() - interval '30 days'
+          UNION ALL
+          SELECT 'Super Admin que recebem o aviso', 'ativos', count(*)
+            FROM platform_alert_recipients()
+          UNION ALL
+          SELECT 'assinaturas', status, count(*) FROM subscriptions GROUP BY status
+          ORDER BY 1, 2;
+          SQL
+
           titulo 'Repositorio no servidor'
           cd "$CAMINHO" 2>/dev/null && git --no-pager log -1 --format='%h %s' && git status --short | head -10
           DIAGNOSTICO
