@@ -1,4 +1,5 @@
-import type { EmailSender, EmailTester } from '@na-regua/core'
+import type { EmailSender } from '@na-regua/core'
+import type { EnvioDeEmail } from './envio-de-email.js'
 import nodemailer from 'nodemailer'
 import { motivoDoErro } from './motivo-do-erro.js'
 
@@ -23,6 +24,10 @@ import { motivoDoErro } from './motivo-do-erro.js'
  * o e-mail existe e 200 quando nao existe — e aa diferenca de resposta e
  * exatamente o que aquela regra existe para esconder. Entao a falha vira log
  * de aviso, com o motivo, e o token gravado simplesmente expira sozinho.
+ *
+ * Quem PRECISA saber da falha usa `enviarOuFalhar` (NR-259): o aviso de
+ * chamado contava "0 falhas" com o Gmail recusando a senha nos tres envios,
+ * porque `send` engolia o erro antes de ele chegar ao `allSettled`.
  */
 
 export type ConfiguracaoSmtp = {
@@ -34,7 +39,7 @@ export type ConfiguracaoSmtp = {
   readonly password?: string | undefined
 }
 
-export function criarEmailSmtp(config: ConfiguracaoSmtp): EmailSender & EmailTester {
+export function criarEmailSmtp(config: ConfiguracaoSmtp): EnvioDeEmail {
   const transporte = nodemailer.createTransport({
     host: config.host,
     port: config.port,
@@ -57,6 +62,49 @@ export function criarEmailSmtp(config: ConfiguracaoSmtp): EmailSender & EmailTes
       ? {}
       : { auth: { user: config.user, pass: config.password ?? '' } }),
   })
+
+  const enviar: EmailSender['send'] = async (mensagem) => {
+    const envio = await transporte.sendMail({
+      from: config.from,
+      to: mensagem.to,
+      subject: mensagem.subject,
+      text: mensagem.text,
+    })
+    /*
+     * O ACEITE do servidor tambem vai para o log — NR-250. Sem ele, o envio
+     * que deu certo e o que nunca aconteceu eram o mesmo silencio, e "nao
+     * chegou" nao dava para separar de "caiu no spam". Contagens e a
+     * resposta SMTP ("250 2.0.0 OK ..."), nunca os enderecos: mesmo motivo
+     * do aviso de falha abaixo.
+     */
+    console.info(
+      JSON.stringify({
+        level: 30,
+        msg: 'e-mail entregue ao servidor SMTP',
+        assunto: mensagem.subject,
+        aceitos: envio.accepted.length,
+        recusados: envio.rejected.length,
+        resposta: envio.response,
+      }),
+    )
+  }
+
+  /*
+   * O DESTINATARIO nao entra no log. Ver o comentario do adapter de log: o
+   * corpo carrega o link de redefinicao, e aqui basta saber que o envio falhou
+   * e por que — o endereco nao ajuda a diagnosticar e vaza quem pediu para
+   * trocar a senha.
+   */
+  const registrarFalha = (assunto: string, erro: unknown): void => {
+    console.warn(
+      JSON.stringify({
+        level: 40,
+        msg: 'envio de e-mail falhou',
+        assunto,
+        motivo: motivoDoErro(erro),
+      }),
+    )
+  }
 
   return {
     mode: 'smtp',
@@ -86,44 +134,18 @@ export function criarEmailSmtp(config: ConfiguracaoSmtp): EmailSender & EmailTes
 
     send: async (mensagem) => {
       try {
-        const envio = await transporte.sendMail({
-          from: config.from,
-          to: mensagem.to,
-          subject: mensagem.subject,
-          text: mensagem.text,
-        })
-        /*
-         * O ACEITE do servidor tambem vai para o log — NR-250. Sem ele, o envio
-         * que deu certo e o que nunca aconteceu eram o mesmo silencio, e "nao
-         * chegou" nao dava para separar de "caiu no spam". Contagens e a
-         * resposta SMTP ("250 2.0.0 OK ..."), nunca os enderecos: mesmo motivo
-         * do aviso de falha abaixo.
-         */
-        console.info(
-          JSON.stringify({
-            level: 30,
-            msg: 'e-mail entregue ao servidor SMTP',
-            assunto: mensagem.subject,
-            aceitos: envio.accepted.length,
-            recusados: envio.rejected.length,
-            resposta: envio.response,
-          }),
-        )
+        await enviar(mensagem)
       } catch (erro) {
-        /*
-         * O DESTINATARIO nao entra no log. Ver o comentario do adapter de log:
-         * o corpo carrega o link de redefinicao, e aqui basta saber que o envio
-         * falhou e por que — o endereco nao ajuda a diagnosticar e vaza quem
-         * pediu para trocar a senha.
-         */
-        console.warn(
-          JSON.stringify({
-            level: 40,
-            msg: 'envio de e-mail falhou — o token expira sozinho',
-            assunto: mensagem.subject,
-            motivo: motivoDoErro(erro),
-          }),
-        )
+        registrarFalha(mensagem.subject, erro)
+      }
+    },
+
+    enviarOuFalhar: async (mensagem) => {
+      try {
+        await enviar(mensagem)
+      } catch (erro) {
+        registrarFalha(mensagem.subject, erro)
+        throw erro
       }
     },
   }

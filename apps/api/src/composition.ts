@@ -60,8 +60,6 @@ import type { OrcamentosDeps } from './routes/orcamentos.js'
 import type { CaixaDeps } from './routes/caixa.js'
 import type { ComprasDeps } from './routes/compras.js'
 import type {
-  EmailSender,
-  EmailTester,
   IdentityAccountEditor,
   IdentityPhoneChanger,
   IdentityProvider,
@@ -183,6 +181,7 @@ import type { CustosVariaveisDeps } from './routes/custos-variaveis.js'
 import type { ContasBancariasDeps } from './routes/contas-bancarias.js'
 import type { WaitlistRouteDeps } from './routes/waitlist.js'
 import type { WebhookRouteDeps } from './routes/webhooks.js'
+import type { EnvioDeEmail } from './envio-de-email.js'
 import type { WhatsAppWebhookRouteDeps } from './routes/whatsapp-webhook.js'
 import type { CadastroDeFornecedoresDeps } from './routes/cadastro-fornecedores.js'
 import type { TaxasDeRecebimentoDeps } from './routes/taxas-de-recebimento.js'
@@ -676,13 +675,13 @@ function comAvisoDeParceiro(): { partnerAlert?: PartnerApplicationAlert } {
  * teste do Super Admin — achado do QA: ninguem via que o servidor estava sem
  * SMTP, e os e-mails so iam para o log.
  */
-let envioDeEmail: (EmailSender & EmailTester) | undefined
+let envioDeEmail: EnvioDeEmail | undefined
 
 export function modoDoEmail(): 'smtp' | 'log' {
   return montarEnvioDeEmail().mode
 }
 
-function montarEnvioDeEmail(): EmailSender & EmailTester {
+function montarEnvioDeEmail(): EnvioDeEmail {
   envioDeEmail ??= criarEnvioDeEmail()
   return envioDeEmail
 }
@@ -746,7 +745,7 @@ function montarAvisosAoCandidato(): PartnerApplicantNotice {
   }
 }
 
-function criarEnvioDeEmail(): EmailSender & EmailTester {
+function criarEnvioDeEmail(): EnvioDeEmail {
   const producao = env.NODE_ENV === 'production'
 
   if (env.EMAIL_PROVIDER !== 'smtp') return criarEmailEmLog(producao)
@@ -1035,7 +1034,8 @@ export function buildSuporteDeps(): SuporteDeps {
     quemEscreve: async (ctx) => (await users.findById(ctx.userId))?.name ?? 'Lojista',
     /* Chamado novo avisa todos os Super Admins por e-mail — DEC-029. */
     alerta: criarAvisoDeChamado({
-      email: montarEnvioDeEmail(),
+      /* O envio que LANCA: o aviso conta as falhas, e `send` as engolia (NR-259). */
+      email: { send: montarEnvioDeEmail().enviarOuFalhar },
       diretorio: createSupportAlertDirectory(sql),
       webUrl: env.WEB_URL,
     }),
