@@ -30,3 +30,88 @@
   max-width: 480px;
   margin-bottom: 16px;
 }
+
+/* Planos e cupom — NR-075. */
+.planos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.plano {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-lg);
+  background: var(--app-field);
+  color: var(--app-text);
+}
+
+.planoAtual {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 1px var(--app-accent);
+}
+
+.planoNome {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.planoPreco {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.planoPreco small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--app-muted);
+}
+
+.planoDescricao {
+  font-size: 13px;
+  color: var(--app-muted);
+}
+
+.planoCupom {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-accent);
+}
+
+.planoMarca {
+  margin-top: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-accent);
+}
+
+.plano :global(button) {
+  margin-top: auto;
+}
+
+.cupom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.aviso {
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--app-muted);
+}
+
+.erro {
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--app-danger);
+}

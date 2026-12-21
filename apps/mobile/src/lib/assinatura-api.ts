@@ -222,3 +222,88 @@ export function dataQueImporta(e: {
       return null
   }
 }
+
+/* ------------------------------------------------------------------------
+ * Planos e fatura da mensalidade — NR-063, NR-075
+ *
+ * O app MOSTRA os planos, o plano da loja e a fatura em aberto; escolher o
+ * plano e pagar ficam no site (a tela explica por que). Os precos vem do
+ * servidor, e o teste confere os tipos daqui contra o contrato.
+ * ---------------------------------------------------------------------- */
+
+export type CodigoDoPlano = 'completo' | 'uma-nota' | 'sem-nota'
+
+export type Plano = {
+  code: CodigoDoPlano
+  name: string
+  monthlyPriceCents: number
+  description: string
+}
+
+export type PaginaDePlanos = {
+  /** A cobranca esta ligada neste servidor? */
+  available: boolean
+  plans: Plano[]
+  subscription: Assinatura | null
+}
+
+export type SituacaoDaFatura = 'pending' | 'overdue' | 'paid' | 'cancelled'
+
+export type Fatura = {
+  invoiceId: string
+  amountCents: number
+  dueDate: string
+  status: SituacaoDaFatura
+  pix: { payload: string; qrCodePng: string; expiresAt: string | null } | null
+}
+
+export async function carregarPlanos(): Promise<
+  { ok: true; dados: PaginaDePlanos } | { ok: false; erro: string }
+> {
+  const r = await chamarApi<PaginaDePlanos>('/assinatura/planos')
+  return r.ok ? { ok: true, dados: r.dados } : { ok: false, erro: r.message }
+}
+
+/**
+ * A fatura em aberto. Erro de leitura vira `null` com o motivo: a tela segue
+ * mostrando os planos mesmo quando o provedor de cobranca nao responde.
+ */
+export async function carregarFatura(): Promise<
+  { ok: true; dados: Fatura | null } | { ok: false; erro: string }
+> {
+  const r = await chamarApi<{ invoice: Fatura | null }>('/assinatura/fatura')
+  return r.ok ? { ok: true, dados: r.dados.invoice } : { ok: false, erro: r.message }
+}
+
+/** "R$ 89,00" a partir de centavos. */
+export function reaisDeCentavos(centavos: number): string {
+  return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+/** O nome do plano da loja, ou nulo enquanto ela nao escolheu (ainda no teste). */
+export function planoDaLoja(pagina: PaginaDePlanos): Plano | null {
+  const a = pagina.subscription
+  if (a === null || a.nextDueDate === null) return null
+  return pagina.plans.find((p) => p.code === a.planCode) ?? null
+}
+
+/** Como a fatura aparece: valor, vencimento e o que fazer. */
+export function resumoDaFatura(f: Fatura): { titulo: string; detalhe: string; tom: Tom } {
+  const valor = reaisDeCentavos(f.amountCents)
+  const vencimento = formatDate(f.dueDate)
+  if (f.status === 'overdue') {
+    return {
+      titulo: `${valor} · venceu em ${vencimento}`,
+      detalhe: 'Pague pelo site para não perder o acesso depois da tolerância.',
+      tom: 'warning',
+    }
+  }
+  if (f.status === 'paid') {
+    return { titulo: `${valor} · paga`, detalhe: `Vencimento em ${vencimento}.`, tom: 'positive' }
+  }
+  return {
+    titulo: `${valor} · vence em ${vencimento}`,
+    detalhe: 'O pagamento por Pix é feito no site.',
+    tom: 'neutral',
+  }
+}

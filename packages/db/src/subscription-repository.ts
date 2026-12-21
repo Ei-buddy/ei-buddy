@@ -125,5 +125,69 @@ export function createSubscriptionRepository(sql: Sql): SubscriptionRepository {
         `,
       )
     },
+
+    providerSubscriptionIdOf: async (companyId) => {
+      const [linha] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<{ provider_subscription_id: string | null }[]>`
+          SELECT provider_subscription_id
+            FROM subscriptions
+           WHERE company_id = ${companyId}
+             AND deleted_at IS NULL
+        `,
+      )
+      return linha?.provider_subscription_id ?? null
+    },
+
+    /*
+     * O plano escolhido e a recorrencia criada — NR-063. O ESTADO nao muda
+     * aqui: assinar nao e pagar, e quem ativa e o pagamento confirmado.
+     */
+    linkToProvider: async (entry) => {
+      await withTenant(
+        sql,
+        entry.companyId,
+        (tx) => tx`
+          UPDATE subscriptions
+             SET plan_code = ${entry.planCode},
+                 provider_subscription_id = ${entry.providerSubscriptionId},
+                 provider_status = ${entry.providerStatus},
+                 next_due_date = ${entry.nextDueDate},
+                 coupon_id = ${entry.couponId},
+                 updated_at = ${entry.updatedAt}
+           WHERE company_id = ${entry.companyId}
+             AND deleted_at IS NULL
+        `,
+      )
+    },
+
+    changePlan: async (entry) => {
+      await withTenant(
+        sql,
+        entry.companyId,
+        (tx) => tx`
+          UPDATE subscriptions
+             SET plan_code = ${entry.planCode},
+                 updated_at = ${entry.updatedAt}
+           WHERE company_id = ${entry.companyId}
+             AND deleted_at IS NULL
+        `,
+      )
+    },
+
+    setNextDueDate: async (entry) => {
+      await withTenant(
+        sql,
+        entry.companyId,
+        (tx) => tx`
+          UPDATE subscriptions
+             SET next_due_date = ${entry.nextDueDate},
+                 updated_at = ${entry.updatedAt}
+           WHERE company_id = ${entry.companyId}
+             AND deleted_at IS NULL
+        `,
+      )
+    },
   }
 }

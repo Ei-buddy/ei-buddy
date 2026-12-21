@@ -169,7 +169,7 @@ import {
 } from '@na-regua/fiscal'
 import { garantirGatilhoNfsen } from './gatilho-da-nfse.js'
 import type { FocusWebhookDeps } from './routes/focus-webhook.js'
-import { criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
+import { createFakeSubscriptionProvider, criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
 import { criarGatewayAsaas } from '@na-regua/payments'
 import type { InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
 import type { CadastroDeps } from './routes/cadastro.js'
@@ -374,6 +374,7 @@ export function buildSaleDeps(): SaleRouteDeps {
  */
 export function buildAuthDeps(): AuthRouteDeps {
   const sql = getClient(env.DATABASE_URL)
+  const inicioDoTeste = montarTesteDoCadastro()
 
   /*
    * A MESMA instancia serve de `provider` e de `registrar`.
@@ -441,6 +442,10 @@ export function buildAuthDeps(): AuthRouteDeps {
     /* Cupom de indicacao — RF-114. `signup()` grava o vinculo, e
        `GET /cupons/:codigo` confere o codigo enquanto a pessoa digita. */
     coupons: createCouponRepository(sql),
+
+    /* Periodo de teste da loja que nasce no cadastro — RF-110, NR-063. Sem os
+       prazos configurados, o cadastro segue sem assinatura, como antes. */
+    ...(inicioDoTeste === undefined ? {} : { assinatura: inicioDoTeste }),
 
     /*
      * Recuperar senha — NR-014. O link no banco, a senha no provedor de
@@ -948,7 +953,68 @@ export function buildEstoqueDeps(): EstoqueDeps {
  * por fora (suporte, migracao) tem de aparecer do mesmo jeito.
  */
 export function buildAssinaturaDeps(): AssinaturaDeps {
-  return { subscriptions: createSubscriptionRepository(getClient(env.DATABASE_URL)) }
+  const sql = getClient(env.DATABASE_URL)
+  const subscriptions = createSubscriptionRepository(sql)
+  const cobranca = montarCobrancaDaAssinatura()
+  return cobranca === undefined
+    ? { subscriptions }
+    : {
+        subscriptions,
+        cobranca: {
+          subscriptions,
+          provider: cobranca.provider,
+          companies: createCompanyRepository(sql),
+          coupons: createCouponRepository(sql),
+          politica: cobranca.politica,
+        },
+      }
+}
+
+/**
+ * O periodo de teste que o CADASTRO abre — NR-063.
+ *
+ * So quando a mensalidade PODE ser paga: prazos configurados sem o Asaas em
+ * producao dariam um teste que termina em acesso restrito sem fatura nenhuma
+ * para pagar. Sem cobranca, a loja nasce sem assinatura ("liberado").
+ */
+export function montarTesteDoCadastro() {
+  return montarCobrancaDaAssinatura() === undefined ? undefined : montarInicioDoTeste()
+}
+
+/**
+ * Quem cobra a mensalidade — NR-063.
+ *
+ * - Com a chave da conta-pai (`ASAAS_API_KEY`): o Asaas, no ambiente de
+ *   `ASAAS_AMBIENTE`.
+ * - Sem a chave e FORA de producao: o provedor falso, em memoria, para a tela
+ *   de planos e o Pix serem testaveis no desenvolvimento e na CI.
+ * - Sem a chave EM producao: ninguem. "Assinar" responde 503 com o motivo, e
+ *   nenhuma loja e cobrada por um provedor de mentira.
+ *
+ * Os prazos (QST-002) sao condicao para as tres: sem eles a maquina de
+ * estados nao sabe o que fazer com a fatura que vence.
+ */
+let provedorFalsoDaAssinatura: ReturnType<typeof createFakeSubscriptionProvider> | undefined
+function montarCobrancaDaAssinatura() {
+  const inicio = montarInicioDoTeste()
+  if (inicio === undefined) return undefined
+  if (env.ASAAS_API_KEY !== undefined) {
+    return {
+      politica: inicio.politica,
+      provider: criarProvedorDeAssinaturaAsaas({
+        ambiente: ambienteDoAsaas(),
+        apiKey: env.ASAAS_API_KEY,
+        ...(env.ASAAS_WEBHOOK_AUTH_TOKEN === undefined
+          ? {}
+          : { webhookAuthToken: env.ASAAS_WEBHOOK_AUTH_TOKEN }),
+      }),
+    }
+  }
+  if (env.NODE_ENV === 'production') return undefined
+  /* Um por processo: o falso guarda as faturas em memoria, e criar um por
+     pedido esqueceria a assinatura entre "Assinar" e "Pagar". */
+  provedorFalsoDaAssinatura ??= createFakeSubscriptionProvider()
+  return { politica: inicio.politica, provider: provedorFalsoDaAssinatura }
 }
 
 /**

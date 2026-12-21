@@ -155,4 +155,49 @@ describe.skipIf(!DATABASE_URL)('assinatura — NR-063', () => {
        para outra. */
     expect(await repo().findByCompany(empresaB)).toBeUndefined()
   })
+
+  it('assinar grava plano, recorrencia e vencimento — sem mudar o estado (NR-063)', async () => {
+    await repo().startTrial({
+      companyId: empresaA,
+      planCode: 'completo',
+      trialEndsAt: FIM,
+      createdAt: EM,
+    })
+    expect(await repo().providerSubscriptionIdOf(empresaA)).toBeNull()
+
+    await repo().linkToProvider({
+      companyId: empresaA,
+      planCode: 'uma-nota',
+      providerSubscriptionId: `sub_${empresaA}`,
+      providerStatus: 'ACTIVE',
+      nextDueDate: '2026-10-03',
+      couponId: null,
+      updatedAt: EM,
+    })
+
+    const gravada = await repo().findByCompany(empresaA)
+    /* Assinar nao e pagar: continua em teste. */
+    expect([gravada?.status, gravada?.planCode, gravada?.nextDueDate]).toEqual([
+      'trial',
+      'uma-nota',
+      '2026-10-03',
+    ])
+    expect(await repo().providerSubscriptionIdOf(empresaA)).toBe(`sub_${empresaA}`)
+    /* A recorrencia de uma loja nao se le pela outra. */
+    expect(await repo().providerSubscriptionIdOf(empresaB)).toBeNull()
+  })
+
+  it('troca de plano e vencimento novo ficam gravados', async () => {
+    await repo().startTrial({
+      companyId: empresaA,
+      planCode: 'completo',
+      trialEndsAt: FIM,
+      createdAt: EM,
+    })
+    await repo().changePlan({ companyId: empresaA, planCode: 'sem-nota', updatedAt: EM })
+    await repo().setNextDueDate({ companyId: empresaA, nextDueDate: '2026-11-03', updatedAt: EM })
+
+    const gravada = await repo().findByCompany(empresaA)
+    expect([gravada?.planCode, gravada?.nextDueDate]).toEqual(['sem-nota', '2026-11-03'])
+  })
 })

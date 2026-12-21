@@ -61,8 +61,8 @@ export default function AssinaturasDaPlataforma() {
     <View style={estilos.tela}>
       {semCobranca ? (
         <Text style={estilos.apoio}>
-          Nenhuma loja tem assinatura ainda: a cobrança da mensalidade não foi ligada (falta definir
-          preço e prazos).
+          Nenhuma loja tem assinatura ainda: a cobrança da mensalidade ainda não foi ligada neste
+          servidor. Ligada, o teste grátis começa no cadastro de cada loja nova.
         </Text>
       ) : null}
 

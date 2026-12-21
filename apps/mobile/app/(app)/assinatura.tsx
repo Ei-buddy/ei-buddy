@@ -7,7 +7,14 @@ import Sanfona from '@/components/ui/Sanfona'
 import { Vazio } from '@/components/ui/Cartao'
 import {
   carregarAssinatura,
+  carregarFatura,
+  carregarPlanos,
+  planoDaLoja,
+  reaisDeCentavos,
   resumoDaAssinatura,
+  resumoDaFatura,
+  type Fatura,
+  type PaginaDePlanos,
   type SituacaoDaAssinatura,
   type Tom,
 } from '@/lib/assinatura-api'
@@ -15,41 +22,37 @@ import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
 /**
- * O plano — o MESMO do site (`apps/web/src/content/site.ts`). Repetido aqui
- * porque o app nao importa o conteudo do site; se o preco mudar la, muda aqui.
+ * O que TODOS os planos incluem — o mesmo do site
+ * (`apps/web/src/content/site.ts`, `planos.features`). Os planos so mudam na
+ * nota fiscal; o resto e igual.
  */
-const PLANO = {
-  nome: 'Plano único',
-  preco: 'R$ 59,90',
-  periodo: '/mês por empresa',
-  inclui: [
-    'Empresa, clientes, produtos e estoque',
-    'Vendas com emissão de NFC-e',
-    'Financeiro: plano de contas, contas a pagar e a receber',
-    'CRM em quadro Kanban e agenda com lembrete de compromisso',
-    'Assistente de IA pelo WhatsApp',
-    'Importação de clientes e produtos por planilha',
-    'Usuários ilimitados por empresa',
-  ],
-}
+const INCLUI = [
+  'Empresa, clientes, produtos e estoque',
+  'Vendas, caixa e financeiro completo',
+  'CRM em quadro Kanban e agenda com lembrete de compromisso',
+  'Assistente de IA pelo WhatsApp',
+  'Importação de clientes e produtos por planilha',
+  'Exportação completa dos seus dados quando quiser',
+]
 
 /**
- * Assinatura.
+ * Assinatura — NR-216, NR-063, NR-075.
  *
- * Mostrava quatro faturas de exemplo, uma "em aberto", e um preco que nao era
- * o do site. A cobranca da mensalidade ainda nao existe (QST-002): ate la a
- * tela diz o plano e que nao ha fatura — e nao inventa uma.
+ * A SITUACAO, os PLANOS e a FATURA em aberto vem do servidor
+ * (`GET /assinatura`, `/assinatura/planos`, `/assinatura/fatura`); a tela nao
+ * guarda preco nenhum. O plano da loja aparece marcado.
  *
- * A SITUACAO vem do servidor (`GET /assinatura`, NR-216): em teste, em dia,
- * atrasada, restrita ou cancelada — ou "liberado", enquanto a cobranca nao
- * liga. Antes a tela nem perguntava.
- *
- * O pagamento fica no site: cobrar assinatura dentro do app na App Store exige
- * o sistema de pagamento da Apple, decisao de produto ainda nao tomada.
+ * Escolher o plano e pagar ficam no site: cobrar assinatura dentro do app na
+ * App Store exige o sistema de pagamento da Apple, decisao de produto ainda
+ * nao tomada. Por isso aqui nao ha botao de assinar nem Pix — so o que a
+ * pessoa precisa saber (quanto, quando vence, em que situacao esta).
  */
 export default function Assinatura() {
   const [situacao, setSituacao] = useState<SituacaoDaAssinatura | null>(null)
+  const [pagina, setPagina] = useState<PaginaDePlanos | null>(null)
+  const [fatura, setFatura] = useState<Fatura | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const [erroDaFatura, setErroDaFatura] = useState<string | null>(null)
 
   /* De novo a cada vez que a tela volta ao foco: a pessoa pode ter pago pelo
      site e voltado para o app. */
@@ -57,13 +60,24 @@ export default function Assinatura() {
     useCallback(() => {
       let cancelado = false
       void (async () => {
-        const r = await carregarAssinatura()
+        const [s, p, f] = await Promise.all([
+          carregarAssinatura(),
+          carregarPlanos(),
+          carregarFatura(),
+        ])
         if (cancelado) return
-        if (r.ok) {
+        if (s.ok) {
           setErro(null)
-          setSituacao(r.dados)
+          setSituacao(s.dados)
         } else {
-          setErro(r.erro)
+          setErro(s.erro)
+        }
+        if (p.ok) setPagina(p.dados)
+        if (f.ok) {
+          setErroDaFatura(null)
+          setFatura(f.dados)
+        } else {
+          setErroDaFatura(f.erro)
         }
       })()
       return () => {
@@ -73,10 +87,22 @@ export default function Assinatura() {
   )
 
   const resumo = situacao === null ? null : resumoDaAssinatura(situacao)
+  const plano = pagina === null ? null : planoDaLoja(pagina)
+  const menorPreco =
+    pagina === null || pagina.plans.length === 0
+      ? null
+      : Math.min(...pagina.plans.map((p) => p.monthlyPriceCents))
+  const subtitulo =
+    plano !== null
+      ? `${plano.name} · ${reaisDeCentavos(plano.monthlyPriceCents)}/mês`
+      : menorPreco !== null
+        ? `a partir de ${reaisDeCentavos(menorPreco)}/mês`
+        : 'planos e mensalidade'
+  const resumoFatura = fatura === null ? null : resumoDaFatura(fatura)
 
   return (
     <SafeAreaView style={estilos.tela} edges={['top']}>
-      <Cabecalho titulo="Assinatura" subtitulo={`${PLANO.nome} · ${PLANO.preco}${PLANO.periodo}`} />
+      <Cabecalho titulo="Assinatura" subtitulo={subtitulo} />
 
       <ScrollView contentContainerStyle={estilos.conteudo}>
         <View
@@ -92,29 +118,74 @@ export default function Assinatura() {
 
         <View style={estilos.situacao}>
           <Text style={estilos.situacaoRotulo}>Plano atual</Text>
-          <Text style={estilos.situacaoValor}>{PLANO.preco}</Text>
+          <Text style={estilos.situacaoValor}>
+            {plano === null ? 'A escolher' : reaisDeCentavos(plano.monthlyPriceCents)}
+          </Text>
           <Text style={estilos.situacaoApoio}>
-            {PLANO.nome}
-            {PLANO.periodo}
+            {plano === null
+              ? 'escolha o plano no site, em Assinatura'
+              : `${plano.name} · ${plano.description}`}
           </Text>
         </View>
+
+        {resumoFatura !== null ? (
+          <View
+            style={[estilos.estado, estiloDoTom(resumoFatura.tom)]}
+            accessibilityLabel="Fatura em aberto"
+          >
+            <Text style={estilos.situacaoRotulo}>Fatura da mensalidade</Text>
+            <Text style={estilos.faturaValor}>{resumoFatura.titulo}</Text>
+            <Text style={estilos.situacaoApoio}>{resumoFatura.detalhe}</Text>
+          </View>
+        ) : (
+          <Vazio
+            titulo="Nenhuma fatura em aberto"
+            descricao={
+              erroDaFatura ??
+              (plano === null
+                ? 'A primeira fatura aparece aqui quando o plano for escolhido.'
+                : 'Tudo pago por enquanto.')
+            }
+          />
+        )}
+
+        {pagina !== null && pagina.plans.length > 0 && (
+          <View style={estilos.planos} accessibilityLabel="Planos">
+            <Text style={estilos.secao}>Planos</Text>
+            {pagina.plans.map((p) => {
+              const atual = plano?.code === p.code
+              return (
+                <View
+                  key={p.code}
+                  style={[estilos.plano, atual && estilos.planoAtual]}
+                  accessibilityLabel={`${p.name}, ${reaisDeCentavos(p.monthlyPriceCents)} por mês${atual ? ', seu plano' : ''}`}
+                >
+                  <View style={estilos.planoTopo}>
+                    <Text style={estilos.planoNome}>{p.name}</Text>
+                    {atual && <Text style={estilos.planoMarca}>Seu plano</Text>}
+                  </View>
+                  <Text style={estilos.planoPreco}>
+                    {reaisDeCentavos(p.monthlyPriceCents)}
+                    <Text style={estilos.planoPeriodo}>/mês</Text>
+                  </Text>
+                  <Text style={estilos.situacaoApoio}>{p.description}</Text>
+                </View>
+              )
+            })}
+          </View>
+        )}
 
         <View style={estilos.aviso}>
-          <Text style={estilos.avisoTitulo}>Pagamento pelo site</Text>
+          <Text style={estilos.avisoTitulo}>Plano e pagamento pelo site</Text>
           <Text style={estilos.avisoTexto}>
-            O pagamento da mensalidade é feito no site. Cobrar assinatura dentro do app na App Store
-            exige o sistema de pagamento da Apple — é uma decisão de produto que ainda não foi
-            tomada.
+            A escolha do plano e o pagamento da mensalidade são feitos no site. Cobrar assinatura
+            dentro do app na App Store exige o sistema de pagamento da Apple — é uma decisão de
+            produto que ainda não foi tomada.
           </Text>
         </View>
 
-        <Vazio
-          titulo="Nenhuma fatura ainda"
-          descricao="As faturas da mensalidade aparecem aqui quando a cobrança começar."
-        />
-
-        <Sanfona titulo="O que o plano inclui" resumo="todos os módulos">
-          {PLANO.inclui.map((item) => (
+        <Sanfona titulo="O que todos os planos incluem" resumo="todos os módulos">
+          {INCLUI.map((item) => (
             <View key={item} style={estilos.beneficio}>
               <Text style={estilos.beneficioMarca}>✓</Text>
               <Text style={estilos.beneficioTexto}>{item}</Text>
@@ -146,6 +217,7 @@ const estilos = criarEstilos(() => ({
   },
   estadoErro: { borderWidth: 1, borderColor: cores.erro, backgroundColor: cores.erroFundo },
   estadoValor: { fontSize: fonte.titulo, fontWeight: peso.pesado, color: cores.texto },
+  faturaValor: { fontSize: fonte.pequeno, fontWeight: peso.forte, color: cores.texto },
 
   tela: { flex: 1, backgroundColor: cores.fundo },
   conteudo: { padding: espaco.lg, gap: espaco.md, paddingBottom: espaco.xxl },
@@ -159,6 +231,21 @@ const estilos = criarEstilos(() => ({
   situacaoRotulo: { fontSize: fonte.micro, color: cores.textoFraco },
   situacaoValor: { fontSize: 30, fontWeight: peso.pesado, color: cores.texto },
   situacaoApoio: { fontSize: fonte.micro, color: cores.textoFraco },
+
+  secao: { fontSize: fonte.pequeno, fontWeight: peso.forte, color: cores.texto },
+  planos: { gap: espaco.sm },
+  plano: {
+    ...vidro.peca,
+    padding: espaco.lg,
+    borderRadius: raio.md,
+    gap: espaco.xs,
+  },
+  planoAtual: { borderWidth: 1, borderColor: cores.acento },
+  planoTopo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  planoNome: { fontSize: fonte.pequeno, fontWeight: peso.forte, color: cores.texto },
+  planoMarca: { fontSize: fonte.micro, fontWeight: peso.forte, color: cores.acento },
+  planoPreco: { fontSize: fonte.titulo, fontWeight: peso.pesado, color: cores.texto },
+  planoPeriodo: { fontSize: fonte.micro, fontWeight: peso.normal, color: cores.textoFraco },
 
   aviso: {
     padding: espaco.lg,

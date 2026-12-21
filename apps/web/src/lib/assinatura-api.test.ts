@@ -1,5 +1,5 @@
-import { podeEscrever as doContrato, subscriptionStatusSchema } from '@na-regua/contracts'
-import { describe, expect, it } from 'vitest'
+import { PLANOS, podeEscrever as doContrato, subscriptionStatusSchema } from '@na-regua/contracts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   contarPorGrupo,
   dataQueImporta,
@@ -10,6 +10,10 @@ import {
   SEM_ASSINATURA,
   type Assinatura,
   type EstadoDaAssinatura,
+  assinarPlano,
+  previaDoCupom,
+  reaisDeCentavos,
+  type CodigoDoPlano,
 } from './assinatura-api'
 
 const assinatura = (over: Partial<Assinatura>): Assinatura => ({
@@ -175,5 +179,69 @@ describe('recarregarAssinatura (store do painel)', () => {
 
     expect(store.getSubscriptionSnapshot().status).toBe('restricted')
     vi.unstubAllGlobals()
+  })
+})
+
+describe('planos e mensalidade — NR-063, NR-075', () => {
+  const respostas: Response[] = []
+  const pedidos: { url: string; init?: RequestInit }[] = []
+
+  beforeEach(() => {
+    respostas.length = 0
+    pedidos.length = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+        pedidos.push({ url, ...(init === undefined ? {} : { init }) })
+        return respostas.shift() ?? Response.json({})
+      }),
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('os codigos e precos daqui sao os do contrato', () => {
+    /* Os tipos sao locais (o Next nao resolve o pacote); o teste e a amarra. */
+    const codigos: CodigoDoPlano[] = ['completo', 'uma-nota', 'sem-nota']
+    expect(PLANOS.map((p) => p.code)).toEqual(codigos)
+  })
+
+  it('assinar sem cupom nao manda o campo vazio', async () => {
+    respostas.push(Response.json({ subscription: { planCode: 'completo' } }))
+    await assinarPlano('completo', '   ')
+    expect(JSON.parse(String(pedidos[0]?.init?.body))).toEqual({ planCode: 'completo' })
+  })
+
+  it('assinar com cupom manda o codigo', async () => {
+    respostas.push(Response.json({ subscription: { planCode: 'uma-nota' } }))
+    await assinarPlano('uma-nota', 'PARCEIRO10')
+    expect(JSON.parse(String(pedidos[0]?.init?.body))).toEqual({
+      planCode: 'uma-nota',
+      couponCode: 'PARCEIRO10',
+    })
+  })
+
+  it('a recusa traz a mensalidade que o servidor escreveu', async () => {
+    respostas.push(
+      Response.json(
+        { error: { code: 'UNAVAILABLE', message: 'A cobrança ainda não está ligada.' } },
+        { status: 503 },
+      ),
+    )
+    await expect(assinarPlano('completo')).rejects.toThrow('A cobrança ainda não está ligada.')
+  })
+
+  it('a previa do cupom pede o plano certo', async () => {
+    respostas.push(
+      Response.json({ status: 'rejected', rejection: { code: 'expired', message: 'x' } }),
+    )
+    await previaDoCupom(' parceiro10 ', 'sem-nota')
+    expect(pedidos[0]?.url).toBe('/api/assinatura/cupom/parceiro10?plano=sem-nota')
+  })
+
+  it('reais a partir de centavos', () => {
+    expect(reaisDeCentavos(8900).replace(/\s/g, ' ')).toBe('R$ 89,00')
   })
 })

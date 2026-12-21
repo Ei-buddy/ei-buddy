@@ -21,6 +21,8 @@ const TOKEN = 'token-de-aviso-da-conta-pai'
 
 function asaasFalso() {
   const assinaturas = new Map<string, Record<string, unknown>>()
+  const clientes = new Map<string, Record<string, unknown>>()
+  const pagamentos = new Map<string, Record<string, unknown>>()
   let sequencia = 0
 
   const json = (corpo: unknown, status = 200) =>
@@ -46,7 +48,59 @@ function asaasFalso() {
         externalReference: corpo.externalReference,
       }
       assinaturas.set(id, criada)
+      /* Como o Asaas: a recorrencia ja nasce com a primeira cobranca. */
+      const pagamento = {
+        id: `pay_${sequencia}`,
+        subscription: id,
+        status: 'PENDING',
+        value: corpo.value,
+        dueDate: corpo.nextDueDate,
+        externalReference: corpo.externalReference,
+      }
+      pagamentos.set(pagamento.id, pagamento)
       return json(criada)
+    }
+
+    if (caminho === '/customers' && metodo === 'GET') {
+      const ref = url.searchParams.get('externalReference')
+      return json({ data: [...clientes.values()].filter((c) => c.externalReference === ref) })
+    }
+
+    if (caminho === '/customers' && metodo === 'POST') {
+      if (typeof corpo.cpfCnpj !== 'string') return json({ errors: [{ code: 'invalid' }] }, 400)
+      const cliente = { id: `cus_${clientes.size + 1}`, deleted: false, ...corpo }
+      clientes.set(String(cliente.id), cliente)
+      return json(cliente)
+    }
+
+    const daAssinatura = /^\/subscriptions\/([^/]+)\/payments$/.exec(caminho)
+    if (daAssinatura && metodo === 'GET') {
+      return json({
+        data: [...pagamentos.values()].filter((p) => p.subscription === daAssinatura[1]),
+      })
+    }
+
+    const qr = /^\/payments\/([^/]+)\/pixQrCode$/.exec(caminho)
+    if (qr && metodo === 'GET') {
+      if (!pagamentos.has(qr[1]!)) return json({ errors: [{ code: 'not_found' }] }, 404)
+      return json({
+        encodedImage: 'iVBORw0KGgo=',
+        payload: `000201PIX${qr[1]}`,
+        expirationDate: null,
+      })
+    }
+
+    const umPagamento = /^\/payments\/([^/]+)$/.exec(caminho)
+    if (umPagamento && metodo === 'GET') {
+      const pagamento = pagamentos.get(umPagamento[1]!)
+      if (pagamento === undefined) return json({ errors: [{ code: 'not_found' }] }, 404)
+      return json(pagamento)
+    }
+    if (umPagamento && metodo === 'POST') {
+      const pagamento = pagamentos.get(umPagamento[1]!)
+      if (pagamento === undefined) return json({ errors: [{ code: 'not_found' }] }, 404)
+      pagamento.value = corpo.value
+      return json(pagamento)
     }
 
     if (caminho === '/subscriptions' && metodo === 'GET') {
@@ -55,6 +109,17 @@ function asaasFalso() {
     }
 
     const uma = /^\/subscriptions\/([^/]+)$/.exec(caminho)
+    if (uma && metodo === 'POST') {
+      const assinatura = assinaturas.get(uma[1]!)
+      if (assinatura === undefined) return json({ errors: [{ code: 'not_found' }] }, 404)
+      assinatura.value = corpo.value
+      if (corpo.updatePendingPayments === true) {
+        for (const p of pagamentos.values()) {
+          if (p.subscription === uma[1] && p.status === 'PENDING') p.value = corpo.value
+        }
+      }
+      return json(assinatura)
+    }
     if (uma && metodo === 'DELETE') {
       const assinatura = assinaturas.get(uma[1]!)
       if (assinatura === undefined) {
@@ -67,7 +132,7 @@ function asaasFalso() {
     return json({ errors: [{ code: 'not_found', description: caminho }] }, 404)
   }
 
-  return { fetchFalso, assinaturas }
+  return { fetchFalso, assinaturas, pagamentos, clientes }
 }
 
 function provedor(extra: { fetchFalso?: typeof globalThis.fetch } = {}) {
@@ -293,5 +358,121 @@ describe('webhook da conta-pai — RNF-028', () => {
 
   it('corpo que nao e JSON responde malformed, e nao explode', () => {
     expect(provedor().readWebhook('nao sou json', TOKEN).status).toBe('malformed')
+  })
+})
+
+describe('fatura da mensalidade — NR-063', () => {
+  /** Um Asaas com as cobrancas que o teste quiser, para ler a situacao delas. */
+  function comCobrancas(cobrancas: Record<string, unknown>[], pixOk = true) {
+    const pedidos: { caminho: string; corpo: unknown }[] = []
+    const fetchFalso: typeof globalThis.fetch = async (entrada, init) => {
+      const caminho = new URL(String(entrada)).pathname.replace('/v3', '')
+      pedidos.push({
+        caminho,
+        corpo: init?.body === undefined ? null : JSON.parse(String(init.body)),
+      })
+      const json = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status })
+      if (/\/payments$/.test(caminho)) return json({ data: cobrancas })
+      if (caminho.endsWith('/pixQrCode')) {
+        return pixOk
+          ? json({ encodedImage: 'PNG', payload: 'BRCODE', expirationDate: '2026-12-31 23:59:59' })
+          : json({}, 400)
+      }
+      const id = /^\/payments\/([^/]+)$/.exec(caminho)?.[1]
+      const achada = cobrancas.find((c) => c.id === id)
+      return achada === undefined ? json({}, 404) : json(achada)
+    }
+    return { p: provedor({ fetchFalso }), pedidos }
+  }
+
+  it('a fatura a pagar e a vencida mais antiga, antes da pendente do mes seguinte', async () => {
+    const { p } = comCobrancas([
+      { id: 'pay_nov', status: 'PENDING', value: 89, dueDate: '2026-12-05' },
+      { id: 'pay_out', status: 'OVERDUE', value: 89, dueDate: '2026-11-05' },
+      { id: 'pay_set', status: 'RECEIVED', value: 89, dueDate: '2026-10-05' },
+    ])
+    const fatura = await p.openInvoice('sub_1')
+    /* E a vencida que segura o acesso: pagar a de dezembro nao destravaria nada. */
+    expect(fatura).toMatchObject({ invoiceId: 'pay_out', status: 'overdue', amountCents: 8900 })
+    expect(fatura?.pix).toEqual({
+      payload: 'BRCODE',
+      qrCodePng: 'PNG',
+      expiresAt: '2026-12-31 23:59:59',
+    })
+  })
+
+  it('sem Pix do provedor, a fatura volta sem QR — nunca com um inventado', async () => {
+    const { p } = comCobrancas(
+      [{ id: 'pay_1', status: 'PENDING', value: 69, dueDate: '2026-12-05' }],
+      false,
+    )
+    expect((await p.openInvoice('sub_1'))?.pix).toBeNull()
+  })
+
+  it('nada em aberto e nenhuma fatura, e nao erro', async () => {
+    const { p } = comCobrancas([
+      { id: 'pay_1', status: 'CONFIRMED', value: 89, dueDate: '2026-12-05' },
+    ])
+    expect(await p.openInvoice('sub_1')).toBeNull()
+  })
+
+  it.each([
+    ['RECEIVED', 'paid'],
+    ['CONFIRMED', 'paid'],
+    ['RECEIVED_IN_CASH', 'paid'],
+    ['OVERDUE', 'overdue'],
+    ['PENDING', 'pending'],
+    ['REFUNDED', 'cancelled'],
+    ['CHARGEBACK_REQUESTED', 'cancelled'],
+    ['AWAITING_RISK_ANALYSIS', 'pending'],
+  ])('%s do Asaas e %s para nos', async (status, esperado) => {
+    const { p } = comCobrancas([
+      { id: 'pay_1', subscription: 'sub_1', status, value: 89, dueDate: '2026-12-05' },
+    ])
+    expect(await p.invoiceStatus('sub_1', 'pay_1')).toBe(esperado)
+  })
+
+  it('o cliente vai com o CNPJ da loja, a referencia dela e sem os avisos do Asaas', async () => {
+    const pedidos: { caminho: string; corpo: Record<string, unknown> | null }[] = []
+    const fetchFalso: typeof globalThis.fetch = async (entrada, init) => {
+      const caminho = new URL(String(entrada)).pathname.replace('/v3', '')
+      const corpo =
+        init?.body === undefined ? null : (JSON.parse(String(init.body)) as Record<string, unknown>)
+      pedidos.push({ caminho, corpo })
+      return new Response(JSON.stringify(init?.method === 'POST' ? { id: 'cus_9' } : { data: [] }))
+    }
+    const id = await provedor({ fetchFalso }).ensureCustomer({
+      companyId: 'empresa-7',
+      name: 'Loja Sete',
+      cpfCnpj: '11222333000181',
+      email: null,
+      mobilePhone: '41988887777',
+    })
+    expect(id).toBe('cus_9')
+    expect(pedidos.at(-1)?.corpo).toEqual({
+      name: 'Loja Sete',
+      cpfCnpj: '11222333000181',
+      mobilePhone: '41988887777',
+      externalReference: 'empresa-7',
+      /* Os lembretes saem do EiBuddy: dois avisos da mesma fatura confundem. */
+      notificationDisabled: true,
+    })
+  })
+
+  it('o aviso traz o vencimento da fatura', () => {
+    const corpo = JSON.stringify({
+      id: 'evt_9',
+      event: 'PAYMENT_OVERDUE',
+      payment: {
+        id: 'pay_9',
+        subscription: 'sub_1',
+        value: 89,
+        dueDate: '2026-11-05',
+        externalReference: 'empresa-1',
+      },
+    })
+    const r = provedor().readWebhook(corpo, TOKEN)
+    if (r.status !== 'accepted') throw new Error('esperava aceito')
+    expect(r.event.dueDate).toBe('2026-11-05')
   })
 })

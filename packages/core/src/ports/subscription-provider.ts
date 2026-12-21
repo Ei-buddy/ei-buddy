@@ -1,6 +1,9 @@
 import type {
   CreateSubscriptionRequest,
+  EnsureCustomerRequest,
+  ProviderInvoice,
   ProviderSubscription,
+  SubscriptionInvoiceStatus,
   SubscriptionWebhookResult,
 } from '@na-regua/contracts'
 
@@ -68,4 +71,34 @@ export type SubscriptionProvider = {
    * assinatura.
    */
   readWebhook(rawBody: string, signature: string): SubscriptionWebhookResult
+
+  /**
+   * O lojista como cliente da conta-pai — NR-063. Idempotente pela empresa:
+   * devolve o mesmo cliente a cada chamada.
+   */
+  ensureCustomer(request: EnsureCustomerRequest): Promise<string>
+
+  /**
+   * A fatura a pagar agora, com o Pix pronto do provedor — ou `null`, quando
+   * nao ha nada em aberto. A mais antiga primeiro: e ela que segura o acesso.
+   */
+  openInvoice(providerSubscriptionId: string): Promise<ProviderInvoice | null>
+
+  /**
+   * A situacao de uma fatura DESTA assinatura. Fatura de outra assinatura, ou
+   * que nao existe, e `cancelled`.
+   */
+  invoiceStatus(
+    providerSubscriptionId: string,
+    invoiceId: string,
+  ): Promise<SubscriptionInvoiceStatus>
+
+  /** O desconto do cupom, so na primeira fatura (ADR-0013: um ciclo). */
+  discountFirstInvoice(providerSubscriptionId: string, finalCents: number): Promise<void>
+
+  /** Troca o plano: novo valor na recorrencia e nas faturas em aberto. */
+  changePlan(
+    providerSubscriptionId: string,
+    plano: { readonly planCode: string; readonly amountCents: number },
+  ): Promise<void>
 }

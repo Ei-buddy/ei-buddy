@@ -1,8 +1,12 @@
 import {
+  providerInvoiceSchema,
   providerSubscriptionSchema,
   subscriptionWebhookResultSchema,
   type CreateSubscriptionRequest,
+  type EnsureCustomerRequest,
+  type ProviderInvoice,
   type ProviderSubscription,
+  type SubscriptionInvoiceStatus,
   type SubscriptionWebhookResult,
 } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
@@ -28,6 +32,30 @@ export type ProvedorSobTeste = {
     requestedAt: string
   }): Promise<void>
   readWebhook(rawBody: string, signature: string): SubscriptionWebhookResult
+  ensureCustomer(request: EnsureCustomerRequest): Promise<string>
+  openInvoice(providerSubscriptionId: string): Promise<ProviderInvoice | null>
+  invoiceStatus(
+    providerSubscriptionId: string,
+    invoiceId: string,
+  ): Promise<SubscriptionInvoiceStatus>
+  discountFirstInvoice(providerSubscriptionId: string, finalCents: number): Promise<void>
+  changePlan(
+    providerSubscriptionId: string,
+    plano: { readonly planCode: string; readonly amountCents: number },
+  ): Promise<void>
+}
+
+export function clienteDaLoja(
+  sobrescreve: Partial<EnsureCustomerRequest> = {},
+): EnsureCustomerRequest {
+  return {
+    companyId: EMPRESA,
+    name: 'Loja da Claudia LTDA',
+    cpfCnpj: '11222333000181',
+    email: 'loja@exemplo.com.br',
+    mobilePhone: '41999990000',
+    ...sobrescreve,
+  }
 }
 
 const EMPRESA = 'empresa-1'
@@ -147,6 +175,70 @@ export function verificarContratoDeAssinatura(nome: string, criar: () => Provedo
       expect(() => subscriptionWebhookResultSchema.parse(r)).not.toThrow()
       /* Nao e 200: responder 200 ensina o atacante que o corpo foi aceito. */
       expect(r.status).toBe('invalid_signature')
+    })
+
+    it('o cliente da conta-pai e um so por empresa', async () => {
+      const provedor = criar()
+      const primeiro = await provedor.ensureCustomer(clienteDaLoja())
+      const segundo = await provedor.ensureCustomer(clienteDaLoja())
+      /* Dois clientes para a mesma loja partiriam o historico de pagamento. */
+      expect(segundo).toBe(primeiro)
+      const outro = await provedor.ensureCustomer(clienteDaLoja({ companyId: OUTRA_EMPRESA }))
+      expect(outro).not.toBe(primeiro)
+    })
+
+    it('a assinatura nova ja tem a primeira fatura em aberto, com Pix', async () => {
+      const provedor = criar()
+      const criada = await provedor.createSubscription(pedidoDeAssinatura())
+      const fatura = await provedor.openInvoice(criada.providerSubscriptionId)
+
+      expect(() => providerInvoiceSchema.parse(fatura)).not.toThrow()
+      expect(fatura).toMatchObject({ amountCents: 8900, dueDate: '2026-10-05', status: 'pending' })
+      /* O BR Code vem do provedor; a tela nunca monta este texto. */
+      expect(fatura?.pix?.payload.length).toBeGreaterThan(0)
+      expect(await provedor.invoiceStatus(criada.providerSubscriptionId, fatura!.invoiceId)).toBe(
+        'pending',
+      )
+    })
+
+    it('o cupom muda so a primeira fatura (ADR-0013: um ciclo)', async () => {
+      const provedor = criar()
+      const criada = await provedor.createSubscription(pedidoDeAssinatura())
+      await provedor.discountFirstInvoice(criada.providerSubscriptionId, 6230)
+      const fatura = await provedor.openInvoice(criada.providerSubscriptionId)
+      expect(fatura?.amountCents).toBe(6230)
+    })
+
+    it('trocar de plano muda o valor da fatura em aberto', async () => {
+      const provedor = criar()
+      const criada = await provedor.createSubscription(pedidoDeAssinatura())
+      await provedor.changePlan(criada.providerSubscriptionId, {
+        planCode: 'sem-nota',
+        amountCents: 6900,
+      })
+      const fatura = await provedor.openInvoice(criada.providerSubscriptionId)
+      expect(fatura?.amountCents).toBe(6900)
+    })
+
+    it('fatura que nao existe e cancelada, e nao erro', async () => {
+      const provedor = criar()
+      const criada = await provedor.createSubscription(pedidoDeAssinatura())
+      expect(await provedor.invoiceStatus(criada.providerSubscriptionId, 'pay_inexistente')).toBe(
+        'cancelled',
+      )
+    })
+
+    it('fatura de OUTRA assinatura nao se le por esta', async () => {
+      const provedor = criar()
+      const minha = await provedor.createSubscription(pedidoDeAssinatura())
+      const outra = await provedor.createSubscription(
+        pedidoDeAssinatura({ companyId: OUTRA_EMPRESA, externalReference: 'assinatura-2' }),
+      )
+      const faturaDaOutra = await provedor.openInvoice(outra.providerSubscriptionId)
+      /* Ler "paga" pela fatura de outra loja liberaria o acesso errado. */
+      expect(
+        await provedor.invoiceStatus(minha.providerSubscriptionId, faturaDaOutra!.invoiceId),
+      ).toBe('cancelled')
     })
 
     it('recusa webhook sem assinatura nenhuma', () => {
