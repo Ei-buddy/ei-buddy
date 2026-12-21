@@ -10,6 +10,7 @@ import type { SubscriptionRepository } from '../ports/subscription-repository.js
  */
 export class InMemorySubscriptionRepository implements SubscriptionRepository {
   private readonly porEmpresa = new Map<string, Subscription>()
+  private readonly vinculos = new Map<string, string>()
 
   async findByCompany(companyId: string): Promise<Subscription | undefined> {
     return this.porEmpresa.get(companyId)
@@ -55,6 +56,44 @@ export class InMemorySubscriptionRepository implements SubscriptionRepository {
       restrictedAt: entry.restrictedAt === null ? null : entry.restrictedAt.toISOString(),
       cancelledAt: entry.cancelledAt === null ? null : entry.cancelledAt.toISOString(),
     })
+  }
+
+  async providerSubscriptionIdOf(companyId: string): Promise<string | null> {
+    return this.vinculos.get(companyId) ?? null
+  }
+
+  async linkToProvider(entry: {
+    companyId: string
+    planCode: string
+    providerSubscriptionId: string
+    providerStatus: string
+    nextDueDate: string
+    couponId: string | null
+    updatedAt: Date
+  }): Promise<void> {
+    const atual = this.porEmpresa.get(entry.companyId)
+    if (!atual) return
+    this.vinculos.set(entry.companyId, entry.providerSubscriptionId)
+    this.porEmpresa.set(entry.companyId, {
+      ...atual,
+      planCode: entry.planCode,
+      nextDueDate: entry.nextDueDate,
+      couponId: entry.couponId,
+    })
+  }
+
+  async changePlan(entry: { companyId: string; planCode: string; updatedAt: Date }): Promise<void> {
+    const atual = this.porEmpresa.get(entry.companyId)
+    if (atual) this.porEmpresa.set(entry.companyId, { ...atual, planCode: entry.planCode })
+  }
+
+  async setNextDueDate(entry: {
+    companyId: string
+    nextDueDate: string
+    updatedAt: Date
+  }): Promise<void> {
+    const atual = this.porEmpresa.get(entry.companyId)
+    if (atual) this.porEmpresa.set(entry.companyId, { ...atual, nextDueDate: entry.nextDueDate })
   }
 
   /** Para o teste montar um estado sem passar pelo caminho feliz. */

@@ -1,11 +1,15 @@
 import {
   createSubscriptionRequestSchema,
+  ensureCustomerRequestSchema,
   type CreateSubscriptionRequest,
+  type EnsureCustomerRequest,
+  type ProviderInvoice,
   type ProviderSubscription,
   type SubscriptionEventType,
+  type SubscriptionInvoiceStatus,
   type SubscriptionWebhookResult,
 } from '@na-regua/contracts'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 /**
  * Provedor de assinatura falso — a NOSSA mensalidade, sem rede.
@@ -26,10 +30,23 @@ type Recorrencia = {
   readonly companyId: string
   readonly externalReference: string
   readonly providerSubscriptionId: string
-  readonly amountCents: number
+  amountCents: number
   providerStatus: string
   nextDueDate: string
 }
+
+/** Uma fatura da recorrencia — NR-063. So a primeira nasce com a assinatura. */
+type Fatura = {
+  readonly invoiceId: string
+  readonly providerSubscriptionId: string
+  amountCents: number
+  readonly dueDate: string
+  status: SubscriptionInvoiceStatus
+}
+
+/** PNG de 1x1 transparente: o bastante para a tela desenhar "um QR" no teste. */
+const PNG_DE_TESTE =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
 export type FakeSubscriptionProviderOptions = {
   readonly webhookSecret?: string
@@ -43,7 +60,16 @@ export type FakeSubscriptionProviderOptions = {
 export class FakeSubscriptionProvider {
   private readonly porReferencia = new Map<string, Recorrencia>()
   private readonly porProvedor = new Map<string, Recorrencia>()
+  private readonly clientes = new Map<string, string>()
+  private readonly faturas = new Map<string, Fatura>()
   private sequencia = 0
+  /*
+   * Prefixo por instancia nos ids: o banco de teste e compartilhado, e a
+   * coluna `provider_subscription_id` e unica entre todas as lojas — como o
+   * id do Asaas, que nunca se repete. Contar a partir de 1 em cada processo
+   * faria a segunda execucao colidir com a primeira.
+   */
+  private readonly prefixo = randomBytes(3).toString('hex')
   private opcoes: FakeSubscriptionProviderOptions
 
   constructor(opcoes: FakeSubscriptionProviderOptions = {}) {
@@ -69,7 +95,7 @@ export class FakeSubscriptionProvider {
     const recorrencia: Recorrencia = {
       companyId: validado.companyId,
       externalReference: validado.externalReference,
-      providerSubscriptionId: `sub_${String(this.sequencia).padStart(6, '0')}`,
+      providerSubscriptionId: `sub_${this.prefixo}_${String(this.sequencia).padStart(6, '0')}`,
       amountCents: validado.amountCents,
       /* Nasce PENDENTE. Criar a recorrencia nao e o lojista ter pago: quem
          ativa o acesso e o evento `subscription.paid`. */
@@ -79,8 +105,99 @@ export class FakeSubscriptionProvider {
 
     this.porReferencia.set(recorrencia.externalReference, recorrencia)
     this.porProvedor.set(recorrencia.providerSubscriptionId, recorrencia)
+    /* Como no Asaas: a recorrencia ja nasce com a primeira fatura gerada. */
+    const fatura: Fatura = {
+      invoiceId: `pay_${this.prefixo}_${String(this.sequencia).padStart(6, '0')}`,
+      providerSubscriptionId: recorrencia.providerSubscriptionId,
+      amountCents: recorrencia.amountCents,
+      dueDate: recorrencia.nextDueDate,
+      status: 'pending',
+    }
+    this.faturas.set(fatura.invoiceId, fatura)
 
     return paraContrato(recorrencia)
+  }
+
+  /** O cliente da conta-pai, um por empresa — como o real, pelo `companyId`. */
+  async ensureCustomer(request: EnsureCustomerRequest): Promise<string> {
+    this.talvezFalhar()
+    const dados = ensureCustomerRequestSchema.parse(request)
+    const existente = this.clientes.get(dados.companyId)
+    if (existente !== undefined) return existente
+    const id = `cus_${this.prefixo}_${String(this.clientes.size + 1).padStart(6, '0')}`
+    this.clientes.set(dados.companyId, id)
+    return id
+  }
+
+  /** A fatura mais antiga em aberto, com um Pix de teste. */
+  async openInvoice(providerSubscriptionId: string): Promise<ProviderInvoice | null> {
+    this.talvezFalhar()
+    const fatura = [...this.faturas.values()]
+      .filter((f) => f.providerSubscriptionId === providerSubscriptionId)
+      .filter((f) => f.status === 'pending' || f.status === 'overdue')
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
+    if (fatura === undefined) return null
+    return {
+      invoiceId: fatura.invoiceId,
+      amountCents: fatura.amountCents,
+      dueDate: fatura.dueDate,
+      status: fatura.status,
+      pix: {
+        payload: `00020126PIX-DE-TESTE-${fatura.invoiceId}`,
+        qrCodePng: PNG_DE_TESTE,
+        expiresAt: null,
+      },
+    }
+  }
+
+  async invoiceStatus(
+    providerSubscriptionId: string,
+    invoiceId: string,
+  ): Promise<SubscriptionInvoiceStatus> {
+    this.talvezFalhar()
+    const fatura = this.faturas.get(invoiceId)
+    /* Fatura de outra assinatura e "nao existe" para esta — como no real. */
+    if (fatura === undefined || fatura.providerSubscriptionId !== providerSubscriptionId) {
+      return 'cancelled'
+    }
+    return fatura.status
+  }
+
+  async discountFirstInvoice(providerSubscriptionId: string, finalCents: number): Promise<void> {
+    this.talvezFalhar()
+    const primeira = [...this.faturas.values()]
+      .filter((f) => f.providerSubscriptionId === providerSubscriptionId && f.status === 'pending')
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
+    if (primeira === undefined) throw new Error('A primeira fatura da assinatura nao existe.')
+    primeira.amountCents = finalCents
+  }
+
+  async changePlan(
+    providerSubscriptionId: string,
+    plano: { readonly planCode: string; readonly amountCents: number },
+  ): Promise<void> {
+    this.talvezFalhar()
+    const recorrencia = this.porProvedor.get(providerSubscriptionId)
+    if (recorrencia === undefined) throw new Error('Assinatura inexistente no provedor.')
+    recorrencia.amountCents = plano.amountCents
+    for (const f of this.faturas.values()) {
+      if (f.providerSubscriptionId === providerSubscriptionId && f.status === 'pending') {
+        f.amountCents = plano.amountCents
+      }
+    }
+  }
+
+  /** So para teste e desenvolvimento: o lojista pagou esta fatura. */
+  pagarFatura(invoiceId: string): void {
+    const fatura = this.faturas.get(invoiceId)
+    if (fatura !== undefined) fatura.status = 'paid'
+  }
+
+  /** So para teste: as faturas de uma recorrencia, como estao agora. */
+  faturasDe(providerSubscriptionId: string): readonly Fatura[] {
+    return [...this.faturas.values()].filter(
+      (f) => f.providerSubscriptionId === providerSubscriptionId,
+    )
   }
 
   async cancelSubscription(request: {

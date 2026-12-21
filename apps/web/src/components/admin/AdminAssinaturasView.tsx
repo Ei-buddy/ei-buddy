@@ -86,8 +86,9 @@ export default function AdminAssinaturasView() {
 
       {semCobranca ? (
         <p className={styles.aviso}>
-          Nenhuma loja tem assinatura ainda: a cobrança da mensalidade não foi ligada (falta definir
-          preço e prazos). Quando ela ligar, cada loja aparece aqui com a situação dela.
+          Nenhuma loja tem assinatura ainda: a cobrança da mensalidade ainda não foi ligada neste
+          servidor. Ligada, o teste grátis começa no cadastro de cada loja nova, e ela aparece aqui
+          com a situação dela.
         </p>
       ) : null}
 

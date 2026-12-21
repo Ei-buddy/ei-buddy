@@ -233,6 +233,20 @@ e-mail (`e-mail entregue ao servidor SMTP`, com a resposta dele). Se o servidor
 aceitou e a pessoa não achou o e-mail, ele está no spam. Nenhuma das linhas
 leva o endereço.
 
+**Testar o aviso de chamado sem abrir chamado (NR-258).** O workflow
+**Testar aviso de chamado — VPS** manda o e-mail de "chamado novo" para todos os
+Super Admin, pelo mesmo caminho do chamado de verdade: os mesmos destinatários
+(`platform_alert_recipients`) e o mesmo SMTP. Ele roda dentro do container da api
+que está no ar e não grava nada; o protocolo começa com `TESTE-`. O resumo do
+job diz quantos Super Admin receberam e se algum envio falhou. Depois, confira a
+caixa de entrada e o spam de cada um.
+
+**Contagens sem dado pessoal (NR-258).** O **Diagnostico — VPS** mostra também o
+`FISCAL_AMBIENTE` em uso e, dos últimos 30 dias, as notas por situação (NFC-e/NF-e
+e NFS-e), os chamados abertos, quantos Super Admin recebem o aviso e as
+assinaturas por situação. São só números: nenhuma linha leva nome, e-mail,
+documento ou valor.
+
 **"Abriram um chamado e o e-mail não chegou" (NR-252).** Mesma seção: o aviso
 aparece como `"msg":"aviso de chamado novo"` com o protocolo, quantos Super
 Admins receberam e quantos envios falharam, seguido de um `e-mail entregue ao
@@ -286,6 +300,46 @@ mostra.
 O clone na VM precisa conseguir `git fetch` sozinho — deploy key de leitura no
 repositório, ou credencial já configurada na máquina.
 
+### Cobrança da mensalidade (Asaas)
+
+A mensalidade da EiBuddy (NR-063, NR-075) é cobrada pela **conta-pai** do
+Asaas. Ela liga sozinha no deploy quando o Environment `production` tem, nesta
+ordem:
+
+1. **Secrets:** `ASAAS_API_KEY` (a chave de **produção** da conta-pai) e
+   `ASAAS_WEBHOOK_AUTH_TOKEN` (um texto longo e aleatório inventado por vocês —
+   é ele que o Asaas repete em cada aviso).
+2. **Variables:** `ASAAS_AMBIENTE=producao` e os prazos da QST-002 —
+   `BILLING_TRIAL_DAYS=16`, `BILLING_TRIAL_WARNING_DAYS=6`,
+   `BILLING_GRACE_DAYS=8`, `BILLING_TRIAL_PLAN=completo`. Os quatro andam
+   juntos: meio conjunto, ou plano fora de `completo | uma-nota | sem-nota`,
+   para o deploy com erro.
+3. **No painel do Asaas** (conta-pai): uma chave Pix cadastrada (sem ela a
+   fatura sai sem QR Code) e o webhook `https://api.eibuddy.com.br/webhooks/asaas/plataforma`,
+   com o mesmo token do item 1 e os eventos `PAYMENT_CONFIRMED`,
+   `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE` e `SUBSCRIPTION_DELETED`.
+
+O passo **Configurar o Asaas** do deploy grava só essas linhas no
+`.env.production`. Os prazos **só entram junto com a chave**: prazo sem Asaas
+abriria um teste grátis que acaba em acesso restrito sem fatura para pagar — e,
+pelo mesmo motivo, a api também não abre o teste no cadastro enquanto a
+cobrança não puder ser paga (`montarTesteDoCadastro`).
+
+**O webhook é obrigatório.** A tela confirma o Pix pago na hora, mas é o aviso
+do Asaas que move o próximo vencimento e marca atraso. Sem o token, o deploy
+avisa (`ASAAS_WEBHOOK_AUTH_TOKEN ausente`).
+
+Depois de ligado:
+
+- quem se cadastra começa um teste de 16 dias; o dono escolhe o plano em
+  **Assinatura** (web), a primeira fatura sai no Asaas com vencimento no fim do
+  teste, e o Pix dela é pago ali mesmo. O app mostra planos e fatura, e o
+  pagamento fica no site.
+- as lojas que já existiam continuam **sem assinatura** ("Liberado") até
+  escolherem um plano.
+- **Plataforma → Assinaturas** mostra quem está em teste, em dia, atrasado ou
+  restrito; o **Diagnostico — VPS** conta as assinaturas por situação.
+
 ### O ambiente de teste (`dev`)
 
 Outra VM, outro Environment, **mesmos nomes de segredo**. Quem cria o Environment
@@ -319,7 +373,13 @@ endereços do Caddy, que por padrão são os de produção:
 ```bash
 SITE_WEB=http://<nome-da-vm>.<tailnet>.ts.net   # http:// = sem pedir certificado
 SITE_API=http://:8081                           # api não exposta na dev, por ora
+CADDY_PORTA_HTTPS=127.0.0.1:8443                # 443 é do Funnel do Tailscale
 ```
+
+O Funnel (`tailscale funnel status`) escuta em `100.x:443` para o webhook do
+WhatsApp. Com o padrão `443:443` o caddy tenta `0.0.0.0:443`, e quem subir
+depois falha (`address already in use`). Na dev o site é `http://`, então o 443
+do caddy não serve para nada e fica só no loopback.
 
 **A primeira subida numa máquina nova é à mão**, como foi na produção. O
 `deploy.sh` roda `db:migrate`, que cria o schema `identidade` (Better Auth) sem

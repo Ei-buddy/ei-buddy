@@ -1,9 +1,16 @@
 import { timingSafeEqual } from 'node:crypto'
-import { createSubscriptionRequestSchema, ErroDeIntegracao } from '@na-regua/contracts'
+import {
+  createSubscriptionRequestSchema,
+  ensureCustomerRequestSchema,
+  ErroDeIntegracao,
+} from '@na-regua/contracts'
 import type {
   CreateSubscriptionRequest,
+  EnsureCustomerRequest,
+  ProviderInvoice,
   ProviderSubscription,
   SubscriptionEventType,
+  SubscriptionInvoiceStatus,
   SubscriptionWebhookResult,
 } from '@na-regua/contracts'
 
@@ -185,6 +192,186 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       }
     },
 
+    /**
+     * O lojista como cliente da conta-pai — NR-063.
+     *
+     * Idempotente pelo `externalReference` (o `company_id`): assinar de novo,
+     * trocar de plano ou repetir depois de uma falha de rede acha o MESMO
+     * cliente. Dois clientes para uma loja seriam duas fichas de cobranca, e o
+     * historico de pagamento dela partido ao meio.
+     *
+     * `notificationDisabled`: os avisos de cobranca saem do EiBuddy, com a
+     * nossa voz. Deixar o Asaas mandar os dele faria o lojista receber dois
+     * lembretes diferentes da mesma fatura.
+     */
+    ensureCustomer: async (request: EnsureCustomerRequest): Promise<string> => {
+      const dados = ensureCustomerRequestSchema.parse(request)
+      const { corpo: busca } = await chamar(
+        `/customers?externalReference=${encodeURIComponent(dados.companyId)}`,
+      )
+      const existentes = Array.isArray(busca.data) ? (busca.data as Record<string, unknown>[]) : []
+      const vivo = existentes.find((c) => c.deleted !== true)
+      if (vivo !== undefined && String(vivo.id ?? '') !== '') return String(vivo.id)
+
+      const { ok, status, corpo } = await chamar('/customers', {
+        method: 'POST',
+        body: {
+          name: dados.name,
+          cpfCnpj: dados.cpfCnpj,
+          ...(dados.email === null ? {} : { email: dados.email }),
+          ...(dados.mobilePhone === null ? {} : { mobilePhone: dados.mobilePhone }),
+          externalReference: dados.companyId,
+          notificationDisabled: true,
+        },
+      })
+      const id = String(corpo.id ?? '')
+      if (!ok || id === '') {
+        throw new ErroDeIntegracao(`O Asaas recusou o cadastro do cliente (HTTP ${status}).`, {
+          provedor: 'asaas',
+          operacao: 'cadastrar cliente',
+          status,
+          resposta: corpo,
+        })
+      }
+      return id
+    },
+
+    /**
+     * A fatura a pagar agora, com o Pix pronto — NR-063.
+     *
+     * A mais antiga ainda em aberto (vencida antes de pendente, pela data):
+     * e ela que segura o acesso, e pagar a do mes que vem deixando a vencida
+     * para tras nao destravaria nada. `null` quando nao ha o que pagar.
+     *
+     * O Pix vem do provedor (`/pixQrCode`) e funciona tambem para cobranca
+     * com forma de pagamento em aberto (`UNDEFINED`), que e a nossa. Sem Pix
+     * (chave Pix nao cadastrada na conta-pai, por exemplo), a fatura volta sem
+     * ele, e a tela diz para falar com o suporte em vez de mostrar QR falso.
+     */
+    openInvoice: async (providerSubscriptionId: string): Promise<ProviderInvoice | null> => {
+      const { corpo } = await chamar(
+        `/subscriptions/${encodeURIComponent(providerSubscriptionId)}/payments`,
+      )
+      const lista = Array.isArray(corpo.data) ? (corpo.data as Record<string, unknown>[]) : []
+      const abertas = lista
+        .filter((p) => p.deleted !== true)
+        .filter((p) => {
+          const situacao = situacaoDaFatura(p)
+          return situacao === 'pending' || situacao === 'overdue'
+        })
+        .sort((a, b) => String(a.dueDate ?? '').localeCompare(String(b.dueDate ?? '')))
+      const fatura = abertas[0]
+      if (fatura === undefined) return null
+
+      const id = String(fatura.id ?? '')
+      const qr = await chamar(`/payments/${encodeURIComponent(id)}/pixQrCode`)
+      const payload = typeof qr.corpo.payload === 'string' ? qr.corpo.payload : ''
+      const imagem = typeof qr.corpo.encodedImage === 'string' ? qr.corpo.encodedImage : ''
+
+      return {
+        invoiceId: id,
+        amountCents: decimalParaCentavos(fatura.value),
+        dueDate: String(fatura.dueDate ?? '').slice(0, 10),
+        status: situacaoDaFatura(fatura),
+        pix:
+          qr.ok && payload !== '' && imagem !== ''
+            ? { payload, qrCodePng: imagem, expiresAt: textoOuNulo(qr.corpo.expirationDate) }
+            : null,
+      }
+    },
+
+    /**
+     * A situacao de UMA fatura — para a tela saber, enquanto o QR esta
+     * aberto, se o Pix ja caiu. Fatura que nao existe, ou que nao e desta
+     * assinatura, e `cancelled`: nao ha o que pagar nela.
+     */
+    invoiceStatus: async (
+      providerSubscriptionId: string,
+      invoiceId: string,
+    ): Promise<SubscriptionInvoiceStatus> => {
+      const { ok, corpo } = await chamar(`/payments/${encodeURIComponent(invoiceId)}`)
+      if (!ok || corpo.deleted === true) return 'cancelled'
+      /* A fatura tem de ser DESTA assinatura. Sem a conferencia, uma loja
+         informaria o id de uma fatura paga por outra e leria "paga" — e quem
+         usa esta resposta para liberar acesso liberaria o errado. */
+      if (String(corpo.subscription ?? '') !== providerSubscriptionId) return 'cancelled'
+      return situacaoDaFatura(corpo)
+    },
+
+    /**
+     * O cupom vale UM ciclo (ADR-0013): o desconto vai na primeira fatura, e
+     * nao na recorrencia. Por isso a assinatura nasce pelo preco cheio e so a
+     * primeira cobranca e ajustada — senao o desconto valeria para sempre.
+     */
+    discountFirstInvoice: async (
+      providerSubscriptionId: string,
+      finalCents: number,
+    ): Promise<void> => {
+      const { corpo } = await chamar(
+        `/subscriptions/${encodeURIComponent(providerSubscriptionId)}/payments`,
+      )
+      const lista = Array.isArray(corpo.data) ? (corpo.data as Record<string, unknown>[]) : []
+      const primeira = lista
+        .filter((p) => p.deleted !== true && situacaoDaFatura(p) === 'pending')
+        .sort((a, b) => String(a.dueDate ?? '').localeCompare(String(b.dueDate ?? '')))[0]
+      if (primeira === undefined) {
+        throw new ErroDeIntegracao('A primeira fatura da assinatura nao apareceu no Asaas.', {
+          provedor: 'asaas',
+          operacao: 'aplicar cupom',
+          resposta: corpo,
+        })
+      }
+      const atualizada = await chamar(`/payments/${encodeURIComponent(String(primeira.id))}`, {
+        method: 'POST',
+        body: {
+          billingType: 'UNDEFINED',
+          value: centavosParaDecimal(finalCents),
+          dueDate: String(primeira.dueDate ?? '').slice(0, 10),
+        },
+      })
+      if (!atualizada.ok) {
+        throw new ErroDeIntegracao(
+          `O Asaas recusou o desconto na primeira fatura (HTTP ${atualizada.status}).`,
+          {
+            provedor: 'asaas',
+            operacao: 'aplicar cupom',
+            status: atualizada.status,
+            resposta: atualizada.corpo,
+          },
+        )
+      }
+    },
+
+    /**
+     * Troca de plano: muda o valor da recorrencia e das faturas ainda em
+     * aberto (`updatePendingPayments`). Sem isso, quem desce de plano pagaria
+     * a fatura deste mes pelo preco antigo.
+     */
+    changePlan: async (
+      providerSubscriptionId: string,
+      plano: { readonly planCode: string; readonly amountCents: number },
+    ): Promise<void> => {
+      const { ok, status, corpo } = await chamar(
+        `/subscriptions/${encodeURIComponent(providerSubscriptionId)}`,
+        {
+          method: 'POST',
+          body: {
+            value: centavosParaDecimal(plano.amountCents),
+            description: `EiBuddy — plano ${plano.planCode}`,
+            updatePendingPayments: true,
+          },
+        },
+      )
+      if (!ok) {
+        throw new ErroDeIntegracao(`O Asaas recusou a troca de plano (HTTP ${status}).`, {
+          provedor: 'asaas',
+          operacao: 'trocar plano',
+          status,
+          resposta: corpo,
+        })
+      }
+    },
+
     readWebhook: (rawBody: string, signature: string): SubscriptionWebhookResult => {
       /* Token ausente recusa TUDO. Aceitar sem conferir seria transformar
          configuracao faltando em porta aberta — qualquer um postaria
@@ -237,6 +424,9 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
           ),
           amountCents: decimalParaCentavos(pagamento.value ?? assinatura.value),
           failureReason: textoOuNulo(corpo.failureReason),
+          /* O vencimento da fatura do aviso: dele sai o proximo vencimento
+             (paga) ou o inicio da tolerancia (vencida) — NR-063. */
+          dueDate: dataOuNulo(pagamento.dueDate),
           occurredAt: String(corpo.dateCreated ?? new Date().toISOString()),
         },
       }
@@ -299,4 +489,29 @@ function tokenConfere(recebido: string, esperado: string): boolean {
   const b = Buffer.from(esperado, 'utf8')
   if (a.length !== b.length || a.length === 0) return false
   return timingSafeEqual(a, b)
+}
+
+/**
+ * A situacao de uma fatura do Asaas no nosso vocabulario.
+ *
+ * Recebido, confirmado e recebido em dinheiro sao "paga": para quem pagou,
+ * nao ha diferenca. Estorno e chargeback sao "cancelada" — o dinheiro nao
+ * ficou conosco. O que o Asaas inventar depois cai em `pending`, que e o
+ * estado que NAO libera acesso: errar para esse lado e o seguro.
+ */
+function situacaoDaFatura(pagamento: Record<string, unknown>): SubscriptionInvoiceStatus {
+  const status = String(pagamento.status ?? '')
+  if (['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH', 'DUNNING_RECEIVED'].includes(status)) {
+    return 'paid'
+  }
+  if (status === 'OVERDUE' || status === 'DUNNING_REQUESTED') return 'overdue'
+  if (status.startsWith('REFUND') || status.startsWith('CHARGEBACK') || status === 'REFUNDED') {
+    return 'cancelled'
+  }
+  return 'pending'
+}
+
+/** `AAAA-MM-DD` do provedor, ou `null`. */
+function dataOuNulo(valor: unknown): string | null {
+  return typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valor) ? valor.slice(0, 10) : null
 }

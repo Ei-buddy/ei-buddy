@@ -214,26 +214,51 @@ export const benefits = [
   },
 ]
 
-export const plan = {
-  name: 'Plano único',
-  badge: 'Todos os módulos inclusos',
-  price: 'R$ 59,90',
+/**
+ * Os planos — QST-002 (2026-11-15), NR-075.
+ *
+ * Os precos repetem os do contrato (`PLANOS`, em `@na-regua/contracts`): o
+ * bundler do Next nao resolve o pacote, e o teste `site.test.ts` amarra os
+ * dois. Todos os planos tem todos os modulos e o assistente; o que muda e a
+ * nota fiscal.
+ */
+export const planos = {
+  badge: 'Todos os módulos e o assistente em todos os planos',
   period: '/mês por empresa',
-  /*
-   * Sem periodo de teste anunciado: o trial existe no escopo (E12), mas prazo
-   * e limites sao pergunta em aberto nas decisoes. Anunciar "14 dias" antes de
-   * a decisao fechar seria promessa que o produto ainda nao sustenta.
-   */
   note: 'Cobrança mensal, sem fidelidade. Cancele quando quiser.',
+  itens: [
+    {
+      code: 'completo',
+      name: 'Completo',
+      priceCents: 8900,
+      description: 'Emite NFC-e e NFS-e',
+    },
+    {
+      code: 'uma-nota',
+      name: 'Com nota fiscal',
+      priceCents: 7900,
+      description: 'Emite NFC-e ou NFS-e',
+    },
+    {
+      code: 'sem-nota',
+      name: 'Sem nota fiscal',
+      priceCents: 6900,
+      description: 'Sem emissão de nota fiscal',
+    },
+  ],
   features: [
     'Empresa, clientes, produtos e estoque',
-    'Vendas com emissão de NFC-e',
-    'Financeiro: plano de contas, contas a pagar e a receber',
+    'Vendas, caixa e financeiro completo',
     'CRM em quadro Kanban e agenda com lembrete de compromisso',
     'Assistente de IA pelo WhatsApp',
     'Importação de clientes e produtos por planilha',
     'Exportação completa dos seus dados quando quiser',
   ],
+} as const
+
+/** "R$ 89,00" a partir de centavos — os precos da pagina de planos. */
+export function precoDoPlano(centavos: number): string {
+  return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
 export const faq = [

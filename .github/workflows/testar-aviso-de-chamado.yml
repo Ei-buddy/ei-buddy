@@ -1,0 +1,92 @@
+name: Testar aviso de chamado — VPS
+
+# Manda o e-mail de "chamado novo" para todos os Super Admin — NR-258.
+#
+# Responde "abriram um chamado e o e-mail chegou?" sem precisar de uma conta de
+# loja nem de alguem clicando. Roda o script `testar:aviso-de-chamado` DENTRO
+# do container da api que esta no ar, com a configuracao dela: os mesmos
+# destinatarios (funcao `platform_alert_recipients`) e o mesmo SMTP do chamado
+# de verdade. Nao grava nada: o chamado e de mentira, com protocolo TESTE-...
+#
+# Manual: Actions > Testar aviso de chamado — VPS > Run. Depois, confira a
+# caixa de entrada (e o spam) de cada Super Admin.
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Maquina onde testar
+        required: true
+        default: production
+        type: choice
+        options: [production, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    name: Aviso de chamado
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    env:
+      HOST: ${{ secrets.VPS_HOST }}
+      USUARIO: ${{ secrets.VPS_USER }}
+      PORTA: ${{ vars.VPS_SSH_PORT || '22' }}
+
+    steps:
+      - name: Entrar na tailnet
+        if: vars.VPS_VIA_TAILSCALE == 'sim'
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Chave de acesso
+        env:
+          CHAVE: ${{ secrets.VPS_SSH_KEY }}
+          FINGERPRINT: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$CHAVE" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$FINGERPRINT" ]; then
+            printf '%s\n' "$FINGERPRINT" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$PORTA" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      # `docker exec` no container que ESTA no ar, e nao `compose run`: assim o
+      # teste usa a imagem e a configuracao em producao, sem subir container
+      # novo nem depender da tag da imagem.
+      - name: Mandar o aviso de teste
+        run: |
+          set -o pipefail
+          ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" \
+            "docker exec naregua-api ./node_modules/.bin/tsx src/bin/testar-aviso-de-chamado.ts" \
+            2>&1 | tee saida.txt
+
+          # O aviso nunca derruba nada (o chamado de verdade nao pode cair por
+          # causa do e-mail), entao o desfecho e lido no log que ele escreve.
+          resumo=$(grep -F '"msg":"aviso de chamado novo"' saida.txt | tail -1 || true)
+          if [ -z "$resumo" ]; then
+            echo "::error title=Aviso nao saiu::O aviso nao registrou envio. Veja acima: sem Super Admin ativo, banco fora ou falha no SMTP aparecem como aviso (level 40)."
+            exit 1
+          fi
+          destinatarios=$(printf '%s' "$resumo" | sed -E 's/.*"destinatarios":([0-9]+).*/\1/')
+          falhas=$(printf '%s' "$resumo" | sed -E 's/.*"falhas":([0-9]+).*/\1/')
+          aceitos=$(grep -cF '"msg":"e-mail entregue ao servidor SMTP"' saida.txt || true)
+          echo "Destinatarios: $destinatarios · falhas: $falhas · aceitos pelo SMTP: $aceitos"
+          if [ "$falhas" != "0" ]; then
+            echo "::error title=Envio com falha::$falhas de $destinatarios e-mails falharam. O motivo esta nas linhas acima."
+            exit 1
+          fi
+          if [ "$aceitos" = "0" ]; then
+            echo "::warning title=Sem SMTP::Nenhum e-mail foi entregue ao servidor SMTP: o envio esta em modo log (sem SMTP_PASSWORD no Environment)."
+          fi
+          echo "::notice title=Aviso enviado::$destinatarios Super Admin(s). Confira a caixa de entrada e o spam de cada um."
+
+      - name: Apagar a chave
+        if: always()
+        run: rm -f ~/.ssh/id_deploy

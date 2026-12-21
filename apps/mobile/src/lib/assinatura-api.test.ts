@@ -1,6 +1,18 @@
-import { podeEscrever as doContrato, subscriptionStatusSchema } from '@na-regua/contracts'
+import {
+  PLANOS,
+  podeEscrever as doContrato,
+  subscriptionInvoiceStatusSchema,
+  subscriptionPlansOutputSchema,
+  subscriptionStatusSchema,
+} from '@na-regua/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Assinatura, EstadoDaAssinatura } from './assinatura-api'
+import type {
+  Assinatura,
+  EstadoDaAssinatura,
+  Fatura,
+  PaginaDePlanos,
+  SituacaoDaFatura,
+} from './assinatura-api'
 
 /* `./api` puxa o armazenamento do aparelho, que nao existe no Node. */
 vi.mock('./api', () => ({ chamarApi: vi.fn() }))
@@ -8,6 +20,11 @@ vi.mock('./api', () => ({ chamarApi: vi.fn() }))
 const { chamarApi } = await import('./api')
 const {
   carregarAssinatura,
+  carregarFatura,
+  carregarPlanos,
+  planoDaLoja,
+  reaisDeCentavos,
+  resumoDaFatura,
   contarPorGrupo,
   dataQueImporta,
   ESTADOS_DA_ASSINATURA,
@@ -140,5 +157,68 @@ describe('carregarAssinatura', () => {
   it('repassa a mensagem do servidor quando falha', async () => {
     vi.mocked(chamarApi).mockResolvedValue({ ok: false, message: 'Sem conexão.' } as never)
     expect(await carregarAssinatura()).toEqual({ ok: false, erro: 'Sem conexão.' })
+  })
+})
+
+describe('planos e fatura da mensalidade (NR-063, NR-075)', () => {
+  beforeEach(() => vi.mocked(chamarApi).mockReset())
+
+  /* O que o servidor devolve tem que caber nos tipos daqui. */
+  const pagina: PaginaDePlanos = subscriptionPlansOutputSchema.parse({
+    available: true,
+    plans: PLANOS,
+    subscription: null,
+  }) as PaginaDePlanos
+
+  it('as situacoes da fatura sao as do contrato', () => {
+    const daqui: SituacaoDaFatura[] = ['pending', 'overdue', 'paid', 'cancelled']
+    expect(daqui).toEqual(subscriptionInvoiceStatusSchema.options)
+  })
+
+  it('le os planos em GET /assinatura/planos', async () => {
+    vi.mocked(chamarApi).mockResolvedValue({ ok: true, dados: pagina } as never)
+    expect(await carregarPlanos()).toEqual({ ok: true, dados: pagina })
+    expect(chamarApi).toHaveBeenCalledWith('/assinatura/planos')
+  })
+
+  it('le a fatura em GET /assinatura/fatura e repassa o erro', async () => {
+    vi.mocked(chamarApi).mockResolvedValue({ ok: true, dados: { invoice: null } } as never)
+    expect(await carregarFatura()).toEqual({ ok: true, dados: null })
+    expect(chamarApi).toHaveBeenCalledWith('/assinatura/fatura')
+    vi.mocked(chamarApi).mockResolvedValue({ ok: false, message: 'Asaas fora.' } as never)
+    expect(await carregarFatura()).toEqual({ ok: false, erro: 'Asaas fora.' })
+  })
+
+  it('plano da loja: nenhum ate escolher; depois o do servidor', () => {
+    expect(planoDaLoja(pagina)).toBeNull()
+    /* Em teste sem plano escolhido: a linha existe, mas sem vencimento. */
+    const emTeste = {
+      ...pagina,
+      subscription: assinatura({ status: 'trial', planCode: 'completo' }),
+    }
+    expect(planoDaLoja(emTeste)).toBeNull()
+    const escolhido = {
+      ...pagina,
+      subscription: assinatura({ planCode: 'sem-nota', nextDueDate: '2027-01-05' }),
+    }
+    expect(planoDaLoja(escolhido)?.monthlyPriceCents).toBe(6900)
+  })
+
+  it('reais a partir de centavos', () => {
+    expect(reaisDeCentavos(8900).replace(/\s/gu, ' ')).toBe('R$ 89,00')
+  })
+
+  it('resumo da fatura: atrasada avisa, em aberto manda pagar pelo site', () => {
+    const f: Fatura = {
+      invoiceId: 'pay_1',
+      amountCents: 7900,
+      dueDate: '2027-01-05',
+      status: 'overdue',
+      pix: null,
+    }
+    expect(resumoDaFatura(f)).toMatchObject({ tom: 'warning' })
+    expect(resumoDaFatura(f).titulo).toContain('venceu em 05/01/2027')
+    expect(resumoDaFatura({ ...f, status: 'pending' }).titulo).toContain('vence em 05/01/2027')
+    expect(resumoDaFatura({ ...f, status: 'pending' }).detalhe).toContain('site')
   })
 })

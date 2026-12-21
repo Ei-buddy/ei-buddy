@@ -188,6 +188,8 @@ export type {
   CustomerChargeRepository,
 } from './ports/customer-charge-repository.js'
 export { checkCoupon, previewCoupon } from './subscriptions/preview-coupon.js'
+export { assinar, faturaEmAberto, situacaoDaFatura, umMesDepois } from './subscriptions/assinar.js'
+export type { AssinarDeps, FaturaDeps } from './subscriptions/assinar.js'
 export type { PreviewCouponDeps } from './subscriptions/preview-coupon.js'
 export { handleSubscriptionEvent } from './subscriptions/handle-subscription-event.js'
 export type {

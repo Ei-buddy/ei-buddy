@@ -61,6 +61,7 @@ const { db, storePostgres } = vi.hoisted(() => {
       createManualReceivableUnitOfWork: vi.fn(vazio),
       createReportRepository: vi.fn(vazio),
       createConversationStore: vi.fn(() => storePostgres),
+      createSubscriptionRepository: vi.fn(vazio),
     },
   }
 })
@@ -311,6 +312,52 @@ describe('avisoDoEnderecoDaWeb — NR-253', () => {
   it.each(['development', 'test'])('%s com localhost e o previsto', async (NODE_ENV) => {
     const { avisoDoEnderecoDaWeb } = await comAmbiente({ NODE_ENV, WEB_URL: undefined })
     expect(avisoDoEnderecoDaWeb()).toBeUndefined()
+  })
+})
+
+/**
+ * O cadastro so abre o teste quando a mensalidade pode ser paga — NR-063.
+ *
+ * As variaveis `BILLING_*` sozinhas, em producao, abririam um teste que acaba
+ * em acesso restrito sem fatura nenhuma: e o que este bloco impede.
+ */
+describe('montarTesteDoCadastro — NR-063', () => {
+  const PRAZOS = {
+    BILLING_TRIAL_DAYS: '16',
+    BILLING_TRIAL_WARNING_DAYS: '6',
+    BILLING_GRACE_DAYS: '8',
+    BILLING_TRIAL_PLAN: 'completo',
+  }
+
+  it('producao com prazos e sem a chave do Asaas: nao abre teste', async () => {
+    const { montarTesteDoCadastro } = await carregar({ NODE_ENV: 'production', ...PRAZOS })
+    expect(montarTesteDoCadastro()).toBeUndefined()
+  })
+
+  it('producao com prazos e a chave do Asaas: abre o teste com os prazos', async () => {
+    const { montarTesteDoCadastro } = await carregar({
+      NODE_ENV: 'production',
+      ...PRAZOS,
+      ASAAS_API_KEY: 'chave-de-teste',
+      ASAAS_AMBIENTE: 'sandbox',
+    })
+    expect(montarTesteDoCadastro()).toMatchObject({
+      planoDoTeste: 'completo',
+      politica: { diasDeTeste: 16, diasDeAvisoDoFimDoTeste: 6, diasDeTolerancia: 8 },
+    })
+  })
+
+  it('sem os prazos nao abre teste, com chave ou sem', async () => {
+    const { montarTesteDoCadastro } = await carregar({
+      NODE_ENV: 'production',
+      ASAAS_API_KEY: 'chave-de-teste',
+    })
+    expect(montarTesteDoCadastro()).toBeUndefined()
+  })
+
+  it('fora de producao, o provedor falso basta para abrir o teste', async () => {
+    const { montarTesteDoCadastro } = await carregar({ NODE_ENV: 'development', ...PRAZOS })
+    expect(montarTesteDoCadastro()).toBeDefined()
   })
 })
 

@@ -147,3 +147,35 @@ describe('avisos que nao apontam para assinatura nossa', () => {
     expect((await d.subscriptions.findByCompany(EMPRESA))?.status).toBe('restricted')
   })
 })
+
+describe('o vencimento anda com o aviso — NR-063', () => {
+  it('fatura paga leva o proximo vencimento para o mes seguinte, mesmo sem mudar o estado', async () => {
+    const d = deps(assinatura({ status: 'active', nextDueDate: '2026-11-05' }))
+    const r = await handleSubscriptionEvent(d, evento({ dueDate: '2026-11-05' }))
+
+    expect(r.mudou).toBe(false)
+    expect((await d.subscriptions.findByCompany(EMPRESA))?.nextDueDate).toBe('2026-12-05')
+  })
+
+  it('fatura vencida fixa o vencimento dela, de onde a tolerancia conta', async () => {
+    const d = deps(assinatura({ status: 'active', nextDueDate: '2026-12-05' }))
+    await handleSubscriptionEvent(
+      d,
+      evento({ type: 'subscription.payment_failed', dueDate: '2026-11-05' }),
+    )
+    const gravada = await d.subscriptions.findByCompany(EMPRESA)
+    expect([gravada?.status, gravada?.nextDueDate]).toEqual(['overdue', '2026-11-05'])
+  })
+
+  it('31 de janeiro pago vence em 28 de fevereiro, e nao em marco', async () => {
+    const d = deps(assinatura({ status: 'active' }))
+    await handleSubscriptionEvent(d, evento({ dueDate: '2027-01-31' }))
+    expect((await d.subscriptions.findByCompany(EMPRESA))?.nextDueDate).toBe('2027-02-28')
+  })
+
+  it('aviso sem vencimento (antigo, na caixa) nao apaga o que ha', async () => {
+    const d = deps(assinatura({ status: 'active', nextDueDate: '2026-11-05' }))
+    await handleSubscriptionEvent(d, evento())
+    expect((await d.subscriptions.findByCompany(EMPRESA))?.nextDueDate).toBe('2026-11-05')
+  })
+})

@@ -52,4 +52,40 @@ export type SubscriptionRepository = {
     readonly cancelledAt: Date | null
     readonly updatedAt: Date
   }): Promise<void>
+
+  /**
+   * A recorrencia desta empresa no provedor — NR-063. `null` antes de assinar.
+   *
+   * Fora do `Subscription` de proposito: e identificador do provedor, nao
+   * vocabulario do nosso negocio, e nao tem por que chegar a tela.
+   */
+  providerSubscriptionIdOf(companyId: string): Promise<string | null>
+
+  /** Grava o plano escolhido e a recorrencia criada no provedor — NR-063. */
+  linkToProvider(entry: {
+    readonly companyId: string
+    readonly planCode: string
+    readonly providerSubscriptionId: string
+    readonly providerStatus: string
+    readonly nextDueDate: string
+    readonly couponId: string | null
+    readonly updatedAt: Date
+  }): Promise<void>
+
+  /** Troca o plano, mantendo a recorrencia — NR-075. */
+  changePlan(entry: {
+    readonly companyId: string
+    readonly planCode: string
+    readonly updatedAt: Date
+  }): Promise<void>
+
+  /**
+   * O vencimento em aberto — de onde a tolerancia conta (RF-116). Atualizado
+   * pelo aviso do provedor: paga, vai para o mes seguinte; vencida, fica nela.
+   */
+  setNextDueDate(entry: {
+    readonly companyId: string
+    readonly nextDueDate: string
+    readonly updatedAt: Date
+  }): Promise<void>
 }
