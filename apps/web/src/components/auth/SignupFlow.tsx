@@ -24,7 +24,7 @@ import {
   validatePixKey,
   type FieldError,
 } from '@/lib/validation'
-import { plan } from '@/content/site'
+import { planos, precoDoPlano } from '@/content/site'
 import { Alert, FormFooter, FormHeader, PasswordField, SubmitButton, TextField } from './Fields'
 import CouponInput from './CouponInput'
 import PartnerFields, { type PixKeyType } from './PartnerFields'
@@ -114,7 +114,7 @@ export default function SignupFlow() {
   /* Envolvida em useCallback porque o CobrancaPix a usa como dependencia
      de efeito: uma funcao nova a cada render regeraria a cobranca. */
   const criarCobrancaAssinatura = useCallback(
-    (valor: number) => createPixCharge(plan.name, valor),
+    (valor: number) => createPixCharge('Mensalidade', valor),
     [],
   )
 
@@ -505,8 +505,9 @@ export default function SignupFlow() {
               <div>
                 <dt>Plano</dt>
                 <dd>
-                  {plan.name} · {plan.price}
-                  {plan.period}
+                  Você escolhe depois, em Assinatura · a partir de{' '}
+                  {precoDoPlano(Math.min(...planos.itens.map((p) => p.priceCents)))}
+                  {planos.period}
                 </dd>
               </div>
             </dl>
@@ -543,7 +544,7 @@ export default function SignupFlow() {
           />
 
           <CobrancaPix
-            titulo={plan.name}
+            titulo="Mensalidade"
             subtitulo="Plano contratado"
             amount={PLAN_AMOUNT}
             criarCobranca={criarCobrancaAssinatura}

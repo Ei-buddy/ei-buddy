@@ -237,3 +237,116 @@ export function dataQueImporta(e: {
       return null
   }
 }
+
+/* ------------------------------------------------------------------------
+ * Planos, assinar e pagar a mensalidade — NR-063, NR-075
+ *
+ * Tipos locais pelo mesmo motivo dos de cima (o bundler do Next nao resolve
+ * o pacote de contratos). O teste confere os precos contra o contrato.
+ * ---------------------------------------------------------------------- */
+
+export type CodigoDoPlano = 'completo' | 'uma-nota' | 'sem-nota'
+
+export type Plano = {
+  code: CodigoDoPlano
+  name: string
+  monthlyPriceCents: number
+  description: string
+}
+
+export type PaginaDePlanos = {
+  /** A cobranca esta ligada neste servidor? Desligada, nao ha "Assinar". */
+  available: boolean
+  plans: Plano[]
+  subscription: Assinatura | null
+}
+
+export type SituacaoDaFatura = 'pending' | 'overdue' | 'paid' | 'cancelled'
+
+export type Fatura = {
+  invoiceId: string
+  amountCents: number
+  dueDate: string
+  status: SituacaoDaFatura
+  /** Pix pronto do provedor; nulo quando ele nao gerou Pix para a fatura. */
+  pix: { payload: string; qrCodePng: string; expiresAt: string | null } | null
+}
+
+export type PreviaDoCupom =
+  | {
+      status: 'applied'
+      couponId: string
+      code: string
+      discountCents: number
+      finalCents: number
+      cycles: number
+    }
+  | { status: 'rejected'; rejection: { code: string; message: string } }
+
+/** Erro com a mensagem que o servidor escreveu para a tela. */
+export class ErroDaAssinatura extends Error {}
+
+async function lerOuFalhar<T>(resposta: Response): Promise<T> {
+  const corpo = (await resposta.json().catch(() => null)) as
+    (T & { error?: { message?: string } }) | null
+  if (!resposta.ok) {
+    throw new ErroDaAssinatura(
+      corpo?.error?.message ?? 'Não deu para falar com o servidor agora. Tente de novo.',
+    )
+  }
+  return corpo as T
+}
+
+export async function listarPlanos(): Promise<PaginaDePlanos> {
+  return lerOuFalhar(await fetch('/api/assinatura/planos', { credentials: 'same-origin' }))
+}
+
+/** Escolhe (ou troca) o plano. Assinar NAO ativa: quem ativa e o pagamento. */
+export async function assinarPlano(
+  planCode: CodigoDoPlano,
+  couponCode?: string,
+): Promise<Assinatura> {
+  const r = await lerOuFalhar<{ subscription: Assinatura }>(
+    await fetch('/api/assinatura', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(
+        couponCode === undefined || couponCode.trim() === ''
+          ? { planCode }
+          : { planCode, couponCode },
+      ),
+    }),
+  )
+  return r.subscription
+}
+
+export async function faturaEmAberto(): Promise<Fatura | null> {
+  const r = await lerOuFalhar<{ invoice: Fatura | null }>(
+    await fetch('/api/assinatura/fatura', { credentials: 'same-origin' }),
+  )
+  return r.invoice
+}
+
+export async function situacaoDaFatura(invoiceId: string): Promise<SituacaoDaFatura> {
+  const r = await lerOuFalhar<{ status: SituacaoDaFatura }>(
+    await fetch(`/api/assinatura/fatura/${encodeURIComponent(invoiceId)}`, {
+      credentials: 'same-origin',
+    }),
+  )
+  return r.status
+}
+
+export async function previaDoCupom(codigo: string, plano: CodigoDoPlano): Promise<PreviaDoCupom> {
+  return lerOuFalhar(
+    await fetch(
+      `/api/assinatura/cupom/${encodeURIComponent(codigo.trim())}?plano=${encodeURIComponent(plano)}`,
+      { credentials: 'same-origin' },
+    ),
+  )
+}
+
+/** "R$ 89,00" a partir de centavos. */
+export function reaisDeCentavos(centavos: number): string {
+  return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}

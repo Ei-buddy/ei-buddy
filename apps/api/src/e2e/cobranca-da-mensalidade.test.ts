@@ -199,6 +199,23 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
     expect(situacao.json()).toMatchObject({ status: 'active', canWrite: true })
   })
 
+  it('o cupom mostra o valor final do plano antes de assinar, e a recusa vem com o motivo', async () => {
+    const r = await app.inject({
+      method: 'GET',
+      url: '/assinatura/cupom/NAO-EXISTE?plano=completo',
+      headers: como(),
+    })
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toMatchObject({ status: 'rejected', rejection: { code: 'not_found' } })
+
+    const semPlano = await app.inject({
+      method: 'GET',
+      url: '/assinatura/cupom/QUALQUER',
+      headers: como(),
+    })
+    expect(semPlano.statusCode).toBe(400)
+  })
+
   it('sem sessao, 401', async () => {
     const r = await app.inject({ method: 'GET', url: '/assinatura/fatura' })
     expect(r.statusCode).toBe(401)

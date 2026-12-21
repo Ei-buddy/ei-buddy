@@ -1,8 +1,12 @@
 import {
+  couponCodeInputSchema,
   ErroDeIntegracao,
   idSchema,
+  planCodeSchema,
+  planoPorCodigo,
   PLANOS,
   subscribeInputSchema,
+  type CouponApplication,
   type OpenInvoiceOutput,
   type SubscriptionPlansOutput,
   type SubscriptionViewOutput,
@@ -11,6 +15,7 @@ import {
   assinar,
   faturaEmAberto,
   getSubscription,
+  previewCoupon,
   situacaoDaFatura,
   type AssinarDeps,
   type FaturaDeps,
@@ -78,6 +83,26 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
       const subscription = await assinar(cobranca, ctx, entrada)
       return reply.code(200).send({ subscription })
     })
+  })
+
+  /**
+   * O valor final com o cupom, ANTES de assinar — RF-114. Recusa (vencido,
+   * esgotado, nao existe) e resposta normal, com o motivo: 200, e nao 4xx.
+   */
+  app.get('/assinatura/cupom/:codigo', async (request, reply) => {
+    const cobranca = deps.cobranca
+    if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
+    requireContext(request)
+    const { codigo } = request.params as { codigo: string }
+    const { plano } = request.query as { plano?: string }
+    const code = validate(couponCodeInputSchema, codigo)
+    const planCode = validate(planCodeSchema, plano)
+    const oferta = planoPorCodigo(planCode)!
+    const aplicacao: CouponApplication = await previewCoupon(
+      { coupons: cobranca.coupons, precoDoPlanoCents: oferta.monthlyPriceCents },
+      { code },
+    )
+    return reply.code(200).send(aplicacao)
   })
 
   /** A fatura em aberto, com o Pix — ou nenhuma. */

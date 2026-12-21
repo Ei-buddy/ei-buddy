@@ -1,52 +1,154 @@
 'use client'
 
-import { useCallback, useState } from 'react'
-import {
-  COBRANCA_DA_ASSINATURA_DISPONIVEL,
-  createPixCharge,
-  fetchPixChargeStatus,
-} from '@/lib/auth-api'
+import { useCallback, useEffect, useState } from 'react'
+import type { PixCharge, PixChargeStatus } from '@/lib/auth-api'
 import CobrancaPix from '@/components/app/CobrancaPix'
-import { Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
+import { Card, EmptyState, Field, Input, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
-import { plan } from '@/content/site'
-import { reaisDoTexto } from '@/lib/valor'
-import { resumoDaAssinatura } from '@/lib/assinatura-api'
+import {
+  assinarPlano,
+  ErroDaAssinatura,
+  faturaEmAberto,
+  listarPlanos,
+  previaDoCupom,
+  reaisDeCentavos,
+  resumoDaAssinatura,
+  situacaoDaFatura,
+  type CodigoDoPlano,
+  type Fatura,
+  type PaginaDePlanos,
+  type PreviaDoCupom,
+} from '@/lib/assinatura-api'
+import { formatDate } from '@/lib/format'
 import { useSubscription } from './SubscriptionProvider'
 import styles from './assinatura.module.css'
 
 /*
- * Sem faturas fixas no codigo. Esta tela mostrava quatro faturas inventadas
- * (maio a agosto, uma "Vencida" de R$ 149,00) para toda conta, inclusive a
- * criada agora — e o preco anunciado e outro. As faturas reais sao da NR-063,
- * que espera o preco e os prazos (QST-002); ate la, o historico fica vazio e
- * diz por que.
+ * A assinatura da loja — NR-216 (situacao), NR-063 e NR-075 (planos, cupom,
+ * fatura e Pix).
+ *
+ * Tudo vem do servidor: os planos e precos (QST-002), se a cobranca esta
+ * ligada, a fatura em aberto e o Pix pronto do provedor. A tela nunca monta um
+ * QR nem decide acesso: quem ativa a loja e o pagamento confirmado.
  */
-
 export default function AssinaturaView() {
-  /* A situacao vem do servidor (`GET /assinatura`) — NR-216. Antes vinha do
-     armazenamento do navegador, e esta tela dizia "Em dia" para toda loja. */
   const { situacao, recarregar } = useSubscription()
-  const [pagando, setPagando] = useState(false)
   const resumo = resumoDaAssinatura(situacao)
-  /* Atrasada, restrita ou cancelada: as tres pedem uma acao da loja. Atrasada
-     ainda escreve (tolerancia), mas e a hora de regularizar. */
-  const pedeRegularizar =
-    situacao.status === 'overdue' ||
-    situacao.status === 'restricted' ||
-    situacao.status === 'cancelled'
 
-  /* Estavel: o CobrancaPix usa esta funcao como dependencia de efeito. */
-  const criarCobrancaFatura = useCallback((valor: number) => createPixCharge(plan.name, valor), [])
+  const [pagina, setPagina] = useState<PaginaDePlanos | null>(null)
+  const [fatura, setFatura] = useState<Fatura | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [escolhendo, setEscolhendo] = useState<CodigoDoPlano | null>(null)
+  const [cupom, setCupom] = useState('')
+  /* A previa por plano, calculada no SERVIDOR (RF-114): a tela nao refaz
+     a conta do desconto, para nao prometer um numero e a fatura trazer outro. */
+  const [previas, setPrevias] = useState<Partial<Record<CodigoDoPlano, PreviaDoCupom>>>({})
+  const [pagando, setPagando] = useState(false)
 
-  const valorDoPlano = reaisDoTexto(plan.price)
+  /* Le planos e fatura do servidor. Devolve o resultado em vez de gravar o
+     estado, para o efeito de abertura gravar so depois do `await`. */
+  const buscar = useCallback(async () => {
+    try {
+      const p = await listarPlanos()
+      return { pagina: p, fatura: p.available ? await faturaEmAberto() : null, erro: null }
+    } catch (e) {
+      return {
+        pagina: null,
+        fatura: null,
+        erro: e instanceof ErroDaAssinatura ? e.message : 'Não deu para carregar a assinatura.',
+      }
+    }
+  }, [])
+
+  const carregar = useCallback(async () => {
+    const r = await buscar()
+    if (r.pagina !== null) setPagina(r.pagina)
+    setFatura(r.fatura)
+    setErro(r.erro)
+  }, [buscar])
+
+  useEffect(() => {
+    void (async () => {
+      const r = await buscar()
+      if (r.pagina !== null) setPagina(r.pagina)
+      setFatura(r.fatura)
+      setErro(r.erro)
+    })()
+  }, [buscar])
+
+  const atual = pagina?.subscription ?? situacao.subscription
+  /* Escolheu plano quando ja ha vencimento gravado: a loja que so esta em
+     teste, sem plano escolhido, tem a assinatura sem vencimento. */
+  const temPlanoEscolhido = atual?.nextDueDate != null
+  const planoAtual = pagina?.plans.find((p) => p.code === atual?.planCode)
+
+  async function escolher(code: CodigoDoPlano) {
+    setEscolhendo(code)
+    setErro(null)
+    try {
+      await assinarPlano(code, temPlanoEscolhido ? undefined : cupom)
+      setCupom('')
+      setPrevias({})
+      await Promise.all([carregar(), recarregar()])
+    } catch (e) {
+      setErro(e instanceof ErroDaAssinatura ? e.message : 'Não deu para escolher o plano.')
+    } finally {
+      setEscolhendo(null)
+    }
+  }
+
+  async function conferirCupom() {
+    if (cupom.trim() === '' || pagina === null) return
+    try {
+      const lista = await Promise.all(
+        pagina.plans.map(async (p) => [p.code, await previaDoCupom(cupom, p.code)] as const),
+      )
+      setPrevias(Object.fromEntries(lista))
+    } catch (e) {
+      setErro(e instanceof ErroDaAssinatura ? e.message : 'Não deu para conferir o cupom.')
+    }
+  }
+
+  /* O Pix da fatura em aberto, no formato que o componente de cobranca usa.
+     Estavel: o componente usa a funcao como dependencia de efeito. */
+  const criarCobranca = useCallback(async (): Promise<PixCharge> => {
+    const f = await faturaEmAberto()
+    if (f === null || f.pix === null) {
+      throw new Error('Esta fatura não tem Pix disponível agora. Fale com o suporte.')
+    }
+    return {
+      chargeId: f.invoiceId,
+      payload: f.pix.payload,
+      expiresAt:
+        f.pix.expiresAt === null
+          ? Date.now() + 24 * 60 * 60 * 1000
+          : Date.parse(f.pix.expiresAt.replace(' ', 'T')),
+      amount: f.amountCents / 100,
+      planName: planoAtual?.name ?? 'Mensalidade',
+    }
+  }, [planoAtual?.name])
+
+  const consultarStatus = useCallback(async (id: string): Promise<PixChargeStatus> => {
+    const s = await situacaoDaFatura(id)
+    return s === 'paid' ? 'paid' : s === 'cancelled' ? 'expired' : 'pending'
+  }, [])
+
+  const disponivel = pagina?.available === true
 
   return (
     <>
-      <PageHeader title="Assinatura" subtitle="Plano, faturas e formas de pagamento" />
+      <PageHeader title="Assinatura" subtitle="Plano, fatura e pagamento" />
 
       <div className="statRow">
-        <Stat label="Plano atual" value={plan.name} hint={`${plan.price}${plan.period}`} />
+        <Stat
+          label="Plano"
+          value={planoAtual !== undefined && temPlanoEscolhido ? planoAtual.name : 'Nenhum plano'}
+          hint={
+            planoAtual !== undefined && temPlanoEscolhido
+              ? `${reaisDeCentavos(planoAtual.monthlyPriceCents)}/mês`
+              : 'escolha um plano abaixo'
+          }
+        />
         <Stat
           label="Situação"
           value={resumo.rotulo}
@@ -61,23 +163,26 @@ export default function AssinaturaView() {
         />
       </div>
 
-      {pedeRegularizar && !pagando ? (
+      {erro !== null ? (
+        <p className={styles.erro} role="alert">
+          {erro}
+        </p>
+      ) : null}
+
+      {fatura !== null && !pagando ? (
         <div className={styles.callout}>
           <div>
             <strong className={styles.calloutTitle}>
-              {situacao.status === 'overdue'
-                ? 'Regularize antes de o acesso ser restrito'
-                : 'Regularize para liberar o acesso completo'}
+              {fatura.status === 'overdue' ? 'Fatura vencida' : 'Fatura em aberto'}:{' '}
+              {reaisDeCentavos(fatura.amountCents)}
             </strong>
             <p className={styles.calloutText}>
-              {situacao.status === 'overdue'
-                ? 'Enquanto a tolerância corre, tudo continua funcionando. Depois dela, só consultar e exportar ficam liberados.'
-                : 'Assim que o pagamento cair, os módulos voltam automaticamente — nenhum dado seu foi apagado.'}
+              {fatura.status === 'overdue'
+                ? `Venceu em ${formatDate(fatura.dueDate)}. Enquanto a tolerância corre, tudo continua funcionando.`
+                : `Vence em ${formatDate(fatura.dueDate)}. Pague pelo Pix e o acesso fica garantido na hora.`}
             </p>
           </div>
-          {/* Sem cobranca de verdade, o Pix seria um QR de exemplo que banco
-              nenhum aceita — ver COBRANCA_DA_ASSINATURA_DISPONIVEL. */}
-          {COBRANCA_DA_ASSINATURA_DISPONIVEL ? (
+          {fatura.pix !== null ? (
             <Button onClick={() => setPagando(true)}>Pagar com Pix</Button>
           ) : (
             <ButtonLink href="/app/suporte">Falar com o suporte</ButtonLink>
@@ -85,30 +190,107 @@ export default function AssinaturaView() {
         </div>
       ) : null}
 
-      {pagando ? (
+      {pagando && fatura !== null ? (
         <div className={styles.pixWrap}>
           <CobrancaPix
-            titulo={plan.name}
-            subtitulo="Fatura em aberto"
-            amount={valorDoPlano}
-            criarCobranca={criarCobrancaFatura}
-            consultarStatus={fetchPixChargeStatus}
+            titulo={planoAtual?.name ?? 'Mensalidade'}
+            subtitulo={`Fatura de ${formatDate(fatura.dueDate)}`}
+            amount={fatura.amountCents / 100}
+            criarCobranca={criarCobranca}
+            consultarStatus={consultarStatus}
             onPago={() => {
-              /* Confirmado: le de novo do servidor, que e quem sabe se a
-                 assinatura voltou a ficar em dia (o aviso do provedor). */
-              void recarregar()
               setPagando(false)
+              void Promise.all([carregar(), recarregar()])
             }}
-            textoSucesso="Acesso liberado. Obrigado!"
+            textoSucesso="Pagamento recebido. Obrigado!"
           />
         </div>
       ) : null}
 
-      <Card title="Histórico de faturas">
-        <EmptyState
-          title="Nenhuma fatura ainda"
-          description="As faturas da mensalidade aparecem aqui assim que a cobrança começar."
-        />
+      <Card title="Planos">
+        {!disponivel && pagina !== null ? (
+          <p className={styles.aviso}>
+            A cobrança da assinatura ainda não está ligada. Para escolher um plano, fale com o
+            suporte.
+          </p>
+        ) : null}
+
+        {pagina === null ? (
+          <EmptyState title="Carregando os planos…" description="" />
+        ) : (
+          <div className={styles.planos}>
+            {pagina.plans.map((p) => {
+              const eOAtual = temPlanoEscolhido && atual?.planCode === p.code
+              return (
+                <div key={p.code} className={`${styles.plano} ${eOAtual ? styles.planoAtual : ''}`}>
+                  <strong className={styles.planoNome}>{p.name}</strong>
+                  <span className={styles.planoPreco}>
+                    {reaisDeCentavos(p.monthlyPriceCents)}
+                    <small>/mês</small>
+                  </span>
+                  <span className={styles.planoDescricao}>{p.description}</span>
+                  <span className={styles.planoDescricao}>Todos os módulos e o assistente</span>
+                  {previas[p.code]?.status === 'applied' && !temPlanoEscolhido ? (
+                    <span className={styles.planoCupom}>
+                      Com o cupom, a 1ª mensalidade sai por{' '}
+                      {reaisDeCentavos(
+                        (previas[p.code] as Extract<PreviaDoCupom, { status: 'applied' }>)
+                          .finalCents,
+                      )}
+                    </span>
+                  ) : null}
+                  {eOAtual ? (
+                    <span className={styles.planoMarca}>Seu plano</span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant={temPlanoEscolhido ? 'secondary' : 'primary'}
+                      disabled={!disponivel || escolhendo !== null}
+                      onClick={() => void escolher(p.code)}
+                    >
+                      {escolhendo === p.code
+                        ? 'Aguarde…'
+                        : temPlanoEscolhido
+                          ? 'Trocar para este'
+                          : 'Escolher este plano'}
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {disponivel && !temPlanoEscolhido ? (
+          <div className={styles.cupom}>
+            <Field label="Cupom de desconto" hint="Opcional. Vale na primeira mensalidade.">
+              <Input
+                value={cupom}
+                onChange={(e) => {
+                  setCupom(e.target.value)
+                  setPrevias({})
+                }}
+                placeholder="Ex.: PARCEIRO10"
+              />
+            </Field>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={cupom.trim() === ''}
+              onClick={() => void conferirCupom()}
+            >
+              Conferir cupom
+            </Button>
+            {Object.values(previas)[0]?.status === 'rejected' ? (
+              <p className={styles.erro}>
+                {
+                  (Object.values(previas)[0] as Extract<PreviaDoCupom, { status: 'rejected' }>)
+                    .rejection.message
+                }
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
     </>
   )
