@@ -100,6 +100,30 @@ describe('a passagem do tempo', () => {
     expect([r.status, r.mudou]).toEqual(['restricted', true])
   })
 
+  it('teste vencido COM plano escolhido entra na tolerancia, e nao e bloqueado — NR-063', () => {
+    const vencida = avancar(
+      assinatura('trial', { fimDoTeste: '2026-10-03', proximoVencimento: '2026-10-03' }),
+      { tipo: 'tempo_passou', hoje: '2026-10-04' },
+      POLITICA,
+    )
+    expect([vencida.status, vencida.mudou]).toEqual(['overdue', true])
+
+    /* E dali segue a regra de quem atrasou: bloqueia so depois da tolerancia
+       inteira, contada do vencimento da primeira fatura. */
+    const ainda = avancar(
+      assinatura('overdue', { proximoVencimento: '2026-10-03' }),
+      { tipo: 'tempo_passou', hoje: '2026-10-08' },
+      POLITICA,
+    )
+    expect(ainda.status).toBe('overdue')
+    const bloqueada = avancar(
+      assinatura('overdue', { proximoVencimento: '2026-10-03' }),
+      { tipo: 'tempo_passou', hoje: '2026-10-09' },
+      POLITICA,
+    )
+    expect(bloqueada.status).toBe('restricted')
+  })
+
   it('o ultimo dia do teste ainda e teste', () => {
     /* `hoje > fim`, e nao `>=`: quem leu "seu teste vai ate 03/10" tem o dia
        03 inteiro. Trocar por `>=` tira um dia de todo mundo. */

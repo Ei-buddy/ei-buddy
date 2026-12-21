@@ -1,0 +1,206 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import { createFakeSubscriptionProvider } from '@na-regua/billing'
+import { signupInputSchema } from '@na-regua/contracts'
+import {
+  createCompanyRepository,
+  createCouponRepository,
+  createSubscriptionRepository,
+  getClient,
+  migrate,
+} from '@na-regua/db'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { registerErrorHandler } from '../plugins/error-handler.js'
+import { registerRateLimit } from '../plugins/rate-limit.js'
+import { registerSession } from '../plugins/session.js'
+import { registerAssinaturaRoutes } from '../routes/assinatura.js'
+import { registerAuthRoutes } from '../routes/auth.js'
+
+/**
+ * Escolher o plano e pagar a mensalidade, ponta a ponta — NR-063, NR-075.
+ *
+ * Rotas reais, repositorios reais, Postgres real, cadastro pela rota de
+ * verdade (que ja abre o periodo de teste). So o PROVEDOR e o falso, guardado
+ * pelo teste para fazer o papel de quem paga o Pix.
+ *
+ * O que so aparece na costura: a assinatura nasce em teste no cadastro,
+ * assinar grava o plano sem ativar, a fatura sai com o Pix, e o Pix pago ativa
+ * a loja na consulta seguinte — tudo atravessando a RLS por empresa.
+ */
+
+const DATABASE_URL = process.env.DATABASE_URL
+const MIGRATION_URL = process.env.DATABASE_MIGRATION_URL ?? DATABASE_URL
+
+type Composicao = typeof import('../composition.js')
+
+function celularDeTeste(): string {
+  return `41${randomInt(900_000_000, 999_999_999)}`
+}
+
+function cnpjValido(base12: string): string {
+  const digito = (nums: number[], pesos: number[]): number => {
+    const resto = nums.reduce((acc, n, i) => acc + n * pesos[i]!, 0) % 11
+    return resto < 2 ? 0 : 11 - resto
+  }
+  const base = base12.split('').map(Number)
+  const d1 = digito(base, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+  const d2 = digito([...base, d1], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+  return `${base12}${d1}${d2}`
+}
+
+describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', () => {
+  let app: FastifyInstance
+  let semCobranca: FastifyInstance
+  let token: string
+  const provedor = createFakeSubscriptionProvider()
+  const como = () => ({ authorization: `Bearer ${token}` })
+
+  beforeAll(async () => {
+    vi.stubEnv('API_URL', process.env.API_URL ?? 'http://localhost:3333')
+    vi.stubEnv('JWT_SECRET', process.env.JWT_SECRET ?? 'segredo-que-o-e2e-nao-usa')
+    vi.stubEnv('REDIS_URL', process.env.REDIS_URL ?? 'redis://localhost:6379')
+    /* Os prazos da QST-002: com eles o cadastro ja abre o teste. */
+    vi.stubEnv('BILLING_TRIAL_DAYS', '16')
+    vi.stubEnv('BILLING_TRIAL_WARNING_DAYS', '6')
+    vi.stubEnv('BILLING_GRACE_DAYS', '8')
+    vi.stubEnv('BILLING_TRIAL_PLAN', 'completo')
+    const composicao: Composicao = await import('../composition.js')
+    await migrate(MIGRATION_URL!)
+
+    const sql = getClient(DATABASE_URL!)
+    const subscriptions = createSubscriptionRepository(sql)
+    const politica = { diasDeTeste: 16, diasDeAvisoDoFimDoTeste: 6, diasDeTolerancia: 8 }
+
+    app = Fastify({ logger: false })
+    registerErrorHandler(app)
+    await registerRateLimit(app)
+    const authDeps = composicao.buildAuthDeps()
+    registerSession(app, authDeps.sessions)
+    registerAuthRoutes(app, authDeps)
+    registerAssinaturaRoutes(app, {
+      subscriptions,
+      cobranca: {
+        subscriptions,
+        provider: provedor,
+        companies: createCompanyRepository(sql),
+        coupons: createCouponRepository(sql),
+        politica,
+      },
+    })
+    await app.ready()
+
+    /* O mesmo servidor sem cobranca ligada: os planos aparecem, assinar nao. */
+    semCobranca = Fastify({ logger: false })
+    registerErrorHandler(semCobranca)
+    await registerRateLimit(semCobranca)
+    registerSession(semCobranca, authDeps.sessions)
+    registerAssinaturaRoutes(semCobranca, { subscriptions })
+    await semCobranca.ready()
+
+    const cadastro = signupInputSchema.parse({
+      name: 'Dona da Loja que Assina',
+      email: `assina-${randomUUID()}@loja.local`,
+      phone: celularDeTeste(),
+      secret: 'senha-de-teste',
+      legalName: 'Loja que Assina LTDA',
+      cnpj: cnpjValido(`${randomInt(1_000_000, 9_999_999)}${String(Date.now()).slice(-5)}`),
+      acceptedLegalTerms: true,
+    })
+    const r = await app.inject({ method: 'POST', url: '/auth/signup', payload: cadastro })
+    expect(r.statusCode).toBe(201)
+    token = r.json().token
+  }, 90_000)
+
+  afterAll(async () => {
+    await app?.close()
+    await semCobranca?.close()
+  })
+
+  it('os tres planos da QST-002, e a loja em teste desde o cadastro', async () => {
+    const r = await app.inject({ method: 'GET', url: '/assinatura/planos', headers: como() })
+    expect(r.statusCode).toBe(200)
+    const corpo = r.json()
+    expect(corpo.available).toBe(true)
+    expect(
+      corpo.plans.map((p: { code: string; monthlyPriceCents: number }) => [
+        p.code,
+        p.monthlyPriceCents,
+      ]),
+    ).toEqual([
+      ['completo', 8900],
+      ['uma-nota', 7900],
+      ['sem-nota', 6900],
+    ])
+    expect(corpo.subscription.status).toBe('trial')
+  })
+
+  it('sem cobranca ligada, os planos aparecem mas assinar responde 503 com o motivo', async () => {
+    const planos = await semCobranca.inject({
+      method: 'GET',
+      url: '/assinatura/planos',
+      headers: como(),
+    })
+    expect(planos.json().available).toBe(false)
+
+    const r = await semCobranca.inject({
+      method: 'POST',
+      url: '/assinatura',
+      headers: como(),
+      payload: { planCode: 'completo' },
+    })
+    expect(r.statusCode).toBe(503)
+    expect(r.json().error.message).toMatch(/ainda não está ligada/)
+  })
+
+  it('plano que nao existe e 400', async () => {
+    const r = await app.inject({
+      method: 'POST',
+      url: '/assinatura',
+      headers: como(),
+      payload: { planCode: 'gratis' },
+    })
+    expect(r.statusCode).toBe(400)
+  })
+
+  it('assina, paga o Pix e a loja fica ativa', async () => {
+    const assinou = await app.inject({
+      method: 'POST',
+      url: '/assinatura',
+      headers: como(),
+      payload: { planCode: 'uma-nota' },
+    })
+    expect(assinou.statusCode).toBe(200)
+    /* Assinar nao e pagar: continua em teste, com a fatura vencendo no fim dele. */
+    expect(assinou.json().subscription).toMatchObject({ status: 'trial', planCode: 'uma-nota' })
+
+    const aberta = await app.inject({ method: 'GET', url: '/assinatura/fatura', headers: como() })
+    expect(aberta.statusCode).toBe(200)
+    const fatura = aberta.json().invoice
+    expect(fatura).toMatchObject({ amountCents: 7900, status: 'pending' })
+    expect(fatura.pix.payload.length).toBeGreaterThan(0)
+
+    const pendente = await app.inject({
+      method: 'GET',
+      url: `/assinatura/fatura/${fatura.invoiceId}`,
+      headers: como(),
+    })
+    expect(pendente.json()).toEqual({ status: 'pending' })
+
+    provedor.pagarFatura(fatura.invoiceId)
+
+    const paga = await app.inject({
+      method: 'GET',
+      url: `/assinatura/fatura/${fatura.invoiceId}`,
+      headers: como(),
+    })
+    expect(paga.json()).toEqual({ status: 'paid' })
+
+    const situacao = await app.inject({ method: 'GET', url: '/assinatura', headers: como() })
+    expect(situacao.json()).toMatchObject({ status: 'active', canWrite: true })
+  })
+
+  it('sem sessao, 401', async () => {
+    const r = await app.inject({ method: 'GET', url: '/assinatura/fatura' })
+    expect(r.statusCode).toBe(401)
+  })
+})

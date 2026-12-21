@@ -1,5 +1,6 @@
 import type { SubscriptionEvent, SubscriptionStatus } from '@na-regua/contracts'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
+import { umMesDepois } from './assinar.js'
 import { avancar, type EventoDaAssinatura, type PoliticaDeAssinatura } from './estado.js'
 
 export type HandleSubscriptionEventDeps = {
@@ -83,6 +84,21 @@ export async function handleSubscriptionEvent(
        */
       restrictedAt: null,
       cancelledAt: transicao.status === 'cancelled' ? new Date(evento.occurredAt) : null,
+      updatedAt: new Date(evento.occurredAt),
+    })
+  }
+
+  /*
+   * O vencimento anda mesmo quando o ESTADO nao muda: a loja ativa que paga a
+   * mensalidade de novembro continua ativa, mas o proximo vencimento passa a
+   * ser dezembro. Sem isso, o primeiro atraso contaria a tolerancia de uma
+   * data velha e bloquearia a loja antes da hora — NR-063.
+   */
+  const vencimento = evento.dueDate ?? null
+  if (vencimento !== null && evento.type !== 'subscription.cancelled') {
+    await deps.subscriptions.setNextDueDate({
+      companyId,
+      nextDueDate: evento.type === 'subscription.paid' ? umMesDepois(vencimento) : vencimento,
       updatedAt: new Date(evento.occurredAt),
     })
   }

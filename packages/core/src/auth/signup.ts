@@ -13,6 +13,7 @@ import type {
 } from '../ports/partner-application-repository.js'
 import type { CompanyRepository } from '../ports/registration-repositories.js'
 import { checkCoupon } from '../subscriptions/preview-coupon.js'
+import { startTrial, type StartTrialDeps } from '../subscriptions/start-trial.js'
 import {
   donoDoCelular,
   MSG_CELULAR_EM_USO,
@@ -66,6 +67,8 @@ export type SignupDeps = {
   readonly legalConsents: LegalConsentRepository
   /** Cupom de quem indicou — RF-114. So chamada quando vem `referralCode`. */
   readonly coupons: CouponRepository
+  /** Periodo de teste — RF-110. Sem os prazos (QST-002) configurados, nao vem. */
+  readonly assinatura?: StartTrialDeps
 }
 
 /** Quanto tempo a sessao do cadastro vale. Igual a do login. */
@@ -175,6 +178,17 @@ export async function signup(
    * Perder o cadastro inteiro por causa do plano seria pior.
    */
   await deps.accounts.insertDefaults(empresa.id, PLANO_DE_CONTAS_PADRAO, usuario.id, agora)
+
+  /*
+   * O periodo de teste — RF-110, NR-063. O mesmo passo do `registerCompany`,
+   * que so cobria a empresa criada pela tela de Empresas: a loja que nascia
+   * AQUI, no cadastro, ficava sem assinatura nenhuma — e, com a cobranca
+   * ligada, de graca para sempre. Fora de transacao pelo mesmo motivo do plano
+   * de contas, e idempotente: repetir nao renova o teste.
+   */
+  if (deps.assinatura !== undefined) {
+    await startTrial(deps.assinatura, { companyId: empresa.id, criadaEm: agora })
+  }
 
   /*
    * A prova do aceite — RF-02, LGPD art. 8 §1.

@@ -1,0 +1,236 @@
+import {
+  planoPorCodigo,
+  type CouponApplication,
+  type SubscribeInput,
+  type Subscription,
+  type SubscriptionInvoice,
+  type SubscriptionInvoiceStatus,
+} from '@na-regua/contracts'
+import { AppError } from '../app-error.js'
+import type { ExecutionContext } from '../context.js'
+import type { CouponRepository } from '../ports/coupon-repository.js'
+import type { CompanyRepository } from '../ports/registration-repositories.js'
+import type { SubscriptionProvider } from '../ports/subscription-provider.js'
+import type { SubscriptionRepository } from '../ports/subscription-repository.js'
+import { avancar, type PoliticaDeAssinatura } from './estado.js'
+import { previewCoupon } from './preview-coupon.js'
+
+/**
+ * Assinar um plano e pagar a mensalidade — RF-112, RF-114, NR-063.
+ *
+ * O provedor (Asaas, conta-pai) guarda a recorrencia e gera as faturas; a
+ * NOSSA tabela continua sendo a unica que decide o acesso. Nada aqui ativa a
+ * loja por ter criado a assinatura: quem ativa e o pagamento confirmado — o
+ * aviso do provedor ou, enquanto o QR esta aberto, a confirmacao que a propria
+ * tela pede (`situacaoDaFatura`).
+ */
+
+export type AssinarDeps = {
+  readonly subscriptions: SubscriptionRepository
+  readonly provider: Pick<
+    SubscriptionProvider,
+    'ensureCustomer' | 'createSubscription' | 'discountFirstInvoice' | 'changePlan'
+  >
+  readonly companies: Pick<CompanyRepository, 'findById'>
+  readonly coupons: CouponRepository
+  readonly politica: PoliticaDeAssinatura
+}
+
+/** So quem responde pela loja escolhe quanto ela paga. */
+function exigirDono(ctx: ExecutionContext): void {
+  if (ctx.role !== 'owner') {
+    throw AppError.forbidden('Só o dono da loja escolhe o plano.')
+  }
+}
+
+/**
+ * Escolhe o plano: cria a recorrencia no provedor, ou troca o plano da que ja
+ * existe.
+ *
+ * **Quando vence a primeira fatura.** Em teste, no ultimo dia do teste: quem
+ * assina no 3o dia nao paga pelos dias de graca que ainda tem. Fora do teste
+ * (restrita, vencida, ou loja de antes da cobranca existir), hoje — e o que
+ * libera o acesso e o pagamento dela.
+ *
+ * **O cupom vale um ciclo (ADR-0013).** A recorrencia nasce pelo preco cheio e
+ * so a primeira fatura recebe o desconto. Mandar o valor com desconto na
+ * recorrencia faria o desconto valer para sempre.
+ */
+export async function assinar(
+  deps: AssinarDeps,
+  ctx: ExecutionContext,
+  entrada: SubscribeInput,
+): Promise<Subscription> {
+  exigirDono(ctx)
+  const plano = planoPorCodigo(entrada.planCode)
+  if (plano === undefined) throw AppError.validation('Plano inválido.')
+
+  const atual = await deps.subscriptions.findByCompany(ctx.companyId)
+  if (atual?.status === 'cancelled') {
+    throw AppError.conflict(
+      'A assinatura desta loja foi encerrada. Fale com o suporte para reativar.',
+    )
+  }
+
+  /* Ja tem recorrencia: escolher outro plano e TROCAR, nao assinar de novo.
+     Duas recorrencias seriam a loja paga em dobro todo mes. */
+  const vinculo = await deps.subscriptions.providerSubscriptionIdOf(ctx.companyId)
+  if (vinculo !== null && atual !== undefined) {
+    if (atual.planCode === plano.code) return atual
+    await deps.provider.changePlan(vinculo, {
+      planCode: plano.code,
+      amountCents: plano.monthlyPriceCents,
+    })
+    await deps.subscriptions.changePlan({
+      companyId: ctx.companyId,
+      planCode: plano.code,
+      updatedAt: ctx.now,
+    })
+    return (await deps.subscriptions.findByCompany(ctx.companyId)) ?? atual
+  }
+
+  /* O cupom e conferido ANTES de falar com o provedor: recusa e resposta
+     normal (RF-115), e nao pode deixar uma recorrencia criada pela metade. */
+  let cupom: Extract<CouponApplication, { status: 'applied' }> | null = null
+  if (entrada.couponCode !== undefined) {
+    const aplicado = await previewCoupon(
+      { coupons: deps.coupons, precoDoPlanoCents: plano.monthlyPriceCents },
+      { code: entrada.couponCode },
+    )
+    if (aplicado.status === 'rejected') throw AppError.validation(aplicado.rejection.message)
+    cupom = aplicado
+  }
+
+  const empresa = await deps.companies.findById(ctx.companyId)
+  if (empresa === undefined) throw AppError.notFound('Empresa não encontrada.')
+
+  const hoje = ctx.now.toISOString().slice(0, 10)
+  const fimDoTeste = atual?.status === 'trial' ? (atual.trialEndsAt?.slice(0, 10) ?? null) : null
+  const primeiroVencimento = fimDoTeste !== null && fimDoTeste >= hoje ? fimDoTeste : hoje
+
+  /* Loja sem assinatura nenhuma (criada antes de a cobranca ser ligada):
+     ganha a linha agora, como teste que acaba no dia do vencimento — dali a
+     regra do estado leva para a tolerancia se a fatura nao for paga. */
+  if (atual === undefined) {
+    await deps.subscriptions.startTrial({
+      companyId: ctx.companyId,
+      planCode: plano.code,
+      trialEndsAt: new Date(`${primeiroVencimento}T23:59:59.999Z`),
+      createdAt: ctx.now,
+    })
+  }
+
+  const cliente = await deps.provider.ensureCustomer({
+    companyId: ctx.companyId,
+    name: empresa.tradeName.trim() || empresa.legalName,
+    cpfCnpj: empresa.cnpj.replace(/\D/g, ''),
+    email: empresa.email.trim() === '' ? null : empresa.email,
+    mobilePhone: empresa.phone.replace(/\D/g, '') || null,
+  })
+
+  const recorrencia = await deps.provider.createSubscription({
+    companyId: ctx.companyId,
+    customerReference: cliente,
+    planCode: plano.code,
+    amountCents: plano.monthlyPriceCents,
+    firstDueDate: primeiroVencimento,
+    /* O `company_id`: e por ele que o aviso do provedor diz de qual loja fala. */
+    externalReference: ctx.companyId,
+    requestedAt: ctx.now.toISOString(),
+  })
+
+  if (cupom !== null && cupom.finalCents < plano.monthlyPriceCents) {
+    await deps.provider.discountFirstInvoice(recorrencia.providerSubscriptionId, cupom.finalCents)
+    await deps.coupons.recordRedemption(cupom.code, ctx.companyId)
+  }
+
+  await deps.subscriptions.linkToProvider({
+    companyId: ctx.companyId,
+    planCode: plano.code,
+    providerSubscriptionId: recorrencia.providerSubscriptionId,
+    providerStatus: recorrencia.providerStatus,
+    nextDueDate: recorrencia.nextDueDate,
+    couponId: cupom?.couponId ?? null,
+    updatedAt: ctx.now,
+  })
+
+  const gravada = await deps.subscriptions.findByCompany(ctx.companyId)
+  if (gravada === undefined) throw new Error('A assinatura nao ficou gravada.')
+  return gravada
+}
+
+export type FaturaDeps = {
+  readonly subscriptions: SubscriptionRepository
+  readonly provider: Pick<SubscriptionProvider, 'openInvoice' | 'invoiceStatus'>
+  readonly politica: PoliticaDeAssinatura
+}
+
+/**
+ * A fatura a pagar agora, com o Pix — ou `null`, quando nao ha nada em aberto
+ * (ou a loja ainda nao escolheu plano).
+ *
+ * Qualquer papel que escreve pode ver e pagar: a loja restrita precisa pagar
+ * para voltar, e o Pix nao decide nada sozinho.
+ */
+export async function faturaEmAberto(
+  deps: Pick<FaturaDeps, 'subscriptions' | 'provider'>,
+  ctx: ExecutionContext,
+): Promise<SubscriptionInvoice | null> {
+  const vinculo = await deps.subscriptions.providerSubscriptionIdOf(ctx.companyId)
+  if (vinculo === null) return null
+  return deps.provider.openInvoice(vinculo)
+}
+
+/**
+ * A situacao de uma fatura, enquanto o QR esta aberto na tela.
+ *
+ * Paga, a loja e ativada AQUI MESMO, sem esperar o aviso do provedor: a
+ * confirmacao veio do provedor, consultado com a NOSSA chave, e a fatura foi
+ * conferida como desta loja (`invoiceStatus` recebe a recorrencia dela). O
+ * aviso que chegar depois encontra a loja ja ativa e nao muda nada — a mesma
+ * transicao, idempotente.
+ */
+export async function situacaoDaFatura(
+  deps: FaturaDeps,
+  ctx: ExecutionContext,
+  invoiceId: string,
+): Promise<SubscriptionInvoiceStatus> {
+  const vinculo = await deps.subscriptions.providerSubscriptionIdOf(ctx.companyId)
+  if (vinculo === null) return 'cancelled'
+
+  const situacao = await deps.provider.invoiceStatus(vinculo, invoiceId)
+  if (situacao !== 'paid') return situacao
+
+  const atual = await deps.subscriptions.findByCompany(ctx.companyId)
+  if (atual === undefined) return situacao
+  const transicao = avancar(
+    {
+      status: atual.status,
+      fimDoTeste: atual.trialEndsAt === null ? null : atual.trialEndsAt.slice(0, 10),
+      proximoVencimento: atual.nextDueDate,
+    },
+    { tipo: 'pago' },
+    deps.politica,
+  )
+  if (transicao.mudou) {
+    await deps.subscriptions.updateStatus({
+      companyId: ctx.companyId,
+      status: transicao.status,
+      restrictedAt: null,
+      cancelledAt: null,
+      updatedAt: ctx.now,
+    })
+  }
+  return situacao
+}
+
+/**
+ * Um mes depois de `data` (AAAA-MM-DD), no mesmo dia ou no ultimo do mes:
+ * 31/01 vira 28/02 (ou 29), e nao 03/03.
+ */
+export function umMesDepois(data: string): string {
+  const [ano, mes, dia] = data.split('-').map(Number) as [number, number, number]
+  const ultimoDoMesSeguinte = new Date(Date.UTC(ano, mes + 1, 0)).getUTCDate()
+  const alvo = new Date(Date.UTC(ano, mes, Math.min(dia, ultimoDoMesSeguinte)))
+  return alvo.toISOString().slice(0, 10)
+}

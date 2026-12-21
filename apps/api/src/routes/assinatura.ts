@@ -1,24 +1,50 @@
-import type { SubscriptionViewOutput } from '@na-regua/contracts'
-import { getSubscription, type GetSubscriptionDeps } from '@na-regua/core'
-import type { FastifyInstance } from 'fastify'
+import {
+  ErroDeIntegracao,
+  idSchema,
+  PLANOS,
+  subscribeInputSchema,
+  type OpenInvoiceOutput,
+  type SubscriptionPlansOutput,
+  type SubscriptionViewOutput,
+} from '@na-regua/contracts'
+import {
+  assinar,
+  faturaEmAberto,
+  getSubscription,
+  situacaoDaFatura,
+  type AssinarDeps,
+  type FaturaDeps,
+  type GetSubscriptionDeps,
+} from '@na-regua/core'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
+import { validate } from '../plugins/validate.js'
+import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
 
 /**
- * A situacao da assinatura da loja — NR-216, RF-117.
+ * A assinatura da loja — NR-216 (situacao), NR-063 (assinar e pagar).
  *
- * A web lia o estado do armazenamento do navegador (`demo:subscription-status`)
- * e o app nem perguntava. O caso de uso existia desde a NR-063; faltava a
- * rota. Leitura e por isso vale em TODOS os estados, inclusive restrita —
- * a loja precisa saber por que esta restrita.
+ * `cobranca` existe so quando o servidor fala com o provedor: chave do Asaas
+ * e prazos (QST-002) configurados. Sem ela, os planos aparecem e "Assinar"
+ * responde 503 com o motivo — um botao que so pode falhar, escondido atras de
+ * um erro generico, ensinaria a loja a nao confiar nele.
  */
+export type AssinaturaDeps = GetSubscriptionDeps & {
+  readonly cobranca?: AssinarDeps & FaturaDeps
+}
 
-export type AssinaturaDeps = GetSubscriptionDeps
+const COBRANCA_DESLIGADA = {
+  error: {
+    code: 'UNAVAILABLE',
+    message:
+      'A cobrança da assinatura ainda não está ligada. Fale com o suporte para escolher o plano.',
+  },
+} as const
 
 export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaDeps): void {
   app.get('/assinatura', async (request, reply) => {
     const ctx = requireContext(request)
     const view = await getSubscription(deps, ctx)
-
     const corpo: SubscriptionViewOutput = {
       subscription: view.assinatura,
       status: view.status,
@@ -26,4 +52,83 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
     }
     return reply.code(200).send(corpo)
   })
+
+  /** Os planos e a assinatura atual — a tela de planos (NR-075). */
+  app.get('/assinatura/planos', async (request, reply) => {
+    const ctx = requireContext(request)
+    const view = await getSubscription(deps, ctx)
+    const corpo: SubscriptionPlansOutput = {
+      available: deps.cobranca !== undefined,
+      plans: [...PLANOS],
+      subscription: view.assinatura,
+    }
+    return reply.code(200).send(corpo)
+  })
+
+  /**
+   * Escolher o plano (ou trocar). Limite de escrita: cada chamada fala com o
+   * provedor, e repetir o clique nao pode virar uma fila de pedidos la.
+   */
+  app.post('/assinatura', { config: { rateLimit: LIMITE_DE_ESCRITA } }, async (request, reply) => {
+    const cobranca = deps.cobranca
+    if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
+    const ctx = requireContext(request)
+    const entrada = validate(subscribeInputSchema, request.body)
+    return comProvedor(request, reply, async () => {
+      const subscription = await assinar(cobranca, ctx, entrada)
+      return reply.code(200).send({ subscription })
+    })
+  })
+
+  /** A fatura em aberto, com o Pix — ou nenhuma. */
+  app.get('/assinatura/fatura', async (request, reply) => {
+    const cobranca = deps.cobranca
+    if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
+    const ctx = requireContext(request)
+    return comProvedor(request, reply, async () => {
+      const corpo: OpenInvoiceOutput = { invoice: await faturaEmAberto(cobranca, ctx) }
+      return reply.code(200).send(corpo)
+    })
+  })
+
+  /**
+   * A situacao de uma fatura, enquanto o QR esta aberto. Paga, a loja e
+   * ativada aqui mesmo (`situacaoDaFatura`), sem esperar o aviso.
+   */
+  app.get('/assinatura/fatura/:id', async (request, reply) => {
+    const cobranca = deps.cobranca
+    if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
+    const ctx = requireContext(request)
+    const { id } = request.params as { id: string }
+    const invoiceId = validate(idSchema, id)
+    return comProvedor(request, reply, async () => {
+      const status = await situacaoDaFatura(cobranca, ctx, invoiceId)
+      return reply.code(200).send({ status })
+    })
+  })
+}
+
+/**
+ * Provedor fora do ar ou recusando e INDISPONIBILIDADE, nao bug nosso: 502
+ * com uma mensagem que diz o que fazer, e o detalhe so no log. O resto (erro
+ * de regra, validacao) segue para o tratador de erros como sempre.
+ */
+async function comProvedor(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  fazer: () => Promise<FastifyReply>,
+): Promise<FastifyReply> {
+  try {
+    return await fazer()
+  } catch (erro) {
+    if (!(erro instanceof ErroDeIntegracao)) throw erro
+    request.log.warn({ err: erro }, 'provedor da assinatura recusou ou nao respondeu')
+    return reply.code(502).send({
+      error: {
+        code: 'PROVIDER_UNAVAILABLE',
+        message:
+          'Não deu para falar com o sistema de cobrança agora. Tente de novo em alguns minutos.',
+      },
+    })
+  }
 }

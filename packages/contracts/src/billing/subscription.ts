@@ -266,6 +266,131 @@ export const subscriptionViewOutputSchema = z
 export type SubscriptionViewOutput = z.infer<typeof subscriptionViewOutputSchema>
 
 /* -------------------------------------------------------------------------
+ * Planos, assinar e pagar a mensalidade — NR-063, NR-075
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Os codigos dos planos. Lista fechada: o plano decide o valor cobrado, e um
+ * codigo livre vindo da tela seria um preco escolhido pelo cliente.
+ */
+export const planCodeSchema = z.enum(['completo', 'uma-nota', 'sem-nota'], {
+  error: 'Plano invalido.',
+})
+export type PlanCode = z.infer<typeof planCodeSchema>
+
+/** O plano como a tela mostra: o preco e o que ele inclui. */
+export const planOfferSchema = planSchema
+  .extend({
+    code: planCodeSchema,
+    /** Uma linha: o que muda entre um plano e outro. */
+    description: z.string().min(1),
+  })
+  .strict()
+export type PlanOffer = z.infer<typeof planOfferSchema>
+
+/**
+ * Os tres planos — QST-002, respondida em 2026-11-15.
+ *
+ * Todos tem todos os modulos e o assistente; o que muda e a nota fiscal.
+ * **A confirmar com produto** (a propria QST-002 registra): quem paga R$ 79 e
+ * quem paga R$ 89. A leitura adotada aqui e a mais literal — R$ 89 emite os
+ * dois tipos de nota, R$ 79 um deles, R$ 69 nenhum —, e o plano ainda NAO
+ * bloqueia a emissao: a escolha e do lojista, e a trava por plano e outra
+ * tarefa, que so faz sentido depois da confirmacao.
+ */
+export const PLANOS: readonly PlanOffer[] = [
+  {
+    code: 'completo',
+    name: 'Completo',
+    monthlyPriceCents: 8900,
+    description: 'NFC-e e NFS-e',
+  },
+  {
+    code: 'uma-nota',
+    name: 'Com nota fiscal',
+    monthlyPriceCents: 7900,
+    description: 'NFC-e ou NFS-e',
+  },
+  {
+    code: 'sem-nota',
+    name: 'Sem nota fiscal',
+    monthlyPriceCents: 6900,
+    description: 'Sem emissão de nota fiscal',
+  },
+]
+
+/** O plano pelo codigo; `undefined` para codigo que nao e de plano. */
+export function planoPorCodigo(code: string): PlanOffer | undefined {
+  return PLANOS.find((p) => p.code === code)
+}
+
+/** O que a tela manda para assinar — RF-112, RF-114. */
+export const subscribeInputSchema = z
+  .object({
+    planCode: planCodeSchema,
+    /** Opcional. Desconto no primeiro ciclo (ADR-0013). */
+    couponCode: couponCodeInputSchema.optional(),
+  })
+  .strict()
+export type SubscribeInput = z.infer<typeof subscribeInputSchema>
+
+/**
+ * A pagina de planos — NR-075.
+ *
+ * `available` diz se a cobranca esta ligada neste servidor (chave do Asaas e
+ * prazos configurados). Desligada, a tela mostra os planos mas nao oferece
+ * "Assinar": um botao que so pode falhar ensina o lojista a nao confiar nele.
+ */
+export const subscriptionPlansOutputSchema = z
+  .object({
+    available: z.boolean(),
+    plans: z.array(planOfferSchema),
+    subscription: subscriptionSchema.nullable(),
+  })
+  .strict()
+export type SubscriptionPlansOutput = z.infer<typeof subscriptionPlansOutputSchema>
+
+/**
+ * A situacao de uma fatura da mensalidade.
+ *
+ * `paid` cobre "recebido" e "confirmado" do provedor: para quem pagou, os dois
+ * sao "paguei". `cancelled` cobre estorno e cobranca removida.
+ */
+export const subscriptionInvoiceStatusSchema = z.enum(['pending', 'overdue', 'paid', 'cancelled'])
+export type SubscriptionInvoiceStatus = z.infer<typeof subscriptionInvoiceStatusSchema>
+
+/** O Pix de uma fatura: o "copia e cola" e a imagem do QR, prontos do provedor. */
+export const invoicePixSchema = z
+  .object({
+    /** O BR Code. A tela nunca monta este texto: vem pronto do provedor. */
+    payload: z.string().min(1),
+    /** PNG em base64, sem o prefixo `data:`. */
+    qrCodePng: z.string().min(1),
+    expiresAt: z.string().min(1).nullable(),
+  })
+  .strict()
+export type InvoicePix = z.infer<typeof invoicePixSchema>
+
+/** A fatura em aberto da mensalidade, como a tela recebe. */
+export const subscriptionInvoiceSchema = z
+  .object({
+    invoiceId: idSchema,
+    amountCents: moneyCentsSchema,
+    dueDate: dateSchema,
+    status: subscriptionInvoiceStatusSchema,
+    /** Nulo quando o provedor nao gerou Pix para esta fatura. */
+    pix: invoicePixSchema.nullable(),
+  })
+  .strict()
+export type SubscriptionInvoice = z.infer<typeof subscriptionInvoiceSchema>
+
+/** Resposta de "qual fatura esta em aberto": nenhuma tambem e resposta. */
+export const openInvoiceOutputSchema = z
+  .object({ invoice: subscriptionInvoiceSchema.nullable() })
+  .strict()
+export type OpenInvoiceOutput = z.infer<typeof openInvoiceOutputSchema>
+
+/* -------------------------------------------------------------------------
  * A fronteira com o provedor
  *
  * Daqui para baixo e o que atravessa a porta `SubscriptionProvider`. Acima e o
@@ -332,6 +457,29 @@ export const providerSubscriptionSchema = z
 export type ProviderSubscription = z.infer<typeof providerSubscriptionSchema>
 
 /**
+ * O lojista como cliente da conta-pai — NR-063.
+ *
+ * Os dados saem do cadastro da EMPRESA, e nao de quem esta logado: quem paga
+ * a mensalidade e a loja (o CNPJ), e e ele que vai na nota da nossa cobranca.
+ */
+export const ensureCustomerRequestSchema = z
+  .object({
+    /** Vai como `externalReference`: achar de novo o mesmo cliente, sem duplicar. */
+    companyId: idSchema,
+    name: z.string().trim().min(1).max(120),
+    /** So digitos. */
+    cpfCnpj: z.string().regex(/^\d{11}$|^\d{14}$/, 'CPF ou CNPJ invalido.'),
+    email: z.string().email().nullable(),
+    mobilePhone: z.string().nullable(),
+  })
+  .strict()
+export type EnsureCustomerRequest = z.infer<typeof ensureCustomerRequestSchema>
+
+/** A fatura como o provedor a descreve, ja no nosso vocabulario. */
+export const providerInvoiceSchema = subscriptionInvoiceSchema
+export type ProviderInvoice = SubscriptionInvoice
+
+/**
  * O que o provedor avisa sobre a mensalidade.
  *
  * So os tipos que movem o estado da assinatura. `paid` ativa (RF-112 — e
@@ -361,6 +509,14 @@ export const subscriptionEventSchema = z
     amountCents: moneyCentsSchema,
     /** Motivo da recusa, para a tela mostrar — RF-113. */
     failureReason: z.string().min(1).nullable(),
+    /**
+     * O vencimento da fatura de que o aviso fala — NR-063.
+     *
+     * Paga, o proximo vencimento e um mes depois dele; vencida, e dele que a
+     * tolerancia conta (RF-116). Opcional porque aviso antigo, ja na caixa de
+     * entrada, nao o trazia.
+     */
+    dueDate: dateSchema.nullable().optional(),
     occurredAt: dateTimeSchema,
   })
   .strict()

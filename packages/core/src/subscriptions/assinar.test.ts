@@ -1,0 +1,308 @@
+import type {
+  CompanyOutput,
+  CouponLookup,
+  CreateSubscriptionRequest,
+  EnsureCustomerRequest,
+  ProviderInvoice,
+  Subscription,
+  SubscriptionInvoiceStatus,
+} from '@na-regua/contracts'
+import { describe, expect, it } from 'vitest'
+import type { ExecutionContext } from '../context.js'
+import { assinar, faturaEmAberto, situacaoDaFatura, umMesDepois } from './assinar.js'
+import type { PoliticaDeAssinatura } from './estado.js'
+import { InMemorySubscriptionRepository } from './fakes.js'
+
+/*
+ * Numeros de TESTE para a politica — os reais vem do ambiente (QST-002).
+ */
+const POLITICA: PoliticaDeAssinatura = {
+  diasDeTeste: 16,
+  diasDeAvisoDoFimDoTeste: 6,
+  diasDeTolerancia: 8,
+}
+
+const EMPRESA = '11111111-1111-4111-8111-111111111111'
+const HOJE = new Date('2026-12-10T15:00:00.000Z')
+
+const ctx = (over: Partial<ExecutionContext> = {}): ExecutionContext =>
+  ({
+    companyId: EMPRESA,
+    userId: '22222222-2222-4222-8222-222222222222',
+    role: 'owner',
+    channel: 'app',
+    now: HOJE,
+    ...over,
+  }) as ExecutionContext
+
+const EMPRESA_CADASTRADA = {
+  id: EMPRESA,
+  legalName: 'Loja da Claudia LTDA',
+  tradeName: 'Loja da Claudia',
+  cnpj: '11.222.333/0001-81',
+  email: 'loja@exemplo.com.br',
+  phone: '(41) 99999-0000',
+} as unknown as CompanyOutput
+
+/** O provedor, em memoria, guardando cada pedido para o teste ler. */
+function provedorFalso() {
+  const pedidos: CreateSubscriptionRequest[] = []
+  const clientes: EnsureCustomerRequest[] = []
+  const descontos: { sub: string; finalCents: number }[] = []
+  const trocas: { sub: string; planCode: string; amountCents: number }[] = []
+  const situacoes = new Map<string, SubscriptionInvoiceStatus>()
+  let fatura: ProviderInvoice | null = null
+  return {
+    pedidos,
+    clientes,
+    descontos,
+    trocas,
+    situacoes,
+    definirFatura: (f: ProviderInvoice | null) => {
+      fatura = f
+    },
+    provider: {
+      ensureCustomer: async (r: EnsureCustomerRequest) => {
+        clientes.push(r)
+        return 'cus_1'
+      },
+      createSubscription: async (r: CreateSubscriptionRequest) => {
+        pedidos.push(r)
+        return {
+          providerSubscriptionId: 'sub_1',
+          externalReference: r.externalReference,
+          providerStatus: 'ACTIVE',
+          nextDueDate: r.firstDueDate,
+        }
+      },
+      discountFirstInvoice: async (sub: string, finalCents: number) => {
+        descontos.push({ sub, finalCents })
+      },
+      changePlan: async (sub: string, p: { planCode: string; amountCents: number }) => {
+        trocas.push({ sub, ...p })
+      },
+      openInvoice: async () => fatura,
+      invoiceStatus: async (sub: string, id: string) =>
+        sub === 'sub_1' ? (situacoes.get(id) ?? 'cancelled') : 'cancelled',
+    },
+  }
+}
+
+function cupons(lookup?: CouponLookup) {
+  const resgates: string[] = []
+  return {
+    resgates,
+    repo: {
+      lookup: async () => lookup,
+      recordRedemption: async (code: string) => {
+        resgates.push(code)
+      },
+    },
+  }
+}
+
+function cenario(inicial?: Subscription, cupom?: CouponLookup) {
+  const subscriptions = new InMemorySubscriptionRepository()
+  if (inicial) subscriptions.semear(inicial)
+  const p = provedorFalso()
+  const c = cupons(cupom)
+  const deps = {
+    subscriptions,
+    provider: p.provider,
+    companies: { findById: async () => EMPRESA_CADASTRADA },
+    coupons: c.repo,
+    politica: POLITICA,
+  }
+  return { deps, p, c, subscriptions }
+}
+
+const emTeste = (over: Partial<Subscription> = {}): Subscription => ({
+  companyId: EMPRESA,
+  planCode: 'completo',
+  status: 'trial',
+  trialEndsAt: '2026-12-20T23:59:59.999Z',
+  currentPeriodEndsAt: null,
+  couponId: null,
+  restrictedAt: null,
+  cancelledAt: null,
+  nextDueDate: null,
+  ...over,
+})
+
+describe('assinar — NR-063', () => {
+  it('em teste, a primeira fatura vence no ultimo dia do teste, pelo preco do plano', async () => {
+    const { deps, p } = cenario(emTeste())
+    const r = await assinar(deps, ctx(), { planCode: 'uma-nota' })
+
+    expect(p.pedidos).toEqual([
+      {
+        companyId: EMPRESA,
+        customerReference: 'cus_1',
+        planCode: 'uma-nota',
+        amountCents: 7900,
+        firstDueDate: '2026-12-20',
+        /* O `company_id`: e por ele que o aviso diz de qual loja fala. */
+        externalReference: EMPRESA,
+        requestedAt: HOJE.toISOString(),
+      },
+    ])
+    /* Assinar NAO ativa: continua em teste ate a fatura ser paga. */
+    expect([r.status, r.planCode, r.nextDueDate]).toEqual(['trial', 'uma-nota', '2026-12-20'])
+  })
+
+  it('o cliente sai do cadastro da EMPRESA, com CNPJ e celular so em digitos', async () => {
+    const { deps, p } = cenario(emTeste())
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    expect(p.clientes).toEqual([
+      {
+        companyId: EMPRESA,
+        name: 'Loja da Claudia',
+        cpfCnpj: '11222333000181',
+        email: 'loja@exemplo.com.br',
+        mobilePhone: '41999990000',
+      },
+    ])
+  })
+
+  it('restrita (teste acabou) paga hoje', async () => {
+    const { deps, p } = cenario(
+      emTeste({ status: 'restricted', trialEndsAt: '2026-12-01T23:59:59.999Z' }),
+    )
+    await assinar(deps, ctx(), { planCode: 'sem-nota' })
+    expect([p.pedidos[0]?.firstDueDate, p.pedidos[0]?.amountCents]).toEqual(['2026-12-10', 6900])
+  })
+
+  it('loja de antes da cobranca existir ganha a linha e paga hoje', async () => {
+    const { deps, p, subscriptions } = cenario()
+    const r = await assinar(deps, ctx(), { planCode: 'completo' })
+
+    expect(p.pedidos[0]?.firstDueDate).toBe('2026-12-10')
+    expect(r.status).toBe('trial')
+    expect(await subscriptions.providerSubscriptionIdOf(EMPRESA)).toBe('sub_1')
+  })
+
+  it('o cupom vai so na primeira fatura; a recorrencia fica pelo preco cheio', async () => {
+    const { deps, p, c } = cenario(emTeste(), {
+      couponId: '33333333-3333-4333-8333-333333333333',
+      kind: 'partner',
+      referrerLabel: 'Parceiro',
+      active: true,
+      discountPercent: 30,
+      reason: 'ok',
+    })
+    const r = await assinar(deps, ctx(), { planCode: 'completo', couponCode: ' parceiro30 ' })
+
+    expect(p.pedidos[0]?.amountCents).toBe(8900)
+    expect(p.descontos).toEqual([{ sub: 'sub_1', finalCents: 6230 }])
+    expect(c.resgates).toEqual(['PARCEIRO30'])
+    expect(r.couponId).toBe('33333333-3333-4333-8333-333333333333')
+  })
+
+  it('cupom recusado nao cria nada no provedor', async () => {
+    const { deps, p } = cenario(emTeste(), {
+      couponId: '33333333-3333-4333-8333-333333333333',
+      kind: 'partner',
+      referrerLabel: 'Parceiro',
+      active: false,
+      discountPercent: 30,
+      reason: 'expired',
+    })
+    await expect(
+      assinar(deps, ctx(), { planCode: 'completo', couponCode: 'velho' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+    expect([p.clientes.length, p.pedidos.length]).toEqual([0, 0])
+  })
+
+  it('escolher outro plano com a recorrencia ja criada TROCA, e nao cria outra', async () => {
+    const { deps, p } = cenario(emTeste())
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    const r = await assinar(deps, ctx(), { planCode: 'sem-nota' })
+
+    expect(p.pedidos).toHaveLength(1)
+    expect(p.trocas).toEqual([{ sub: 'sub_1', planCode: 'sem-nota', amountCents: 6900 }])
+    expect(r.planCode).toBe('sem-nota')
+  })
+
+  it('o mesmo plano duas vezes nao faz nada na segunda', async () => {
+    const { deps, p } = cenario(emTeste())
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    expect([p.pedidos.length, p.trocas.length]).toEqual([1, 0])
+  })
+
+  it('so o dono escolhe o plano', async () => {
+    const { deps, p } = cenario(emTeste())
+    await expect(
+      assinar(deps, ctx({ role: 'staff' }), { planCode: 'completo' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(p.pedidos).toHaveLength(0)
+  })
+
+  it('assinatura encerrada nao reabre sozinha', async () => {
+    const { deps } = cenario(emTeste({ status: 'cancelled' }))
+    await expect(assinar(deps, ctx(), { planCode: 'completo' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    })
+  })
+})
+
+describe('fatura em aberto e pagamento — NR-063', () => {
+  const FATURA: ProviderInvoice = {
+    invoiceId: 'pay_1',
+    amountCents: 8900,
+    dueDate: '2026-12-20',
+    status: 'pending',
+    pix: { payload: 'BRCODE', qrCodePng: 'PNG', expiresAt: null },
+  }
+
+  it('sem plano escolhido nao ha fatura, e o provedor nem e chamado', async () => {
+    const { deps } = cenario(emTeste())
+    expect(await faturaEmAberto(deps, ctx())).toBeNull()
+  })
+
+  it('com plano, a fatura vem do provedor com o Pix', async () => {
+    const { deps, p } = cenario(emTeste())
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    p.definirFatura(FATURA)
+    expect(await faturaEmAberto(deps, ctx())).toEqual(FATURA)
+  })
+
+  it('fatura paga ativa a loja na hora, sem esperar o aviso', async () => {
+    const { deps, p, subscriptions } = cenario(emTeste({ status: 'restricted' }))
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    p.situacoes.set('pay_1', 'paid')
+
+    expect(await situacaoDaFatura(deps, ctx(), 'pay_1')).toBe('paid')
+    const gravada = await subscriptions.findByCompany(EMPRESA)
+    expect([gravada?.status, gravada?.restrictedAt]).toEqual(['active', null])
+  })
+
+  it('fatura pendente nao muda nada', async () => {
+    const { deps, p, subscriptions } = cenario(emTeste())
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    p.situacoes.set('pay_1', 'pending')
+
+    expect(await situacaoDaFatura(deps, ctx(), 'pay_1')).toBe('pending')
+    expect((await subscriptions.findByCompany(EMPRESA))?.status).toBe('trial')
+  })
+
+  it('loja sem plano nao le fatura nenhuma — nem paga de outra loja', async () => {
+    const { deps, p, subscriptions } = cenario(emTeste({ status: 'restricted' }))
+    p.situacoes.set('pay_de_outra', 'paid')
+
+    expect(await situacaoDaFatura(deps, ctx(), 'pay_de_outra')).toBe('cancelled')
+    expect((await subscriptions.findByCompany(EMPRESA))?.status).toBe('restricted')
+  })
+})
+
+describe('umMesDepois', () => {
+  it.each([
+    ['2026-11-05', '2026-12-05'],
+    ['2026-12-15', '2027-01-15'],
+    ['2027-01-31', '2027-02-28'],
+    ['2028-01-31', '2028-02-29'],
+    ['2026-08-31', '2026-09-30'],
+  ])('%s -> %s', (de, para) => {
+    expect(umMesDepois(de)).toBe(para)
+  })
+})

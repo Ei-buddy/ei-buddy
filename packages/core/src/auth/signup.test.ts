@@ -6,6 +6,7 @@ import { isAppError } from '../app-error.js'
 import { InMemoryLegalConsentRepository } from '../legal/fakes.js'
 import { InMemoryPartnerApplicationRepository } from '../partners/fakes.js'
 import { InMemoryCompanyRepository } from '../registration/fakes.js'
+import { InMemorySubscriptionRepository } from '../subscriptions/fakes.js'
 import { FakeIdentityProvider, InMemorySessionIssuer } from './fakes.js'
 import { signup } from './signup.js'
 
@@ -155,6 +156,26 @@ describe('cadastro de conta', () => {
     expect(await c.accounts.list(sessao.activeCompanyId!)).toHaveLength(
       PLANO_DE_CONTAS_PADRAO.length,
     )
+  })
+
+  it('com os prazos configurados, a loja ja nasce em periodo de teste — NR-063', async () => {
+    const c = cenario()
+    const subscriptions = new InMemorySubscriptionRepository()
+    const deps = {
+      ...(c.deps as object),
+      assinatura: {
+        subscriptions,
+        politica: { diasDeTeste: 16, diasDeAvisoDoFimDoTeste: 6, diasDeTolerancia: 8 },
+        planoDoTeste: 'completo',
+      },
+    } as never
+
+    const sessao = await signup(deps, entrada, AGORA)
+
+    /* Sem isto a loja do cadastro ficava sem assinatura — de graca para
+       sempre, com a cobranca ligada. */
+    const assinatura = await subscriptions.findByCompany(sessao.activeCompanyId!)
+    expect([assinatura?.status, assinatura?.planCode]).toEqual(['trial', 'completo'])
   })
 
   it('recusa CNPJ repetido sem revelar de quem e', async () => {

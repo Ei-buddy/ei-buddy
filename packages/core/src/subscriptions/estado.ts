@@ -137,9 +137,21 @@ function pelaPassagemDoTempo(
 ): Transicao {
   if (assinatura.status === 'trial') {
     if (assinatura.fimDoTeste === null) return PARADO('trial', 'Teste sem prazo definido.')
-    return hoje > assinatura.fimDoTeste
-      ? { status: 'restricted', mudou: true, motivo: 'Periodo de teste terminou sem plano.' }
-      : PARADO('trial', 'Periodo de teste em andamento.')
+    if (hoje <= assinatura.fimDoTeste) return PARADO('trial', 'Periodo de teste em andamento.')
+    /*
+     * Teste acabou, mas a loja JA escolheu um plano e tem a primeira fatura
+     * em aberto (NR-063): ela entra na mesma tolerancia de quem atrasou uma
+     * mensalidade, contada do vencimento. Bloquear no dia seguinte trataria
+     * quem assinou pior do que quem paga ha meses e atrasou.
+     */
+    if (assinatura.proximoVencimento !== null) {
+      return {
+        status: 'overdue',
+        mudou: true,
+        motivo: 'Periodo de teste terminou com a primeira fatura em aberto.',
+      }
+    }
+    return { status: 'restricted', mudou: true, motivo: 'Periodo de teste terminou sem plano.' }
   }
 
   if (assinatura.status === 'overdue') {
