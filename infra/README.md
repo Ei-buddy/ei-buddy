@@ -300,6 +300,46 @@ mostra.
 O clone na VM precisa conseguir `git fetch` sozinho — deploy key de leitura no
 repositório, ou credencial já configurada na máquina.
 
+### Cobrança da mensalidade (Asaas)
+
+A mensalidade da EiBuddy (NR-063, NR-075) é cobrada pela **conta-pai** do
+Asaas. Ela liga sozinha no deploy quando o Environment `production` tem, nesta
+ordem:
+
+1. **Secrets:** `ASAAS_API_KEY` (a chave de **produção** da conta-pai) e
+   `ASAAS_WEBHOOK_AUTH_TOKEN` (um texto longo e aleatório inventado por vocês —
+   é ele que o Asaas repete em cada aviso).
+2. **Variables:** `ASAAS_AMBIENTE=producao` e os prazos da QST-002 —
+   `BILLING_TRIAL_DAYS=16`, `BILLING_TRIAL_WARNING_DAYS=6`,
+   `BILLING_GRACE_DAYS=8`, `BILLING_TRIAL_PLAN=completo`. Os quatro andam
+   juntos: meio conjunto, ou plano fora de `completo | uma-nota | sem-nota`,
+   para o deploy com erro.
+3. **No painel do Asaas** (conta-pai): uma chave Pix cadastrada (sem ela a
+   fatura sai sem QR Code) e o webhook `https://api.eibuddy.com.br/webhooks/asaas/plataforma`,
+   com o mesmo token do item 1 e os eventos `PAYMENT_CONFIRMED`,
+   `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE` e `SUBSCRIPTION_DELETED`.
+
+O passo **Configurar o Asaas** do deploy grava só essas linhas no
+`.env.production`. Os prazos **só entram junto com a chave**: prazo sem Asaas
+abriria um teste grátis que acaba em acesso restrito sem fatura para pagar — e,
+pelo mesmo motivo, a api também não abre o teste no cadastro enquanto a
+cobrança não puder ser paga (`montarTesteDoCadastro`).
+
+**O webhook é obrigatório.** A tela confirma o Pix pago na hora, mas é o aviso
+do Asaas que move o próximo vencimento e marca atraso. Sem o token, o deploy
+avisa (`ASAAS_WEBHOOK_AUTH_TOKEN ausente`).
+
+Depois de ligado:
+
+- quem se cadastra começa um teste de 16 dias; o dono escolhe o plano em
+  **Assinatura** (web), a primeira fatura sai no Asaas com vencimento no fim do
+  teste, e o Pix dela é pago ali mesmo. O app mostra planos e fatura, e o
+  pagamento fica no site.
+- as lojas que já existiam continuam **sem assinatura** ("Liberado") até
+  escolherem um plano.
+- **Plataforma → Assinaturas** mostra quem está em teste, em dia, atrasado ou
+  restrito; o **Diagnostico — VPS** conta as assinaturas por situação.
+
 ### O ambiente de teste (`dev`)
 
 Outra VM, outro Environment, **mesmos nomes de segredo**. Quem cria o Environment

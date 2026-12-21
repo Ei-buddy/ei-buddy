@@ -374,7 +374,7 @@ export function buildSaleDeps(): SaleRouteDeps {
  */
 export function buildAuthDeps(): AuthRouteDeps {
   const sql = getClient(env.DATABASE_URL)
-  const inicioDoTeste = montarInicioDoTeste()
+  const inicioDoTeste = montarTesteDoCadastro()
 
   /*
    * A MESMA instancia serve de `provider` e de `registrar`.
@@ -968,6 +968,17 @@ export function buildAssinaturaDeps(): AssinaturaDeps {
           politica: cobranca.politica,
         },
       }
+}
+
+/**
+ * O periodo de teste que o CADASTRO abre — NR-063.
+ *
+ * So quando a mensalidade PODE ser paga: prazos configurados sem o Asaas em
+ * producao dariam um teste que termina em acesso restrito sem fatura nenhuma
+ * para pagar. Sem cobranca, a loja nasce sem assinatura ("liberado").
+ */
+export function montarTesteDoCadastro() {
+  return montarCobrancaDaAssinatura() === undefined ? undefined : montarInicioDoTeste()
 }
 
 /**
