@@ -254,8 +254,19 @@ if [ "$MIGRAR" = 'sim' ]; then
   #
   # `--workdir /app`: a imagem da api fica em /app/apps/api, e `db:migrate` e
   # script da RAIZ do workspace.
+  #
+  # Sem a conferencia de dependencias do pnpm 11 antes do script — mesmo
+  # problema do NR-256 (apps/web/Dockerfile), so que aqui na raiz: o install da
+  # imagem e `--filter @na-regua/api...`, entao o node_modules so cobre o
+  # subconjunto da api, nao os 18 projetos do workspace. Rodando `db:migrate`
+  # (script da raiz) sem filtro, o pnpm compara contra o lockfile inteiro,
+  # acha a instalacao "desatualizada" e tenta reinstalar os 18 — sem
+  # `--store-dir`, quer apagar o node_modules e aborta sem TTY
+  # (ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY). Foi o que derrubou este
+  # mesmo deploy da dev em 14/12, no commit que corrigiu o build do web mas
+  # nao este passo.
   passo 'Migrations (DATABASE_MIGRATION_URL, papel com BYPASSRLS)'
-  $COMPOSE run --rm --workdir /app api pnpm db:migrate
+  $COMPOSE run --rm --workdir /app api pnpm --config.verify-deps-before-run=false db:migrate
 else
   passo 'Migrations puladas (MIGRAR=nao) — rollback nao desfaz schema'
 fi

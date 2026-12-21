@@ -73,6 +73,40 @@ describe('e-mail por SMTP — NR-014', () => {
     ).resolves.toBeUndefined()
   })
 
+  /*
+   * NR-259: o aviso de chamado contava "0 falhas" com o Gmail recusando a
+   * senha, porque `send` engole. `enviarOuFalhar` lanca — e registra o motivo
+   * do mesmo jeito, sem o endereco.
+   */
+  it('enviarOuFalhar propaga a recusa e registra o motivo sem o endereco', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    enviar.mockRejectedValueOnce(new Error('535-5.7.8 Username and Password not accepted'))
+
+    await expect(
+      criarEmailSmtp(CONFIG).enviarOuFalhar({ to: 'a@b.local', subject: 'Chamado', text: 'x' }),
+    ).rejects.toThrow(/535/)
+
+    const linha = String(aviso.mock.calls.at(-1)?.[0])
+    expect(JSON.parse(linha)).toMatchObject({
+      msg: 'envio de e-mail falhou',
+      assunto: 'Chamado',
+      motivo: expect.stringMatching(/535/),
+    })
+    expect(linha).not.toContain('a@b.local')
+    aviso.mockRestore()
+  })
+
+  it('enviarOuFalhar que sai resolve e registra o aceite', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    enviar.mockResolvedValueOnce(ACEITO)
+
+    await expect(
+      criarEmailSmtp(CONFIG).enviarOuFalhar({ to: 'a@b.local', subject: 'Chamado', text: 'x' }),
+    ).resolves.toBeUndefined()
+    expect(String(info.mock.calls.at(-1)?.[0])).toContain('e-mail entregue ao servidor SMTP')
+    info.mockRestore()
+  })
+
   /* Achado do QA: o teste NAO engole a falha — o motivo e o diagnostico. */
   it('o envio de teste devolve o motivo da recusa do servidor', async () => {
     enviar.mockRejectedValueOnce(new Error('535-5.7.8 Username and Password not accepted'))
@@ -100,5 +134,22 @@ describe('e-mail so no log — achado do QA', () => {
     const r = await email.test('eu@loja.local')
     expect(r.ok).toBe(false)
     expect(!r.ok && r.reason).toMatch(/SMTP_PASSWORD/)
+  })
+})
+
+describe('e-mail so no log — quem conta falhas (NR-259)', () => {
+  const m = { to: 'a@b.local', subject: 'Chamado', text: 'x' }
+
+  it('em producao, enviarOuFalhar conta como falha: nada saiu', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await expect(criarEmailEmLog(true).enviarOuFalhar(m)).rejects.toThrow(/sem SMTP/)
+    await expect(criarEmailEmLog(true).send(m)).resolves.toBeUndefined()
+    aviso.mockRestore()
+  })
+
+  it('fora de producao o log e o envio: nao falha', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    await expect(criarEmailEmLog(false).enviarOuFalhar(m)).resolves.toBeUndefined()
+    info.mockRestore()
   })
 })
