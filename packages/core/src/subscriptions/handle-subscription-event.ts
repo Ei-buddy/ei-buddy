@@ -111,7 +111,9 @@ export async function handleSubscriptionEvent(
    * data velha e bloquearia a loja antes da hora — NR-063.
    */
   const vencimento = evento.dueDate ?? null
-  if (vencimento !== null && evento.type !== 'subscription.cancelled') {
+  /* Depois de pedir para cancelar nao ha proximo vencimento — NR-305. */
+  const cancelou = assinatura.cancelledAt !== null
+  if (vencimento !== null && !cancelou && evento.type !== 'subscription.cancelled') {
     await deps.subscriptions.setNextDueDate({
       companyId,
       nextDueDate:

@@ -326,6 +326,61 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
     })
   })
 
+  it('cancela, usa ate o fim do que pagou, e volta sem ganhar o desconto de novo — NR-305', async () => {
+    const r = await app.inject({
+      method: 'POST',
+      url: '/auth/signup',
+      payload: signupInputSchema.parse({
+        name: 'Dona que Cancela',
+        email: `cancela-${randomUUID()}@loja.local`,
+        phone: celularDeTeste(),
+        secret: 'senha-de-teste',
+        legalName: 'Loja que Cancela LTDA',
+        cnpj: cnpjValido(`${randomInt(1_000_000, 9_999_999)}${String(Date.now()).slice(-5)}`),
+        acceptedLegalTerms: true,
+      }),
+    })
+    const headers = { authorization: `Bearer ${r.json().token}` }
+    const chamar = (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) =>
+      app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) })
+
+    /* Sem plano nao ha o que cancelar, e a tela le o motivo. */
+    const cedo = await chamar('DELETE', '/assinatura')
+    expect(cedo.statusCode).toBe(409)
+    expect(cedo.json().error.message).toContain('ainda não escolheu um plano')
+
+    await chamar('POST', '/assinatura', { planCode: 'completo' })
+    const fatura = (await chamar('GET', '/assinatura/fatura')).json().invoice
+    provedor.pagarFatura(fatura.invoiceId)
+    await chamar('GET', `/assinatura/fatura/${fatura.invoiceId}`)
+    const vencimento = (await chamar('GET', '/assinatura')).json().subscription.nextDueDate
+    expect(vencimento > fatura.dueDate).toBe(true)
+
+    const cancelou = await chamar('DELETE', '/assinatura')
+    expect(cancelou.statusCode).toBe(200)
+    expect(cancelou.json().subscription).toMatchObject({
+      status: 'active',
+      nextDueDate: null,
+      cancelledAt: expect.any(String),
+      currentPeriodEndsAt: `${vencimento}T23:59:59.999Z`,
+    })
+    expect((await chamar('GET', '/assinatura')).json()).toMatchObject({
+      canWrite: true,
+      notice: null,
+    })
+    expect((await chamar('GET', '/assinatura/fatura')).json()).toEqual({ invoice: null })
+
+    /* Mudou de ideia: a nova cobranca so vem quando o periodo pago acaba. */
+    const voltou = await chamar('POST', '/assinatura', { planCode: 'uma-nota' })
+    expect(voltou.json().subscription).toMatchObject({
+      status: 'active',
+      planCode: 'uma-nota',
+      nextDueDate: vencimento,
+      cancelledAt: null,
+      currentPeriodEndsAt: null,
+    })
+  })
+
   it('sem sessao, 401', async () => {
     const r = await app.inject({ method: 'GET', url: '/assinatura/fatura' })
     expect(r.statusCode).toBe(401)

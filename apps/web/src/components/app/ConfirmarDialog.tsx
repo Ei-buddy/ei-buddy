@@ -18,6 +18,7 @@ export default function ConfirmarDialog({
   descricao,
   detalhe,
   rotuloConfirmar = 'Confirmar',
+  rotuloDesistir = 'Cancelar',
   tom = 'normal',
   processando = false,
   onConfirmar,
@@ -28,6 +29,8 @@ export default function ConfirmarDialog({
   /** Linha destacada com o valor ou o item afetado. */
   detalhe?: ReactNode
   rotuloConfirmar?: string
+  /** Troque quando a propria acao for cancelar alguma coisa. */
+  rotuloDesistir?: string
   tom?: 'normal' | 'perigo'
   processando?: boolean
   onConfirmar: () => void
@@ -75,7 +78,7 @@ export default function ConfirmarDialog({
 
         <div className={styles.acoes}>
           <Button variant="secondary" onClick={onCancelar} disabled={processando}>
-            Cancelar
+            {rotuloDesistir}
           </Button>
           <Button
             variant={tom === 'perigo' ? 'danger' : 'primary'}

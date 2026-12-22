@@ -65,6 +65,11 @@ export type AssinaturaParaDecidir = {
   readonly fimDoTeste: string | null
   /** Vencimento em aberto. Nulo quando nao ha ciclo cobrado. */
   readonly proximoVencimento: string | null
+  /**
+   * A loja pediu para cancelar e usa ate este dia, o ultimo que ja pagou —
+   * NR-305. Ausente ou nulo: nao pediu.
+   */
+  readonly usaAte?: string | null
 }
 
 /** O recorte tirado da assinatura gravada. O fim do teste e o DIA, sem hora. */
@@ -73,6 +78,10 @@ export function paraDecidir(a: Subscription): AssinaturaParaDecidir {
     status: a.status,
     fimDoTeste: a.trialEndsAt === null ? null : a.trialEndsAt.slice(0, 10),
     proximoVencimento: a.nextDueDate,
+    usaAte:
+      a.cancelledAt !== null && a.status !== 'cancelled'
+        ? (a.currentPeriodEndsAt?.slice(0, 10) ?? null)
+        : null,
   }
 }
 
@@ -108,6 +117,22 @@ export function avancar(
   /* Encerrada e terminal. Voltar de la seria reativar sozinha uma assinatura
      que o lojista pediu para encerrar — e ele descobriria pela fatura. */
   if (status === 'cancelled') return PARADO(status, 'Assinatura ja encerrada.')
+
+  /*
+   * Cancelamento pedido, com periodo pago por usar: so o relogio encerra. O
+   * proprio provedor avisa "assinatura removida" logo depois do pedido, e
+   * obedecer a esse aviso tiraria da loja o mes que ela pagou.
+   */
+  const usaAte = assinatura.usaAte ?? null
+  if (usaAte !== null) {
+    return evento.tipo === 'tempo_passou' && evento.hoje > usaAte
+      ? {
+          status: 'cancelled',
+          mudou: true,
+          motivo: 'Fim do periodo pago, com cancelamento pedido.',
+        }
+      : PARADO(status, 'Cancelamento pedido: a loja usa ate o fim do periodo pago.')
+  }
 
   switch (evento.tipo) {
     /*

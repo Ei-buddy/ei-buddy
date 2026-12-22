@@ -200,6 +200,8 @@ export {
   previewCouponForCompany,
 } from './subscriptions/preview-coupon.js'
 export { assinar, faturaEmAberto, situacaoDaFatura } from './subscriptions/assinar.js'
+export { cancelarAssinatura } from './subscriptions/cancelar.js'
+export type { CancelarDeps } from './subscriptions/cancelar.js'
 export { umMesDepois } from './subscriptions/vencimento.js'
 export type { AssinarDeps, FaturaDeps } from './subscriptions/assinar.js'
 export type { PreviewCouponDeps } from './subscriptions/preview-coupon.js'

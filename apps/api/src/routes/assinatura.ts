@@ -13,6 +13,7 @@ import {
 } from '@na-regua/contracts'
 import {
   assinar,
+  cancelarAssinatura,
   faturaEmAberto,
   getSubscription,
   previewCouponForCompany,
@@ -64,9 +65,12 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
     const ctx = requireContext(request)
     const view = await getSubscription(deps, ctx)
     /* O cupom do cadastro, enquanto a primeira mensalidade nao foi gerada —
-       NR-278. Depois disso o desconto ja saiu, ou nunca vai sair. */
+       NR-278. Depois disso o desconto ja saiu, ou nunca vai sair — tambem para
+       quem cancelou e volta (NR-305). */
     const resgate =
-      deps.cobranca === undefined || view.assinatura?.nextDueDate != null
+      deps.cobranca === undefined ||
+      view.assinatura?.nextDueDate != null ||
+      view.assinatura?.couponId != null
         ? undefined
         : await deps.cobranca.coupons.redemptionOf(ctx.companyId)
     const corpo: SubscriptionPlansOutput = {
@@ -95,6 +99,24 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
       return reply.code(200).send({ subscription })
     })
   })
+
+  /**
+   * Cancelar a mensalidade — RF-152, NR-305. A loja em dia usa ate o fim do
+   * periodo pago; o corpo traz a assinatura como ficou, com a data.
+   */
+  app.delete(
+    '/assinatura',
+    { config: { rateLimit: LIMITE_DE_ESCRITA } },
+    async (request, reply) => {
+      const cobranca = deps.cobranca
+      if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
+      const ctx = requireContext(request)
+      return comProvedor(request, reply, async () => {
+        const subscription = await cancelarAssinatura(cobranca, ctx)
+        return reply.code(200).send({ subscription })
+      })
+    },
+  )
 
   /**
    * O valor final com o cupom, ANTES de assinar — RF-114. Recusa (vencido,

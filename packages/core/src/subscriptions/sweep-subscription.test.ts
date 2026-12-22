@@ -264,7 +264,14 @@ describe('conferir com o provedor antes de bloquear — NR-262', () => {
       updatedAt: new Date(),
     })
     const r = await sweepSubscription(
-      { ...deps, provider: { openInvoice, settledInvoices: async () => [] } },
+      {
+        ...deps,
+        provider: {
+          openInvoice,
+          cancelSubscription: async () => undefined,
+          settledInvoices: async () => [],
+        },
+      },
       contexto(hoje),
     )
     const g = await deps.subscriptions.findByCompany(EMPRESA)
@@ -341,6 +348,7 @@ describe('conferir com o provedor antes de bloquear — NR-262', () => {
       openInvoice: async () => {
         throw new Error('Asaas fora do ar')
       },
+      cancelSubscription: async () => undefined,
       settledInvoices: async () => [],
     }
     await expect(sweepSubscription({ ...deps, provider }, contexto('2026-10-30'))).rejects.toThrow(
@@ -377,7 +385,11 @@ describe('as mensalidades pagas, copiadas do provedor', () => {
   it('grava a paga, e o estorno depois', async () => {
     const deps = await comVinculo({ status: 'active' })
     let lista = [paga()]
-    const provider = { openInvoice: async () => null, settledInvoices: async () => lista }
+    const provider = {
+      openInvoice: async () => null,
+      cancelSubscription: async () => undefined,
+      settledInvoices: async () => lista,
+    }
 
     await sweepSubscription({ ...deps, provider }, contexto('2026-10-10'))
     expect(deps.subscriptions.pagas.get(EMPRESA)?.get('pay_1')).toEqual(paga())
@@ -392,6 +404,7 @@ describe('as mensalidades pagas, copiadas do provedor', () => {
     let perguntou = false
     const provider = {
       openInvoice: async () => null,
+      cancelSubscription: async () => undefined,
       settledInvoices: async () => {
         perguntou = true
         return []
@@ -411,6 +424,7 @@ describe('as mensalidades pagas, copiadas do provedor', () => {
         status: 'overdue' as const,
         pix: null,
       }),
+      cancelSubscription: async () => undefined,
       settledInvoices: async () => {
         throw new Error('Asaas fora do ar')
       },

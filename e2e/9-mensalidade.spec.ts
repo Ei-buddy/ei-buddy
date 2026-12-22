@@ -42,3 +42,33 @@ test('fluxo 9: loja nova escolhe o plano e chega ao Pix da mensalidade', async (
   await expect(page.getByText(/PIX-DE-TESTE/)).toBeVisible()
   await expect(page.getByText('Aguardando confirmação do pagamento...')).toBeVisible()
 })
+
+test('fluxo 9: cancela pela tela, sabe ate quando usa, e pode voltar atras', async ({ page }) => {
+  await lojaNova(page.request)
+  await page.goto('/app/assinatura')
+  await aceitarCookies(page)
+
+  /* Sem plano nao ha o que cancelar, e o botao nem aparece. */
+  await expect(page.getByRole('button', { name: 'Escolher este plano' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancelar assinatura' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Escolher este plano' }).first().click()
+  await expect(page.getByText('Fatura em aberto: R$ 89,00')).toBeVisible()
+
+  /* O que acontece vem antes de confirmar, e desistir nao muda nada. */
+  await page.getByRole('button', { name: 'Cancelar assinatura' }).click()
+  const dialogo = page.getByRole('alertdialog')
+  await expect(dialogo.getByText(/Nada será cobrado.*até o fim do teste/)).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Voltar' }).click()
+  await expect(page.getByText('Fatura em aberto: R$ 89,00')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Cancelar assinatura' }).click()
+  await dialogo.getByRole('button', { name: 'Cancelar assinatura' }).click()
+  await expect(page.getByText('Assinatura cancelada', { exact: true })).toBeVisible()
+  await expect(page.getByText(/A loja funciona até \d{2}\/\d{2}\/\d{4}/)).toBeVisible()
+  await expect(page.getByText(/Fatura em aberto/)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Escolher este plano' }).nth(1).click()
+  await expect(page.getByText('Fatura em aberto: R$ 79,00')).toBeVisible()
+  await expect(page.getByText('Assinatura cancelada', { exact: true })).toHaveCount(0)
+})

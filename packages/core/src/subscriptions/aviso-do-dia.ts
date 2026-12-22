@@ -35,6 +35,10 @@ export function avisoDoDia(
   const { status, fimDoTeste, proximoVencimento } = assinatura
   const ate = (data: string): number => Math.max(0, diasEntre(hoje, data))
 
+  /* Quem pediu para cancelar ja decidiu: "escolha um plano" todo dia seria
+     insistencia. A tela de Assinatura diz ate quando a loja funciona. */
+  if ((assinatura.usaAte ?? null) !== null) return null
+
   if (status === 'trial' && proximoVencimento === null) {
     return fimDoTeste !== null && deveAvisarDoFimDoTeste(fimDoTeste, hoje, politica)
       ? { kind: 'trial_ending', date: fimDoTeste, daysLeft: ate(fimDoTeste) }

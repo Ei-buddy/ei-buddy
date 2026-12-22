@@ -247,6 +247,15 @@ export class FakeSubscriptionProvider {
     if (!recorrencia || recorrencia.companyId !== request.companyId) return
 
     recorrencia.providerStatus = 'CANCELLED'
+    /* Como no real: quem encerrou e voltou ganha uma recorrencia NOVA, e as
+       faturas que ainda nao foram pagas vao embora com a antiga. */
+    if (this.porReferencia.get(recorrencia.externalReference) === recorrencia) {
+      this.porReferencia.delete(recorrencia.externalReference)
+    }
+    for (const [id, f] of this.faturas) {
+      const daRecorrencia = f.providerSubscriptionId === recorrencia.providerSubscriptionId
+      if (daRecorrencia && f.status !== 'paid') this.faturas.delete(id)
+    }
   }
 
   readWebhook(rawBody: string, signature: string): SubscriptionWebhookResult {
