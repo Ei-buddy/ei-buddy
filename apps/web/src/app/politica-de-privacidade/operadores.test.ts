@@ -97,7 +97,7 @@ function hostsNoCodigo(codigo: string, nomeDoArquivo: string): string[] {
   const visitar = (no: ts.Node): void => {
     if (ts.isStringLiteralLike(no) || ts.isTemplateHead(no) || ts.isJsxText(no)) {
       for (const achado of no.text.matchAll(
-        /(?:https?|wss?):\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)*)/gi,
+        /(?:https?|wss?):\/\/(?:[^\s/@]+@)?([a-z0-9-]+(?:\.[a-z0-9-]+)*)/gi,
       )) {
         hosts.push(achado[1]!.toLowerCase())
       }
@@ -154,6 +154,13 @@ describe('a varredura enxerga o codigo', () => {
     const codigo = '// https://comentario.com\nconst a = `https://eu.i.posthog.com/${caminho}`'
 
     expect(hostsNoCodigo(codigo, 'exemplo.ts')).toEqual(['eu.i.posthog.com'])
+  })
+
+  /* Um DSN traz a chave antes do `@`: o host e o que vem depois. */
+  it('acha o host de um endereco com credencial', () => {
+    const codigo = "const dsn = 'https://chave@o0.ingest.de.sentry.io/1'"
+
+    expect(hostsNoCodigo(codigo, 'exemplo.ts')).toEqual(['o0.ingest.de.sentry.io'])
   })
 })
 
