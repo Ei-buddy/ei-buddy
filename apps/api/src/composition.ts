@@ -223,7 +223,8 @@ import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
 import { criarConsultaDoModelo, criarConsultaDoNumero } from './conferir-buddy.js'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
-import { loadApiEnv } from '@na-regua/env'
+import { loadApiEnv, sentryEnvironment } from '@na-regua/env'
+import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
 
@@ -233,6 +234,16 @@ import { motivoDoErro } from '@na-regua/contracts'
  * packages/env/README.md.
  */
 export const env = loadApiEnv()
+
+/** Para onde vao os erros inesperados — spec 014. Sem chave, para lugar nenhum. */
+export function buildErrorReporting(): Promise<ErrorReporting> {
+  return createErrorReporter({
+    service: 'api',
+    dsn: env.SENTRY_DSN,
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+  })
+}
 
 export type RedisHealth = {
   ok: boolean

@@ -7,11 +7,16 @@ import {
 import type { AgentReply, SendMediaRequest, SendTextRequest } from '@na-regua/contracts'
 import { abrirCanal, type PeerDirectory as VinculosDoCanal } from '@na-regua/core'
 import type { WebhookInbox } from '@na-regua/core'
+import type { ErrorReporter } from '@na-regua/observability'
+import { createErrorReporter } from '@na-regua/observability/node'
+import { createCapturingTransport, FAKE_DSN } from '@na-regua/observability/test-support'
 import { FakeMessageSender } from '@na-regua/whatsapp'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionContext } from '@na-regua/core'
 import { registerErrorHandler } from '../plugins/error-handler.js'
+import { registerErrorReporting } from '../plugins/error-reporting.js'
+import { generateRequestId } from '../plugins/logging.js'
 import {
   FRASE_PEDIDO_DE_TEXTO_WHATSAPP,
   registerWhatsAppWebhookRoutes,
@@ -233,8 +238,12 @@ function assinar(remetente: FakeMessageSender, corpo: string): string {
   return remetente.assinar(corpo)
 }
 
-async function buildApp(deps: WhatsAppWebhookRouteDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false })
+async function buildApp(
+  deps: WhatsAppWebhookRouteDeps,
+  reporter?: ErrorReporter,
+): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false, genReqId: generateRequestId })
+  if (reporter !== undefined) registerErrorReporting(app, reporter)
   registerErrorHandler(app)
   registerWhatsAppWebhookRoutes(app, deps)
   await app.ready()
@@ -907,6 +916,39 @@ describe('POST /webhooks/whatsapp — digitando', () => {
       requestedAt: expect.any(String),
     })
     expect(inbox.marcados).toEqual([MSG_ID])
+  })
+
+  /* A lojista le "tente de novo", e a api responde 200: sem isto, ninguem do
+     time saberia que o Buddy parou — spec 014, NR-301. */
+  it('a falha do turno chega ao Sentry, sem o texto nem o telefone', async () => {
+    const sentry = createCapturingTransport()
+    const { reporter } = await createErrorReporter({
+      service: 'api',
+      dsn: FAKE_DSN,
+      environment: 'staging',
+      release: undefined,
+      transport: sentry.transport,
+    })
+    const processMessage = vi.fn(async () => {
+      throw Object.assign(new Error(`modelo recusou: "vendi fiado pra Maria" de ${FROM}`), {
+        requestBodyValues: { messages: ['vendi fiado pra Maria'] },
+      })
+    })
+    const { deps, remetente } = montar({ processMessage })
+    app = await buildApp(deps, reporter)
+
+    const resposta = await postarMensagem(app, remetente, corpoTexto('vendi fiado pra Maria'))
+    await reporter.flush(1_000)
+
+    expect(resposta.statusCode).toBe(200)
+    expect(sentry.events()).toHaveLength(1)
+    expect(sentry.events()[0]).toMatchObject({
+      transaction: 'POST /webhooks/whatsapp',
+      tags: { companyId: EMPRESA, requestId: expect.any(String) },
+    })
+    const enviado = sentry.envelopes.join('')
+    expect(enviado).not.toMatch(/maria|fiado/i)
+    expect(enviado).not.toContain(FROM)
   })
 
   it('falha do digitando ainda envia a resposta de verdade', async () => {

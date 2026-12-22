@@ -16,9 +16,9 @@ function req(headers: Record<string, unknown>): IncomingMessage {
 
 describe('generateRequestId', () => {
   it('reaproveita o id de quem chamou, para a operacao ser seguivel', () => {
-    expect(generateRequestId(req({ [REQUEST_ID_HEADER]: 'req-do-gateway-42' }))).toBe(
-      'req-do-gateway-42',
-    )
+    const doChamador = '73736f74-6791-46d8-b354-56c3890272b7'
+
+    expect(generateRequestId(req({ [REQUEST_ID_HEADER]: doChamador }))).toBe(doChamador)
   })
 
   it('gera um id quando nao veio nenhum', () => {
@@ -36,6 +36,9 @@ describe('generateRequestId', () => {
     ['tem espaco', 'espaco'],
     ['{"json":true}', 'caractere de estrutura'],
     ['x'.repeat(65), 'longo demais'],
+    ['529.982.247-25', 'CPF — RNF-034'],
+    ['11987654321', 'telefone — RNF-034'],
+    ['maria.souza', 'nome — RNF-034'],
     ['', 'vazio'],
     ['   ', 'so espaco'],
   ])('descarta %j (%s) e gera um proprio', (valor, _motivo) => {
@@ -148,9 +151,9 @@ describe('requestId na resposta', () => {
     const res = await app.inject({
       method: 'GET',
       url: '/x',
-      headers: { [REQUEST_ID_HEADER]: 'req-externo-7' },
+      headers: { [REQUEST_ID_HEADER]: '73736f74-6791-46d8-b354-56c3890272b7' },
     })
 
-    expect(res.headers[REQUEST_ID_HEADER]).toBe('req-externo-7')
+    expect(res.headers[REQUEST_ID_HEADER]).toBe('73736f74-6791-46d8-b354-56c3890272b7')
   })
 })
