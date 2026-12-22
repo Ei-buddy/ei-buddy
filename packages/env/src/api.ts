@@ -7,6 +7,9 @@ import { parseEnv } from './parse.js'
 /** Caminho default relativo a raiz do repo. Ausente/vazio no .env cai aqui. */
 export const DEFAULT_AGENT_STUDIO_PRESETS = 'packages/agent/studio/presets.json'
 
+/** O modelo do Buddy sem `AGENT_MODEL`. Os evals leem daqui, para avaliar o mesmo — NR-317. */
+export const DEFAULT_AGENT_MODEL = 'openai/gpt-6-luna'
+
 /**
  * O endereco PUBLICO da api para um provedor avisar — so HTTPS, porque o aviso
  * leva um segredo no cabecalho, e sem a barra do fim.
@@ -110,7 +113,7 @@ const apiEnvFields = baseEnvSchema.extend({
    * e ignorado pelo Zod (o schema nao e strict) e nao religa modo nenhum.
    */
   OPENAI_API_KEY: opcionalNaoVazia,
-  AGENT_MODEL: z.string().min(1).default('openai/gpt-6-luna'),
+  AGENT_MODEL: z.string().min(1).default(DEFAULT_AGENT_MODEL),
   /**
    * Porteiro do harness (FR-001b / NR-060).
    *

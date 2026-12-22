@@ -63,14 +63,13 @@ Uma campanha percorre as cinco jornadas em condições boas e ruins e termina co
 
 ## Situação atual
 
-| Já existe                                                          | Falta                                                                                                  |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| 12 fluxos E2E no navegador, na CI                                  | Tela de celular e condições ruins                                                                      |
-| WhatsApp falso para **envio**; webhook testado com peças injetadas | Conversa inteira: com `WHATSAPP_PROVIDER=fake`, o webhook de entrada responde 503                      |
-| Adapter da Meta                                                    | Apontá-lo para outro servidor: o endereço da Meta está fixo no código                                  |
-| 21 testes de eval, 12 deles de segurança                           | Cobertura do [roteiro manual](../../docs/qa/buddy-roteiro-de-prompts.md), repetição e custo            |
-| Eval com `AGENT_MODEL`                                             | Sem essa variável, o eval usa `gpt-5.4-mini`, e o padrão do sistema é `gpt-6-luna`: modelos diferentes |
-| 32 arquivos de teste no app, de lógica e tema                      | Teste de tela no app                                                                                   |
+| Já existe                                                          | Falta                                                                             |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 12 fluxos E2E no navegador, na CI                                  | Tela de celular e condições ruins                                                 |
+| WhatsApp falso para **envio**; webhook testado com peças injetadas | Conversa inteira: com `WHATSAPP_PROVIDER=fake`, o webhook de entrada responde 503 |
+| Adapter da Meta                                                    | Apontá-lo para outro servidor: o endereço da Meta está fixo no código             |
+| 21 casos de eval, 12 deles de segurança, com repetição e custo     | Cobertura do [roteiro manual](../../docs/qa/buddy-roteiro-de-prompts.md)          |
+| 32 arquivos de teste no app, de lógica e tema                      | Teste de tela no app                                                              |
 
 ## User Scenarios & Testing _(mandatory)_
 
@@ -284,6 +283,8 @@ O CodeRabbit comenta o PR em português, atento às regras do projeto.
 | -------------- | ----------------- | --------------------- |
 | `gpt-6-luna`   | US$ 0,003 a 0,009 | US$ 0,70 a 2,20       |
 | `gpt-5.4-mini` | US$ 0,02 a 0,07   | US$ 5 a 16            |
+
+- **Custo medido dos evals**: ainda não medido. Entra aqui, com o modelo, a data e o commit, a "Média por execução de caso" do `relatorio.md` da primeira rodada paga (`pnpm --filter @na-regua/agent eval --run`).
 
 - **CodeRabbit**: grátis para repositório público. Com menos de 10 estrelas, a revisão pode exigir o comando `@coderabbitai review`. Se o repositório virar privado, passa a custar de US$ 24 a 30 por desenvolvedor ao mês, e a decisão é refeita.
 - **Ordem**: (A) modelo e custo do eval; (B) Fake WhatsApp; (C) matriz e campanha; (D) evals até 80; (E) app. O CodeRabbit entra a qualquer momento. A, B e E podem andar em paralelo.
