@@ -54,6 +54,7 @@ describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
   function turno(over: Partial<NewAiTurn> = {}): NewAiTurn {
     return {
       companyId: empresaA,
+      actorId: randomUUID(),
       channel: 'whatsapp',
       model: 'openai/gpt-6-luna',
       steps: 3,
@@ -227,7 +228,7 @@ describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
     const colunas = await admin<{ column_name: string }[]>`
       SELECT column_name FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'ai_turns'
-         AND data_type NOT IN ('uuid', 'integer', 'bigint', 'timestamp with time zone')
+         AND data_type NOT IN ('uuid', 'integer', 'bigint', 'boolean', 'timestamp with time zone')
        ORDER BY column_name
     `
     expect(colunas.map((c) => c.column_name)).toEqual(['channel', 'model', 'outcome'])

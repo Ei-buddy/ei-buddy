@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import type { CompanyOutput, CustomerOutput, ProductOutput } from '@na-regua/contracts'
-import type {
-  CompanyChanges,
-  CompanyRepository,
-  CustomerRepository,
-  NewCompany,
-  NewCustomer,
-  NewProduct,
-  ProductRepository,
+import {
+  isCompanyDataComplete,
+  type CompanyChanges,
+  type CompanyRepository,
+  type CustomerRepository,
+  type NewCompany,
+  type NewCustomer,
+  type NewProduct,
+  type ProductRepository,
 } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
 import { withPlatformScope, withTenant } from './tenant.js'
@@ -44,6 +45,24 @@ type LinhaEmpresa = {
   city: string | null
   state: string | null
   created_at: Date
+}
+
+/**
+ * Marca a primeira vez em que o cadastro ficou completo — NR-310, FR-025.
+ *
+ * A regra e de `core`. Fica aqui porque a loja nasce por dois caminhos (o
+ * cadastro de conta e o de empresa) e os dois passam por este repositorio.
+ */
+async function markDataCompleted(
+  tx: TransactionSql,
+  company: CompanyOutput,
+  at: Date | null,
+): Promise<void> {
+  if (!isCompanyDataComplete(company)) return
+  await tx`
+    UPDATE companies SET data_completed_at = COALESCE(${at}::timestamptz, now())
+     WHERE id = ${company.id} AND data_completed_at IS NULL
+  `
 }
 
 /**
@@ -139,10 +158,8 @@ export function createCompanyRepository(sql: Sql): CompanyRepository {
        */
       const id = randomUUID()
 
-      const [linha] = await withTenant(
-        sql,
-        id,
-        (tx) => tx<LinhaEmpresa[]>`
+      return withTenant(sql, id, async (tx) => {
+        const [linha] = await tx<LinhaEmpresa[]>`
           INSERT INTO companies
             (id, legal_name, trade_name, cnpj, email, phone,
              state_registration, municipal_registration, business_segment,
@@ -162,9 +179,11 @@ export function createCompanyRepository(sql: Sql): CompanyRepository {
                   ${c.coordinates?.latitude ?? null}, ${c.coordinates?.longitude ?? null},
                   ${c.createdAt})
           RETURNING *
-        `,
-      )
-      return paraEmpresa(linha!)
+        `
+        const empresa = paraEmpresa(linha!)
+        await markDataCompleted(tx, empresa, c.createdAt)
+        return empresa
+      })
     },
 
     /*
@@ -252,10 +271,8 @@ export function createCompanyRepository(sql: Sql): CompanyRepository {
           ? sql``
           : sql`, latitude = ${coordenadas?.latitude ?? null}, longitude = ${coordenadas?.longitude ?? null}`
 
-      const [linha] = await withTenant(
-        sql,
-        companyId,
-        (tx) => tx<LinhaEmpresa[]>`
+      return withTenant(sql, companyId, async (tx) => {
+        const [linha] = await tx<LinhaEmpresa[]>`
           UPDATE companies SET
             legal_name             = COALESCE(${m.legalName ?? null}, legal_name),
             trade_name             = COALESCE(${m.tradeName ?? null}, trade_name),
@@ -278,17 +295,19 @@ export function createCompanyRepository(sql: Sql): CompanyRepository {
             ${setCoordenadas},
             updated_at             = now()
           RETURNING *
-        `,
-      )
+        `
 
-      if (linha === undefined) {
-        /* A RLS escondeu a linha, ou ela nao existe. Nos dois casos nao ha o
-           que atualizar, e devolver um objeto vazio faria a tela desenhar um
-           cadastro em branco como se tivesse salvado. */
-        throw new Error(`empresa ${companyId} nao encontrada`)
-      }
+        if (linha === undefined) {
+          /* A RLS escondeu a linha, ou ela nao existe. Nos dois casos nao ha o
+             que atualizar, e devolver um objeto vazio faria a tela desenhar um
+             cadastro em branco como se tivesse salvado. */
+          throw new Error(`empresa ${companyId} nao encontrada`)
+        }
 
-      return paraEmpresa(linha)
+        const empresa = paraEmpresa(linha)
+        await markDataCompleted(tx, empresa, null)
+        return empresa
+      })
     },
   }
 }
