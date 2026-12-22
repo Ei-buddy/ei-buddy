@@ -73,8 +73,6 @@ import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-op
 import type { PrivacidadeDeps } from './routes/privacidade.js'
 import { ExportacaoEmArquivo } from './exportacao-em-arquivo.js'
 import { IdentidadeBetterAuth } from './identidade-better-auth.js'
-import { criarEmailEmLog } from './email-em-log.js'
-import { criarEmailSmtp } from './email-smtp.js'
 import { IdentidadeEmArquivo } from './identidade-em-arquivo.js'
 import { createReminderScheduler } from './reminder-scheduler.js'
 import {
@@ -167,7 +165,11 @@ import {
 } from '@na-regua/fiscal'
 import { garantirGatilhoNfsen } from './gatilho-da-nfse.js'
 import type { FocusWebhookDeps } from './routes/focus-webhook.js'
-import { createFakeSubscriptionProvider, criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
+import {
+  ambienteDoAsaas,
+  createFakeSubscriptionProvider,
+  criarProvedorDeAssinaturaAsaas,
+} from '@na-regua/billing'
 import { criarGatewayAsaas } from '@na-regua/payments'
 import type { InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
 import type { CadastroDeps } from './routes/cadastro.js'
@@ -181,7 +183,6 @@ import type { CustosVariaveisDeps } from './routes/custos-variaveis.js'
 import type { ContasBancariasDeps } from './routes/contas-bancarias.js'
 import type { WaitlistRouteDeps } from './routes/waitlist.js'
 import type { WebhookRouteDeps } from './routes/webhooks.js'
-import type { EnvioDeEmail } from './envio-de-email.js'
 import type { WhatsAppWebhookRouteDeps } from './routes/whatsapp-webhook.js'
 import type { CadastroDeFornecedoresDeps } from './routes/cadastro-fornecedores.js'
 import type { TaxasDeRecebimentoDeps } from './routes/taxas-de-recebimento.js'
@@ -205,9 +206,10 @@ import type { CredenciaisFiscaisDeps, EmissaoDeps } from './routes/fiscal.js'
 import type { NfseDeps } from './routes/nfse.js'
 import { createBrasilApiIbgeLookup } from './ibge-lookup.js'
 import { createServiceInvoiceQueue } from './service-invoice-queue.js'
+import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
 import { loadApiEnv } from '@na-regua/env'
 import { Redis } from 'ioredis'
-import { motivoDoErro } from './motivo-do-erro.js'
+import { motivoDoErro } from '@na-regua/contracts'
 
 /**
  * Validado aqui, na raiz de composicao, antes de qualquer I/O — NR-006. Se
@@ -617,22 +619,12 @@ export function buildCadastroDeps(): CadastroDeps {
        lojas vizinhas apareciam a 0 km). */
     geocoder: createNominatimGeocoder(),
     /* Periodo de teste junto com a empresa — RF-110. `undefined` sem os
-       prazos configurados, e o cadastro segue funcionando. */
-    assinatura: montarInicioDoTeste(),
+       prazos configurados, e o cadastro segue funcionando. A mesma regra do
+       cadastro de conta: so quando a mensalidade pode ser paga — NR-262. */
+    assinatura: montarTesteDoCadastro(),
   }
 }
 
-/**
- * Como o e-mail sai — NR-014.
- *
- * SMTP so quando `EMAIL_PROVIDER=smtp` E ha host e remetente. Meia
- * configuracao cai no adapter de log em vez de estourar na subida: o e-mail
- * hoje serve a UM fluxo (redefinir senha), e derrubar a api inteira por causa
- * dele tiraria do ar cadastro, venda e financeiro.
- *
- * Mas nao cai em silencio — o aviso diz o que faltou, e o adapter de log em
- * producao repete a cada tentativa que nada foi enviado.
- */
 /**
  * Aviso de nova candidatura de Parceiro — NR-114.
  *
@@ -682,7 +674,7 @@ export function modoDoEmail(): 'smtp' | 'log' {
 }
 
 function montarEnvioDeEmail(): EnvioDeEmail {
-  envioDeEmail ??= criarEnvioDeEmail()
+  envioDeEmail ??= criarEnvioDeEmail(env)
   return envioDeEmail
 }
 
@@ -745,32 +737,6 @@ function montarAvisosAoCandidato(): PartnerApplicantNotice {
   }
 }
 
-function criarEnvioDeEmail(): EnvioDeEmail {
-  const producao = env.NODE_ENV === 'production'
-
-  if (env.EMAIL_PROVIDER !== 'smtp') return criarEmailEmLog(producao)
-
-  if (env.SMTP_HOST === undefined || env.SMTP_FROM === undefined) {
-    console.warn(
-      JSON.stringify({
-        level: 40,
-        msg: 'EMAIL_PROVIDER=smtp sem SMTP_HOST ou SMTP_FROM — nenhum e-mail sera enviado',
-      }),
-    )
-    return criarEmailEmLog(producao)
-  }
-
-  return criarEmailSmtp({
-    host: env.SMTP_HOST,
-    /* 587 e a porta de submissao com STARTTLS, que e o caso comum. */
-    port: env.SMTP_PORT ?? 587,
-    secure: env.SMTP_SECURE,
-    from: env.SMTP_FROM,
-    user: env.SMTP_USER,
-    password: env.SMTP_PASSWORD,
-  })
-}
-
 /**
  * As dependencias do periodo de teste — RF-110, NR-063.
  *
@@ -802,6 +768,7 @@ export function montarInicioDoTeste() {
       diasDeTeste: BILLING_TRIAL_DAYS,
       diasDeAvisoDoFimDoTeste: BILLING_TRIAL_WARNING_DAYS,
       diasDeTolerancia: BILLING_GRACE_DAYS,
+      diasDeAvisoDoBloqueio: env.BILLING_BLOCK_WARNING_DAYS ?? 0,
     },
     planoDoTeste: BILLING_TRIAL_PLAN,
   }
@@ -959,6 +926,8 @@ export function buildAssinaturaDeps(): AssinaturaDeps {
     ? { subscriptions }
     : {
         subscriptions,
+        /* Com os prazos, a situacao traz o aviso que vale hoje — RF-111. */
+        politica: cobranca.politica,
         cobranca: {
           subscriptions,
           provider: cobranca.provider,
@@ -1001,7 +970,7 @@ function montarCobrancaDaAssinatura() {
     return {
       politica: inicio.politica,
       provider: criarProvedorDeAssinaturaAsaas({
-        ambiente: ambienteDoAsaas(),
+        ambiente: ambienteDoAsaas(env),
         apiKey: env.ASAAS_API_KEY,
         ...(env.ASAAS_WEBHOOK_AUTH_TOKEN === undefined
           ? {}
@@ -1509,17 +1478,12 @@ function tentarDiretorioStudio(): FixturePeerDirectory | undefined {
  * verificado antes de saber de qual empresa ele fala, entao nao da para
  * resolver uma chave por empresa nesse ponto.
  */
-/** Sandbox ou producao do Asaas — `ASAAS_AMBIENTE` manda; sem ela, o `NODE_ENV`. */
-function ambienteDoAsaas(): 'sandbox' | 'producao' {
-  return env.ASAAS_AMBIENTE ?? (env.NODE_ENV === 'production' ? 'producao' : 'sandbox')
-}
-
 export function montarGatewayDePagamento() {
   if (env.SECRETS_KEY === undefined) return undefined
 
   const sql = getClient(env.DATABASE_URL)
   return criarGatewayAsaas({
-    ambiente: ambienteDoAsaas(),
+    ambiente: ambienteDoAsaas(env),
     credenciais: createPaymentCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY)),
     ...(env.ASAAS_WEBHOOK_AUTH_TOKEN === undefined
       ? {}
@@ -1634,7 +1598,7 @@ export function buildWebhookDeps(): WebhookRouteDeps {
   }
 
   const provedor = criarProvedorDeAssinaturaAsaas({
-    ambiente: ambienteDoAsaas(),
+    ambiente: ambienteDoAsaas(env),
     apiKey: env.ASAAS_API_KEY,
     webhookAuthToken: env.ASAAS_WEBHOOK_AUTH_TOKEN,
   })

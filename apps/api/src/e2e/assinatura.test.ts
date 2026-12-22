@@ -128,7 +128,12 @@ describe.skipIf(!DATABASE_URL)('assinatura lida do servidor, ponta a ponta — N
   it('loja sem assinatura: situacao nula e PODE lancar', async () => {
     const r = await app.inject({ method: 'GET', url: '/assinatura', headers: como(donoToken) })
     expect(r.statusCode).toBe(200)
-    expect(r.json()).toEqual({ subscription: null, status: null, canWrite: true })
+    expect(r.json()).toEqual({
+      subscription: null,
+      status: null,
+      canWrite: true,
+      notice: null,
+    })
   })
 
   it('atrasada ainda escreve (tolerancia correndo); restrita nao', async () => {

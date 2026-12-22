@@ -96,6 +96,9 @@ importers:
       '@na-regua/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@na-regua/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@na-regua/env':
         specifier: workspace:*
         version: link:../../packages/env
@@ -123,9 +126,6 @@ importers:
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
-      nodemailer:
-        specifier: ^10.6.7
-        version: 10.6.7
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
@@ -139,9 +139,6 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
-      '@types/nodemailer':
-        specifier: ^8.0.2
-        version: 8.0.2
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
@@ -324,6 +321,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@na-regua/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@na-regua/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -333,6 +333,9 @@ importers:
       '@na-regua/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@na-regua/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@na-regua/env':
         specifier: workspace:*
         version: link:../../packages/env
@@ -515,6 +518,28 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@26.6.12)(@vitest/coverage-v8@4.1.12)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/email:
+    dependencies:
+      '@na-regua/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      nodemailer:
+        specifier: ^10.6.7
+        version: 10.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -5303,6 +5328,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}

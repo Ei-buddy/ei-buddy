@@ -1,7 +1,7 @@
 import { ErroDeIntegracao } from '@na-regua/contracts'
 import type { CityCodeLookup } from '@na-regua/core'
 import { USER_AGENT } from './identificacao-do-cliente-http.js'
-import { motivoDoErro } from './motivo-do-erro.js'
+import { motivoDoErro } from '@na-regua/contracts'
 
 /**
  * Codigo IBGE do municipio pelo nome e UF — NR-241.

@@ -270,10 +270,21 @@ export default function CobrancaPix({
       {/* Contador */}
       {estado === 'aguardando' ? (
         <p className={`${styles.timer} ${expirandoLogo ? styles.timerUrgent : ''}`}>
-          Este código expira em{' '}
-          <strong>
-            {minutos}:{segundos}
-          </strong>
+          {restante >= 3600 && charge ? (
+            /* O Pix da mensalidade vale dias, e nao minutos: contar "1439:58"
+               nao diz nada a ninguem. */
+            <>
+              Este código vale até{' '}
+              <strong>{new Date(charge.expiresAt).toLocaleDateString('pt-BR')}</strong>
+            </>
+          ) : (
+            <>
+              Este código expira em{' '}
+              <strong>
+                {minutos}:{segundos}
+              </strong>
+            </>
+          )}
         </p>
       ) : null}
 

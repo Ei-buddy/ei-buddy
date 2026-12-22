@@ -1,6 +1,8 @@
+import { motivoDoErro } from '@na-regua/contracts'
 import { loadWorkerEnv } from '@na-regua/env'
 import { Queue, Worker } from 'bullmq'
 import { Redis } from 'ioredis'
+import { AGENDA, registrarAgenda } from './agenda.js'
 import { montarDeps } from './composition.js'
 import { consumidorDe, filasSemConsumidor } from './consumers/index.js'
 import { camposDaFalha, log, safeUrl } from './logging.js'
@@ -90,6 +92,15 @@ log('info', 'worker iniciado', {
      no dia em que alguem pergunta por que nada aconteceu. */
   semConsumidor: filasSemConsumidor(),
 })
+
+/* Falhar aqui nao derruba o worker: a nota fiscal e o WhatsApp nao dependem da
+   agenda. Mas aparece como ERRO, porque varredura que nao foi agendada e loja
+   que nao e avisada — e foi em silencio que ela ficou sem agenda ate a NR-262. */
+registrarAgenda(queues)
+  .then(() => log('info', 'agenda registrada', { jobs: AGENDA }))
+  .catch((erro: unknown) =>
+    log('error', 'agenda nao registrada', { motivo: motivoDoErro(erro), jobs: AGENDA }),
+  )
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {

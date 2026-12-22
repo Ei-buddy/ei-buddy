@@ -97,18 +97,18 @@ Esta tabela é a fonte da verdade. O arquivo de configuração do
 `dependency-cruiser` a traduz em código — ver
 [`code-style.md`](../engenharia/code-style.md#fronteiras-de-dependência).
 
-| De ↓ / Pode importar →                           | `money` | `domain` | `contracts` | `db` | `core` | adapters | `ui` |
-| ------------------------------------------------ | :-----: | :------: | :---------: | :--: | :----: | :------: | :--: |
-| `packages/money`                                 |    —    |    ❌    |     ❌      |  ❌  |   ❌   |    ❌    |  ❌  |
-| `packages/domain`                                |   ✅    |    —     |     ❌      |  ❌  |   ❌   |    ❌    |  ❌  |
-| `packages/contracts`                             |   ✅    |    ❌    |      —      |  ❌  |   ❌   |    ❌    |  ❌  |
-| `packages/db`                                    |   ✅    |    ❌    |     ✅      |  —   |   ❌   |    ❌    |  ❌  |
-| `packages/core`                                  |   ✅    |    ✅    |     ✅      |  ✅  |   —    |    ❌    |  ❌  |
-| `packages/agent`                                 |   ✅    |    ❌    |     ✅      |  ❌  |   ✅   |    ❌    |  ❌  |
-| `packages/fiscal` `whatsapp` `banking` `billing` |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
-| `packages/ui`                                    |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  —   |
-| `apps/api` `apps/worker`                         |   ✅    |    ❌    |     ✅      | ✅ ¹ |   ✅   |   ✅ ¹   |  ❌  |
-| `apps/mobile` `apps/web`                         |   ✅    |    ❌    |     ✅      |  ❌  |  ❌ ²  |    ❌    |  ✅  |
+| De ↓ / Pode importar →                                              | `money` | `domain` | `contracts` | `db` | `core` | adapters | `ui` |
+| ------------------------------------------------------------------- | :-----: | :------: | :---------: | :--: | :----: | :------: | :--: |
+| `packages/money`                                                    |    —    |    ❌    |     ❌      |  ❌  |   ❌   |    ❌    |  ❌  |
+| `packages/domain`                                                   |   ✅    |    —     |     ❌      |  ❌  |   ❌   |    ❌    |  ❌  |
+| `packages/contracts`                                                |   ✅    |    ❌    |      —      |  ❌  |   ❌   |    ❌    |  ❌  |
+| `packages/db`                                                       |   ✅    |    ❌    |     ✅      |  —   |   ❌   |    ❌    |  ❌  |
+| `packages/core`                                                     |   ✅    |    ✅    |     ✅      |  ✅  |   —    |    ❌    |  ❌  |
+| `packages/agent`                                                    |   ✅    |    ❌    |     ✅      |  ❌  |   ✅   |    ❌    |  ❌  |
+| `packages/fiscal` `whatsapp` `banking` `billing` `payments` `email` |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
+| `packages/ui`                                                       |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  —   |
+| `apps/api` `apps/worker`                                            |   ✅    |    ❌    |     ✅      | ✅ ¹ |   ✅   |   ✅ ¹   |  ❌  |
+| `apps/mobile` `apps/web`                                            |   ✅    |    ❌    |     ✅      |  ❌  |  ❌ ²  |    ❌    |  ✅  |
 
 ¹ Apenas na **raiz de composição** — o arquivo que instancia a conexão de banco e
 os adapters e os injeta em `core`. Nunca dentro de um handler de rota, de um

@@ -1,4 +1,4 @@
-import type { SubscriptionStatus } from '@na-regua/contracts'
+import type { Subscription, SubscriptionStatus } from '@na-regua/contracts'
 import { somarDias } from '@na-regua/domain'
 
 /**
@@ -33,6 +33,13 @@ export type PoliticaDeAssinatura = {
    * tolerancia. A politica admite, mas quem escolher isso esta escolhendo.
    */
   readonly diasDeTolerancia: number
+  /**
+   * Os dias de aviso reforcado DEPOIS da tolerancia e antes do bloqueio.
+   *
+   * A QST-002 pede "tolerancia de 8 dias e, depois dela, mais 6 dias de aviso
+   * antes do bloqueio": o bloqueio vem na SOMA. Ausente vale zero.
+   */
+  readonly diasDeAvisoDoBloqueio?: number
 }
 
 /** O que acontece com a assinatura. Nenhum deles e "o tempo passou" sozinho. */
@@ -58,6 +65,15 @@ export type AssinaturaParaDecidir = {
   readonly fimDoTeste: string | null
   /** Vencimento em aberto. Nulo quando nao ha ciclo cobrado. */
   readonly proximoVencimento: string | null
+}
+
+/** O recorte tirado da assinatura gravada. O fim do teste e o DIA, sem hora. */
+export function paraDecidir(a: Subscription): AssinaturaParaDecidir {
+  return {
+    status: a.status,
+    fimDoTeste: a.trialEndsAt === null ? null : a.trialEndsAt.slice(0, 10),
+    proximoVencimento: a.nextDueDate,
+  }
 }
 
 /** O que a transicao decidiu. `mudou` falso significa "nada a fazer". */
@@ -195,6 +211,9 @@ export function deveAvisarDoFimDoTeste(
 /**
  * Ate quando a loja continua escrevendo depois do vencimento — RF-116.
  *
+ * E a tolerancia mais os dias de aviso do bloqueio (QST-002): o ultimo dia em
+ * que a loja ainda escreve.
+ *
  * Conta do VENCIMENTO, e nao do dia em que o webhook chegou: aviso de recusa
  * que atrasa dois dias no provedor nao pode render dois dias a mais de
  * tolerancia para um lojista e nao para outro.
@@ -203,5 +222,10 @@ export function fimDaTolerancia(
   proximoVencimento: string | null,
   politica: PoliticaDeAssinatura,
 ): string | null {
-  return proximoVencimento === null ? null : somarDias(proximoVencimento, politica.diasDeTolerancia)
+  return proximoVencimento === null
+    ? null
+    : somarDias(
+        proximoVencimento,
+        politica.diasDeTolerancia + (politica.diasDeAvisoDoBloqueio ?? 0),
+      )
 }

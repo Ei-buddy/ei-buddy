@@ -1,4 +1,9 @@
-import { PLANOS, podeEscrever as doContrato, subscriptionStatusSchema } from '@na-regua/contracts'
+import {
+  PLANOS,
+  podeEscrever as doContrato,
+  subscriptionNoticeKindSchema,
+  subscriptionStatusSchema,
+} from '@na-regua/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   contarPorGrupo,
@@ -8,7 +13,9 @@ import {
   podeEscrever,
   resumoDaAssinatura,
   SEM_ASSINATURA,
+  textoDoAviso,
   type Assinatura,
+  type AvisoDaMensalidade,
   type EstadoDaAssinatura,
   assinarPlano,
   previaDoCupom,
@@ -243,5 +250,67 @@ describe('planos e mensalidade — NR-063, NR-075', () => {
 
   it('reais a partir de centavos', () => {
     expect(reaisDeCentavos(8900).replace(/\s/g, ' ')).toBe('R$ 89,00')
+  })
+})
+
+describe('o aviso de hoje — RF-111, RF-116, NR-262', () => {
+  const comAviso = (
+    notice: AvisoDaMensalidade | null,
+    over: Partial<Assinatura> = {},
+    status: EstadoDaAssinatura = 'trial',
+  ) =>
+    textoDoAviso({
+      subscription: assinatura({ status, ...over }),
+      status,
+      canWrite: status !== 'restricted',
+      notice,
+    })
+
+  it('escreve uma frase para TODO aviso que o servidor pode mandar', () => {
+    for (const kind of subscriptionNoticeKindSchema.options) {
+      const t = comAviso(
+        { kind, date: '2027-01-20', daysLeft: 5 },
+        { nextDueDate: '2027-01-06' },
+        'overdue',
+      )
+      expect(t?.titulo.length, kind).toBeGreaterThan(5)
+      expect(t?.detalhe, kind).not.toMatch(/undefined|null|NaN/u)
+    }
+  })
+
+  it('fala de prazo perto como gente: hoje, amanhã, ou a data', () => {
+    const teste = (daysLeft: number) =>
+      comAviso({ kind: 'trial_ending', date: '2027-01-06', daysLeft })?.titulo
+    expect(teste(0)).toBe('Seu teste grátis acaba hoje')
+    expect(teste(1)).toBe('Seu teste grátis acaba amanhã')
+    expect(teste(4)).toBe('Seu teste grátis acaba em 06/01/2027')
+  })
+
+  it('no atraso diz desde quando e ate quando a loja funciona', () => {
+    const t = comAviso(
+      { kind: 'overdue', date: '2027-01-20', daysLeft: 13 },
+      { nextDueDate: '2027-01-06' },
+      'overdue',
+    )
+    expect(t?.detalhe).toBe('Venceu em 06/01/2027. A loja continua funcionando até 20/01/2027.')
+  })
+
+  it('bloqueada sem nunca ter escolhido plano e mandada escolher, e nao pagar', () => {
+    const t = comAviso({ kind: 'restricted', date: null, daysLeft: 0 }, {}, 'restricted')
+    expect([t?.acao, t?.urgente]).toEqual(['Escolher plano', true])
+  })
+
+  it('sem aviso, em dia ou em teste nao mostra nada', () => {
+    expect(comAviso(null)).toBeNull()
+    expect(textoDoAviso(SEM_ASSINATURA)).toBeNull()
+  })
+
+  it('servidor antigo, sem o campo: a loja atrasada continua avisada', () => {
+    const t = textoDoAviso({
+      subscription: assinatura({ status: 'overdue', nextDueDate: '2027-01-06' }),
+      status: 'overdue',
+      canWrite: true,
+    })
+    expect(t?.titulo).toBe('Pagamento atrasado')
   })
 })

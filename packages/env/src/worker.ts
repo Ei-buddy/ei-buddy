@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia } from './base.js'
+import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
 import { parseEnv } from './parse.js'
 
 /**
@@ -11,10 +12,7 @@ import { parseEnv } from './parse.js'
  * boot por algo que o processo nao usa.
  */
 /** Dias inteiros e positivos, ou ausente. Vazio conta como ausente. */
-const diasOpcionais = z.preprocess((v) => {
-  if (v === undefined || v === '') return undefined
-  return v
-}, z.coerce.number().int().positive().optional())
+const diasOpcionais = numeroPositivoOpcional
 
 export const workerEnvSchema = baseEnvSchema.extend({
   REDIS_URL: z
@@ -69,10 +67,20 @@ export const workerEnvSchema = baseEnvSchema.extend({
   BILLING_TRIAL_DAYS: diasOpcionais,
   BILLING_TRIAL_WARNING_DAYS: diasOpcionais,
   /** Zero e valido: bloquear no vencimento, sem tolerancia. Quem escolhe, escolhe. */
-  BILLING_GRACE_DAYS: z.preprocess((v) => {
-    if (v === undefined || v === '') return undefined
-    return v
-  }, z.coerce.number().int().min(0).optional()),
+  BILLING_GRACE_DAYS: diasOuZeroOpcional,
+  /** Ver a api: os dias de aviso reforcado entre a tolerancia e o bloqueio. */
+  BILLING_BLOCK_WARNING_DAYS: diasOuZeroOpcional,
+
+  /**
+   * A conta-pai no Asaas, para a varredura conferir com o provedor quem pagou
+   * antes de restringir — NR-262. Ausente, a varredura decide so pelo relogio.
+   */
+  ASAAS_API_KEY: opcionalNaoVazia,
+  ASAAS_AMBIENTE: z.enum(['sandbox', 'producao']).optional(),
+
+  /* O aviso da mensalidade sai por e-mail daqui — RF-111, RF-116. */
+  WEB_URL: webUrlSchema,
+  ...emailEnvShape,
 })
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>

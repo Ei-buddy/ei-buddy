@@ -1,4 +1,4 @@
-import type { Subscription } from '@na-regua/contracts'
+import type { ProviderInvoice, Subscription } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import type { ExecutionContext } from '../context.js'
 import type { PoliticaDeAssinatura } from './estado.js'
@@ -116,28 +116,232 @@ describe('a varredura e repetivel', () => {
   })
 })
 
-describe('aviso do fim do teste — RF-111', () => {
-  it('avisa durante a janela, sem mudar o estado', async () => {
-    const deps = comAssinatura({ status: 'trial', trialEndsAt: '2026-10-03T23:59:59.999Z' })
+describe('o aviso sai por e-mail, uma vez — RF-111, RF-116', () => {
+  type Mensagem = { to: string; subject: string; text: string }
 
-    const r = await sweepSubscription(deps, contexto('2026-10-01'))
+  function comAviso(
+    over: Partial<Subscription>,
+    opcoes: { donos?: { nome: string; email: string }[]; falha?: (to: string) => boolean } = {},
+  ) {
+    const enviados: Mensagem[] = []
+    const registrados = new Set<string>()
+    const base = comAssinatura(over)
+    return {
+      enviados,
+      registrados,
+      deps: {
+        ...base,
+        avisar: {
+          webUrl: 'https://eibuddy.com.br',
+          email: {
+            send: async (m: Mensagem) => {
+              if (opcoes.falha?.(m.to) === true) throw new Error('535 senha recusada')
+              enviados.push(m)
+            },
+          },
+          notices: {
+            jaAvisou: async (c: { kind: string; reference: string }) =>
+              registrados.has(`${c.kind}:${c.reference}`),
+            registrar: async (c: { kind: string; reference: string }) =>
+              void registrados.add(`${c.kind}:${c.reference}`),
+            destinatarios: async () => ({
+              loja: 'Mercearia da Marta',
+              donos: opcoes.donos ?? [{ nome: 'Marta Souza', email: 'marta@loja.local' }],
+            }),
+          },
+        },
+      },
+    }
+  }
 
-    expect([r.mudou, r.avisarDoFimDoTeste]).toEqual([false, true])
+  const TESTE = { status: 'trial', trialEndsAt: '2026-10-03T23:59:59.999Z' } as const
+
+  it('fim do teste: manda uma vez, com o dia certo e o link da tela', async () => {
+    const { deps, enviados } = comAviso(TESTE)
+
+    const primeira = await sweepSubscription(deps, contexto('2026-10-01'))
+    const segunda = await sweepSubscription(deps, contexto('2026-10-02'))
+
+    expect([primeira.envio, segunda.envio]).toEqual(['enviado', 'ja-avisada'])
+    expect(enviados).toHaveLength(1)
+    expect(enviados[0]?.subject).toContain('Mercearia da Marta')
+    expect(enviados[0]?.text).toContain('Olá, Marta!')
+    expect(enviados[0]?.text).toContain('03/10/2026')
+    expect(enviados[0]?.text).toContain('https://eibuddy.com.br/app/assinatura')
   })
 
-  it('nao avisa cedo demais', async () => {
-    const deps = comAssinatura({ status: 'trial', trialEndsAt: '2026-10-03T23:59:59.999Z' })
-
-    expect((await sweepSubscription(deps, contexto('2026-09-29'))).avisarDoFimDoTeste).toBe(false)
+  it('cedo demais nao manda nada', async () => {
+    const { deps, enviados } = comAviso(TESTE)
+    const r = await sweepSubscription(deps, contexto('2026-09-29'))
+    expect([r.aviso, r.envio, enviados.length]).toEqual([null, null, 0])
   })
 
-  it('no dia em que restringe, NAO avisa que esta acabando', async () => {
-    const deps = comAssinatura({ status: 'trial', trialEndsAt: '2026-10-03T23:59:59.999Z' })
+  it('no dia do bloqueio diz "restrito", e nao "vai acabar"', async () => {
+    const { deps, enviados } = comAviso(TESTE)
+    const r = await sweepSubscription(deps, contexto('2026-10-04'))
+    expect([r.status, r.aviso?.kind]).toEqual(['restricted', 'restricted'])
+    expect(enviados[0]?.subject).toMatch(/restrito/u)
+  })
+
+  it('cada fase do atraso avisa uma vez, e o bloqueio chega avisado', async () => {
+    const { deps, enviados, registrados } = comAviso({
+      status: 'overdue',
+      nextDueDate: '2026-10-05',
+    })
+    const politica = { ...POLITICA, diasDeAvisoDoBloqueio: 3 }
+    for (let d = 6; d <= 15; d += 1) {
+      await sweepSubscription(
+        { ...deps, politica },
+        contexto(`2026-10-${String(d).padStart(2, '0')}`),
+      )
+    }
+    expect([...registrados]).toEqual([
+      'overdue:2026-10-05',
+      'block_soon:2026-10-05',
+      'restricted:2026-10-05',
+    ])
+    expect(enviados).toHaveLength(3)
+  })
+
+  it('e-mail que falha nao impede o estado, nao registra, e amanha tenta de novo', async () => {
+    let quebrado = true
+    const { deps, enviados, registrados } = comAviso(TESTE, { falha: () => quebrado })
 
     const r = await sweepSubscription(deps, contexto('2026-10-04'))
+    expect([r.status, r.envio, r.motivoDaFalha]).toEqual([
+      'restricted',
+      'falhou',
+      '535 senha recusada',
+    ])
+    expect(registrados.size).toBe(0)
 
-    /* A mensagem passou a ser outra — "acabou", nao "esta acabando". Mandar as
-       duas no mesmo dia e o lojista recebendo um aviso que ja nao vale. */
-    expect([r.status, r.avisarDoFimDoTeste]).toEqual(['restricted', false])
+    quebrado = false
+    expect((await sweepSubscription(deps, contexto('2026-10-05'))).envio).toBe('enviado')
+    expect(enviados).toHaveLength(1)
+  })
+
+  it('um socio com e-mail quebrado nao faz o outro receber todo dia', async () => {
+    const { deps, enviados } = comAviso(TESTE, {
+      donos: [
+        { nome: 'Marta', email: 'marta@loja.local' },
+        { nome: 'Rui', email: 'quebrado@loja.local' },
+      ],
+      falha: (to) => to.startsWith('quebrado'),
+    })
+    await sweepSubscription(deps, contexto('2026-10-01'))
+    await sweepSubscription(deps, contexto('2026-10-02'))
+    expect(enviados.map((m) => m.to)).toEqual(['marta@loja.local'])
+  })
+
+  it('loja sem dono ativo nao e erro', async () => {
+    const { deps } = comAviso(TESTE, { donos: [] })
+    expect((await sweepSubscription(deps, contexto('2026-10-01'))).envio).toBe('sem-dono')
+  })
+})
+
+describe('conferir com o provedor antes de bloquear — NR-262', () => {
+  const fatura = (dueDate: string, status: 'pending' | 'overdue'): ProviderInvoice => ({
+    invoiceId: 'pay_1',
+    amountCents: 8900,
+    dueDate,
+    status,
+    pix: null,
+  })
+
+  async function varrer(
+    over: Partial<Subscription>,
+    hoje: string,
+    openInvoice: () => Promise<ProviderInvoice | null>,
+  ) {
+    const deps = comAssinatura(over)
+    await deps.subscriptions.linkToProvider({
+      companyId: EMPRESA,
+      planCode: 'completo',
+      providerSubscriptionId: 'sub_1',
+      providerStatus: 'ACTIVE',
+      nextDueDate: over.nextDueDate ?? '2026-10-05',
+      couponId: null,
+      updatedAt: new Date(),
+    })
+    const r = await sweepSubscription({ ...deps, provider: { openInvoice } }, contexto(hoje))
+    const g = await deps.subscriptions.findByCompany(EMPRESA)
+    return { r, gravada: [g?.status, g?.nextDueDate, g?.restrictedAt === null] }
+  }
+
+  it('pagou e o aviso se perdeu: volta a ativa em vez de ser bloqueada', async () => {
+    const { r, gravada } = await varrer(
+      { status: 'overdue', nextDueDate: '2026-10-05' },
+      '2026-10-11',
+      async () => fatura('2026-11-05', 'pending'),
+    )
+    expect(gravada).toEqual(['active', '2026-11-05', true])
+    expect(r.mudou).toBe(true)
+  })
+
+  it('bloqueada que quitou volta sozinha — RF-118', async () => {
+    const { gravada } = await varrer(
+      { status: 'restricted', nextDueDate: '2026-10-05', restrictedAt: '2026-10-11T10:00:00.000Z' },
+      '2026-10-20',
+      async () => null,
+    )
+    expect(gravada).toEqual(['active', '2026-11-05', true])
+  })
+
+  it('pagou a primeira antes do fim do teste, sem aviso: nao vira atrasada', async () => {
+    const { gravada } = await varrer(
+      { status: 'trial', trialEndsAt: '2026-10-05T23:59:59.999Z', nextDueDate: '2026-10-05' },
+      '2026-10-06',
+      async () => null,
+    )
+    expect(gravada).toEqual(['active', '2026-11-05', true])
+  })
+
+  it('ativa com fatura vencida no provedor passa a dever, desde aquela data', async () => {
+    const { gravada } = await varrer(
+      { status: 'active', nextDueDate: '2026-11-05' },
+      '2026-11-07',
+      async () => fatura('2026-11-05', 'overdue'),
+    )
+    expect(gravada).toEqual(['overdue', '2026-11-05', true])
+  })
+
+  it('deve duas e a mais antiga ja passou da tolerancia: bloqueia', async () => {
+    const { gravada } = await varrer(
+      { status: 'active', nextDueDate: '2026-12-05' },
+      '2026-11-20',
+      async () => fatura('2026-11-05', 'overdue'),
+    )
+    expect(gravada).toEqual(['restricted', '2026-11-05', false])
+  })
+
+  it('em dia e sem fatura nova gerada: nada muda', async () => {
+    const { r, gravada } = await varrer(
+      { status: 'active', nextDueDate: '2026-11-05' },
+      '2026-10-20',
+      async () => null,
+    )
+    expect([r.mudou, ...gravada]).toEqual([false, 'active', '2026-11-05', true])
+  })
+
+  it('provedor fora do ar: LANCA, e ninguem e bloqueado na duvida', async () => {
+    const deps = comAssinatura({ status: 'overdue', nextDueDate: '2026-10-05' })
+    await deps.subscriptions.linkToProvider({
+      companyId: EMPRESA,
+      planCode: 'completo',
+      providerSubscriptionId: 'sub_1',
+      providerStatus: 'ACTIVE',
+      nextDueDate: '2026-10-05',
+      couponId: null,
+      updatedAt: new Date(),
+    })
+    const provider = {
+      openInvoice: async () => {
+        throw new Error('Asaas fora do ar')
+      },
+    }
+    await expect(sweepSubscription({ ...deps, provider }, contexto('2026-10-30'))).rejects.toThrow(
+      /fora do ar/u,
+    )
+    expect((await deps.subscriptions.findByCompany(EMPRESA))?.status).toBe('overdue')
   })
 })

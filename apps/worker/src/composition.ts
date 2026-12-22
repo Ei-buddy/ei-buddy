@@ -1,3 +1,5 @@
+import { ambienteDoAsaas, criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
+import { criarEnvioDeEmail } from '@na-regua/email'
 import {
   createFakeInvoiceIssuer,
   criarEmissorFocusNfe,
@@ -6,6 +8,7 @@ import {
 } from '@na-regua/fiscal'
 import {
   createConversationPurgeRepository,
+  createSubscriptionNotices,
   createSubscriptionRepository,
   createFiscalCredentials,
   createInvoiceStore,
@@ -145,12 +148,30 @@ function montarVarreduraDeAssinatura(): ConsumerDeps['assinatura'] {
     return undefined
   }
 
+  const sql = getClient(env.DATABASE_URL)
   return {
-    subscriptions: createSubscriptionRepository(getClient(env.DATABASE_URL)),
+    subscriptions: createSubscriptionRepository(sql),
     politica: {
       diasDeTeste: BILLING_TRIAL_DAYS,
       diasDeAvisoDoFimDoTeste: BILLING_TRIAL_WARNING_DAYS,
       diasDeTolerancia: BILLING_GRACE_DAYS,
+      diasDeAvisoDoBloqueio: env.BILLING_BLOCK_WARNING_DAYS ?? 0,
+    },
+    /* Quem pagou nao e bloqueado: antes de o relogio decidir, a varredura
+       pergunta ao Asaas o que a loja deve. Sem a chave, so o relogio. */
+    ...(env.ASAAS_API_KEY === undefined
+      ? {}
+      : {
+          provider: criarProvedorDeAssinaturaAsaas({
+            ambiente: ambienteDoAsaas(env),
+            apiKey: env.ASAAS_API_KEY,
+          }),
+        }),
+    avisar: {
+      notices: createSubscriptionNotices(sql),
+      /* O envio que LANCA: so conta como avisado o que saiu de verdade. */
+      email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+      webUrl: env.WEB_URL,
     },
   }
 }

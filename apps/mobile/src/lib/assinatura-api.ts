@@ -39,6 +39,8 @@ export type SituacaoDaAssinatura = {
   subscription: Assinatura | null
   status: EstadoDaAssinatura | null
   canWrite: boolean
+  /** O aviso de hoje. Ausente em servidor mais antigo que a tela. */
+  notice?: AvisoDaMensalidade | null
 }
 
 /** Sem assinatura nenhuma: o caso de toda loja enquanto a cobranca nao liga (QST-002). */
@@ -137,6 +139,95 @@ export function resumoDaAssinatura(s: SituacaoDaAssinatura): ResumoDaAssinatura 
         rotulo: 'Assinatura cancelada',
         detalhe: 'seus dados continuam salvos',
         tom: 'negative',
+      }
+  }
+}
+
+/* ------------------------------------------------------------------------
+ * O aviso de hoje — RF-111, RF-116, NR-262
+ *
+ * Quem decide QUAL aviso e o servidor, pelos prazos que so ele conhece; aqui
+ * so se escreve a frase. O mesmo texto na web e no app (os dois arquivos tem
+ * esta funcao igual, e o teste de cada um confere todos os tipos do contrato).
+ * ---------------------------------------------------------------------- */
+
+export type TipoDeAviso = 'trial_ending' | 'invoice_due' | 'overdue' | 'block_soon' | 'restricted'
+
+export type AvisoDaMensalidade = {
+  kind: TipoDeAviso
+  /** O ultimo dia do que o aviso trata; nulo para quem ja esta bloqueado. */
+  date: string | null
+  daysLeft: number
+}
+
+export type TextoDoAviso = { titulo: string; detalhe: string; acao: string; urgente: boolean }
+
+/** "hoje", "amanha" ou a data: o jeito que se fala de um prazo perto. */
+function quandoVence(a: AvisoDaMensalidade): string {
+  if (a.daysLeft === 0) return 'hoje'
+  if (a.daysLeft === 1) return 'amanhã'
+  return `em ${formatDate(a.date)}`
+}
+
+/**
+ * A frase do aviso, ou nulo quando nao ha o que avisar. Encerrada nao tem
+ * aviso do servidor, mas continua com a faixa: a loja nao escreve.
+ */
+export function textoDoAviso(s: SituacaoDaAssinatura): TextoDoAviso | null {
+  const a = s.notice ?? null
+  const venceu = s.subscription?.nextDueDate ?? null
+
+  if (a === null) {
+    if (s.status !== 'overdue' && s.status !== 'restricted' && s.status !== 'cancelled') return null
+    const resumo = resumoDaAssinatura(s)
+    return {
+      titulo: resumo.rotulo,
+      detalhe: `${resumo.detalhe.charAt(0).toUpperCase()}${resumo.detalhe.slice(1)}.`,
+      acao: s.status === 'cancelled' ? 'Ver assinatura' : 'Regularizar pagamento',
+      urgente: s.status !== 'overdue',
+    }
+  }
+
+  switch (a.kind) {
+    case 'trial_ending':
+      return {
+        titulo: `Seu teste grátis acaba ${quandoVence(a)}`,
+        detalhe:
+          'Escolha um plano para continuar sem parar. A primeira mensalidade só vence no fim do teste.',
+        acao: 'Escolher plano',
+        urgente: a.daysLeft <= 1,
+      }
+    case 'invoice_due':
+      return {
+        titulo: `Sua mensalidade vence ${quandoVence(a)}`,
+        detalhe: 'O pagamento é por Pix e é confirmado na hora.',
+        acao: 'Ver fatura',
+        urgente: false,
+      }
+    case 'overdue':
+      return {
+        titulo: 'Mensalidade atrasada',
+        detalhe: `Venceu em ${formatDate(venceu)}. A loja continua funcionando até ${formatDate(a.date)}.`,
+        acao: 'Regularizar pagamento',
+        urgente: false,
+      }
+    case 'block_soon':
+      return {
+        titulo:
+          a.daysLeft === 0 ? 'Último dia antes do bloqueio' : 'O acesso será restrito em breve',
+        detalhe: `A mensalidade venceu em ${formatDate(venceu)}. Depois de ${formatDate(a.date)}, a loja deixa de registrar vendas e lançamentos.`,
+        acao: 'Regularizar pagamento',
+        urgente: true,
+      }
+    case 'restricted':
+      return {
+        titulo: 'Acesso restrito',
+        detalhe:
+          venceu === null
+            ? 'O teste grátis terminou sem um plano. Escolha um plano e pague para voltar na hora; seus dados continuam salvos.'
+            : `A mensalidade de ${formatDate(venceu)} está em aberto. Pague para voltar na hora; seus dados continuam salvos.`,
+        acao: venceu === null ? 'Escolher plano' : 'Regularizar pagamento',
+        urgente: true,
       }
   }
 }

@@ -1,6 +1,7 @@
 import type { Subscription } from '@na-regua/contracts'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { fimDoTeste, type PoliticaDeAssinatura } from './estado.js'
+import { hojeDaLoja } from './hoje.js'
 
 export type StartTrialDeps = {
   readonly subscriptions: SubscriptionRepository
@@ -37,7 +38,7 @@ export async function startTrial(
   /* Data de calendario para a conta do prazo, instante para gravar. O prazo do
      teste e contado em DIA (o lojista le "ate 03/10"); a coluna e
      `timestamptz`. A conversao acontece aqui, uma vez. */
-  const fim = fimDoTeste(entrada.criadaEm.toISOString().slice(0, 10), deps.politica)
+  const fim = fimDoTeste(hojeDaLoja(entrada.criadaEm), deps.politica)
 
   return deps.subscriptions.startTrial({
     companyId: entrada.companyId,

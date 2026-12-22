@@ -26,6 +26,7 @@
     "@na-regua/contracts": "workspace:*",
     "@na-regua/core": "workspace:*",
     "@na-regua/db": "workspace:*",
+    "@na-regua/email": "workspace:*",
     "@na-regua/env": "workspace:*",
     "@na-regua/fiscal": "workspace:*",
     "@na-regua/money": "workspace:*",
@@ -35,14 +36,12 @@
     "bullmq": "^6.7.10",
     "fastify": "^5.12.8",
     "ioredis": "^6.0.0",
-    "nodemailer": "^10.6.7",
     "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "mastra": "1.40.2",
     "tsx": "^4.23.15",
