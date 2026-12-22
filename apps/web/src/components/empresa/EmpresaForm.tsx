@@ -24,7 +24,7 @@ import {
   type FieldError,
 } from '@/lib/validation'
 import { Button } from '@/components/ui/Button'
-import { Card, Checkbox, Field, FormGrid, Input, PageHeader, Select } from '@/components/ui/UI'
+import { Card, Field, FormGrid, Input, PageHeader, Select } from '@/components/ui/UI'
 import Toast from '@/components/ui/Toast'
 import { Spinner } from '@/components/auth/Fields'
 import { IconSearch } from '@/components/Icons'
@@ -115,7 +115,6 @@ export default function EmpresaForm() {
   }, [carregar])
 
   const [erros, setErros] = useState<Erros>({})
-  const [conexoes, setConexoes] = useState(false)
   const [certificado, setCertificado] = useState<Certificado | null>(null)
   /* O certificado que ja esta guardado — NR-214. Sem isto, a tela dizia
      "Nenhum certificado enviado" a cada visita. */
@@ -250,7 +249,7 @@ export default function EmpresaForm() {
 
     setSalvando(true)
 
-    const resultado = await salvarEmpresa({ ...campos, conexoesHabilitadas: conexoes })
+    const resultado = await salvarEmpresa(campos)
     setSalvando(false)
 
     if (!resultado.ok) {
@@ -545,7 +544,7 @@ export default function EmpresaForm() {
           </FormGrid>
         </Card>
 
-        {/* ---------------- Contato e conexoes ---------------- */}
+        {/* ---------------- Contato ---------------- */}
         <Card title="Contato">
           <FormGrid>
             <Field label="DDD" span={2}>
@@ -578,18 +577,6 @@ export default function EmpresaForm() {
               ) : null}
             </Field>
           </FormGrid>
-
-          <div className={styles.conexoes}>
-            <Checkbox
-              label="Habilitar conexões com outros usuários"
-              checked={conexoes}
-              onChange={(e) => setConexoes(e.target.checked)}
-            />
-            <p className={styles.conexoesNota}>
-              Permite convidar outras pessoas para acessar esta empresa, cada uma com o próprio
-              login. Útil para quem tem sócio, gerente ou contador acompanhando o negócio.
-            </p>
-          </div>
         </Card>
 
         {/* ---------------- Certificado ---------------- */}
