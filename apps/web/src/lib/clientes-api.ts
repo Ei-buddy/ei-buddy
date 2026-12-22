@@ -17,6 +17,7 @@
  */
 
 import { descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
+import { diaDe } from './format'
 import { pedir, type Resultado } from './http'
 import { centavosDoTexto } from './valor'
 import type { LinhaRecusada, ResultadoDaImportacao } from './produtos-api'
@@ -634,7 +635,7 @@ export async function comprasDoCliente(clienteId: string): Promise<Resultado<Com
       .map((v) => ({
         id: v.id,
         numero: String(v.number),
-        data: v.soldAt.slice(0, 10),
+        data: diaDe(v.soldAt),
         valor: (v.grossAmountCents - v.discountCents) / 100,
         itens: v.items.reduce((acc, i) => acc + i.quantity, 0),
         formaPagamento: v.payments.map((p) => ROTULO_DO_METODO[p.method] ?? p.method).join(' + '),

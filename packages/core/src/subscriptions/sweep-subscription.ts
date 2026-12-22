@@ -6,7 +6,7 @@ import { avisarLojista, type AvisarLojistaDeps, type DesfechoDoAviso } from './a
 import { avisoDoDia } from './aviso-do-dia.js'
 import { conciliarComProvedor } from './conciliar.js'
 import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
-import { hojeDaLoja } from './hoje.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type SweepSubscriptionDeps = {
   readonly subscriptions: SubscriptionRepository

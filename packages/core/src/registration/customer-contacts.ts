@@ -3,6 +3,7 @@ import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { CustomerContactRepository } from '../ports/customer-contacts.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 /**
  * Lancar e ler contatos da ficha do cliente — RF-011, NR-072.
@@ -21,17 +22,6 @@ export type CustomerContactDeps = {
 /** Quantos contatos a ficha traz. Ver o comentario da porta sobre paginacao. */
 export const TETO_DE_CONTATOS_NA_FICHA = 200
 
-/**
- * O dia de hoje no fuso do sistema, em AAAA-MM-DD.
- *
- * Vem de `ctx.now` e nao de `new Date()`: a data padrao de um lancamento e
- * decisao do caso de uso, e caso de uso que le o relogio sozinho nao e
- * testavel.
- */
-function hojeEm(agora: Date): string {
-  return agora.toISOString().slice(0, 10)
-}
-
 export async function addCustomerContact(
   deps: CustomerContactDeps,
   ctx: ExecutionContext,
@@ -45,7 +35,7 @@ export async function addCustomerContact(
     customerId,
     kind: input.kind,
     description: input.description,
-    happenedOn: input.happenedOn ?? hojeEm(ctx.now),
+    happenedOn: input.happenedOn ?? hojeDaLoja(ctx.now),
     createdBy: ctx.userId,
   })
 

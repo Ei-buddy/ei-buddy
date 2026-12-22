@@ -3,6 +3,7 @@ import type { ExecutionContext } from '../context.js'
 import type { CustomerChargeRepository } from '../ports/customer-charge-repository.js'
 import { settleReceivable, type SettleDeps } from '../settlements/settle.js'
 import { ATOR_DO_SISTEMA } from '../system-actor.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type SettleCustomerChargeDeps = SettleDeps & {
   readonly charges: CustomerChargeRepository
@@ -87,7 +88,7 @@ export async function settleCustomerCharge(
 
   /* Data de calendario: a baixa acontece num DIA, e o instante do aviso passa
      por fuso. Mesmo criterio de `due-date.ts`. */
-  const dia = agora.toISOString().slice(0, 10)
+  const dia = hojeDaLoja(agora)
 
   for (const titulo of cobranca.titulos) {
     await settleReceivable(deps, ctx, {

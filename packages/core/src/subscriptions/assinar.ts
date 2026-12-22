@@ -13,7 +13,7 @@ import type { CompanyRepository } from '../ports/registration-repositories.js'
 import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
-import { hojeDaLoja } from './hoje.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 import { previewCoupon } from './preview-coupon.js'
 import { vencimentoDepoisDePagar } from './vencimento.js'
 

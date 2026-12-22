@@ -153,6 +153,9 @@ services:
     env_file: ../.env.production
     environment:
       API_URL: http://api:3333
+      # O painel e montado no servidor: sem isto, "hoje" e "bom dia" saem no
+      # relogio de Londres (NR-276).
+      TZ: America/Sao_Paulo
     depends_on:
       - api
 

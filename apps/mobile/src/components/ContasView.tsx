@@ -468,7 +468,7 @@ function LinhaTitulo({
             {linha.descricao}
           </Text>
           <Text style={estilos.tituloApoio} numberOfLines={1}>
-            Emissão {formatDate(linha.emissao.slice(0, 10))}
+            Emissão {formatDate(linha.emissao)}
           </Text>
           {linha.ultimaCobranca !== null && !quitado ? (
             <Text style={estilos.tituloApoio} numberOfLines={2}>

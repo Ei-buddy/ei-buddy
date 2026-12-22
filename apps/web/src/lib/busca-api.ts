@@ -1,3 +1,4 @@
+import { formatDate } from './format'
 import { pedir } from './http'
 
 /**
@@ -69,11 +70,6 @@ type VendaDaApi = {
 const reais = (centavos: number) =>
   (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-const dia = (iso: string) => {
-  const [ano, mes, d] = iso.slice(0, 10).split('-')
-  return `${d}/${mes}/${ano}`
-}
-
 export async function buscar(termo: string): Promise<Resultado[]> {
   const q = encodeURIComponent(termo.trim())
 
@@ -115,7 +111,7 @@ export async function buscar(termo: string): Promise<Resultado[]> {
         tipo: 'venda',
         id: v.id,
         titulo: `Venda #${v.number}`,
-        apoio: `${dia(v.soldAt)} · ${v.customerName ?? 'balcao'} · ${reais(v.grossAmountCents - v.discountCents)}`,
+        apoio: `${formatDate(v.soldAt)} · ${v.customerName ?? 'balcao'} · ${reais(v.grossAmountCents - v.discountCents)}`,
         href: `/app/vendas/${v.id}`,
       })
     }

@@ -157,7 +157,7 @@ export {
   fimDoTeste,
 } from './subscriptions/estado.js'
 export { avisoDoDia } from './subscriptions/aviso-do-dia.js'
-export { hojeDaLoja } from './subscriptions/hoje.js'
+export { hojeDaLoja } from './dia-no-fuso.js'
 export type { AvisarLojistaDeps, DesfechoDoAviso } from './subscriptions/avisar-lojista.js'
 export type { SubscriptionNotices } from './ports/subscription-notices.js'
 export type { LowStockNotices, ProdutoAbaixoDoMinimo } from './ports/low-stock.js'
