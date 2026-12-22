@@ -30,6 +30,19 @@ export type ReceivableStatus = z.infer<typeof receivableStatusSchema>
 export const PREFIXO_RECEBIVEL_DE_CARTAO = 'Cartao de '
 
 /**
+ * O titulo como a pessoa le: "Cartão de crédito 1/3" — NR-296. No banco ele fica
+ * sem acento, porque o prefixo acima e a MARCA que separa a divida da operadora
+ * da divida do cliente, e milhares de linhas ja foram gravadas com ela. As duas
+ * ultimas sao das vendas gravadas antes de o texto sair em portugues.
+ */
+export const nomeDoRecebivel = (description: string): string =>
+  description
+    .replace(/^Cartao de credito/u, 'Cartão de crédito')
+    .replace(/^Cartao de debito/u, 'Cartão de débito')
+    .replace(/^Recebimento em cash$/u, 'Recebimento em dinheiro')
+    .replace(/^Recebimento em pix$/u, 'Recebimento em Pix')
+
+/**
  * Por onde a cobranca saiu — RF-069.
  *
  * - `whatsapp_loja`: o lojista abriu a conversa no WhatsApp dele, com o texto

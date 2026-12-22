@@ -7,6 +7,7 @@ import {
   receivablesFilterSchema,
   updatePayableInputSchema,
   updateReceivableInputSchema,
+  nomeDoRecebivel,
 } from '@na-regua/contracts'
 import {
   cancelPayable,
@@ -210,7 +211,7 @@ export function registerContasRoutes(app: FastifyInstance, deps: ContasDeps): vo
     const linhas: LinhaExportavel[] = agrupadas.grupos.flatMap((g) =>
       g.receivables.map((r) => ({
         contraparte: r.customerName ?? 'Cliente não identificado',
-        descricao: r.description,
+        descricao: nomeDoRecebivel(r.description),
         classificacao: r.installmentCount > 1 ? `${r.installmentNumber}/${r.installmentCount}` : '',
         vencimento: r.dueDate,
         valorCents: r.amountCents,

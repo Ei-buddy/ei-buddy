@@ -12,6 +12,7 @@ import {
   type Sugestao,
   type TransacaoBancaria,
 } from '@/lib/conciliacao-api'
+import { nomeDoRecebivel } from '@/lib/cobranca-api'
 import { formatDate, formatMoney } from '@/lib/format'
 import { listarContasBancarias, type ContaBancaria } from '@/lib/contas-bancarias-api'
 import ConferenciaDoExtrato from './ConferenciaDoExtrato'
@@ -457,7 +458,9 @@ function ConciliarDialog({
                   <li key={`${s.entry.entryKind}-${s.entry.id}`} className={styles.sugestao}>
                     <div className={styles.principal}>
                       <strong>{s.entry.counterparty}</strong>
-                      <span className={styles.contraparte}>{s.entry.description}</span>
+                      <span className={styles.contraparte}>
+                        {nomeDoRecebivel(s.entry.description)}
+                      </span>
                     </div>
 
                     <div className={styles.sugestaoDados}>
@@ -587,8 +590,9 @@ function DesfazerDialog({
             {/* O que ela conciliou, e nao so o valor: "desfazer R$ 340,00" nao
                 diz se e essa mesmo. */}
             <p className={styles.dialogResumo}>
-              {transacao.reconciledWith?.counterparty} · {transacao.reconciledWith?.description} ·
-              vence {formatDate(transacao.reconciledWith?.dueDate ?? null)}
+              {transacao.reconciledWith?.counterparty} ·{' '}
+              {nomeDoRecebivel(transacao.reconciledWith?.description ?? '')} · vence{' '}
+              {formatDate(transacao.reconciledWith?.dueDate ?? null)}
             </p>
           </div>
           <button type="button" className={styles.dialogFechar} onClick={onFechar}>
