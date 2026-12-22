@@ -1,7 +1,7 @@
 /**
  * O texto das funcoes SQL, escrito para a tela.
  *
- * As funcoes de conexao e de parceria recusam com `RAISE EXCEPTION`, em
+ * As funcoes de conexao, parceria e cupom recusam com `RAISE EXCEPTION`, em
  * ASCII, e o repositorio repassa a frase para quem usa o sistema. Migration
  * aplicada nao se edita, e recriar cada funcao so para acentuar traria risco sem
  * mudar regra nenhuma: a troca fica aqui, na borda. Um teste confere que toda
@@ -27,8 +27,31 @@ const COM_ACENTO: ReadonlyMap<string, string> = new Map([
   ],
   ['Candidatura nao encontrada.', 'Candidatura não encontrada.'],
   ['Esta candidatura ja foi revisada.', 'Esta candidatura já foi revisada.'],
+  ['Cupom nao encontrado.', 'Não encontramos este cupom.'],
+  ['Este cupom ainda nao foi ativado.', 'Este cupom ainda não foi ativado.'],
+  ['Este cupom foi revogado.', 'Este cupom não está mais válido.'],
+  ['Este cupom expirou.', 'Este cupom venceu.'],
+  ['Este cupom atingiu o limite de uso.', 'Este cupom já atingiu o limite de usos.'],
+  ['Esta empresa ja resgatou um cupom antes.', 'Esta loja já usou um cupom.'],
+  [
+    'Nao e possivel resgatar o proprio cupom.',
+    'Este cupom é da sua própria loja, e só vale para quem você indicar.',
+  ],
 ])
 
 export function mensagemDoBanco(crua: string): string {
   return COM_ACENTO.get(crua) ?? crua
+}
+
+/**
+ * A frase escrita pela funcao (`RAISE EXCEPTION`), e nao um erro qualquer do
+ * banco: conexao caida e timeout tambem tem `code`, e a mensagem deles nao e
+ * para a tela.
+ */
+const RECUSA_DA_FUNCAO = 'P0001'
+
+export function ehRecusaDaFuncao(erro: unknown): erro is { code: string; message: string } {
+  return (
+    typeof erro === 'object' && erro !== null && 'code' in erro && erro.code === RECUSA_DA_FUNCAO
+  )
 }

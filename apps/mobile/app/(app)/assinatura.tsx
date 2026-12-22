@@ -126,6 +126,13 @@ export default function Assinatura() {
               ? 'escolha o plano no site, em Assinatura'
               : `${plano.name} · ${plano.description}`}
           </Text>
+          {pagina?.signupCoupon ? (
+            <Text style={estilos.situacaoApoio}>
+              Cupom {pagina.signupCoupon.code} do cadastro:{' '}
+              {String(pagina.signupCoupon.discountPercent).replace('.', ',')}% de desconto na
+              primeira mensalidade
+            </Text>
+          ) : null}
         </View>
 
         {resumoFatura !== null ? (

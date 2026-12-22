@@ -1,7 +1,8 @@
 import type { CouponLookup, CouponReferrerKind, CouponRejectionCode } from '@na-regua/contracts'
-import type { CouponRepository } from '@na-regua/core'
+import { AppError, type CouponRepository } from '@na-regua/core'
 import type { Sql } from 'postgres'
-import { withPlatformScope } from './tenant.js'
+import { ehRecusaDaFuncao, mensagemDoBanco } from './mensagem-do-banco.js'
+import { withPlatformScope, withTenant } from './tenant.js'
 
 /**
  * Cupons — NR-063, RF-114, RF-115, ADR-0013.
@@ -51,12 +52,36 @@ export function createCouponRepository(sql: Sql): CouponRepository {
     },
 
     /* A funcao confere de novo e LANCA com a frase em portugues quando o
-       cupom deixou de valer — quem chama decide o que fazer com isso. */
+       cupom deixou de valer. Vira recusa com a frase (RF-115), e nao erro
+       interno: quem assina precisa saber que a cota acabou agora. */
     recordRedemption: async (code, redeemedCompanyId) => {
-      await withPlatformScope(
+      try {
+        await withPlatformScope(
+          sql,
+          (tx) => tx`SELECT * FROM coupon_redemption_record(${code}, ${redeemedCompanyId})`,
+        )
+      } catch (erro) {
+        if (ehRecusaDaFuncao(erro)) throw AppError.validation(mensagemDoBanco(erro.message))
+        throw erro
+      }
+    },
+
+    redemptionOf: async (companyId) => {
+      const [linha] = await withTenant(
         sql,
-        (tx) => tx`SELECT * FROM coupon_redemption_record(${code}, ${redeemedCompanyId})`,
+        companyId,
+        (tx) =>
+          tx<{ coupon_id: string; coupon_code: string; discount_percent: string | number }[]>`
+            SELECT * FROM coupon_redemption_of_company()
+          `,
       )
+      return linha === undefined
+        ? undefined
+        : {
+            couponId: linha.coupon_id,
+            code: linha.coupon_code,
+            discountPercent: Number(linha.discount_percent),
+          }
     },
   }
 }

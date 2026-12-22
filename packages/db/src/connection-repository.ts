@@ -13,7 +13,7 @@ import {
   type SupplierSuggestionRow,
 } from '@na-regua/core'
 import type { Sql } from 'postgres'
-import { mensagemDoBanco } from './mensagem-do-banco.js'
+import { ehRecusaDaFuncao, mensagemDoBanco } from './mensagem-do-banco.js'
 
 /**
  * Implementacao de `SupplierDirectory`/`ConnectionRequests` — ADR-0008.
@@ -28,17 +28,6 @@ const VIOLACAO_DE_UNICIDADE = '23505'
 
 function ehErroDoPostgres(erro: unknown): erro is { code: string; message: string } {
   return typeof erro === 'object' && erro !== null && 'code' in erro
-}
-
-/**
- * A frase escrita pela funcao (`RAISE EXCEPTION`), e nao um erro qualquer do
- * banco: conexao caida e timeout tambem tem `code`, e a mensagem deles nao e
- * para a tela.
- */
-const RECUSA_DA_FUNCAO = 'P0001'
-
-function ehRecusaDaFuncao(erro: unknown): erro is { code: string; message: string } {
-  return ehErroDoPostgres(erro) && erro.code === RECUSA_DA_FUNCAO
 }
 
 type LinhaDeBusca = {

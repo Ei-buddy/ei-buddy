@@ -10,7 +10,8 @@ import {
   ErroDaAssinatura,
   faturaEmAberto,
   listarPlanos,
-  previaDoCupom,
+  percentual,
+  previasDoCupom,
   reaisDeCentavos,
   resumoDaAssinatura,
   situacaoDaFatura,
@@ -18,6 +19,7 @@ import {
   type Fatura,
   type PaginaDePlanos,
   type PreviaDoCupom,
+  type PreviasPorPlano,
 } from '@/lib/assinatura-api'
 import { formatDate } from '@/lib/format'
 import { useSubscription } from './SubscriptionProvider'
@@ -42,7 +44,7 @@ export default function AssinaturaView() {
   const [cupom, setCupom] = useState('')
   /* A previa por plano, calculada no SERVIDOR (RF-114): a tela nao refaz
      a conta do desconto, para nao prometer um numero e a fatura trazer outro. */
-  const [previas, setPrevias] = useState<Partial<Record<CodigoDoPlano, PreviaDoCupom>>>({})
+  const [previas, setPrevias] = useState<PreviasPorPlano>({})
   const [pagando, setPagando] = useState(false)
 
   /* Le planos e fatura do servidor. Devolve o resultado em vez de gravar o
@@ -50,11 +52,18 @@ export default function AssinaturaView() {
   const buscar = useCallback(async () => {
     try {
       const p = await listarPlanos()
-      return { pagina: p, fatura: p.available ? await faturaEmAberto() : null, erro: null }
+      const [fatura, previas] = await Promise.all([
+        p.available ? faturaEmAberto() : null,
+        /* O cupom do cadastro vale sem digitar de novo — NR-278: o preco com
+           desconto ja aparece em cada plano. */
+        p.signupCoupon ? previasDoCupom(p.signupCoupon.code, p.plans) : {},
+      ])
+      return { pagina: p, fatura, previas, erro: null }
     } catch (e) {
       return {
         pagina: null,
         fatura: null,
+        previas: {},
         erro: e instanceof ErroDaAssinatura ? e.message : 'Não deu para carregar a assinatura.',
       }
     }
@@ -64,6 +73,7 @@ export default function AssinaturaView() {
     const r = await buscar()
     if (r.pagina !== null) setPagina(r.pagina)
     setFatura(r.fatura)
+    setPrevias(r.previas)
     setErro(r.erro)
   }, [buscar])
 
@@ -72,6 +82,7 @@ export default function AssinaturaView() {
       const r = await buscar()
       if (r.pagina !== null) setPagina(r.pagina)
       setFatura(r.fatura)
+      setPrevias(r.previas)
       setErro(r.erro)
     })()
   }, [buscar])
@@ -100,10 +111,7 @@ export default function AssinaturaView() {
   async function conferirCupom() {
     if (cupom.trim() === '' || pagina === null) return
     try {
-      const lista = await Promise.all(
-        pagina.plans.map(async (p) => [p.code, await previaDoCupom(cupom, p.code)] as const),
-      )
-      setPrevias(Object.fromEntries(lista))
+      setPrevias(await previasDoCupom(cupom, pagina.plans))
     } catch (e) {
       setErro(e instanceof ErroDaAssinatura ? e.message : 'Não deu para conferir o cupom.')
     }
@@ -134,6 +142,7 @@ export default function AssinaturaView() {
   }, [])
 
   const disponivel = pagina?.available === true
+  const cupomDoCadastro = pagina?.signupCoupon ?? null
 
   return (
     <>
@@ -261,7 +270,15 @@ export default function AssinaturaView() {
           </div>
         )}
 
-        {disponivel && !temPlanoEscolhido ? (
+        {disponivel && !temPlanoEscolhido && cupomDoCadastro !== null ? (
+          <p className={styles.cupomDoCadastro}>
+            Cupom <strong>{cupomDoCadastro.code}</strong> do seu cadastro:{' '}
+            {percentual(cupomDoCadastro.discountPercent)} de desconto na primeira mensalidade. Já
+            está aplicado, é só escolher o plano.
+          </p>
+        ) : null}
+
+        {disponivel && !temPlanoEscolhido && cupomDoCadastro === null ? (
           <div className={styles.cupom}>
             <Field label="Cupom de desconto" hint="Opcional. Vale na primeira mensalidade.">
               <Input

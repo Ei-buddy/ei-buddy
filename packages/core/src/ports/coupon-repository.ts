@@ -1,4 +1,5 @@
 import type { CouponLookup } from '@na-regua/contracts'
+import type { CompanyId } from '../context.js'
 
 /**
  * Cupons — RF-114, RF-115, ADR-0013.
@@ -18,6 +19,14 @@ import type { CouponLookup } from '@na-regua/contracts'
  * descrever algo que ninguem consegue ler, e convidaria a proxima pessoa a
  * tentar.
  */
+
+/** O resgate como foi gravado: codigo e percentual sao COPIA daquele instante. */
+export type CouponRedemption = {
+  readonly couponId: string
+  readonly code: string
+  readonly discountPercent: number
+}
+
 export type CouponRepository = {
   /**
    * Consulta publica por codigo.
@@ -39,4 +48,10 @@ export type CouponRepository = {
    * resgate alguem pode ter levado a ultima cota.
    */
   recordRedemption(code: string, redeemedCompanyId: string): Promise<void>
+
+  /**
+   * O cupom que a empresa ja resgatou — no cadastro, ou numa tentativa de
+   * assinar que o provedor nao concluiu. `undefined` para quem nunca usou.
+   */
+  redemptionOf(companyId: CompanyId): Promise<CouponRedemption | undefined>
 }

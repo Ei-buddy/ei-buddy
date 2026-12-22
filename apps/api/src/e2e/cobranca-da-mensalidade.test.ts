@@ -7,6 +7,7 @@ import {
   createSubscriptionRepository,
   getClient,
   migrate,
+  withPlatformScope,
 } from '@na-regua/db'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -251,6 +252,78 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
       headers: como(),
     })
     expect(semPlano.statusCode).toBe(400)
+  })
+
+  /*
+   * NR-278: o cadastro diz "30% na primeira mensalidade" e grava o resgate.
+   * Antes, a fatura saia cheia, e digitar o cupom de novo dava erro interno com
+   * a mensalidade ja criada no provedor.
+   */
+  describe('loja que se cadastrou com cupom', () => {
+    async function lojaIndicada(): Promise<{ headers: { authorization: string }; cupom: string }> {
+      const cupom = `IND${randomInt(100_000_000, 999_999_999)}`
+      const eu = await app.inject({ method: 'GET', url: '/auth/me', headers: como() })
+      await withPlatformScope(
+        getClient(DATABASE_URL!),
+        (tx) => tx`SELECT * FROM coupon_create_for_company(${eu.json().activeCompanyId}, ${cupom})`,
+      )
+      const r = await app.inject({
+        method: 'POST',
+        url: '/auth/signup',
+        payload: signupInputSchema.parse({
+          name: 'Dona Indicada',
+          email: `indicada-${randomUUID()}@loja.local`,
+          phone: celularDeTeste(),
+          secret: 'senha-de-teste',
+          legalName: 'Loja Indicada LTDA',
+          cnpj: cnpjValido(`${randomInt(1_000_000, 9_999_999)}${String(Date.now()).slice(-5)}`),
+          acceptedLegalTerms: true,
+          referralCode: cupom,
+        }),
+      })
+      expect(r.statusCode).toBe(201)
+      return { headers: { authorization: `Bearer ${r.json().token}` }, cupom }
+    }
+
+    const assina = (headers: { authorization: string }, payload: Record<string, string>) =>
+      app.inject({ method: 'POST', url: '/assinatura', headers, payload })
+
+    it('a tela mostra o cupom, e a primeira fatura sai com o desconto sem digitar nada', async () => {
+      const { headers, cupom } = await lojaIndicada()
+
+      const planos = await app.inject({ method: 'GET', url: '/assinatura/planos', headers })
+      expect(planos.json().signupCoupon).toEqual({ code: cupom, discountPercent: 30 })
+      const previa = await app.inject({
+        method: 'GET',
+        url: `/assinatura/cupom/${cupom}?plano=completo`,
+        headers,
+      })
+      expect(previa.json()).toMatchObject({ status: 'applied', finalCents: 6230 })
+
+      expect((await assina(headers, { planCode: 'completo' })).statusCode).toBe(200)
+      const fatura = await app.inject({ method: 'GET', url: '/assinatura/fatura', headers })
+      expect(fatura.json().invoice.amountCents).toBe(6230)
+
+      /* Plano escolhido: o cupom ja foi usado, e a tela para de anunciar. */
+      const depois = await app.inject({ method: 'GET', url: '/assinatura/planos', headers })
+      expect(depois.json().signupCoupon).toBeNull()
+    })
+
+    it('digitar o mesmo cupom assina; outro cupom e recusado sem criar mensalidade', async () => {
+      const { headers, cupom } = await lojaIndicada()
+      const outra = await lojaIndicada()
+
+      const recusada = await assina(headers, { planCode: 'completo', couponCode: outra.cupom })
+      expect(recusada.statusCode).toBe(400)
+      expect(recusada.json().error.message).toContain(`já usou o cupom ${cupom}`)
+      const nenhuma = await app.inject({ method: 'GET', url: '/assinatura/fatura', headers })
+      expect(nenhuma.json()).toEqual({ invoice: null })
+
+      const r = await assina(headers, { planCode: 'completo', couponCode: cupom.toLowerCase() })
+      expect(r.statusCode).toBe(200)
+      const fatura = await app.inject({ method: 'GET', url: '/assinatura/fatura', headers })
+      expect(fatura.json().invoice.amountCents).toBe(6230)
+    })
   })
 
   it('sem sessao, 401', async () => {

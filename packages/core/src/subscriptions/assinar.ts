@@ -14,7 +14,7 @@ import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
 import { hojeDaLoja } from '../dia-no-fuso.js'
-import { previewCoupon } from './preview-coupon.js'
+import { previewCouponForCompany } from './preview-coupon.js'
 import { vencimentoDepoisDePagar } from './vencimento.js'
 
 /**
@@ -91,20 +91,16 @@ export async function assinar(
     return (await deps.subscriptions.findByCompany(ctx.companyId)) ?? atual
   }
 
-  /* O cupom e conferido ANTES de falar com o provedor: recusa e resposta
-     normal (RF-115), e nao pode deixar uma recorrencia criada pela metade. */
-  let cupom: Extract<CouponApplication, { status: 'applied' }> | null = null
-  if (entrada.couponCode !== undefined) {
-    const aplicado = await previewCoupon(
-      { coupons: deps.coupons, precoDoPlanoCents: plano.monthlyPriceCents },
-      { code: entrada.couponCode },
-    )
-    if (aplicado.status === 'rejected') throw AppError.validation(aplicado.rejection.message)
-    cupom = aplicado
-  }
-
   const empresa = await deps.companies.findById(ctx.companyId)
   if (empresa === undefined) throw AppError.notFound('Empresa não encontrada.')
+
+  /* O cupom e conferido e RESGATADO antes de falar com o provedor: recusa e
+     resposta normal (RF-115), e nao pode deixar uma recorrencia criada pela
+     metade. Ate a NR-278 o resgate vinha depois, e a recusa dele (a loja ja
+     tinha usado o cupom no cadastro) deixava a mensalidade criada no Asaas sem
+     vinculo com a loja. Se o provedor falhar daqui para a frente, o resgate
+     fica gravado e a proxima tentativa o encontra. */
+  const cupom = await cupomDaPrimeiraMensalidade(deps, ctx, plano.monthlyPriceCents, entrada)
 
   const hoje = hojeDaLoja(ctx.now)
   const fimDoTeste = atual?.status === 'trial' ? (atual.trialEndsAt?.slice(0, 10) ?? null) : null
@@ -143,7 +139,6 @@ export async function assinar(
 
   if (cupom !== null && cupom.finalCents < plano.monthlyPriceCents) {
     await deps.provider.discountFirstInvoice(recorrencia.providerSubscriptionId, cupom.finalCents)
-    await deps.coupons.recordRedemption(cupom.code, ctx.companyId)
   }
 
   await deps.subscriptions.linkToProvider({
@@ -159,6 +154,30 @@ export async function assinar(
   const gravada = await deps.subscriptions.findByCompany(ctx.companyId)
   if (gravada === undefined) throw new Error('A assinatura não ficou gravada.')
   return gravada
+}
+
+/**
+ * O cupom que vale nesta assinatura: o do cadastro, mesmo que ninguem o digite
+ * de novo — a tela do cadastro prometeu o desconto —, ou o digitado agora.
+ */
+async function cupomDaPrimeiraMensalidade(
+  deps: Pick<AssinarDeps, 'coupons'>,
+  ctx: ExecutionContext,
+  precoDoPlanoCents: number,
+  entrada: SubscribeInput,
+): Promise<Extract<CouponApplication, { status: 'applied' }> | null> {
+  const resgate = await deps.coupons.redemptionOf(ctx.companyId)
+  const code = entrada.couponCode ?? resgate?.code
+  if (code === undefined) return null
+
+  const aplicado = await previewCouponForCompany(
+    { coupons: deps.coupons, precoDoPlanoCents },
+    { companyId: ctx.companyId, code },
+  )
+  if (aplicado.status === 'rejected') throw AppError.validation(aplicado.rejection.message)
+
+  if (resgate === undefined) await deps.coupons.recordRedemption(aplicado.code, ctx.companyId)
+  return aplicado
 }
 
 export type FaturaDeps = {

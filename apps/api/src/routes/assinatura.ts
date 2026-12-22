@@ -15,7 +15,7 @@ import {
   assinar,
   faturaEmAberto,
   getSubscription,
-  previewCoupon,
+  previewCouponForCompany,
   situacaoDaFatura,
   type AssinarDeps,
   type FaturaDeps,
@@ -63,10 +63,20 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
   app.get('/assinatura/planos', async (request, reply) => {
     const ctx = requireContext(request)
     const view = await getSubscription(deps, ctx)
+    /* O cupom do cadastro, enquanto a primeira mensalidade nao foi gerada —
+       NR-278. Depois disso o desconto ja saiu, ou nunca vai sair. */
+    const resgate =
+      deps.cobranca === undefined || view.assinatura?.nextDueDate != null
+        ? undefined
+        : await deps.cobranca.coupons.redemptionOf(ctx.companyId)
     const corpo: SubscriptionPlansOutput = {
       available: deps.cobranca !== undefined,
       plans: [...PLANOS],
       subscription: view.assinatura,
+      signupCoupon:
+        resgate === undefined
+          ? null
+          : { code: resgate.code, discountPercent: resgate.discountPercent },
     }
     return reply.code(200).send(corpo)
   })
@@ -93,15 +103,15 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
   app.get('/assinatura/cupom/:codigo', async (request, reply) => {
     const cobranca = deps.cobranca
     if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
-    requireContext(request)
+    const ctx = requireContext(request)
     const { codigo } = request.params as { codigo: string }
     const { plano } = request.query as { plano?: string }
     const code = validate(couponCodeInputSchema, codigo)
     const planCode = validate(planCodeSchema, plano)
     const oferta = planoPorCodigo(planCode)!
-    const aplicacao: CouponApplication = await previewCoupon(
+    const aplicacao: CouponApplication = await previewCouponForCompany(
       { coupons: cobranca.coupons, precoDoPlanoCents: oferta.monthlyPriceCents },
-      { code },
+      { companyId: ctx.companyId, code },
     )
     return reply.code(200).send(aplicacao)
   })
