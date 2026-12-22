@@ -759,6 +759,9 @@ export { InMemoryPartnerApplicationRepository } from './partners/fakes.js'
 
 /* Envio de teste de e-mail pelo Super Admin — achado do QA. */
 export { sendTestEmail } from './email/test-email.js'
+export { listFailedJobs, resolveFailedJobs } from './platform/failed-jobs.js'
+export type { FailedJobsDeps } from './platform/failed-jobs.js'
+export type { PlatformQueues } from './ports/platform-queues.js'
 export type { EmailTester, TestEmailDeps } from './email/test-email.js'
 
 /* Consentimento dos documentos legais — RF-02, RF-03, LGPD art. 8 §1. */

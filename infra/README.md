@@ -304,6 +304,12 @@ o endereço é público. Nenhum deles muda o código HTTP, que o deploy usa.
 O GitHub atrasa agendamento em hora de pico. Para alarme de minuto em minuto, aponte um
 monitor dedicado (UptimeRobot, por exemplo) para esse mesmo endereço.
 
+### Um pedido falhou de vez (RNF-062)
+
+Nota, XML e aviso tentam cinco vezes, com espera crescente. O que não deu certo fica guardado
+e aparece em **Plataforma → Filas**, com a loja e o motivo. Dali se tenta de novo (um ou
+todos) ou se descarta. Repetir é seguro: nota já autorizada não sai duas vezes.
+
 ### O que roda sozinho todo dia
 
 Quem agenda é o próprio worker (`apps/worker/src/agenda.ts`), no Redis. Horário de Brasília.

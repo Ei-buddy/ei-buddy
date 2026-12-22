@@ -37,6 +37,7 @@ import {
   type MyAccountDeps,
   type TestEmailDeps,
   type PlatformAuditQueries,
+  type PlatformQueues,
   type SupportInbox,
 } from '@na-regua/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -92,6 +93,8 @@ export type AuthRouteDeps = AuthDeps &
     readonly supportInbox: SupportInbox
     /* Auditoria de todas as lojas (`/admin/auditoria`) — NR-251, idem. */
     readonly platformAudit: PlatformAuditQueries
+    /* O que falhou nas filas do worker (`/admin/filas`) — NR-275, idem. */
+    readonly queues: PlatformQueues
   }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
