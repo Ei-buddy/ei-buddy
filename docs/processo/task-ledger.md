@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     292 |  517 |
-| ✅ Concluídas                 |     259 |  454 |
+| ✅ Concluídas                 |     260 |  456 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      31 |   55 |
+| ⬜ A fazer, pode começar hoje |      30 |   53 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -553,7 +553,7 @@ pelas que não dependem de ninguém.
 | NR-316 | Apagar os eventos de uso quando a loja encerra a conta ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-316.md))                        |   🟠   | `core` `api`                          |   1 | NR-312                                         | —    | RF-127, RNF-033                             |   ⬜   |
 | NR-317 | Evals no modelo de produção, com custo por caso e limite por rodada ([detalhe](../../specs/015-qa-evals/tickets/NR-317.md))                            |   🟠   | `agent`                               |   2 | NR-308                                         | —    | RNF-006, RNF-072                            |   ⬜   |
 | NR-318 | Fake WhatsApp: conversa de ponta a ponta sem a Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-318.md))                                            |   🟠   | `whatsapp` `api` `env`                |   2 | —                                              | —    | RF-016, RF-096, RNF-028                     |   ✅   |
-| NR-319 | Fake WhatsApp: duplicata, atraso, recusa, janela de 24 h e queda ([detalhe](../../specs/015-qa-evals/tickets/NR-319.md))                               |   🟠   | `whatsapp` `api`                      |   2 | NR-318                                         | —    | RNF-010, RNF-032, RNF-043                   |   ⬜   |
+| NR-319 | Fake WhatsApp: duplicata, atraso, recusa, janela de 24 h e queda ([detalhe](../../specs/015-qa-evals/tickets/NR-319.md))                               |   🟠   | `whatsapp` `api`                      |   2 | NR-318                                         | —    | RNF-010, RNF-032, RNF-043                   |   ✅   |
 | NR-320 | Chat local para conversar com o Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-320.md))                                                          |   🟠   | `whatsapp`                            |   1 | NR-318                                         | —    | RNF-070                                     |   ⬜   |
 | NR-321 | Base da campanha: tela de celular, acessibilidade, relatório e botão no GitHub ([detalhe](../../specs/015-qa-evals/tickets/NR-321.md))                 |   🟢   | `repo` `web`                          |   2 | —                                              | —    | RNF-055, RNF-056                            |   ⬜   |
 | NR-322 | Falha e lentidão nos provedores falsos ([detalhe](../../specs/015-qa-evals/tickets/NR-322.md))                                                         |   🟠   | `payments` `fiscal` `banking` `email` |   1 | —                                              | —    | RNF-010, RNF-011                            |   ⬜   |

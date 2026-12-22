@@ -168,17 +168,39 @@ await fake.sendText({ from: '5541988887777', text: 'quanto tenho de café?' })
 const respostas = await fake.waitForMessages('5541988887777', 1)
 ```
 
-| Função             | O que faz                                                               |
-| ------------------ | ----------------------------------------------------------------------- |
-| `connectWebhook`   | handshake `GET`, como o painel da Meta, e guarda o endereço             |
-| `sendText`         | escreve como a lojista; `id` e `sentAt` permitem repetir e atrasar      |
-| `deliver`          | entrega um corpo qualquer, assinado                                     |
-| `sent`, `presence` | o que saiu para o WhatsApp, e os sinais de lido e digitando             |
-| `waitForMessages`  | espera as respostas a um número                                         |
-| `onSent`           | avisa a cada mensagem que sai                                           |
-| `interceptSend`    | opção de partida: recusa ou atrasa um envio (`graphError` monta o erro) |
+| Função              | O que faz                                                               |
+| ------------------- | ----------------------------------------------------------------------- |
+| `connectWebhook`    | handshake `GET`, como o painel da Meta, e guarda o endereço             |
+| `sendText`          | escreve como a lojista; `sentAt` permite atrasar                        |
+| `sendBatch`         | várias mensagens, ou mensagens e recibos, em uma entrega só             |
+| `redeliver`         | entrega de novo o mesmo corpo                                           |
+| `deliver`           | entrega um corpo qualquer, assinado                                     |
+| `sent`, `presence`  | o que saiu para o WhatsApp, e os sinais de lido e digitando             |
+| `waitForMessages`   | espera as respostas a um número                                         |
+| `onSent`            | avisa a cada mensagem que sai                                           |
+| `openServiceWindow` | o número escreveu agora, sem passar pelo webhook                        |
+| `interceptSend`     | opção de partida: recusa ou atrasa um envio (`graphError` monta o erro) |
 
-Exemplo completo: `apps/api/src/e2e/conversa-pelo-whatsapp.test.ts`.
+O que a Meta faz de ruim:
+
+| Situação             | Como ligar                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| Duplicata            | `redeliver(id)`                                                                     |
+| Atraso               | `sendText({ ..., sentAt })`                                                         |
+| Rajada               | vários `sendText` com `Promise.all`, porque o webhook só responde depois do turno   |
+| Ordem trocada        | na rajada, `sentAt` da segunda antes da primeira                                    |
+| Lote                 | `sendBatch(itens, { groupedBy: 'messages' \| 'changes' \| 'entry' })`               |
+| Janela de 24 horas   | é regra: só sai texto para quem escreveu há até 24 horas; `advanceTime(ms)` a vence |
+| Número sem WhatsApp  | `removeFromWhatsApp(numero)`                                                        |
+| Limite de envio      | `limitSends(quantas)`; `limitSends(undefined)` tira                                 |
+| Queda                | `goDown()` e `comeBack()`                                                           |
+| Falha avisada depois | `sendBatch([{ messageId, to, status: 'failed', errorCode }])`                       |
+
+A Meta recusa na resposta do envio ou depois, em um recibo `failed`. As recusas
+do Fake saem na resposta.
+
+Exemplos: `conversa-pelo-whatsapp.test.ts` e `whatsapp-com-falhas.test.ts`, em
+`apps/api/src/e2e/`.
 
 **Não vai para produção.** O `.dockerignore` deixa a pasta fora das imagens, o
 `pnpm boundaries` reprova código de produção que a importe, e a api não sobe em

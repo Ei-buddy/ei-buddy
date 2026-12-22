@@ -182,9 +182,19 @@ export type InboundMessage = z.infer<typeof inboundMessageSchema>
  * `ignored` cobre o que o provedor manda e nao nos interessa — recibo de
  * entrega, atualizacao de status, evento de outra versao da API. Responder 4xx
  * a isso faria o provedor reentregar para sempre.
+ *
+ * Uma entrega pode juntar varias mensagens, ate de numeros diferentes — NR-319.
+ * `accepted` traz todas as legiveis, na ordem, e quantas nao deu para ler; quando
+ * nenhuma e legivel, o resultado e `malformed`.
  */
 export const inboundReadResultSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('accepted'), message: inboundMessageSchema }).strict(),
+  z
+    .object({
+      status: z.literal('accepted'),
+      messages: z.array(inboundMessageSchema).min(1),
+      unreadable: z.number().int().nonnegative(),
+    })
+    .strict(),
   z.object({ status: z.literal('ignored'), reason: z.string().min(1) }).strict(),
   z.object({ status: z.literal('invalid_signature') }).strict(),
   z.object({ status: z.literal('malformed'), reason: z.string().min(1) }).strict(),

@@ -4,8 +4,8 @@ import { newMessageId } from './webhook-payload.js'
  * A parte da Graph API que o nosso codigo chama — NR-318: enviar mensagem,
  * marcar lido, mostrar digitando e consultar o numero.
  *
- * Recusa o que a Meta recusaria por formato ou credencial. Janela de 24 horas,
- * limite de envio e numero sem WhatsApp sao da NR-319, por `interceptSend`.
+ * Aqui fica a recusa por formato ou credencial. Janela de 24 horas, limite de
+ * envio e numero sem WhatsApp estao em `delivery-rules.ts`.
  */
 
 export type GraphReply = { readonly status: number; readonly body: unknown }

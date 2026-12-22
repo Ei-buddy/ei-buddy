@@ -17,6 +17,9 @@ const API_TOKEN = 'token-de-teste'
 const APP_SECRET = 'app-secret-de-teste'
 const VERIFY_TOKEN = 'verify-de-teste'
 const OWNER = '5541988887777'
+/** O destino de `pedidoDeTexto`, com o pais. */
+const CUSTOMER = '5541999990000'
+const HOUR_MS = 60 * 60 * 1000
 
 let fake: FakeMeta
 let webhook: Server | undefined
@@ -72,6 +75,7 @@ async function startWebhook() {
 
 beforeEach(async () => {
   fake = await start()
+  fake.openServiceWindow(CUSTOMER)
 })
 
 afterEach(async () => {
@@ -120,6 +124,64 @@ describe('o que chega da nossa ponta', () => {
   })
 })
 
+describe('o que a Meta recusa — NR-319', () => {
+  it('texto livre so sai ate 24 horas depois da ultima mensagem do numero', async () => {
+    fake.advanceTime(23 * HOUR_MS)
+    const inside = await sender().sendText(pedidoDeTexto({ idempotencyKey: 'dentro' }))
+    fake.advanceTime(2 * HOUR_MS)
+    const outside = await sender().sendText(pedidoDeTexto({ idempotencyKey: 'fora' }))
+
+    expect(inside.status).toBe('sent')
+    expect(outside).toMatchObject({ status: 'rejected', reason: 'outside_service_window' })
+    expect(fake.sent).toHaveLength(1)
+  })
+
+  it('numero que nunca escreveu esta fora da janela', async () => {
+    expect(await sender().sendText(pedidoDeTexto({ to: '41911112222' }))).toMatchObject({
+      reason: 'outside_service_window',
+    })
+  })
+
+  it('a mensagem que chega ao webhook abre a janela, e a forjada nao', async () => {
+    const { url } = await startWebhook()
+    await fake.connectWebhook(url, VERIFY_TOKEN)
+
+    await fake.sendText({ from: OWNER, text: 'oi' }, { appSecret: 'forjado' })
+    const afterForged = await sender().sendText(pedidoDeTexto({ to: OWNER }))
+    await fake.sendText({ from: OWNER, text: 'oi' })
+    const afterReal = await sender().sendText(pedidoDeTexto({ to: OWNER }))
+
+    expect([afterForged.status, afterReal.status]).toEqual(['rejected', 'sent'])
+  })
+
+  it('numero sem WhatsApp', async () => {
+    fake.removeFromWhatsApp(CUSTOMER)
+
+    expect(await sender().sendText(pedidoDeTexto())).toMatchObject({ reason: 'not_on_whatsapp' })
+    expect(fake.sent).toEqual([])
+  })
+
+  it('limite de envio, ate alguem o tirar', async () => {
+    fake.limitSends(1)
+    const first = await sender().sendText(pedidoDeTexto())
+    const second = await sender().sendText(pedidoDeTexto())
+    fake.limitSends(undefined)
+    const third = await sender().sendText(pedidoDeTexto())
+
+    expect([first.status, second.status, third.status]).toEqual(['sent', 'rejected', 'sent'])
+    expect(second).toMatchObject({ reason: 'rate_limited' })
+  })
+
+  it('na queda o envio lanca, e na volta o endereco e o estado sao os mesmos', async () => {
+    const adapter = sender()
+    await fake.goDown()
+    await expect(adapter.sendText(pedidoDeTexto())).rejects.toThrow()
+    await fake.comeBack()
+
+    expect(await adapter.sendText(pedidoDeTexto())).toMatchObject({ status: 'sent' })
+  })
+})
+
 describe('o que o Fake entrega ao webhook', () => {
   it('o adapter le a mensagem, com acento, no instante em que foi escrita', async () => {
     const { url, received } = await startWebhook()
@@ -137,12 +199,14 @@ describe('o que o Fake entrega ao webhook', () => {
     expect(raw).toContain('caf\\u00e9')
     expect(sender().readInbound(raw, signature)).toMatchObject({
       status: 'accepted',
-      message: {
-        providerMessageId: delivery.messageId,
-        from: OWNER,
-        text: 'quanto tenho de café? ☕',
-        receivedAt: '2026-12-22T12:00:00.000Z',
-      },
+      messages: [
+        {
+          providerMessageId: delivery.messageId,
+          from: OWNER,
+          text: 'quanto tenho de café? ☕',
+          receivedAt: '2026-12-22T12:00:00.000Z',
+        },
+      ],
     })
   })
 
@@ -190,6 +254,50 @@ describe('o que o Fake entrega ao webhook', () => {
     })
   })
 
+  it('repete a entrega com os mesmos bytes', async () => {
+    const { url, received } = await startWebhook()
+    await fake.connectWebhook(url, VERIFY_TOKEN)
+
+    const { messageId } = await fake.sendText({ from: OWNER, text: 'oi' })
+    await fake.redeliver(messageId)
+
+    expect(received).toHaveLength(2)
+    expect(received[1]).toEqual(received[0])
+    await expect(fake.redeliver('wamid.inventado')).rejects.toThrow(/nunca entregou/)
+  })
+
+  it.each([
+    ['messages', { entries: 1, changes: 1, messages: 2 }],
+    ['changes', { entries: 1, changes: 3, messages: 1 }],
+    ['entry', { entries: 3, changes: 1, messages: 1 }],
+  ] as const)('junta mensagens e recibo em %s', async (groupedBy, expected) => {
+    const { url, received } = await startWebhook()
+    await fake.connectWebhook(url, VERIFY_TOKEN)
+
+    const { messageIds } = await fake.sendBatch(
+      [
+        { from: OWNER, text: 'um' },
+        { messageId: 'wamid.nossa', to: OWNER, status: 'failed', errorCode: 131047 },
+        { from: CUSTOMER, text: 'dois' },
+      ],
+      { groupedBy },
+    )
+
+    const { entry } = JSON.parse(received[0]!.raw) as {
+      entry: { changes: { value: { messages?: { id: string }[]; statuses?: unknown[] } }[] }[]
+    }
+    const values = entry.flatMap(({ changes }) => changes.map(({ value }) => value))
+    expect({
+      entries: entry.length,
+      changes: entry[0]?.changes.length,
+      messages: values[0]?.messages?.length,
+    }).toEqual(expected)
+    expect(values.flatMap(({ messages = [] }) => messages.map(({ id }) => id))).toEqual(messageIds)
+    expect(values.flatMap(({ statuses = [] }) => statuses)).toMatchObject([
+      { id: 'wamid.nossa', status: 'failed', recipient_id: OWNER, errors: [{ code: 131047 }] },
+    ])
+  })
+
   it('assinado com outro segredo, o adapter recusa', async () => {
     const { url } = await startWebhook()
     await fake.connectWebhook(url, VERIFY_TOKEN)
@@ -224,6 +332,7 @@ describe('o que o Fake entrega ao webhook', () => {
 
 describe('esperar a resposta', () => {
   it('resolve quando a mensagem sai, e ignora a de outro numero', async () => {
+    fake.openServiceWindow('5541911112222')
     const waiting = fake.waitForMessages('5541999990000', 1)
     await sender().sendText(pedidoDeTexto({ to: '41911112222', idempotencyKey: 'outra' }))
     await sender().sendText(pedidoDeTexto({ body: 'esta' }))

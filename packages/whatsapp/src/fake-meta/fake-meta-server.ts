@@ -1,12 +1,15 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { createDeliveryRules } from './delivery-rules.js'
 import { handleGraphRequest } from './graph-api.js'
 import type { InterceptSend, PresenceSignal, SentMessage } from './graph-api.js'
 import {
+  batchPayload,
   newMessageId,
   serializePayload,
   signBody,
-  textMessagePayload,
+  type BatchGrouping,
+  type BatchItem,
   type InboundText,
 } from './webhook-payload.js'
 
@@ -38,10 +41,17 @@ export type WebhookDelivery = {
 
 export type TextDelivery = WebhookDelivery & { readonly messageId: string }
 
+export type BatchDelivery = WebhookDelivery & {
+  /** Os ids das mensagens, na ordem; recibo nao entra. */
+  readonly messageIds: readonly string[]
+}
+
 export type DeliverOptions = {
   /** Assina com outro segredo, como faria quem forja a mensagem. */
   readonly appSecret?: string
 }
+
+export type BatchOptions = DeliverOptions & { readonly groupedBy?: BatchGrouping }
 
 export type FakeMeta = {
   /** O valor de `WHATSAPP_API_BASE_URL`. */
@@ -56,8 +66,26 @@ export type FakeMeta = {
   connectWebhook(webhookUrl: string, verifyToken: string): Promise<void>
   /** Escreve como a lojista. Resolve quando o webhook responde. */
   sendText(message: InboundText, options?: DeliverOptions): Promise<TextDelivery>
-  /** Entrega um corpo qualquer, assinado: recibo, midia, lote. */
+  /** Varias mensagens, ou mensagens e recibos, em uma entrega so. */
+  sendBatch(items: readonly BatchItem[], options?: BatchOptions): Promise<BatchDelivery>
+  /** Entrega de novo o mesmo corpo, como a Meta faz quando nao recebe 200. */
+  redeliver(messageId: string): Promise<WebhookDelivery>
+  /** Entrega um corpo qualquer, assinado: recibo, midia, formato estranho. */
   deliver(payload: unknown, options?: DeliverOptions): Promise<WebhookDelivery>
+  /**
+   * O numero escreveu agora, sem passar pelo webhook. Fora da janela de 24 horas
+   * o Fake recusa texto livre, e numero que nunca escreveu esta fora dela.
+   */
+  openServiceWindow(phone: string): void
+  /** Adianta o relogio da janela de 24 horas. */
+  advanceTime(ms: number): void
+  removeFromWhatsApp(phone: string): void
+  /** Quantas mensagens ainda saem antes do limite; `undefined` tira o limite. */
+  limitSends(remaining: number | undefined): void
+  /** Para de atender, e quem envia ve conexao recusada. O estado continua. */
+  goDown(): Promise<void>
+  /** Volta no mesmo endereco. */
+  comeBack(): Promise<void>
   /**
    * Espera ate `count` mensagens terem saido para o numero, contando desde o
    * inicio, e devolve todas.
@@ -75,7 +103,9 @@ const WEBHOOK_TIMEOUT_MS = 120_000
 export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta> {
   const sent: SentMessage[] = []
   const presence: PresenceSignal[] = []
-  const inboundIds = new Set<string>()
+  const rules = createDeliveryRules()
+  /* Por id de mensagem recebida, o corpo em que ela veio. */
+  const inboundPayloads = new Map<string, unknown>()
   const listeners = new Set<(message: SentMessage) => void>()
   let webhookUrl: string | undefined
 
@@ -90,8 +120,9 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
         {
           phoneNumberId: options.phoneNumberId,
           apiToken: options.apiToken,
-          interceptSend: options.interceptSend,
-          isKnownInbound: (id) => inboundIds.has(id),
+          interceptSend: async (message) =>
+            (await options.interceptSend?.(message)) ?? rules.refusalFor(message),
+          isKnownInbound: (id) => inboundPayloads.has(id),
           onPresence: (signal) => presence.push(signal),
           onSent: (message) => {
             sent.push(message)
@@ -112,10 +143,23 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
     })
   })
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(options.port ?? 0, '127.0.0.1', resolve)
-  })
+  const listen = (port: number) =>
+    new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, '127.0.0.1', () => {
+        server.off('error', reject)
+        resolve()
+      })
+    })
+  const close = () =>
+    new Promise<void>((resolve, reject) => {
+      if (!server.listening) return resolve()
+      server.close((error) => (error === undefined ? resolve() : reject(error)))
+      /* O `fetch` do adapter mantem a conexao aberta, e `close` a esperaria. */
+      server.closeAllConnections()
+    })
+
+  await listen(options.port ?? 0)
   const { port } = server.address() as AddressInfo
 
   async function deliver(
@@ -123,6 +167,8 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
     { appSecret = options.appSecret }: DeliverOptions = {},
   ): Promise<WebhookDelivery> {
     if (webhookUrl === undefined) throw new Error('Chame connectWebhook antes de entregar.')
+    /* Mensagem forjada nao passou pela Meta: nao abre janela nem existe para ela. */
+    if (appSecret === options.appSecret) rememberInbound(payload)
 
     const body = serializePayload(payload)
     const response = await fetch(webhookUrl, {
@@ -137,6 +183,25 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
     return { status: response.status, body: await response.text() }
   }
 
+  function rememberInbound(payload: unknown): void {
+    for (const { id, from, sentAt } of readMessages(payload)) {
+      inboundPayloads.set(id, payload)
+      if (from !== undefined) rules.recordInbound(from, sentAt)
+    }
+  }
+
+  async function sendBatch(
+    items: readonly BatchItem[],
+    { groupedBy, ...deliverOptions }: BatchOptions = {},
+  ): Promise<BatchDelivery> {
+    const identified = items.map((item) =>
+      'status' in item ? item : { ...item, id: item.id ?? newMessageId() },
+    )
+    const messageIds = identified.flatMap((item) => ('status' in item ? [] : [item.id]))
+    const payload = batchPayload(business, identified, groupedBy)
+    return { messageIds, ...(await deliver(payload, deliverOptions)) }
+  }
+
   const messagesTo = (to: string) => sent.filter((message) => message.to === to)
 
   function onSent(listener: (message: SentMessage) => void): () => void {
@@ -149,7 +214,14 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
     sent,
     presence,
     deliver,
+    sendBatch,
     onSent,
+    openServiceWindow: (phone) => rules.recordInbound(phone, new Date()),
+    advanceTime: rules.advanceTime,
+    removeFromWhatsApp: rules.removeFromWhatsApp,
+    limitSends: rules.limitSends,
+    goDown: close,
+    comeBack: () => listen(port),
 
     connectWebhook: async (url, verifyToken) => {
       const challenge = String(Date.now())
@@ -167,9 +239,14 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
 
     sendText: async (message, deliverOptions) => {
       const messageId = message.id ?? newMessageId()
-      inboundIds.add(messageId)
-      const payload = textMessagePayload(business, { ...message, id: messageId })
-      return { messageId, ...(await deliver(payload, deliverOptions)) }
+      const { status, body } = await sendBatch([{ ...message, id: messageId }], deliverOptions)
+      return { messageId, status, body }
+    },
+
+    redeliver: async (messageId) => {
+      const payload = inboundPayloads.get(messageId)
+      if (payload === undefined) throw new Error(`O Fake nunca entregou a mensagem ${messageId}.`)
+      return deliver(payload)
     },
 
     waitForMessages: (to, count, timeoutMs = DEFAULT_WAIT_MS) =>
@@ -193,13 +270,45 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
         })
       }),
 
-    stop: () =>
-      new Promise((resolve, reject) => {
-        server.close((error) => (error === undefined ? resolve() : reject(error)))
-        /* O `fetch` do adapter mantem a conexao aberta, e `close` a esperaria. */
-        server.closeAllConnections()
-      }),
+    stop: close,
   }
+}
+
+type DeliveredMessage = {
+  readonly id: string
+  /** Ausente em quem usa nome de usuario. */
+  readonly from: string | undefined
+  readonly sentAt: Date
+}
+
+/** As mensagens de um corpo qualquer, inclusive o que o teste montou a mao. */
+function readMessages(payload: unknown): readonly DeliveredMessage[] {
+  return listIn(payload, 'entry')
+    .flatMap((entry) => listIn(entry, 'changes'))
+    .flatMap((change) => listIn(fieldOf(change, 'value'), 'messages'))
+    .flatMap((message) => {
+      const id = fieldOf(message, 'id')
+      const from = fieldOf(message, 'from')
+      if (typeof id !== 'string') return []
+      return [
+        {
+          id,
+          from: typeof from === 'string' ? from : undefined,
+          sentAt: new Date(Number(fieldOf(message, 'timestamp')) * 1000),
+        },
+      ]
+    })
+}
+
+function fieldOf(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)[key]
+    : undefined
+}
+
+function listIn(value: unknown, key: string): readonly unknown[] {
+  const list = fieldOf(value, key)
+  return Array.isArray(list) ? list : []
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
