@@ -30,10 +30,13 @@ const enderecoPublico = (nome: string) =>
  * obrigatorios que nada consome ainda so far barrar o boot local sem
  * necessidade.
  */
+/** O endereco oficial da API da Meta — o unico aceito em producao. */
+const META_API_URL = 'https://graph.facebook.com'
+
 /** Dias inteiros e positivos, ou ausente — o mesmo formato. */
 const diasOpcionais = numeroPositivoOpcional
 
-export const apiEnvSchema = baseEnvSchema.extend({
+const apiEnvFields = baseEnvSchema.extend({
   API_PORT: z.coerce
     .number({ error: 'API_PORT precisa ser um numero.' })
     .int('API_PORT precisa ser um numero inteiro.')
@@ -295,7 +298,36 @@ export const apiEnvSchema = baseEnvSchema.extend({
   WHATSAPP_PHONE_NUMBER_ID: opcionalNaoVazia,
   WHATSAPP_WEBHOOK_SECRET: opcionalNaoVazia,
   WHATSAPP_VERIFY_TOKEN: opcionalNaoVazia,
+
+  /**
+   * Para onde o adapter da Meta envia — NR-318. Existe para apontar para o Fake
+   * WhatsApp em desenvolvimento e teste; vazio e o oficial.
+   */
+  WHATSAPP_API_BASE_URL: opcionalNaoVazia.pipe(
+    z
+      .url({
+        protocol: /^https?$/,
+        error: 'WHATSAPP_API_BASE_URL precisa ser uma URL http:// ou https://.',
+      })
+      .transform((v) => v.replace(/\/+$/, ''))
+      .default(META_API_URL),
+  ),
 })
+
+/**
+ * Em producao so o endereco oficial da Meta — NR-318, spec 015 FR-004.
+ *
+ * Outro endereco receberia o token de envio e a conversa das lojas. Vale mesmo
+ * com `WHATSAPP_PROVIDER=fake`: a variavel esquecida no servidor esperaria
+ * calada ate alguem ligar o canal. A mensagem nao repete o valor recebido.
+ */
+export const apiEnvSchema = apiEnvFields.refine(
+  (env) => env.NODE_ENV !== 'production' || env.WHATSAPP_API_BASE_URL === META_API_URL,
+  {
+    path: ['WHATSAPP_API_BASE_URL'],
+    message: `em producao so pode ser ${META_API_URL}. Apague a variavel do servidor.`,
+  },
+)
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>
 
