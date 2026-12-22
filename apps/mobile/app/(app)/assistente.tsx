@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
+  ACAO_RESPONDER,
   CONTEXTO_VAZIO,
   enviarMensagem,
   registrarUso,
@@ -19,12 +20,11 @@ import {
   type Mensagem,
 } from '@/lib/assistente-api'
 import { COMANDOS_DESTAQUE } from '@/lib/comandos'
+import { hoje } from '@/lib/format'
 import Cabecalho from '@/components/Cabecalho'
 import Botao from '@/components/ui/Botao'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
-
-const HOJE = '2026-08-24'
 
 /**
  * Assistente.
@@ -60,14 +60,12 @@ export default function Assistente() {
         autor: 'usuario',
         canal: 'app',
         texto: limpo,
-        data: HOJE,
+        data: hoje(),
       },
     ])
     setEntrada('')
     setPensando(true)
 
-    /* SUBSTITUIR POR: POST /assistente/mensagens — o contexto vai junto
-       para o servidor resolver pronome ("o que ele comprou"). */
     const r = await enviarMensagem(limpo, contexto)
     registrarUso(r.intencao, limpo)
 
@@ -80,7 +78,7 @@ export default function Assistente() {
         canal: 'app',
         texto: r.texto,
         blocos: r.blocos,
-        data: HOJE,
+        data: hoje(),
       },
     ])
     setPensando(false)
@@ -106,7 +104,7 @@ export default function Assistente() {
               <Text style={estilos.boasVindasTitulo}>Como posso ajudar?</Text>
               <Text style={estilos.boasVindasTexto}>
                 Pergunte sobre vendas, clientes, produtos ou contas. Se citar um cliente, eu guardo
-                o assunto — da para perguntar &ldquo;o que ele comprou&rdquo; logo depois.
+                o assunto — dá para perguntar &ldquo;o que ele comprou&rdquo; logo depois.
               </Text>
             </View>
           ) : (
@@ -131,7 +129,12 @@ export default function Assistente() {
                   </Text>
 
                   {m.blocos?.map((b, i) => (
-                    <Bloco key={i} bloco={b} />
+                    <Bloco
+                      key={i}
+                      bloco={b}
+                      ocupado={pensando}
+                      onResponder={(texto) => void perguntar(texto)}
+                    />
                   ))}
                 </View>
               </View>
@@ -187,7 +190,16 @@ export default function Assistente() {
 }
 
 /** Resposta rica: tabela, lista ou indicador dentro da conversa. */
-function Bloco({ bloco }: { bloco: BlocoResposta }) {
+function Bloco({
+  bloco,
+  ocupado,
+  onResponder,
+}: {
+  bloco: BlocoResposta
+  ocupado: boolean
+  /** O toque em Sim/Nao de uma proposta volta ao agente como mensagem. */
+  onResponder: (texto: string) => void
+}) {
   const router = useRouter()
   const [dispensado, setDispensado] = useState(false)
 
@@ -243,6 +255,36 @@ function Bloco({ bloco }: { bloco: BlocoResposta }) {
    * tela que faz o que o assistente ainda nao faz, como no web (NR-178).
    */
   if (dispensado) return null
+
+  /* Proposta do agente (NR-061): so grava com o "sim", e cada proposta se
+     responde uma vez — os botoes somem depois do toque. */
+  const { acao, acaoRecusar } = bloco
+  if (acao.startsWith(ACAO_RESPONDER)) {
+    const responder = (escolha: string) => {
+      setDispensado(true)
+      onResponder(escolha.slice(ACAO_RESPONDER.length))
+    }
+    return (
+      <View style={estilos.confirmacao}>
+        <Text style={estilos.confirmacaoTexto}>{bloco.pergunta}</Text>
+        <View style={estilos.confirmacaoAcoes}>
+          <Botao onPress={() => responder(acao)} desabilitado={ocupado}>
+            Sim
+          </Botao>
+          {acaoRecusar !== undefined ? (
+            <Botao
+              variante="fantasma"
+              onPress={() => responder(acaoRecusar)}
+              desabilitado={ocupado}
+            >
+              Não
+            </Botao>
+          ) : null}
+        </View>
+      </View>
+    )
+  }
+
   const destino: Href | null =
     bloco.acao === 'abrir_cadastro_cliente'
       ? '/cliente-form'

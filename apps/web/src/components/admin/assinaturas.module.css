@@ -56,3 +56,11 @@
   font-size: 12px;
   white-space: nowrap;
 }
+
+@media (max-width: 520px) {
+  .situacao {
+    flex: 1;
+    align-items: flex-start;
+    text-align: left;
+  }
+}
