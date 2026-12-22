@@ -43,6 +43,7 @@ export default function Botao({
       onPress={onPress}
       disabled={inativo}
       accessibilityRole="button"
+      accessibilityState={{ disabled: inativo, busy: carregando }}
       style={({ pressed }) => [
         estilos.base,
         estilos[variante],
