@@ -276,6 +276,34 @@ jobs:
             .then((r) => console.log(`40 conexoes novas ao mesmo endereco: ${r.filter((x) => x.startsWith('abre')).length} abriram`))
           SAIDA
 
+          # Quem traduz nome em endereco — NR-292. Na rede do compose quem responde
+          # e o servidor interno do Docker, que repassa para o da maquina. Cada
+          # linha troca uma peca: a que ficar lenta aponta o defeito.
+          titulo 'Traducao de nomes'
+          echo "da maquina: $(grep '^nameserver' /etc/resolv.conf | cut -d' ' -f2 | tr '\n' ' ')"
+          docker exec naregua-api cat /etc/resolv.conf 2>/dev/null | grep -E '^(nameserver|options)|ExtServers' || true
+          imagem=$(docker inspect -f '{{.Config.Image}}' naregua-api 2>/dev/null)
+          rede=$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' naregua-api 2>/dev/null)
+          echo "redes da api: ${rede}"
+          pedir='
+            const dns = require("node:dns").promises
+            const um = async (n) => {
+              const t = Date.now()
+              return dns.lookup(n).then(() => Date.now() - t + " ms", (e) => e.code + " " + (Date.now() - t) + " ms")
+            }
+            const nomes = ["api.openai.com", "graph.facebook.com", "api.asaas.com", "github.com"]
+            ;(async () => {
+              const r = []
+              for (const n of nomes) r.push(await um(n))
+              console.log(r.join(" | ") + " || juntos: " + (await Promise.all(nomes.map(um))).join(" | "))
+            })()'
+          printf '%-34s ' 'a api, no ar'; docker exec naregua-api node -e "$pedir" 2>&1 | tail -1
+          for caso in "container novo, rede padrao|" "container novo, rede do compose|--network ${rede%% *}" \
+            "idem, com servidor 1.1.1.1|--network ${rede%% *} --dns 1.1.1.1"; do
+            printf '%-34s ' "${caso%%|*}"
+            docker run --rm ${caso#*|} --entrypoint node "$imagem" -e "$pedir" 2>&1 | tail -1
+          done
+
           titulo 'Saida para a internet (da maquina)'
           for destino in api.openai.com graph.facebook.com api.asaas.com registry.npmjs.org github.com; do
             printf '%-22s ' "$destino"
