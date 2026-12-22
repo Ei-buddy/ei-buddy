@@ -25,6 +25,14 @@ export type RascunhoDaCobranca = UltimaCobranca & {
  */
 export const PREFIXO_DE_CARTAO = 'Cartao de '
 
+/** Copia de `nomeDoRecebivel` do contrato, pelo mesmo motivo. */
+export const nomeDoRecebivel = (description: string): string =>
+  description
+    .replace(/^Cartao de credito/u, 'Cartão de crédito')
+    .replace(/^Cartao de debito/u, 'Cartão de débito')
+    .replace(/^Recebimento em cash$/u, 'Recebimento em dinheiro')
+    .replace(/^Recebimento em pix$/u, 'Recebimento em Pix')
+
 /**
  * Da para cobrar este titulo do cliente? Parcela de cartao nao: ele ja pagou na
  * maquininha, e quem deve a loja e a operadora.

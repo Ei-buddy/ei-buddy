@@ -14,7 +14,7 @@ import {
   situacaoDoTitulo,
   type SituacaoVisual,
 } from '@/lib/financeiro-api'
-import { daParaCobrar, descreverUltimaCobranca } from '@/lib/cobranca-api'
+import { daParaCobrar, descreverUltimaCobranca, nomeDoRecebivel } from '@/lib/cobranca-api'
 import { ocorrenciaDe, type OcorrenciaDaSerie } from '@/lib/recorrencia'
 import type { StatusTitulo } from '@/lib/types'
 import { daysUntil, describeDueDate, formatCentavos, formatDate, formatMoney } from '@/lib/format'
@@ -90,7 +90,7 @@ function paraLinhaAReceber(c: ContaAReceber): Linha {
   return {
     id: c.id,
     contraparte: c.customerName ?? 'Cliente não identificado',
-    descricao: c.description,
+    descricao: nomeDoRecebivel(c.description),
     vencimento: c.dueDate,
     /* Bruto, e nao `netAmountCents`: e sobre o bruto que a baixa e conferida no
        servidor. Mostrar o liquido e cobrar o bruto daria um saldo que nao fecha

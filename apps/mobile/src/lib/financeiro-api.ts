@@ -8,6 +8,7 @@
 
 import { File, Paths } from 'expo-file-system'
 import { isAvailableAsync, shareAsync } from 'expo-sharing'
+import { nomeDoRecebivel } from '@na-regua/contracts'
 import { API_URL, chamarApi, type Resposta } from './api'
 import { daParaCobrar, descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
 import { ocorrenciaDe, type Frequencia, type OcorrenciaDaSerie } from './recorrencia'
@@ -207,7 +208,7 @@ export async function listarContasReceber(): Promise<Resposta<ListaDeTitulos>> {
     /* Venda sem identificar o cliente e caminho normal no balcao: o
        rotulo diz isso em vez de deixar a linha sem contraparte. */
     contraparte: rec.customerName ?? 'Cliente não identificado',
-    descricao: rec.description,
+    descricao: nomeDoRecebivel(rec.description),
     vencimento: rec.dueDate,
     valorCents: rec.amountCents,
     baixadoCents: rec.settledAmountCents,

@@ -10,6 +10,7 @@ import {
   semDuvida,
   type ParAutomatico,
 } from '@/lib/conciliacao-api'
+import { nomeDoRecebivel } from '@na-regua/contracts'
 import { formatDate, formatMoney } from '@/lib/format'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
@@ -122,7 +123,7 @@ export default function ConferenciaDoExtrato({
                   <Text style={estilos.rotulo}>Conta · vence {formatDate(s.entry.dueDate)}</Text>
                   <Text style={estilos.nome}>{s.entry.counterparty}</Text>
                   <Text style={estilos.apoio} numberOfLines={1}>
-                    {s.entry.description}
+                    {nomeDoRecebivel(s.entry.description)}
                   </Text>
                   <View style={estilos.selos}>
                     <Etiqueta

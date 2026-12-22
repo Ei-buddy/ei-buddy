@@ -9,6 +9,7 @@ import {
   semDuvida,
   type ParAutomatico,
 } from '@/lib/conciliacao-api'
+import { nomeDoRecebivel } from '@/lib/cobranca-api'
 import { formatDate, formatMoney } from '@/lib/format'
 import { Badge, Card, EmptyState } from '@/components/ui/UI'
 import { SkeletonLinhas } from '@/components/ui/Skeleton'
@@ -148,7 +149,7 @@ export default function ConferenciaDoExtrato({
                     <span className={styles.data}>vence {formatDate(s.entry.dueDate)}</span>
                     <strong>{s.entry.counterparty}</strong>
                     <span className={styles.contraparte}>
-                      {s.entry.description}
+                      {nomeDoRecebivel(s.entry.description)}
                       {s.expectedAmountCents === s.entry.amountCents
                         ? ''
                         : ` · ${formatMoney(emReais(s.entry.amountCents))} bruto`}
