@@ -14,21 +14,21 @@ sem o endereço e sem o corpo.
 
 ## Fronteiras
 
-|                       |                                                                              |
-| --------------------- | ---------------------------------------------------------------------------- |
-| **Implementa**        | `EmailSender` e `EmailTester`, declaradas por [`core`](../core/README.md)    |
-| **Depende de**        | `contracts`                                                                  |
-| **Proibido importar** | `core`, `db`, `domain` — regra `adapter-nao-importa-core`                    |
-| **Quem depende**      | a raiz de composição de `api` e `worker`                                     |
+|                       |                                                                           |
+| --------------------- | ------------------------------------------------------------------------- |
+| **Implementa**        | `EmailSender` e `EmailTester`, declaradas por [`core`](../core/README.md) |
+| **Depende de**        | `contracts`                                                               |
+| **Proibido importar** | `core`, `db`, `domain` — regra `adapter-nao-importa-core`                 |
+| **Quem depende**      | a raiz de composição de `api` e `worker`                                  |
 
 Morava em `apps/api`. Virou pacote quando o worker passou a mandar e-mail: um app
 não importa o outro.
 
 ## Dois jeitos de enviar
 
-| Função           | Quando o servidor recusa                     | Quem usa                                                 |
-| ---------------- | -------------------------------------------- | -------------------------------------------------------- |
-| `send`           | registra no log e **não** lança              | nova senha: um erro contaria quem tem conta (RF-120)     |
+| Função           | Quando o servidor recusa                     | Quem usa                                                     |
+| ---------------- | -------------------------------------------- | ------------------------------------------------------------ |
+| `send`           | registra no log e **não** lança              | nova senha: um erro contaria quem tem conta (RF-120)         |
 | `enviarOuFalhar` | registra no log e **lança** para quem chamou | chamado novo e mensalidade: só conta como enviado o que saiu |
 
 Em produção sem SMTP, `enviarOuFalhar` também lança: "só no log" é "não saiu".
