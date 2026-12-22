@@ -21,7 +21,7 @@ export { createAccount, deleteAccount, renameAccount } from './accounting/manage
 export type { ChartDeps } from './accounting/manage-accounts.js'
 export type {
   ChartOfAccountsRepository,
-  LancamentoClassificado,
+  TotalDaConta,
   NewAccount,
 } from './ports/chart-of-accounts.js'
 export type { AppErrorCode, FieldIssue } from './app-error.js'

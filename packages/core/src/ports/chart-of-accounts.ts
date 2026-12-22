@@ -16,20 +16,21 @@ export type NewAccount = {
 }
 
 /**
- * Um lancamento do periodo, ja com a conta que ele recebeu.
+ * O total de uma conta no periodo, e de quantos lancamentos ele vem.
+ *
+ * O total, e nao os lancamentos: um ano movimentado tem centenas de milhares, e o
+ * DRE os trazia todos do banco so para somar aqui (NR-297).
  *
  * `sale` e a venda lida na data dela: nao tem conta, e `accountName` traz um
  * CODIGO (`vendas`, `impostos`, `cmv`...) que `core` traduz em rotulo.
  */
-export type LancamentoClassificado = {
+export type TotalDaConta = {
   readonly entryKind: EntryKind | 'sale'
-  readonly entryId: string
   readonly accountId: string | null
   readonly accountName: string
   readonly accountType: AccountType
   readonly amountCents: number
-  /** Data que define o periodo: competencia, nao caixa. */
-  readonly occurredOn: string
+  readonly entryCount: number
 }
 
 export type ChartOfAccountsRepository = {
@@ -89,10 +90,6 @@ export type ChartOfAccountsRepository = {
     createdAt: Date,
   ): Promise<number>
 
-  /** Lancamentos do periodo, por competencia — RF-085, RF-086. */
-  entriesBetween(
-    companyId: CompanyId,
-    from: string,
-    to: string,
-  ): Promise<readonly LancamentoClassificado[]>
+  /** O total de cada conta no periodo, por competencia (e nao caixa) — RF-085, RF-086. */
+  totalsBetween(companyId: CompanyId, from: string, to: string): Promise<readonly TotalDaConta[]>
 }

@@ -1,7 +1,12 @@
 import type { AmbienteFiscal, PaymentMethod } from '@na-regua/contracts'
 import type { FiltroDoHistorico, SaleHistoryRepository, VendaDoHistorico } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
-import { impostoComNota, liquidoComNota } from './imposto-da-venda.js'
+import {
+  impostoComNota,
+  liquidoComNota,
+  semDevolucao,
+  vendasComImposto,
+} from './imposto-da-venda.js'
 import { withTenant } from './tenant.js'
 
 /**
@@ -53,13 +58,16 @@ type LinhaVenda = {
   invoice_number: number | null
   invoice_access_key: string | null
   invoice_environment: AmbienteFiscal | null
-  total_geral?: string
-  resumo_contagem?: string
-  resumo_bruto?: string
-  resumo_liquido?: string
-  resumo_tarifa?: string
-  resumo_desconto?: string
-  resumo_imposto?: string
+}
+
+type LinhaResumo = {
+  total_geral: string
+  resumo_contagem: string
+  resumo_bruto: string
+  resumo_liquido: string
+  resumo_tarifa: string
+  resumo_desconto: string
+  resumo_imposto: string
 }
 
 const paraVenda = (l: LinhaVenda): VendaDoHistorico => ({
@@ -104,22 +112,7 @@ const paraVenda = (l: LinhaVenda): VendaDoHistorico => ({
  * cancelada nao aconteceu e a devolvida inteira voltou. As duas continuam na
  * LISTA, porque o lojista precisa ver o que cancelou ou recebeu de volta.
  */
-const conta = (tx: TransactionSql) => tx`s.status NOT IN ('cancelled', 'returned')`
-
-/**
- * O liquido sem a parte devolvida, na mesma proporcao do bruto, e com o
- * imposto so quando ha nota — o mesmo calculo do relatorio de faturamento,
- * para o topo do historico e o painel fecharem com ele.
- */
-/* Desconto e imposto na proporcao do que NAO foi devolvido — como o liquido. */
-const descontoSemDevolucao = (tx: TransactionSql) =>
-  tx`(s.discount_cents - COALESCE(ROUND(s.discount_cents * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
-
-const impostoSemDevolucao = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
-  tx`(${impostoComNota(tx, ambiente)} - COALESCE(ROUND(${impostoComNota(tx, ambiente)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
-
-const liquidoSemDevolucao = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
-  tx`(${liquidoComNota(tx, ambiente)} - COALESCE(ROUND(${liquidoComNota(tx, ambiente)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
+const conta = (tx: TransactionSql) => tx`v.status NOT IN ('cancelled', 'returned')`
 
 export function createSaleHistoryRepository(
   sql: Sql,
@@ -175,83 +168,106 @@ export function createSaleHistoryRepository(
       ON nf.sale_id = s.id AND nf.status <> 'cancelled' AND nf.environment = ${ambiente}
   `
 
+  /** O que a pessoa pediu para ver. A lista e o resumo filtram igual, por aqui. */
+  const recorte = (tx: TransactionSql, filtro: FiltroDoHistorico) => tx`
+    WHERE TRUE
+    ${
+      filtro.from === undefined
+        ? tx``
+        : tx`AND s.created_at >= (${filtro.from}::date)::timestamp AT TIME ZONE ${timeZone}`
+    }
+    ${
+      filtro.to === undefined
+        ? tx``
+        : tx`AND s.created_at < (${filtro.to}::date + 1)::timestamp AT TIME ZONE ${timeZone}`
+    }
+    ${
+      filtro.termo === undefined
+        ? tx``
+        : tx`AND (
+              s.customer_id IN (
+                SELECT id FROM customers WHERE name ILIKE ${'%' + filtro.termo + '%'}
+              )
+              OR s.number::text = ${filtro.termo}
+              OR s.id IN (
+                SELECT sale_id FROM sale_items WHERE description ILIKE ${'%' + filtro.termo + '%'}
+              )
+            )`
+    }
+    ${filtro.customerId === undefined ? tx`` : tx`AND s.customer_id = ${filtro.customerId}`}
+  `
+
   return {
     /**
-     * A pagina, o total e o RESUMO, tudo na mesma varredura.
+     * A pagina, e o resumo do periodo inteiro — numa consulta so (NR-297).
      *
-     * As janelas (`OVER ()`) sao calculadas sobre o conjunto filtrado ANTES do
-     * `LIMIT` — a mesma propriedade que faz `count(*) OVER ()` devolver 340
-     * numa pagina de 20. E o que permite o topo da tela falar do periodo
-     * inteiro enquanto a lista mostra vinte linhas.
+     * O resumo era janela (`OVER ()`) sobre as linhas ja com os filhos. Janela le o
+     * conjunto TODO antes do `LIMIT`: para mostrar as quatro ultimas vendas na tela
+     * inicial, uma loja com 100 mil montava o JSON dos itens das 100 mil, e
+     * esperava dois segundos.
      *
-     * `FILTER` tira a venda cancelada de todos os totais: ela nao aconteceu, e
-     * soma-la faria o faturamento contar dinheiro que voltou. Ela continua
-     * APARECENDO na lista, porque o lojista precisa ver que cancelou.
+     * Agora o recorte e lido uma vez, so com as colunas da conta; o resumo soma
+     * sobre ele e a pagina busca os filhos das vinte linhas que vao para a tela. O
+     * `FILTER` tira a cancelada e a devolvida dos totais; as duas continuam
+     * APARECENDO na lista, porque o lojista precisa ver o que cancelou.
+     *
+     * O resumo e o lado esquerdo do `LEFT JOIN`: pagina alem do fim vem vazia e
+     * ainda assim diz o total. Antes ela dizia zero.
      */
-    list: async (companyId, filtro: FiltroDoHistorico) => {
-      const linhas = await withTenant(
-        sql,
-        companyId,
-        (tx) => tx<LinhaVenda[]>`
-          SELECT ${colunas(tx)},
-                 count(*) OVER () AS total_geral,
-                 count(*) FILTER (WHERE ${conta(tx)}) OVER ()
-                   AS resumo_contagem,
-                 COALESCE(SUM(s.gross_amount_cents - s.returned_amount_cents)
-                   FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_bruto,
-                 COALESCE(SUM(${liquidoSemDevolucao(tx, ambiente)})
-                   FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_liquido,
-                 COALESCE(SUM(s.card_fee_amount_cents)
-                   FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_tarifa,
-                 COALESCE(SUM(${descontoSemDevolucao(tx)})
-                   FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_desconto,
-                 COALESCE(SUM(${impostoSemDevolucao(tx, ambiente)})
-                   FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_imposto
-          FROM sales s
+    list: async (companyId, filtro: FiltroDoHistorico) =>
+      withTenant(sql, companyId, async (tx) => {
+        const linhas = await tx<(LinhaResumo & (LinhaVenda | { id: null }))[]>`
+          WITH recorte AS MATERIALIZED (
+            SELECT s.id, s.number, s.created_at, s.status, s.gross_amount_cents,
+                   s.discount_cents, s.tax_amount_cents, s.card_fee_amount_cents,
+                   s.net_amount_cents, s.returned_amount_cents
+            FROM sales s
+            ${recorte(tx, filtro)}
+          ),
+          ${vendasComImposto(tx, ambiente)},
+          resumo AS (
+            SELECT count(*) AS total_geral,
+                   count(*) FILTER (WHERE ${conta(tx)}) AS resumo_contagem,
+                   COALESCE(SUM(v.gross_amount_cents - v.returned_amount_cents)
+                     FILTER (WHERE ${conta(tx)}), 0) AS resumo_bruto,
+                   COALESCE(SUM(${semDevolucao(tx, tx`v.liquido_cents`)})
+                     FILTER (WHERE ${conta(tx)}), 0) AS resumo_liquido,
+                   COALESCE(SUM(v.card_fee_amount_cents)
+                     FILTER (WHERE ${conta(tx)}), 0) AS resumo_tarifa,
+                   COALESCE(SUM(${semDevolucao(tx, tx`v.discount_cents`)})
+                     FILTER (WHERE ${conta(tx)}), 0) AS resumo_desconto,
+                   COALESCE(SUM(${semDevolucao(tx, tx`v.imposto_cents`)})
+                     FILTER (WHERE ${conta(tx)}), 0) AS resumo_imposto
+            FROM vendas v
+          ),
+          pagina AS (
+            SELECT s.* FROM (
+              SELECT id FROM recorte
+              ORDER BY created_at DESC, number DESC
+              LIMIT ${filtro.limite} OFFSET ${filtro.offset}
+            ) p JOIN sales s ON s.id = p.id
+          )
+          SELECT r.*, ${colunas(tx)}
+          FROM resumo r
+          LEFT JOIN pagina s ON true
           ${filhos(tx)}
-          WHERE TRUE
-          ${
-            filtro.from === undefined
-              ? tx``
-              : tx`AND s.created_at >= (${filtro.from}::date)::timestamp AT TIME ZONE ${timeZone}`
-          }
-          ${
-            filtro.to === undefined
-              ? tx``
-              : tx`AND s.created_at < (${filtro.to}::date + 1)::timestamp AT TIME ZONE ${timeZone}`
-          }
-          ${
-            filtro.termo === undefined
-              ? tx``
-              : tx`AND (
-                    c.name ILIKE ${'%' + filtro.termo + '%'}
-                    OR s.number::text = ${filtro.termo}
-                    OR EXISTS (
-                      SELECT 1 FROM sale_items si2
-                      WHERE si2.sale_id = s.id
-                        AND si2.description ILIKE ${'%' + filtro.termo + '%'}
-                    )
-                  )`
-          }
-          ${filtro.customerId === undefined ? tx`` : tx`AND s.customer_id = ${filtro.customerId}`}
           ORDER BY s.created_at DESC, s.number DESC
-          LIMIT ${filtro.limite} OFFSET ${filtro.offset}
-        `,
-      )
+        `
+        const resumo = linhas[0]
 
-      return {
-        vendas: linhas.map(paraVenda),
-        total: numero(linhas[0]?.total_geral ?? 0),
-        resumo: {
-          salesCount: numero(linhas[0]?.resumo_contagem ?? 0),
-          grossCents: numero(linhas[0]?.resumo_bruto ?? 0),
-          netCents: numero(linhas[0]?.resumo_liquido ?? 0),
-          cardFeeCents: numero(linhas[0]?.resumo_tarifa ?? 0),
-          discountCents: numero(linhas[0]?.resumo_desconto ?? 0),
-          taxCents: numero(linhas[0]?.resumo_imposto ?? 0),
-        },
-      }
-    },
+        return {
+          vendas: linhas.filter((l): l is LinhaResumo & LinhaVenda => l.id !== null).map(paraVenda),
+          total: numero(resumo?.total_geral ?? 0),
+          resumo: {
+            salesCount: numero(resumo?.resumo_contagem ?? 0),
+            grossCents: numero(resumo?.resumo_bruto ?? 0),
+            netCents: numero(resumo?.resumo_liquido ?? 0),
+            cardFeeCents: numero(resumo?.resumo_tarifa ?? 0),
+            discountCents: numero(resumo?.resumo_desconto ?? 0),
+            taxCents: numero(resumo?.resumo_imposto ?? 0),
+          },
+        }
+      }),
 
     findById: async (companyId, saleId) => {
       const [linha] = await withTenant(
