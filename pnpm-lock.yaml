@@ -404,9 +404,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@na-regua/env':
+        specifier: workspace:*
+        version: link:../env
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

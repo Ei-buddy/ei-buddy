@@ -202,6 +202,13 @@ A conversa da lojista com o Buddy (`conversa-pelo-whatsapp.test.ts`) usa o
 modelo dublê; webhook, adapter, agente e Postgres são os de verdade. As falhas da
 Meta (duplicata, atraso, recusa, queda) estão em `whatsapp-com-falhas.test.ts`.
 
+## Evals do Buddy
+
+Medem se o modelo real acerta, em `packages/agent/eval/cases/`. Custam dinheiro e só
+rodam quando alguém manda: `pnpm --filter @na-regua/agent eval` mostra a estimativa, e
+`--run` roda. O `pnpm test` cobre só o executor, com o modelo dublê e a rede bloqueada.
+Como rodar e escrever um caso: [`packages/agent`](../../packages/agent/README.md#testes-e-avaliação-spec-013).
+
 ## O que não testar
 
 | Não teste                            | Por quê                                |

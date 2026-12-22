@@ -64,3 +64,4 @@ playwright-report/
 
 # Transcrições da avaliação do Buddy com modelo real (anexar ao PR, não versionar)
 packages/agent/eval/.transcricoes/
+packages/agent/eval/.relatorios/

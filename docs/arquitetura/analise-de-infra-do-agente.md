@@ -256,7 +256,7 @@ Ler a tabela assim: **ficar no `gpt-6-luna` é o que faz o teto ser
 plausível**. Subir para `gpt-5.4-mini` por qualidade de português só fecha a
 conta se a mensalidade for alta ou se o uso real for bem menor que 40
 turnos/dia. A troca continua sendo a string `AGENT_MODEL` mais a avaliação
-`pnpm --filter @na-regua/agent eval` — não é migração de infra.
+`pnpm --filter @na-regua/agent eval --run` — não é migração de infra.
 
 O teto por loja (`AGENT_MONTHLY_BUDGET_USD_CENTS`, em centavos de dólar) soma o
 custo gravado em `ai_turns`, com os preços desta página em `MODEL_PRICES`, de
