@@ -179,3 +179,28 @@ export async function responderChamado(
 
   return r.ok ? { ok: true, dados: paraChamado(r.dados) } : r
 }
+
+/* -------------------------------------------------------------------------- */
+/* Encerrar a conta — NR-288                                                  */
+/* -------------------------------------------------------------------------- */
+
+/** O assunto que identifica o pedido, para nao abrir dois. */
+const ASSUNTO_DO_ENCERRAMENTO = 'Encerrar a conta da loja'
+
+/**
+ * O pedido de encerramento que ainda nao foi concluido, se houver.
+ *
+ * O pedido e um chamado: ele tem protocolo, a equipe responde na conversa, e
+ * loja com a assinatura restrita tambem consegue abrir (RF-117).
+ */
+export const pedidoDeEncerramento = (chamados: readonly Chamado[]): Chamado | undefined =>
+  chamados.find((c) => c.assunto === ASSUNTO_DO_ENCERRAMENTO && c.status !== 'closed')
+
+export const pedirEncerramento = (): Promise<Resultado<Chamado>> =>
+  abrirChamado({
+    assunto: ASSUNTO_DO_ENCERRAMENTO,
+    categoria: 'cadastro',
+    descricao:
+      'Quero encerrar a conta desta loja e apagar os dados dela. Pedido feito pelo site, em Privacidade e Termos.',
+    anexo: null,
+  })
