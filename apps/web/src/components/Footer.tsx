@@ -48,6 +48,9 @@ export default function Footer() {
           <a href="/politica-de-cookies" target="_blank" rel="noreferrer noopener">
             Cookies
           </a>
+          <a href="/encerrar-conta" target="_blank" rel="noreferrer noopener">
+            Encerrar a conta
+          </a>
         </div>
       </div>
     </footer>
