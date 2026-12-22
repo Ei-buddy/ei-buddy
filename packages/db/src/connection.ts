@@ -16,6 +16,31 @@ export type DatabaseHealth = {
   error?: string
 }
 
+/**
+ * O que toda conexao da aplicacao pede ao Postgres.
+ *
+ * **`plan_cache_mode` — NR-314.** O Postgres guarda o plano da consulta preparada
+ * e o reaproveita na conexao. Com RLS, o texto da consulta e o mesmo para todas
+ * as lojas, entao o plano feito para uma loja de 17 vendas atendia a de 100 mil:
+ * o historico ia de 0,35 s para mais de SEIS MINUTOS, e dez pedidos assim
+ * ocupavam as dez conexoes e paravam a api para todo mundo. Planejar a cada vez,
+ * com a loja que esta pedindo, custa de um a tres milissegundos.
+ *
+ * **`statement_timeout`.** A rede embaixo disso: nenhuma tela espera meio
+ * minuto, entao consulta que passa disso so prende a conexao. A migration tem a
+ * conexao dela e nao tem este limite.
+ *
+ * **`jit` — NR-297.** O compilador se paga em consulta que roda por minutos; aqui
+ * toda consulta e curta, e ele ligava por causa da ESTIMATIVA: o recorte de 100
+ * mil vendas parecia ter 50 milhoes de linhas, e a compilacao demorava mais que a
+ * consulta (1,1 s contra 0,35 s).
+ */
+export const CONFIGURACAO_DA_CONEXAO = {
+  jit: 'off',
+  plan_cache_mode: 'force_custom_plan',
+  statement_timeout: 30_000,
+}
+
 let client: postgres.Sql | undefined
 
 /** Cliente compartilhado. Criado na raiz de composicao, nunca dentro de um caso de uso. */
@@ -26,13 +51,7 @@ export function getClient(connectionString = process.env.DATABASE_URL): postgres
   client ??= postgres(connectionString, {
     max: 10,
     onnotice: () => {},
-    /*
-     * Sem o compilador JIT do Postgres (NR-297). Ele se paga em consulta que
-     * roda por minutos; aqui toda consulta e curta, e ele ligava por causa da
-     * ESTIMATIVA: o recorte de 100 mil vendas parecia ter 50 milhoes de linhas,
-     * e a compilacao demorava mais que a consulta (1,1 s contra 0,35 s).
-     */
-    connection: { jit: 'off' },
+    connection: CONFIGURACAO_DA_CONEXAO,
   })
   return client
 }

@@ -248,15 +248,9 @@ export function createChartOfAccountsRepository(
         companyId,
         (tx) => tx<LinhaTotal[]>`
           WITH ${vendasDoPeriodo(tx, ambiente, timeZone, from, to)},
-          devolvido AS (
-            SELECT i.sale_id, SUM(i.returned_quantity * i.cost_price_cents) AS custo
-            FROM sale_items i
-            JOIN recorte r ON r.id = i.sale_id
-            WHERE i.returned_quantity > 0
-            GROUP BY i.sale_id
-          ),
-          /* O que cada venda vale em cada linha do DRE. */
-          partes AS (
+          /* O que cada venda vale em cada linha do DRE. MATERIALIZED porque cada
+             coluna e somada e contada: sem isso a conta se faria duas vezes. */
+          partes AS MATERIALIZED (
             SELECT v.gross_amount_cents AS vendas,
                    v.discount_cents AS descontos,
                    v.returned_amount_cents AS devolucoes,
@@ -264,10 +258,21 @@ export function createChartOfAccountsRepository(
                       que a nota de cada uma tem. */
                    ROUND(v.imposto_cents * (v.gross_amount_cents - v.returned_amount_cents)::numeric
                          / NULLIF(v.gross_amount_cents, 0))::bigint AS impostos,
-                   v.cost_amount_cents - COALESCE(d.custo, 0) AS cmv,
+                   /* EXISTS, e nao juntar com a lista das devolvidas: juntar
+                      so e rapido quando a estimativa acerta (NR-314). */
+                   v.cost_amount_cents - CASE
+                     WHEN EXISTS (
+                       SELECT 1 FROM sale_items i
+                       WHERE i.sale_id = v.id AND i.returned_quantity > 0
+                     ) THEN (
+                       SELECT SUM(i.returned_quantity * i.cost_price_cents)
+                       FROM sale_items i
+                       WHERE i.sale_id = v.id AND i.returned_quantity > 0
+                     )
+                     ELSE 0
+                   END AS cmv,
                    v.card_fee_amount_cents AS tarifas
             FROM vendas v
-            LEFT JOIN devolvido d ON d.sale_id = v.id
           )
           SELECT 'payable'::text AS entry_kind,
                  p.account_id,
