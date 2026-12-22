@@ -64,7 +64,7 @@ export default function CelularDoCanal() {
 
   return (
     <Card title="Seu celular no WhatsApp">
-      <p className={styles.conexoesNota}>
+      <p className={styles.celularNota}>
         É o número que opera a loja pelo WhatsApp e com que você entra por telefone.{' '}
         {atual === undefined
           ? 'Carregando...'

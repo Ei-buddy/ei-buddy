@@ -21,6 +21,7 @@ import AvisoDeHomologacao from './AvisoDeHomologacao'
 import EmitirNfce from './EmitirNfce'
 import NfseDaVenda from './NfseDaVenda'
 import styles from './vendas.module.css'
+import { quantos } from '@/lib/plural'
 
 export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
   const router = useRouter()
@@ -99,7 +100,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     setEstornando(false)
     setStatus('cancelled')
     setToast({
-      msg: `Venda estornada. ${totalItens} item(ns) devolvido(s) ao estoque.`,
+      msg: `Venda estornada. ${quantos(totalItens, 'item devolvido', 'itens devolvidos')} ao estoque.`,
       tone: 'success',
     })
   }
@@ -238,7 +239,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
                   {i.devolvido > 0 ? (
                     <>
                       {' '}
-                      <Badge tone="warning">{i.devolvido} devolvido(s)</Badge>
+                      <Badge tone="warning">{quantos(i.devolvido, 'devolvido')}</Badge>
                     </>
                   ) : null}
                 </span>

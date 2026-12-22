@@ -27,7 +27,7 @@ export default function Hero() {
       <KineticGridBackground tema="claro" />
 
       <div className={`container ${styles.grid}`}>
-        <div className={styles.copy}>
+        <div>
           <span className={styles.badge}>
             <IconBolt size={15} />
             Gestão para pequenos e médios negócios

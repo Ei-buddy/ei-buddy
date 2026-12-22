@@ -12,6 +12,7 @@ import { OPCOES_VALOR, ROTULO_DIFICULDADE, ROTULO_SISTEMA, ROTULO_VALOR } from '
 import { Badge, Card, EmptyState, Input, PageHeader, Stat } from '@/components/ui/UI'
 import { DailyColumnChart, RankedBarList } from './ListaVipCharts'
 import styles from './lista-vip.module.css'
+import { quantos } from '@/lib/plural'
 
 const TAMANHO_DA_PAGINA = 100
 
@@ -217,7 +218,7 @@ export default function AdminListaVipView() {
               Anterior
             </button>
             <span className={styles.paginacaoInfo}>
-              Página {paginaAtual} de {ultimaPagina} · {pagina.total} resposta(s)
+              Página {paginaAtual} de {ultimaPagina} · {quantos(pagina.total, 'resposta')}
             </span>
             <button
               type="button"

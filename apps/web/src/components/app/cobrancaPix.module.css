@@ -171,7 +171,7 @@
   padding: 13px;
   border-radius: var(--radius-sm);
   background: var(--brand-accent-soft);
-  color: var(--brand-accent-dark);
+  color: var(--brand-accent-text);
   font-size: 14px;
   font-weight: 500;
 }

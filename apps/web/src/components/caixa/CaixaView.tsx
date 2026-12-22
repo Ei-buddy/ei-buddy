@@ -17,6 +17,7 @@ import { Card, EmptyState, Field, FormGrid, Input, PageHeader, Stat } from '@/co
 import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import styles from './caixa.module.css'
+import { quantos } from '@/lib/plural'
 
 const quando = (iso: string) =>
   new Date(iso)
@@ -227,7 +228,7 @@ function CaixaAberto({
         <Stat
           label="Vendas em dinheiro"
           value={formatCentavos(dinheiro)}
-          hint={`${caixa.salesCount} venda(s) no caixa, todas as formas`}
+          hint={`${quantos(caixa.salesCount, 'venda')} no caixa, todas as formas`}
         />
         <Stat
           label="Sangria / suprimento"

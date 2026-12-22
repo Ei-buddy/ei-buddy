@@ -16,6 +16,9 @@ import { motivoDoErro } from '@na-regua/contracts'
  * depois da primeira vez.
  */
 
+/** Quanto esperar pelo provedor. A nota de servico espera por esta lista. */
+const TEMPO_LIMITE_MS = 8000
+
 const BASE_URL = 'https://brasilapi.com.br/api/ibge/municipios/v1'
 
 type Municipio = { nome?: string; codigo_ibge?: string | number }
@@ -44,7 +47,10 @@ export function createBrasilApiIbgeLookup(
     const url = `${BASE_URL}/${encodeURIComponent(uf)}?providers=dados-abertos-br,gov,wikipedia`
     let resposta: Response
     try {
-      resposta = await buscar(url, { headers: { 'user-agent': USER_AGENT } })
+      resposta = await buscar(url, {
+        headers: { 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
+      })
     } catch (erro) {
       throw new ErroDeIntegracao(`a lista de municipios nao respondeu: ${motivoDoErro(erro)}`, {
         provedor: 'brasilapi',

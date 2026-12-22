@@ -240,16 +240,18 @@ function Faturamento({ dados }: { dados: Faturamento }) {
           {dados.months.map((m) => (
             <tr key={m.month} className={m.salesCount === 0 ? styles.mesParado : undefined}>
               <th scope="row">{rotuloDoMes(m.month)}</th>
-              <td>{m.salesCount}</td>
-              <td>
+              <td data-rotulo="Vendas">{m.salesCount}</td>
+              <td data-rotulo="Ticket médio (líq.)">
                 {/*
                  * Nulo, e nao zero: "ticket medio R$ 0,00" diria que houve
                  * venda de valor nenhum. O travessao diz que nao houve venda.
                  */}
                 {m.averageTicketCents === null ? '—' : formatMoney(emReais(m.averageTicketCents))}
               </td>
-              <td className={styles.valor}>{formatMoney(emReais(m.grossCents))}</td>
-              <td className={styles.valor}>
+              <td className={styles.valor} data-rotulo="Bruto">
+                {formatMoney(emReais(m.grossCents))}
+              </td>
+              <td className={`${styles.valor} ${styles.liquido}`}>
                 <span className={styles.barraCaixa} aria-hidden="true">
                   <span
                     className={styles.barra}

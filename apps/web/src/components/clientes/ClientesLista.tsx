@@ -12,7 +12,7 @@ import {
   resumoDeClientes,
   type ResumoDeClientes,
 } from '@/lib/clientes-api'
-import { isValidCNPJ, isValidCPF } from '@/lib/validation'
+import { isValidCNPJ, isValidCPF, documentoFormatado, telefoneFormatado } from '@/lib/validation'
 import { formatDate, formatMoney } from '@/lib/format'
 import { Badge, Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
 import { SkeletonLinhas } from '@/components/ui/Skeleton'
@@ -365,7 +365,9 @@ export default function ClientesLista() {
                         {c.titulos} {c.titulos === 1 ? 'conta vencida' : 'contas vencidas'}
                       </span>
                     </span>
-                    <span className={styles.itemContato}>{c.celular ?? 'sem telefone'}</span>
+                    <span className={styles.itemContato}>
+                      {telefoneFormatado(c.celular) || 'sem telefone'}
+                    </span>
                     <span className={styles.itemUltima}>
                       Vencido desde {formatDate(c.venceuEm)}
                     </span>
@@ -438,12 +440,14 @@ export default function ClientesLista() {
 
                     <span className={styles.itemPrincipal}>
                       <strong>{cliente.nome}</strong>
-                      <span>{cliente.documento ?? 'sem documento'}</span>
+                      <span>{documentoFormatado(cliente.documento) || 'sem documento'}</span>
                     </span>
 
                     {/* A api guarda o telefone inteiro num campo so — nao ha
                         DDD separado em `customers`. */}
-                    <span className={styles.itemContato}>{cliente.celular ?? 'sem telefone'}</span>
+                    <span className={styles.itemContato}>
+                      {telefoneFormatado(cliente.celular) || 'sem telefone'}
+                    </span>
 
                     <span className={styles.itemUltima}>
                       {cliente.ultimaCompra

@@ -19,6 +19,7 @@ import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 
 /**
  * As folhas do PDV no celular: escolher cliente, achar produto pelo nome e
@@ -152,7 +153,7 @@ export function SeletorCliente({
   const { termo, setTermo, itens, carregando, erro } = useBusca(buscarClientes)
 
   return (
-    <Folha titulo="Cliente da venda" onFechar={onFechar} rolar={false}>
+    <Folha titulo="Escolher cliente" onFechar={onFechar} rolar={false}>
       <CaixaDeBusca valor={termo} onChange={setTermo} placeholder="Nome, CPF/CNPJ ou celular" />
       <FlatList
         data={carregando ? [] : itens}
@@ -171,7 +172,11 @@ export function SeletorCliente({
               <Text style={estilos.linhaNome} numberOfLines={1}>
                 {item.nome}
               </Text>
-              <Text style={estilos.apoio}>{item.documento ?? item.celular ?? 'sem documento'}</Text>
+              <Text style={estilos.apoio}>
+                {documentoFormatado(item.documento) ||
+                  telefoneFormatado(item.celular) ||
+                  'sem documento'}
+              </Text>
             </View>
             {item.saldoFiado > 0 ? (
               <Text style={estilos.linhaAlerta}>deve {formatMoney(item.saldoFiado)}</Text>

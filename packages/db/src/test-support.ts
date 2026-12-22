@@ -1,4 +1,5 @@
 import postgres, { type Sql } from 'postgres'
+import { CONFIGURACAO_DA_CONEXAO } from './connection.js'
 
 /**
  * Apoio para os testes de isolamento. NAO e exportado pelo `index.ts`.
@@ -49,6 +50,8 @@ export type ConexaoDeAplicacao = {
 export async function conectarComoAplicacao(
   adminSql: Sql,
   adminUrl: string,
+  /** O que muda do que a aplicacao usa. Por padrao, nada: testa-se o que vai ao ar. */
+  ajustes: { max?: number; connection?: Record<string, string | number> } = {},
 ): Promise<ConexaoDeAplicacao> {
   try {
     /*
@@ -118,7 +121,11 @@ export async function conectarComoAplicacao(
   url.username = PAPEL_DE_TESTE
   url.password = SENHA_DE_TESTE
 
-  const sql = postgres(url.toString(), { max: 6, onnotice: () => {} })
+  const sql = postgres(url.toString(), {
+    max: ajustes.max ?? 6,
+    onnotice: () => {},
+    connection: { ...CONFIGURACAO_DA_CONEXAO, ...ajustes.connection },
+  })
 
   /* Confere que o papel realmente nao escapa — senao a suite volta a medir o
      vazio, agora com um nome que sugere o contrario. */

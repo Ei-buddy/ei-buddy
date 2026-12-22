@@ -70,6 +70,17 @@ describe('pendencias de UM cliente — RF-072', () => {
 })
 
 describe('agrupar por vencimento — RF-064, RF-066', () => {
+  it('com porGrupo corta os titulos, e nunca a contagem nem o total — NR-298', async () => {
+    const receivables = new InMemoryReceivables()
+    receivables.adicionar('emp-1', { dueDate: '2026-08-10' })
+    receivables.adicionar('emp-1', { dueDate: '2026-08-11' })
+
+    const r = await listReceivables({ receivables }, contexto(), { porGrupo: 0 })
+
+    expect(r).toMatchObject({ temVencidas: true, totalCents: 20_000, quitadas: [] })
+    expect(doGrupo(r, 'overdue')).toMatchObject({ count: 2, receivables: [] })
+  })
+
   it('separa vencido, hoje e futuro', async () => {
     const receivables = new InMemoryReceivables()
     receivables.adicionar('emp-1', { dueDate: '2026-09-01', description: 'Atrasado' })

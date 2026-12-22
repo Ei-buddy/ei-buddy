@@ -20,6 +20,7 @@ import { formatMoney } from '@/lib/format'
 import { centavosDoTexto } from '@/lib/valor'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 const reais = (cents: number) => formatMoney(cents / 100)
 const quando = (iso: string) =>
@@ -184,7 +185,7 @@ function Aberto({ caixa, aoMudar }: { caixa: ResumoDoCaixa; aoMudar: () => Promi
       <Cartao titulo="Agora">
         <Linha rotulo="Troco inicial" valor={reais(caixa.session.openingCents)} />
         <Linha
-          rotulo={`Vendas em dinheiro (${caixa.salesCount} venda(s), todas as formas)`}
+          rotulo={`Vendas em dinheiro (${quantos(caixa.salesCount, 'venda')}, todas as formas)`}
           valor={reais(dinheiro)}
         />
         <Linha rotulo="Suprimentos" valor={`+${reais(caixa.depositsCents)}`} />

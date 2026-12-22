@@ -1,10 +1,16 @@
 import { useEffect } from 'react'
-import { useRouter } from 'expo-router'
+import { useRouter, type ErrorBoundaryProps } from 'expo-router'
 import { Drawer } from 'expo-router/drawer'
+import ErroDaTela from '@/components/ErroDaTela'
 import MenuLateral from '@/components/MenuLateral'
 import Tutorial from '@/components/Tutorial'
 import { quandoExpirar } from '@/lib/session'
 import { cores } from '@/theme/tokens'
+
+/** Uma tela que quebra nao derruba o app: da para voltar ao inicio — NR-309. */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <ErroDaTela {...props} comVolta />
+}
 
 /**
  * Navegacao do app: gaveta lateral com os grupos retrateis.

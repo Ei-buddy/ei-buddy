@@ -11,8 +11,8 @@ import {
   type Orcamento,
 } from '@/lib/orcamentos-api'
 import { diaLocal, formatCentavos } from '@/lib/format'
-import { centavosDoTexto } from '@/lib/valor'
-import { maskDocumento } from '@/lib/validation'
+import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 import { Card, Field, FormGrid, Input, LegendaObrigatorio, Textarea } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
 import styles from './orcamentos.module.css'
@@ -159,9 +159,9 @@ export default function OrcamentoForm({
     setLinhas((atual) => atual.map((l) => (l.produtoId === id ? { ...l, [campo]: valor } : l)))
 
   const subtotal = linhas.reduce((soma, l) => {
-    const q = Number.parseInt(l.quantidade, 10)
+    const q = inteiroDoTexto(l.quantidade) ?? 0
     const c = centavosDoTexto(l.preco)
-    return soma + (Number.isFinite(q) && q > 0 && c !== null ? q * c : 0)
+    return soma + (q > 0 && c !== null ? q * c : 0)
   }, 0)
   const descontoCents = desconto.trim() === '' ? 0 : (centavosDoTexto(desconto) ?? 0)
 
@@ -174,9 +174,9 @@ export default function OrcamentoForm({
     if (linhas.length === 0) return aoErrar('Inclua pelo menos um produto.')
     const itens = []
     for (const l of linhas) {
-      const quantity = Number.parseInt(l.quantidade, 10)
+      const quantity = inteiroDoTexto(l.quantidade)
       const unitPriceCents = centavosDoTexto(l.preco)
-      if (!Number.isFinite(quantity) || quantity < 1) {
+      if (quantity === null || quantity < 1) {
         return aoErrar(`Quantidade inválida em "${l.descricao}".`)
       }
       if (unitPriceCents === null || unitPriceCents < 0) {
@@ -282,12 +282,9 @@ export default function OrcamentoForm({
                   >
                     <span>{c.nome}</span>
                     <small>
-                      {c.documento
-                        ? maskDocumento(
-                            c.documento,
-                            c.documento.length > 11 ? 'juridica' : 'fisica',
-                          )
-                        : (c.celular ?? 'sem documento')}
+                      {documentoFormatado(c.documento) ||
+                        telefoneFormatado(c.celular) ||
+                        'sem documento'}
                     </small>
                   </button>
                 </li>

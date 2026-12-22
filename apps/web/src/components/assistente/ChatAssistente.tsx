@@ -149,7 +149,13 @@ export default function ChatAssistente() {
 
       <div className={styles.chat}>
         {/* ============ Conversa ============ */}
-        <div className={styles.conversa} ref={conversaRef}>
+        <div
+          className={styles.conversa}
+          ref={conversaRef}
+          role="log"
+          aria-label="Conversa com o assistente"
+          tabIndex={0}
+        >
           {conversaVazia ? (
             <div className={styles.boasVindas}>
               {/* A orb no lugar do icone: e o momento em que ela cabe — uma

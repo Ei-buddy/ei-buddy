@@ -61,7 +61,10 @@ export type SubscriptionRepository = {
    */
   providerSubscriptionIdOf(companyId: string): Promise<string | null>
 
-  /** Grava o plano escolhido e a recorrencia criada no provedor — NR-063. */
+  /**
+   * Grava o plano escolhido e a recorrencia criada no provedor — NR-063. Desfaz o
+   * cancelamento pedido, se havia um: escolher um plano e voltar atras.
+   */
   linkToProvider(entry: {
     readonly companyId: string
     readonly planCode: string
@@ -86,6 +89,29 @@ export type SubscriptionRepository = {
   setNextDueDate(entry: {
     readonly companyId: string
     readonly nextDueDate: string
+    readonly updatedAt: Date
+  }): Promise<void>
+
+  /**
+   * Grava o pedido de cancelamento, ou o desfaz — NR-305.
+   *
+   * `cancelledAt` e quando a loja pediu; `endsAt` e o ultimo dia ja pago. Com os
+   * dois, a loja continua no estado em que estava ate `endsAt`, e e a passagem do
+   * tempo que a encerra.
+   */
+  setCancellation(entry: {
+    readonly companyId: string
+    readonly status: SubscriptionStatus
+    readonly cancelledAt: Date | null
+    readonly endsAt: Date | null
+    readonly restrictedAt: Date | null
+    readonly updatedAt: Date
+  }): Promise<void>
+
+  /** Solta a recorrencia cancelada: sem vinculo e sem vencimento em aberto. */
+  unlinkFromProvider(entry: {
+    readonly companyId: string
+    readonly forgetCoupon: boolean
     readonly updatedAt: Date
   }): Promise<void>
 

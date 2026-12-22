@@ -19,6 +19,7 @@ import {
   type ProdutoDaFicha,
 } from '@/lib/produtos-api'
 import { formatDateTime, formatMoney, formatPercent } from '@/lib/format'
+import { inteiroDoTexto } from '@/lib/valor'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -78,8 +79,8 @@ export default function ProdutoScreen() {
   }
 
   async function confirmarAjuste() {
-    const n = Number.parseInt(contagem, 10)
-    if (!Number.isFinite(n) || n < 0) {
+    const n = inteiroDoTexto(contagem)
+    if (n === null) {
       setErroAjuste('Informe quantas unidades há na prateleira.')
       return
     }

@@ -65,6 +65,11 @@ export type AssinaturaParaDecidir = {
   readonly fimDoTeste: string | null
   /** Vencimento em aberto. Nulo quando nao ha ciclo cobrado. */
   readonly proximoVencimento: string | null
+  /**
+   * A loja pediu para cancelar e usa ate este dia, o ultimo que ja pagou —
+   * NR-305. Ausente ou nulo: nao pediu.
+   */
+  readonly usaAte?: string | null
 }
 
 /** O recorte tirado da assinatura gravada. O fim do teste e o DIA, sem hora. */
@@ -73,6 +78,10 @@ export function paraDecidir(a: Subscription): AssinaturaParaDecidir {
     status: a.status,
     fimDoTeste: a.trialEndsAt === null ? null : a.trialEndsAt.slice(0, 10),
     proximoVencimento: a.nextDueDate,
+    usaAte:
+      a.cancelledAt !== null && a.status !== 'cancelled'
+        ? (a.currentPeriodEndsAt?.slice(0, 10) ?? null)
+        : null,
   }
 }
 
@@ -107,7 +116,23 @@ export function avancar(
 
   /* Encerrada e terminal. Voltar de la seria reativar sozinha uma assinatura
      que o lojista pediu para encerrar — e ele descobriria pela fatura. */
-  if (status === 'cancelled') return PARADO(status, 'Assinatura ja encerrada.')
+  if (status === 'cancelled') return PARADO(status, 'Assinatura já encerrada.')
+
+  /*
+   * Cancelamento pedido, com periodo pago por usar: so o relogio encerra. O
+   * proprio provedor avisa "assinatura removida" logo depois do pedido, e
+   * obedecer a esse aviso tiraria da loja o mes que ela pagou.
+   */
+  const usaAte = assinatura.usaAte ?? null
+  if (usaAte !== null) {
+    return evento.tipo === 'tempo_passou' && evento.hoje > usaAte
+      ? {
+          status: 'cancelled',
+          mudou: true,
+          motivo: 'Fim do período pago, com cancelamento pedido.',
+        }
+      : PARADO(status, 'Cancelamento pedido: a loja usa até o fim do período pago.')
+  }
 
   switch (evento.tipo) {
     /*
@@ -118,7 +143,7 @@ export function avancar(
      */
     case 'pago':
       return status === 'active'
-        ? PARADO(status, 'Assinatura ja ativa.')
+        ? PARADO(status, 'Assinatura já ativa.')
         : { status: 'active', mudou: true, motivo: 'Pagamento confirmado pelo provedor.' }
 
     /*
@@ -128,8 +153,8 @@ export function avancar(
      */
     case 'pagamento_recusado':
       return status === 'active'
-        ? { status: 'overdue', mudou: true, motivo: 'Cobranca do ciclo nao foi paga.' }
-        : PARADO(status, 'Recusa que nao muda nada neste estado.')
+        ? { status: 'overdue', mudou: true, motivo: 'Cobrança do ciclo não foi paga.' }
+        : PARADO(status, 'Recusa que não muda nada neste estado.')
 
     case 'cancelado':
       return { status: 'cancelled', mudou: true, motivo: 'Encerrada pelo lojista.' }
@@ -153,7 +178,7 @@ function pelaPassagemDoTempo(
 ): Transicao {
   if (assinatura.status === 'trial') {
     if (assinatura.fimDoTeste === null) return PARADO('trial', 'Teste sem prazo definido.')
-    if (hoje <= assinatura.fimDoTeste) return PARADO('trial', 'Periodo de teste em andamento.')
+    if (hoje <= assinatura.fimDoTeste) return PARADO('trial', 'Período de teste em andamento.')
     /*
      * Teste acabou, mas a loja JA escolheu um plano e tem a primeira fatura
      * em aberto (NR-063): ela entra na mesma tolerancia de quem atrasou uma
@@ -164,21 +189,21 @@ function pelaPassagemDoTempo(
       return {
         status: 'overdue',
         mudou: true,
-        motivo: 'Periodo de teste terminou com a primeira fatura em aberto.',
+        motivo: 'Período de teste terminou com a primeira fatura em aberto.',
       }
     }
-    return { status: 'restricted', mudou: true, motivo: 'Periodo de teste terminou sem plano.' }
+    return { status: 'restricted', mudou: true, motivo: 'Período de teste terminou sem plano.' }
   }
 
   if (assinatura.status === 'overdue') {
     const limite = fimDaTolerancia(assinatura.proximoVencimento, politica)
-    if (limite === null) return PARADO('overdue', 'Sem vencimento para contar a tolerancia.')
+    if (limite === null) return PARADO('overdue', 'Sem vencimento para contar a tolerância.')
     return hoje > limite
-      ? { status: 'restricted', mudou: true, motivo: 'Prazo de tolerancia esgotado.' }
-      : PARADO('overdue', 'Dentro do prazo de tolerancia.')
+      ? { status: 'restricted', mudou: true, motivo: 'Prazo de tolerância esgotado.' }
+      : PARADO('overdue', 'Dentro do prazo de tolerância.')
   }
 
-  return PARADO(assinatura.status, 'O tempo nao muda este estado.')
+  return PARADO(assinatura.status, 'O tempo não muda este estado.')
 }
 
 /**

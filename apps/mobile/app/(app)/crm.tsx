@@ -20,6 +20,7 @@ import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import Sanfona from '@/components/ui/Sanfona'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * CRM — NR-109.
@@ -131,7 +132,7 @@ export default function Crm() {
               <Sanfona
                 key={coluna.id}
                 titulo={coluna.titulo}
-                resumo={`${lista.length} card(s)`}
+                resumo={quantos(lista.length, 'card')}
                 etiqueta={
                   coluna.id === 'afazer' && lista.length > 0 ? (
                     <Etiqueta tom="atencao">{lista.length}</Etiqueta>
@@ -245,7 +246,7 @@ function CardLinha({
       </Text>
       <Text style={estilos.cardOrigem}>
         {card.responsavelNome ? `Com ${card.responsavelNome.split(' ')[0]}` : 'Sem responsável'}
-        {card.comentarios.length > 0 ? ` · ${card.comentarios.length} comentário(s)` : ''}
+        {card.comentarios.length > 0 ? ` · ${quantos(card.comentarios.length, 'comentário')}` : ''}
       </Text>
 
       {aberto ? (

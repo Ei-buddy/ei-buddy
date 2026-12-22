@@ -20,7 +20,7 @@ import { enviarArquivo } from '@/lib/arquivos-api'
 import { buscarProduto, calcularMargem, carregarSugestoes, salvarProduto } from '@/lib/produtos-api'
 import { carregarCustosVariaveis } from '@/lib/custos-api'
 import { formatMoney, formatPercent } from '@/lib/format'
-import { centavosDoTexto } from '@/lib/valor'
+import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -116,10 +116,9 @@ export default function ProdutoNovoScreen() {
       setErro('Informe o preço de venda.')
       return
     }
-    const inteiro = (t: string) => (t.trim() === '' ? 0 : Number.parseInt(t, 10))
-    const saldo = inteiro(estoque)
-    const minimo = inteiro(estoqueMinimo)
-    if (!Number.isFinite(saldo) || saldo < 0 || !Number.isFinite(minimo) || minimo < 0) {
+    const saldo = estoque.trim() === '' ? 0 : inteiroDoTexto(estoque)
+    const minimo = estoqueMinimo.trim() === '' ? 0 : inteiroDoTexto(estoqueMinimo)
+    if (saldo === null || minimo === null) {
       setErro('Estoque e estoque mínimo são números inteiros, zero ou mais.')
       return
     }

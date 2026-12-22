@@ -1,7 +1,7 @@
 import type { AmbienteFiscal, CustomerRank, ProductRank } from '@na-regua/contracts'
 import type { MesFaturado, Ranking, ReportRepository } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
-import { liquidoComNota } from './imposto-da-venda.js'
+import { semDevolucao, vendasDoPeriodo } from './imposto-da-venda.js'
 import { withTenant } from './tenant.js'
 
 /**
@@ -35,14 +35,8 @@ import { withTenant } from './tenant.js'
  * saem da mesma devolucao, entao fecham entre si.
  */
 
-/**
- * O liquido da venda sem a parte devolvida, na mesma proporcao do bruto.
- * Fragmento aninhado do postgres.js (e nao texto interpolado, que viraria
- * parametro). Bruto zero nao divide: devolve o liquido inteiro. O imposto so
- * entra com nota emitida — ver `imposto-da-venda.ts`.
- */
-const liquidoSemDevolucao = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
-  tx`(${liquidoComNota(tx, ambiente)} - COALESCE(ROUND(${liquidoComNota(tx, ambiente)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
+/** O liquido da venda, sem imposto que nao existe e sem a parte devolvida. */
+const liquido = (tx: TransactionSql) => semDevolucao(tx, tx`v.liquido_cents`)
 
 /** bigint volta como texto no driver; `count` tambem. */
 const numero = (v: unknown): number => Number(v)
@@ -97,15 +91,13 @@ export function createReportRepository(
         sql,
         companyId,
         (tx) => tx<LinhaDeMes[]>`
-          SELECT to_char(s.created_at AT TIME ZONE ${timeZone}, 'YYYY-MM') AS month,
-                 SUM(s.gross_amount_cents - s.returned_amount_cents) AS gross_cents,
-                 SUM(s.discount_cents)     AS discounts_cents,
-                 SUM(${liquidoSemDevolucao(tx, ambiente)}) AS net_cents,
+          WITH ${vendasDoPeriodo(tx, ambiente, timeZone, from, to)}
+          SELECT to_char(v.created_at AT TIME ZONE ${timeZone}, 'YYYY-MM') AS month,
+                 SUM(v.gross_amount_cents - v.returned_amount_cents) AS gross_cents,
+                 SUM(v.discount_cents)     AS discounts_cents,
+                 SUM(${liquido(tx)}) AS net_cents,
                  COUNT(*)                  AS sales_count
-          FROM sales s
-          WHERE s.status NOT IN ('cancelled', 'returned')
-            AND s.created_at >= (${from}::date)::timestamp AT TIME ZONE ${timeZone}
-            AND s.created_at <  (${to}::date + 1)::timestamp AT TIME ZONE ${timeZone}
+          FROM vendas v
           GROUP BY 1
           ORDER BY 1
         `,
@@ -125,20 +117,14 @@ export function createReportRepository(
         sql,
         companyId,
         (tx) => tx<LinhaDeCliente[]>`
-          WITH vendas AS (
-            SELECT s.customer_id, ${liquidoSemDevolucao(tx, ambiente)} AS net_amount_cents, s.created_at
-            FROM sales s
-            WHERE s.status NOT IN ('cancelled', 'returned')
-              AND s.created_at >= (${from}::date)::timestamp AT TIME ZONE ${timeZone}
-              AND s.created_at <  (${to}::date + 1)::timestamp AT TIME ZONE ${timeZone}
-          ),
+          WITH ${vendasDoPeriodo(tx, ambiente, timeZone, from, to)},
           sobra AS (
-            SELECT COALESCE(SUM(v.net_amount_cents), 0) AS cents
+            SELECT COALESCE(SUM(${liquido(tx)}), 0) AS cents
             FROM vendas v WHERE v.customer_id IS NULL
           ),
           ranking AS (
             SELECT v.customer_id,
-                   SUM(v.net_amount_cents) AS net_cents,
+                   SUM(${liquido(tx)}) AS net_cents,
                    COUNT(*)                AS sales_count,
                    to_char(MAX(v.created_at) AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS last_sale_on
             FROM vendas v WHERE v.customer_id IS NOT NULL

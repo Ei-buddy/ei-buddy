@@ -29,6 +29,11 @@
 }
 
 /* O fio de luz: borda pintada com gradiente, recortada por mascara. */
+/* O icone nao encolhe: num cartao estreito a seta virava um ponto. */
+.base > svg {
+  flex: none;
+}
+
 .base::before {
   content: '';
   position: absolute;

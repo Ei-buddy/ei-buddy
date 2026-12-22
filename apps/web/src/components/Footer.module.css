@@ -85,10 +85,12 @@
 
 .legal {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 8px 20px;
 }
 
 .legal a {
+  white-space: nowrap;
   transition: color var(--transition);
 }
 

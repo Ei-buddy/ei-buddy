@@ -13,6 +13,7 @@ import { Spinner } from '@/components/auth/Fields'
 import { IconClose, IconUpload } from '@/components/Icons'
 import styles from './importar.module.css'
 import { useDialogo } from '@/components/app/useDialogo'
+import { plural, quantos } from '@/lib/plural'
 
 export type CampoImportacao = {
   key: string
@@ -321,7 +322,7 @@ export default function ImportarPlanilha({
 
             <section>
               <h3 className={styles.subtitulo}>
-                Prévia · {planilha.linhas.length} linha(s) no arquivo
+                Prévia · {quantos(planilha.linhas.length, 'linha')} no arquivo
               </h3>
 
               <div className={styles.tabelaWrap}>
@@ -355,8 +356,8 @@ export default function ImportarPlanilha({
 
             {analise ? (
               <p className={styles.resumo}>
-                <strong>{analise.validos.length}</strong> pronta(s) para importar ·{' '}
-                <strong>{analise.erros.length}</strong> com problema
+                <strong>{analise.validos.length}</strong> {plural(analise.validos.length, 'pronta')}{' '}
+                para importar · <strong>{analise.erros.length}</strong> com problema
               </p>
             ) : null}
 

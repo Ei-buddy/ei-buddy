@@ -28,6 +28,14 @@
   box-shadow: 0 18px 40px -20px rgba(19, 23, 52, 0.35);
 }
 
+/* No painel, a barra lateral fica por cima do rodape: o aviso comecava escondido
+   atras dela ("...ele e necessario para"). A partir daqui ela e fixa. */
+@media (min-width: 1100px) {
+  :global(body:has(.appTheme)) .aviso {
+    left: 324px;
+  }
+}
+
 .texto {
   flex: 1;
   margin: 0;

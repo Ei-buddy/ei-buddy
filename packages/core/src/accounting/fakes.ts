@@ -2,8 +2,8 @@ import type { AccountOutput, EntryKind } from '@na-regua/contracts'
 import type { CompanyId } from '../context.js'
 import type {
   ChartOfAccountsRepository,
-  LancamentoClassificado,
   NewAccount,
+  TotalDaConta,
 } from '../ports/chart-of-accounts.js'
 import { type ContaPadrao, PLANO_DE_CONTAS_PADRAO } from './default-chart.js'
 
@@ -14,6 +14,13 @@ import { type ContaPadrao, PLANO_DE_CONTAS_PADRAO } from './default-chart.js'
  * um falso que devolvesse na ordem de insercao deixaria passar um caso de uso
  * que assume ordenacao sem pedir, e o teste da sugestao passaria por acidente.
  */
+
+/** Um lancamento, antes de somar: o que o teste cadastra. */
+export type LancamentoDeTeste = Omit<TotalDaConta, 'entryCount'> & {
+  readonly entryId: string
+  /** Data que define o periodo: competencia, nao caixa. */
+  readonly occurredOn: string
+}
 
 type ContaGuardada = AccountOutput & { readonly companyId: CompanyId }
 
@@ -28,7 +35,7 @@ type Classificacao = {
 export class InMemoryChartOfAccounts implements ChartOfAccountsRepository {
   private contas: ContaGuardada[] = []
   private classificacoes: Classificacao[] = []
-  private lancamentos: (LancamentoClassificado & { readonly companyId: CompanyId })[] = []
+  private lancamentos: (LancamentoDeTeste & { readonly companyId: CompanyId })[] = []
   private sequencia = 0
 
   /**
@@ -84,7 +91,7 @@ export class InMemoryChartOfAccounts implements ChartOfAccountsRepository {
     return this.contas.find((c) => c.companyId === companyId && c.name === name)
   }
 
-  adicionarLancamento(companyId: CompanyId, l: LancamentoClassificado): void {
+  adicionarLancamento(companyId: CompanyId, l: LancamentoDeTeste): void {
     this.lancamentos.push({ ...l, companyId })
   }
 
@@ -181,13 +188,26 @@ export class InMemoryChartOfAccounts implements ChartOfAccountsRepository {
     )
   }
 
-  async entriesBetween(
+  /** Soma por conta, como o banco: quem recebe so ve o total e a contagem. */
+  async totalsBetween(
     companyId: CompanyId,
     from: string,
     to: string,
-  ): Promise<readonly LancamentoClassificado[]> {
-    return this.lancamentos.filter(
-      (l) => l.companyId === companyId && l.occurredOn >= from && l.occurredOn <= to,
-    )
+  ): Promise<readonly TotalDaConta[]> {
+    const totais = new Map<string, TotalDaConta>()
+    for (const l of this.lancamentos) {
+      if (l.companyId !== companyId || l.occurredOn < from || l.occurredOn > to) continue
+      const chave = [l.entryKind, l.accountId, l.accountName, l.accountType].join('|')
+      const atual = totais.get(chave)
+      totais.set(chave, {
+        entryKind: l.entryKind,
+        accountId: l.accountId,
+        accountName: l.accountName,
+        accountType: l.accountType,
+        amountCents: (atual?.amountCents ?? 0) + l.amountCents,
+        entryCount: (atual?.entryCount ?? 0) + 1,
+      })
+    }
+    return [...totais.values()]
   }
 }

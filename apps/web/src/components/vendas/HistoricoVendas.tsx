@@ -19,6 +19,7 @@ import { COMANDOS_VENDAS } from '@/lib/comandos'
 import ComandosWhatsApp from '@/components/app/ComandosWhatsApp'
 import BotoesExportar from '@/components/app/BotoesExportar'
 import styles from './vendas.module.css'
+import { quantos } from '@/lib/plural'
 
 /**
  * O historico de vendas — NR-027, US-021.
@@ -163,7 +164,7 @@ export default function HistoricoVendas() {
         <Stat
           label="Faturamento bruto"
           value={resumo ? formatMoney(resumo.faturamento) : '—'}
-          hint={resumo ? `${resumo.quantidade} vendas` : 'carregando'}
+          hint={resumo ? quantos(resumo.quantidade, 'venda') : 'carregando'}
         />
         <Stat
           label="Faturamento líquido"

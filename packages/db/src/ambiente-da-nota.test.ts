@@ -124,7 +124,7 @@ describe.skipIf(!DATABASE_URL)('ambiente da nota — NR-264', () => {
 
   /** O que o DRE deduz de imposto no mes. */
   const impostoNoDre = async (ambiente: AmbienteFiscal, mes: string) => {
-    const l = await createChartOfAccountsRepository(sql, SP, ambiente).entriesBetween(
+    const l = await createChartOfAccountsRepository(sql, SP, ambiente).totalsBetween(
       empresa,
       `${mes}-01`,
       `${mes}-28`,

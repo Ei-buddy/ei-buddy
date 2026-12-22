@@ -7,16 +7,15 @@ import Campo from '@/components/ui/Campo'
 import { Cartao, Vazio } from '@/components/ui/Cartao'
 import {
   type DadosDoFornecedor,
-  documentoFormatado,
   excluirFornecedor,
   type FornecedorCadastrado,
   listarFornecedores,
   salvarFornecedor,
-  telefoneFormatado,
 } from '@/lib/cadastro-fornecedores-api'
 import { buscarCep, buscarCnpj } from '@/lib/empresa-api'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 
 type Campos = {
   nome: string

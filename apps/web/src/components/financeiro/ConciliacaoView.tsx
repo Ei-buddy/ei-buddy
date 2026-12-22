@@ -12,6 +12,7 @@ import {
   type Sugestao,
   type TransacaoBancaria,
 } from '@/lib/conciliacao-api'
+import { nomeDoRecebivel } from '@/lib/cobranca-api'
 import { formatDate, formatMoney } from '@/lib/format'
 import { listarContasBancarias, type ContaBancaria } from '@/lib/contas-bancarias-api'
 import ConferenciaDoExtrato from './ConferenciaDoExtrato'
@@ -32,6 +33,7 @@ import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import { IconUpload } from '@/components/Icons'
 import styles from './conciliacao.module.css'
+import { quantos } from '@/lib/plural'
 
 /**
  * Conciliacao bancaria — NR-076, RF-076 a RF-080.
@@ -136,7 +138,7 @@ export default function ConciliacaoView() {
       msg:
         imported === 0 && ignored > 0
           ? `Nenhuma nova: as ${ignored} transações do arquivo já estavam aqui.`
-          : `${imported} transações importadas${ignored > 0 ? `, ${ignored} já existiam` : ''}.`,
+          : `${quantos(imported, 'transação importada', 'transações importadas')}${ignored > 0 ? `, ${ignored} já existiam` : ''}.`,
       tone: 'success',
     })
 
@@ -159,6 +161,7 @@ export default function ConciliacaoView() {
               accept=".ofx,.csv,text/csv"
               onChange={aoEscolherArquivo}
               className={styles.arquivoOculto}
+              aria-label="Arquivo do extrato, OFX ou CSV"
             />
             <Button onClick={() => arquivoRef.current?.click()} disabled={importando}>
               <IconUpload size={16} />
@@ -456,13 +459,17 @@ function ConciliarDialog({
                   <li key={`${s.entry.entryKind}-${s.entry.id}`} className={styles.sugestao}>
                     <div className={styles.principal}>
                       <strong>{s.entry.counterparty}</strong>
-                      <span className={styles.contraparte}>{s.entry.description}</span>
+                      <span className={styles.contraparte}>
+                        {nomeDoRecebivel(s.entry.description)}
+                      </span>
                     </div>
 
                     <div className={styles.sugestaoDados}>
                       <span>vence {formatDate(s.entry.dueDate)}</span>
                       <span>
-                        {s.daysApart === 0 ? 'mesmo dia' : `${s.daysApart} dia(s) de diferença`}
+                        {s.daysApart === 0
+                          ? 'mesmo dia'
+                          : `${quantos(s.daysApart, 'dia')} de diferença`}
                       </span>
                       {/* So quando difere: o liquido explica por que o extrato
                           traz menos que o titulo (taxa da adquirente, RF-036).
@@ -586,8 +593,9 @@ function DesfazerDialog({
             {/* O que ela conciliou, e nao so o valor: "desfazer R$ 340,00" nao
                 diz se e essa mesmo. */}
             <p className={styles.dialogResumo}>
-              {transacao.reconciledWith?.counterparty} · {transacao.reconciledWith?.description} ·
-              vence {formatDate(transacao.reconciledWith?.dueDate ?? null)}
+              {transacao.reconciledWith?.counterparty} ·{' '}
+              {nomeDoRecebivel(transacao.reconciledWith?.description ?? '')} · vence{' '}
+              {formatDate(transacao.reconciledWith?.dueDate ?? null)}
             </p>
           </div>
           <button type="button" className={styles.dialogFechar} onClick={onFechar}>

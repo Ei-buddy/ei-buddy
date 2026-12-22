@@ -20,9 +20,15 @@
   margin-bottom: 22px;
 }
 
+/*
+ * A barra e porcentagem da LINHA dela, e so uma linha de altura conhecida da
+ * porcentagem para calcular. Com as duas linhas automaticas, a altura caia para
+ * zero e o grafico ficava sempre vazio (NR-299).
+ */
 .chartCol {
   display: grid;
-  align-content: end;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: end;
   justify-items: center;
   gap: 8px;
   flex: 1;

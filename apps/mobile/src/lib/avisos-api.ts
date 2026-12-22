@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { chamarApi } from './api'
+import { plural } from './plural'
 
 /**
  * O sino de avisos do app — NR-162, o mesmo do web (`lib/avisos-api` e
@@ -15,14 +16,13 @@ export type Aviso = {
   readonly contagem: number
 }
 
-const plural = (n: number, um: string, muitos: string) => (n === 1 ? um : muitos)
-
 /** Busca os sinais em paralelo e ignora quem falhar — o sino e acessorio. */
 async function buscarAvisos(): Promise<Aviso[]> {
   const [catalogo, contas, chamados, inativos, conexoes] = await Promise.all([
     chamarApi<{ belowMinimum: number; outOfStock: number }>('/produtos/resumo'),
-    chamarApi<{ temVencidas: boolean; grupos: { faixa: string; payables: unknown[] }[] }>(
-      '/contas-a-pagar',
+    chamarApi<{ temVencidas: boolean; grupos: { faixa: string; count: number }[] }>(
+      /* So a contagem: o sino busca a cada tela (NR-298). */
+      '/contas-a-pagar?porGrupo=0',
     ),
     chamarApi<{ unread: number }>('/suporte/chamados'),
     chamarApi<{ total: number }>('/clientes?filter=inativos&pageSize=1'),
@@ -85,7 +85,7 @@ async function buscarAvisos(): Promise<Aviso[]> {
   }
 
   if (contas.ok && contas.dados.temVencidas) {
-    const vencidas = contas.dados.grupos.find((g) => g.faixa === 'overdue')?.payables.length ?? 0
+    const vencidas = contas.dados.grupos.find((g) => g.faixa === 'overdue')?.count ?? 0
     avisos.push({
       texto: `${vencidas} ${plural(vencidas, 'conta vencida', 'contas vencidas')}`,
       rota: { pathname: '/contas-a-pagar' },

@@ -36,6 +36,6 @@ test('bipa o produto, paga em 3x no credito e ve as parcelas a receber', async (
 
   await page.goto('/app/financeiro/contas-a-receber')
   for (const parcela of ['1/3', '2/3', '3/3']) {
-    await expect(page.getByText(new RegExp(`Cartao de credito ${parcela}`)).first()).toBeVisible()
+    await expect(page.getByText(new RegExp(`Cartão de crédito ${parcela}`)).first()).toBeVisible()
   }
 })

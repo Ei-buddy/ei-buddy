@@ -13,6 +13,7 @@ import {
 } from '@/lib/plataforma-api'
 import { cores, espaco, fonte, peso } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /** O trabalho em segundo plano que falhou — RNF-062, NR-275, o par da tela do web. */
 export default function FilasDaPlataforma() {
@@ -107,7 +108,7 @@ export default function FilasDaPlataforma() {
             <View style={estilos.flex}>
               <Text style={estilos.nome}>{q.label}</Text>
               <Text style={estilos.apoio}>
-                {q.waiting} esperando · {q.active} em andamento · {q.delayed} agendado(s)
+                {q.waiting} esperando · {q.active} em andamento · {quantos(q.delayed, 'agendado')}
               </Text>
             </View>
             <Etiqueta tom={q.failed > 0 ? 'erro' : 'sucesso'}>
