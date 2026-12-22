@@ -6,6 +6,7 @@ import {
   buildLoggerOptions,
   generateRequestId,
   registerLogging,
+  urlSemDado,
 } from './logging.js'
 
 /** Requisicao minima: `generateRequestId` so olha os cabecalhos. */
@@ -68,7 +69,61 @@ describe('buildLoggerOptions', () => {
   )
 })
 
+describe('urlSemDado', () => {
+  it.each([
+    ['/clientes?busca=Maria%20Souza&page=2', '/clientes?busca=***&page=2'],
+    ['/redefinir?token=abc.def', '/redefinir?token=***'],
+    ['/webhooks/whatsapp?hub.verify_token=segredo&hub.challenge=123456', undefined],
+    ['/clientes?documento=52998224725', '/clientes?documento=***'],
+    [
+      '/relatorios?from=2026-12-01&to=2026-12-22&mes=2026-12',
+      '/relatorios?from=2026-12-01&to=2026-12-22&mes=2026-12',
+    ],
+    ['/vendas?cliente=73736f74-6791-46d8-b354-56c3890272b7&abertas=true', 'igual'],
+    ['/vendas/73736f74-6791-46d8-b354-56c3890272b7', 'igual'],
+    ['/x?semvalor', 'igual'],
+  ])('%s', (url, esperado) => {
+    const saida = urlSemDado(url)
+    if (esperado === undefined) expect(saida).not.toMatch(/segredo|123456/)
+    else expect(saida).toBe(esperado === 'igual' ? url : esperado)
+  })
+})
+
 let app: FastifyInstance
+
+/* A varredura que a RNF-034 pede, no log de verdade: o que o pino ESCREVE, e
+   nao a configuracao que demos a ele. */
+describe('o que chega ao log', () => {
+  it('nao leva o que foi digitado na busca nem o valor da linha que falhou', async () => {
+    const linhas: string[] = []
+    app = Fastify({
+      logger: { ...buildLoggerOptions('info'), stream: { write: (l: string) => linhas.push(l) } },
+      genReqId: generateRequestId,
+    })
+    registerLogging(app)
+    app.get('/clientes', async (request) => {
+      const erro = Object.assign(new Error('duplicate key value violates "customers_email"'), {
+        code: '23505',
+        detail: 'Key (email)=(maria@loja.com.br) already exists.',
+        parameters: ['Maria'],
+        query: "select 'Maria'",
+      })
+      request.log.error({ err: erro }, 'erro nao tratado')
+      return { ok: true }
+    })
+
+    await app.inject({ method: 'GET', url: '/clientes?busca=Maria%20Souza&page=2' })
+
+    const log = linhas.join('')
+    expect(log).not.toMatch(/maria/i)
+    /* O que resolve o chamado continua la. */
+    expect(log).toContain('/clientes?busca=***&page=2')
+    expect(log).toContain('customers_email')
+    expect(log).toContain('23505')
+    expect(log).toContain('"method":"GET"')
+    expect(log).toContain('"remoteAddress"')
+  })
+})
 
 afterEach(async () => {
   await app?.close()
