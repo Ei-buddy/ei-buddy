@@ -245,10 +245,17 @@ export default function BuscaSpotlight({ telas }: { telas: readonly TelaBuscavel
 
   return (
     <>
-      <button type="button" className={styles.gatilho} onClick={abrir}>
+      <button
+        type="button"
+        className={styles.gatilho}
+        onClick={abrir}
+        aria-keyshortcuts="Control+K"
+      >
         <IconSearch size={18} />
         <span className={styles.gatilhoTexto}>Buscar tela, cliente, produto ou venda</span>
-        <kbd className={styles.tecla}>Ctrl K</kbd>
+        <kbd className={styles.tecla} aria-hidden="true">
+          Ctrl K
+        </kbd>
       </button>
 
       <AnimatePresence>

@@ -78,7 +78,7 @@
 }
 
 .login:hover {
-  color: var(--brand-accent-dark);
+  color: var(--brand-accent-text);
 }
 
 /* --- Link de volta (paginas fora da landing, ex.: a pesquisa) --- */

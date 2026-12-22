@@ -1135,11 +1135,12 @@
 /* Taxas de recebimento — DEC-027 (NR-224). */
 .taxasAviso {
   margin: 0 0 16px;
-  color: var(--text-muted, inherit);
+  color: var(--app-muted);
+  font-size: 14px;
 }
 .taxasAjuda {
   margin: 0 0 12px;
-  color: var(--text-muted, inherit);
+  color: var(--app-muted);
   font-size: 0.9em;
 }
 .taxasParcelas {

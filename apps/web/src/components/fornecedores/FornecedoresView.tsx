@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button, ButtonLink } from '@/components/ui/Button'
-import { Card, EmptyState, Field, Input } from '@/components/ui/UI'
+import { Card, EmptyState, Field, Input, PageHeader } from '@/components/ui/UI'
 import { Spinner } from '@/components/auth/Fields'
 import { IconCheck, IconSearch, IconStore } from '@/components/Icons'
 import {
@@ -86,19 +86,15 @@ export default function FornecedoresView() {
 
   return (
     <>
-      <div className={styles.intro}>
-        <div className={styles.introTopo}>
-          <div>
-            <h1 className={styles.introTitle}>Buscar fornecedores</h1>
-            <p className={styles.introSubtitle}>
-              Precisa de um insumo? Veja quem mais vende perto de você e peça conexão.
-            </p>
-          </div>
-          <ButtonLink href="/app/conexoes" variant="secondary" size="sm">
+      <PageHeader
+        title="Buscar fornecedores"
+        subtitle="Precisa de um insumo? Veja quem mais vende perto de você e peça conexão."
+        actions={
+          <ButtonLink href="/app/conexoes" variant="secondary">
             Minhas conexões
           </ButtonLink>
-        </div>
-      </div>
+        }
+      />
 
       {sugestoes !== null && sugestoes.length > 0 ? (
         <Card title="Sugestões para você">

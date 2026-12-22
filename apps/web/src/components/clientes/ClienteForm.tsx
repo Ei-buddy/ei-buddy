@@ -405,8 +405,8 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteDaFicha } = 
   return (
     <>
       <PageHeader
-        title="Novo cliente"
-        subtitle="Cadastro de pessoa física ou jurídica"
+        title={editando ? 'Editar cliente' : 'Novo cliente'}
+        subtitle={editando ? cliente.nome : 'Cadastro de pessoa física ou jurídica'}
         actions={
           <ButtonLink href="/app/clientes" variant="secondary">
             Cancelar

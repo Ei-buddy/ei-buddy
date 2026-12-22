@@ -223,7 +223,7 @@ svg {
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--brand-accent-dark);
+  color: var(--brand-accent-text);
 }
 
 .sectionTitle {
@@ -286,7 +286,7 @@ svg {
 
 .btnGhost:hover {
   border-color: var(--brand-accent);
-  color: var(--brand-accent-dark);
+  color: var(--brand-accent-text);
   transform: translateY(-2px);
 }
 
@@ -617,6 +617,13 @@ svg {
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
   margin-bottom: 18px;
+}
+
+/* Com duas colunas, o terceiro cartao ficava sozinho com um buraco ao lado. */
+@media (max-width: 599px) {
+  .statRow > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Cartoes um embaixo do outro, com respiro entre eles — NR-279. */
