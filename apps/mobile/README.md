@@ -2,7 +2,9 @@
 
 Expo / React Native — o PDV do lojista.
 
-**Estado:** 🟢 front-end completo sobre dados mock · `NR-012`, `NR-070`, `NR-071`, `NR-073`
+**Estado:** 🟢 completo, sobre a API de verdade · `NR-012`, `NR-070`, `NR-071`, `NR-073`, `NR-283`
+
+**Instalar no celular e publicar nas lojas:** [`app-nas-lojas.md`](../../docs/engenharia/app-nas-lojas.md)
 
 ## Responsabilidade
 
@@ -48,7 +50,7 @@ não escondidos na tela. Dado que chega ao aplicativo é dado que vazou —
 ## Escopo da interface
 
 O app cobre **todos os módulos do painel web**, adaptados para a tela do
-celular: 14 telas atrás de uma gaveta lateral com grupos retráteis, espelhando
+celular: as telas ficam atrás de uma gaveta lateral com grupos retráteis, espelhando
 a sidebar do web.
 
 A adaptação não é encolher o layout: onde o web mostra cartões lado a lado,
@@ -58,14 +60,10 @@ preciso abrir só para conferir.
 
 O que ficou de fora, e por quê:
 
-| Fora do mobile                | Por quê                                                                                               |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Criar conta e recuperar senha | Feito uma vez, e o cadastro completo pede teclado de verdade                                          |
-| Envio do certificado digital  | Arquivo `.pfx` pelo celular é trabalhoso, e senha de certificado não deveria ir em teclado de toque   |
-| Pagamento da mensalidade      | Cobrar assinatura dentro do app iOS esbarra na regra de compra da Apple — decisão de produto pendente |
-| Importar XML de nota          | Depende de `DOMParser`, que o RN não tem                                                              |
-| Importar planilha             | Seleção de arquivo e mapeamento de colunas não cabem bem no celular                                   |
-| Baixa parcial de título       | Digitar valor com fila atrás é mais risco que ajuda; a baixa total está aqui                          |
+| Fora do mobile                       | Por quê                                                                                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Escolher plano e pagar a mensalidade | Vender dentro do app exige o pagamento da Apple e do Google, e mandar comprar fora reprova na análise ([app-nas-lojas](../../docs/engenharia/app-nas-lojas.md#assinatura)) |
+| Importar XML de nota                 | Depende de `DOMParser`, que o RN não tem                                                                                                                                   |
 
 ## pnpm e Metro
 
@@ -124,7 +122,7 @@ src/
 ## Código compartilhado com o web
 
 `src/lib/` foi portado de `apps/web/src/lib/` — `types`, `format`, `validation`,
-`mock-data`, `clientes-api`, `produtos-api`, `vendas-api` são praticamente
+`clientes-api`, `produtos-api`, `vendas-api` são praticamente
 idênticos porque não dependem de DOM.
 
 **Hoje são cópias, e cópia diverge.** O destino é `packages/` na raiz do
@@ -133,17 +131,6 @@ de negócio precisa ser aplicada nos dois lugares.
 
 O que precisou de versão própria:
 
-- `session.ts` — AsyncStorage em vez de cookie (não há servidor no meio)
-- `auth-api.ts` — só login; sem cadastro nem cobrança de assinatura
+- `session.ts` — não há servidor no meio: o token fica em `expo-secure-store`
+  (Keychain / Keystore) e o perfil em AsyncStorage
 - `produtos-api.ts` — sem o parser de XML
-
-## Pendências conhecidas
-
-- **Sessão em AsyncStorage**: para produção, o token deve ir em
-  `expo-secure-store` (Keychain / Keystore), não em texto puro.
-- **Ícones desenhados com `View`** (`src/components/ui/Icone.tsx`): foram feitos
-  assim por causa de um conflito de peer dependency com `react-native-worklets`,
-  já resolvido ao alinhar as versões da SDK. `@expo/vector-icons` e
-  `react-native-svg` estão declarados e podem substituí-los.
-- Toda chamada de dados ainda é mock — ver os blocos `SUBSTITUIR POR:` em
-  `src/lib/`.

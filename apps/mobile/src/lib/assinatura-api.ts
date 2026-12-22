@@ -147,8 +147,9 @@ export function resumoDaAssinatura(s: SituacaoDaAssinatura): ResumoDaAssinatura 
  * O aviso de hoje — RF-111, RF-116, NR-262
  *
  * Quem decide QUAL aviso e o servidor, pelos prazos que so ele conhece; aqui
- * so se escreve a frase. O mesmo texto na web e no app (os dois arquivos tem
- * esta funcao igual, e o teste de cada um confere todos os tipos do contrato).
+ * so se escreve a frase. Os titulos sao os da web; os detalhes nao mandam
+ * escolher plano nem pagar, porque Google e Apple reprovam o app que leva a um
+ * pagamento fora da loja deles (`docs/engenharia/app-nas-lojas.md`).
  * ---------------------------------------------------------------------- */
 
 export type TipoDeAviso = 'trial_ending' | 'invoice_due' | 'overdue' | 'block_soon' | 'restricted'
@@ -160,7 +161,7 @@ export type AvisoDaMensalidade = {
   daysLeft: number
 }
 
-export type TextoDoAviso = { titulo: string; detalhe: string; acao: string; urgente: boolean }
+export type TextoDoAviso = { titulo: string; detalhe: string; urgente: boolean }
 
 /** "hoje", "amanha" ou a data: o jeito que se fala de um prazo perto. */
 function quandoVence(a: AvisoDaMensalidade): string {
@@ -183,7 +184,6 @@ export function textoDoAviso(s: SituacaoDaAssinatura): TextoDoAviso | null {
     return {
       titulo: resumo.rotulo,
       detalhe: `${resumo.detalhe.charAt(0).toUpperCase()}${resumo.detalhe.slice(1)}.`,
-      acao: s.status === 'cancelled' ? 'Ver assinatura' : 'Regularizar pagamento',
       urgente: s.status !== 'overdue',
     }
   }
@@ -193,22 +193,19 @@ export function textoDoAviso(s: SituacaoDaAssinatura): TextoDoAviso | null {
       return {
         titulo: `Seu teste grátis acaba ${quandoVence(a)}`,
         detalhe:
-          'Escolha um plano para continuar sem parar. A primeira mensalidade só vence no fim do teste.',
-        acao: 'Escolher plano',
+          'Sem um plano, a loja deixa de registrar vendas e lançamentos. Seus dados continuam salvos.',
         urgente: a.daysLeft <= 1,
       }
     case 'invoice_due':
       return {
         titulo: `Sua mensalidade vence ${quandoVence(a)}`,
-        detalhe: 'O pagamento é por Pix e é confirmado na hora.',
-        acao: 'Ver fatura',
+        detalhe: 'O valor e o vencimento estão em Assinatura.',
         urgente: false,
       }
     case 'overdue':
       return {
         titulo: 'Mensalidade atrasada',
         detalhe: `Venceu em ${formatDate(venceu)}. A loja continua funcionando até ${formatDate(a.date)}.`,
-        acao: 'Regularizar pagamento',
         urgente: false,
       }
     case 'block_soon':
@@ -216,7 +213,6 @@ export function textoDoAviso(s: SituacaoDaAssinatura): TextoDoAviso | null {
         titulo:
           a.daysLeft === 0 ? 'Último dia antes do bloqueio' : 'O acesso será restrito em breve',
         detalhe: `A mensalidade venceu em ${formatDate(venceu)}. Depois de ${formatDate(a.date)}, a loja deixa de registrar vendas e lançamentos.`,
-        acao: 'Regularizar pagamento',
         urgente: true,
       }
     case 'restricted':
@@ -224,9 +220,8 @@ export function textoDoAviso(s: SituacaoDaAssinatura): TextoDoAviso | null {
         titulo: 'Acesso restrito',
         detalhe:
           venceu === null
-            ? 'O teste grátis terminou sem um plano. Escolha um plano e pague para voltar na hora; seus dados continuam salvos.'
-            : `A mensalidade de ${formatDate(venceu)} está em aberto. Pague para voltar na hora; seus dados continuam salvos.`,
-        acao: venceu === null ? 'Escolher plano' : 'Regularizar pagamento',
+            ? 'O teste grátis terminou sem um plano. Seus dados continuam salvos.'
+            : `A mensalidade de ${formatDate(venceu)} está em aberto. O acesso volta assim que o pagamento for confirmado; seus dados continuam salvos.`,
         urgente: true,
       }
   }
@@ -380,14 +375,14 @@ export function planoDaLoja(pagina: PaginaDePlanos): Plano | null {
   return pagina.plans.find((p) => p.code === a.planCode) ?? null
 }
 
-/** Como a fatura aparece: valor, vencimento e o que fazer. */
+/** Como a fatura aparece: valor, vencimento e o que muda para a loja. */
 export function resumoDaFatura(f: Fatura): { titulo: string; detalhe: string; tom: Tom } {
   const valor = reaisDeCentavos(f.amountCents)
   const vencimento = formatDate(f.dueDate)
   if (f.status === 'overdue') {
     return {
       titulo: `${valor} · venceu em ${vencimento}`,
-      detalhe: 'Pague pelo site para não perder o acesso depois da tolerância.',
+      detalhe: 'O acesso continua durante a tolerância.',
       tom: 'warning',
     }
   }
@@ -396,7 +391,7 @@ export function resumoDaFatura(f: Fatura): { titulo: string; detalhe: string; to
   }
   return {
     titulo: `${valor} · vence em ${vencimento}`,
-    detalhe: 'O pagamento por Pix é feito no site.',
+    detalhe: 'A situação muda aqui assim que o pagamento é confirmado.',
     tom: 'neutral',
   }
 }

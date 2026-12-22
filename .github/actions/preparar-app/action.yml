@@ -1,0 +1,58 @@
+name: Preparar o app
+description: Instala as dependencias, numera a versao e gera o projeto nativo
+
+inputs:
+  plataforma:
+    description: android ou ios
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    - name: Instalar dependencias
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Numero da versao
+      # As lojas recusam um envio com numero repetido. O da execucao so cresce,
+      # entao serve sem ninguem precisar lembrar de editar.
+      shell: bash
+      working-directory: apps/mobile
+      run: |
+        node -e '
+          const fs = require("node:fs")
+          const config = JSON.parse(fs.readFileSync("app.json", "utf8"))
+          config.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER)
+          config.expo.ios.buildNumber = process.env.GITHUB_RUN_NUMBER
+          fs.writeFileSync("app.json", JSON.stringify(config, null, 2))
+          console.log(`${config.expo.version} (${process.env.GITHUB_RUN_NUMBER})`)
+        '
+
+    - name: Gerar o projeto nativo
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        PLATAFORMA: ${{ inputs.plataforma }}
+      run: npx expo prebuild --platform "$PLATAFORMA" --no-install
+
+    - name: Memoria do Gradle
+      # O padrao do projeto gerado (2 GB) faz o Gradle passar mais tempo
+      # limpando memoria do que compilando.
+      if: inputs.plataforma == 'android'
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.gradle"
+        {
+          echo 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g'
+          echo 'org.gradle.parallel=true'
+        } >> "$HOME/.gradle/gradle.properties"
+        echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+        # O build nativo passa de 10 GB; estas ferramentas nao sao usadas.
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
