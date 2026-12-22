@@ -184,6 +184,17 @@ de segurança (RLS furada, `AUTH_PROVIDER=fake`).
 | `SMTP_SECURE`          |      |      | `false` | TLS na conexão (porta 465)                                                                     |
 | `AVISO_PARCEIRO_EMAIL` |      |      | vazio   | quem recebe o aviso de nova candidatura de Parceiro. Vazio = sem aviso; a fila do painel segue |
 
+### Erros — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
+
+| Variável             | Obr. | Seg. | local                     | Descrição                                                                                                                                                                                                                                                                                  |
+| -------------------- | :--: | :--: | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SENTRY_DSN`         |      |  🔒  | vazio                     | api e worker: para onde vão os erros inesperados (NR-301). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-302). No deploy vem do secret do Environment |
+| `SENTRY_ENVIRONMENT` |      |      | vazio (`NODE_ENV` decide) | `development` \| `test` \| `dev` \| `staging` \| `production`. O deploy grava o nome do Environment: a VM de dev também roda com `NODE_ENV=production`. Valor desconhecido vale `production`                                                                                               |
+| `DEPLOY_TAG`         |      |      | vazio                     | commit que gerou a imagem; vira a versão do erro. O `infra/deploy.sh` define e o compose repassa — não se preenche à mão                                                                                                                                                                   |
+
+O que sai é uma lista fechada, em
+[`packages/observability`](../../packages/observability/README.md).
+
 ### Webhooks em desenvolvimento
 
 | Variável             | Obr. | Seg. | local | Descrição                                     |

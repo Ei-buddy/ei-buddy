@@ -106,6 +106,7 @@ Esta tabela é a fonte da verdade. O arquivo de configuração do
 | `packages/core`                                                     |   ✅    |    ✅    |     ✅      |  ✅  |   —    |    ❌    |  ❌  |
 | `packages/agent`                                                    |   ✅    |    ❌    |     ✅      |  ❌  |   ✅   |    ❌    |  ❌  |
 | `packages/fiscal` `whatsapp` `banking` `billing` `payments` `email` |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
+| `packages/observability` ³                                          |   ❌    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
 | `packages/ui`                                                       |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  —   |
 | `apps/api` `apps/worker`                                            |   ✅    |    ❌    |     ✅      | ✅ ¹ |   ✅   |   ✅ ¹   |  ❌  |
 | `apps/mobile` `apps/web`                                            |   ✅    |    ❌    |     ✅      |  ❌  |  ❌ ²  |    ❌    |  ✅  |
@@ -116,6 +117,8 @@ consumidor de fila ou de um caso de uso. É a única exceção, e existe porque
 alguém precisa montar o grafo de dependências; se ela vazar para além do
 `composition.ts`, vira a proibição nº 1.
 ² Os apps de interface falam com a API por HTTP, não importam `core` diretamente.
+³ Só os apps importam `observability`. Nenhum outro pacote a conhece: quem relata o
+erro é a borda.
 
 ### As quatro proibições que mais importam
 
