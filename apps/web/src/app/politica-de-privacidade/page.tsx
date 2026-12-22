@@ -41,10 +41,16 @@ export const metadata: Metadata = {
  * Misturar os dois faria a pagina prometer, ao consumidor final, direitos que
  * so o lojista pode atender — e faria o lojista achar que a obrigacao dele e
  * nossa.
+ *
+ * ## Erros e medicao de uso — NR-302, spec 014
+ *
+ * O texto sobre Sentry e PostHog entra ANTES da coleta, que so liga com ele no
+ * ar (FR-035). Ele diz o que a spec 014 permite sair, nem mais nem menos: quem
+ * mudar o que e enviado muda a pagina junto. Falta a revisao juridica (DEC-016).
  */
 export default function PoliticaDePrivacidade() {
   return (
-    <PaginaLegal eyebrow="Documentos" titulo="Política de Privacidade" atualizadoEm="2026-09-09">
+    <PaginaLegal eyebrow="Documentos" titulo="Política de Privacidade" atualizadoEm="2026-12-22">
       <p>
         Esta página explica quais dados o {BRAND} trata, por que, por quanto tempo e o que você pode
         exigir a respeito. Ela descreve o funcionamento real do sistema.
@@ -114,6 +120,48 @@ export default function PoliticaDePrivacidade() {
         digitada está certa sem que ninguém — inclusive nós — consiga reconstruir a original.
       </p>
 
+      <h2>Erros e medição de uso</h2>
+
+      <p>
+        Para consertar o que quebra e melhorar o que atrapalha, o sistema coleta, no site e no
+        aplicativo, dois tipos de informação técnica.
+      </p>
+
+      <h3>Quando algo dá errado ou fica lento</h3>
+
+      <p>
+        Enviamos ao <strong>Sentry</strong> o que permite achar a falha: a descrição técnica dela,
+        em que tela ou serviço aconteceu, a versão do sistema, quando foi, quanto tempo cada etapa
+        levou, um código que liga o erro ao nosso registro e os números internos que identificam a
+        empresa e o usuário. Antes do login, o erro vai sem identificar empresa nem usuário.
+      </p>
+
+      <h3>Como as telas são usadas</h3>
+
+      <p>
+        Para ver onde as pessoas se perdem, registramos as telas abertas e algumas ações de uma
+        lista fechada: o cadastro e os primeiros passos, a venda no caixa, a cobrança de cliente, a
+        emissão de nota, a conversa com o Buddy, a tela de erro e o chamado aberto por ela. Cada
+        registro leva só o nome da ação, a tela, se foi no site ou no aplicativo, a versão, a hora e
+        os números internos da empresa e do usuário. Não há campo de texto livre.
+      </p>
+
+      <p>
+        Esses registros passam pelo nosso servidor, que os repassa ao <strong>PostHog</strong>.
+        Algumas ações, como uma venda concluída ou uma nota autorizada, são registradas pelo próprio
+        servidor, inclusive quando vêm do WhatsApp. Antes do login, só o início de um cadastro é
+        registrado, sem identificar quem é. O site não carrega programa do PostHog e não grava
+        cookie nem nada no seu navegador para essa medição, e a localização pelo endereço IP fica
+        desligada.
+      </p>
+
+      <p>
+        <strong>
+          Não enviamos ao Sentry nem ao PostHog nome, CPF, telefone, e-mail, endereço IP, valores,
+          texto de conversa nem gravação de tela.
+        </strong>
+      </p>
+
       <h2>Por que tratamos cada coisa</h2>
 
       <ul>
@@ -127,7 +175,8 @@ export default function PoliticaDePrivacidade() {
         </li>
         <li>
           <strong>Legítimo interesse</strong> (art. 7, IX): registros de segurança, como o controle
-          de tentativas de login, para proteger a sua conta e as das outras lojas.
+          de tentativas de login, para proteger a sua conta e as das outras lojas; o envio de erros
+          ao Sentry, para consertar o sistema; e a medição de uso pelo PostHog, para melhorá-lo.
         </li>
       </ul>
 
@@ -142,8 +191,22 @@ export default function PoliticaDePrivacidade() {
 
       <p>
         Para funcionar, o sistema depende de terceiros — cada um com acesso apenas ao que a função
-        dele exige. Hoje está definido o provedor de emissão fiscal, que recebe os dados da nota que
-        você emite porque é ele quem a transmite à Secretaria da Fazenda.
+        dele exige. Hoje estão definidos o provedor de emissão fiscal, que recebe os dados da nota
+        que você emite porque é ele quem a transmite à Secretaria da Fazenda, e os dois abaixo.
+      </p>
+
+      <ul>
+        <li>
+          <strong>Sentry</strong>: recebe os dados técnicos de erros e de lentidão.
+        </li>
+        <li>
+          <strong>PostHog</strong>: recebe os registros de uso das telas.
+        </li>
+      </ul>
+
+      <p>
+        Os dois atuam como nossos operadores e tratam esses dados na União Europeia, portanto fora
+        do Brasil.
       </p>
 
       <Pendente>
@@ -158,6 +221,11 @@ export default function PoliticaDePrivacidade() {
         Documentos fiscais ficam <strong>cinco anos</strong>, porque a legislação fiscal exige. A
         trilha de auditoria é somente-inserção: não pode ser alterada nem apagada, inclusive por
         nós, e é o que permite reconstruir quem fez o quê.
+      </p>
+
+      <p>
+        Os registros de erro ficam por até <strong>90 dias</strong> e os registros de uso ficam por
+        até <strong>12 meses</strong>.
       </p>
 
       <Pendente>
@@ -203,7 +271,16 @@ export default function PoliticaDePrivacidade() {
         obrigação legal, e não em interesse nosso.
       </p>
 
-      <h3>Como pedir</h3>
+      <h3>Não ser medida</h3>
+
+      <p>
+        Se você não quer que o uso das telas seja medido, abra um chamado em Suporte pedindo para
+        não ser medida. O pedido vale para a loja inteira: deixamos de repassar ao PostHog os
+        registros de uso dela. O envio de erros ao Sentry continua, porque é o que permite consertar
+        o sistema.
+      </p>
+
+      <h3>Como pedir os demais direitos</h3>
 
       <p>
         Abra um chamado em <strong>Suporte</strong>, dentro do sistema. Todo pedido recebe

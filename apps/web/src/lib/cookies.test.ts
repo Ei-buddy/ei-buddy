@@ -46,8 +46,24 @@ function arquivos(pasta: string, achados: string[] = []): string[] {
   return achados
 }
 
-const fontes = arquivos(FONTE).map((caminho) => readFileSync(caminho, 'utf8'))
+const POLITICA = join('app', 'politica-de-privacidade', 'page.tsx')
+const SCRIPT_DE_TERCEIRO =
+  /googletagmanager|google-analytics|gtag\(|posthog|mixpanel|hotjar|clarity\.ms|connect\.facebook|fbq\(/i
+
+/**
+ * A politica de privacidade tem de NOMEAR o PostHog como operador (NR-302), e
+ * nomear nao e carregar. Sai so o nome proprio, com esta grafia e so deste
+ * arquivo: `posthog-js`, `posthog.init` e `posthog.com` continuam reprovando.
+ */
+const semNomeDoOperador = (caminho: string, codigo: string): string =>
+  caminho.endsWith(POLITICA) ? codigo.replaceAll('PostHog', '') : codigo
+
+const caminhos = arquivos(FONTE)
+const fontes = caminhos.map((caminho) => readFileSync(caminho, 'utf8'))
 const tudo = fontes.join('\n')
+const semOperadorCitado = caminhos
+  .map((caminho, i) => semNomeDoOperador(caminho, fontes[i]!))
+  .join('\n')
 
 /**
  * Constantes de modulo que guardam nome de cookie ou chave.
@@ -156,9 +172,23 @@ describe('nada aqui depende de consentimento — e por isso nao ha banner', () =
    * script de terceiro — entao e isso que se verifica.
    */
   it('nenhum script de terceiro carrega na aplicacao', () => {
-    const suspeitos =
-      /googletagmanager|google-analytics|gtag\(|posthog|mixpanel|hotjar|clarity\.ms|connect\.facebook|fbq\(/i
-    expect(suspeitos.test(tudo)).toBe(false)
+    expect(SCRIPT_DE_TERCEIRO.test(semOperadorCitado)).toBe(false)
+  })
+
+  it.each([
+    "import posthog from 'posthog-js'",
+    'posthog.init(chave)',
+    '<script src="https://eu.i.posthog.com/array.js" />',
+    "window.posthog.capture('venda')",
+  ])('nem a politica de privacidade pode carregar o PostHog: %s', (codigo) => {
+    expect(SCRIPT_DE_TERCEIRO.test(semNomeDoOperador(join(FONTE, POLITICA), codigo))).toBe(true)
+  })
+
+  /* FR-027: o site mede pela nossa api, sem SDK do medidor. */
+  it('o site nao depende de SDK do PostHog', () => {
+    const manifesto = readFileSync(join(FONTE, '..', 'package.json'), 'utf8')
+
+    expect(manifesto).not.toMatch(/posthog/i)
   })
 
   /* Ninguem grava cookie pelo navegador hoje, e a varredura acima nao alcanca
