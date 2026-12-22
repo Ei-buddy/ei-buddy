@@ -13,11 +13,18 @@ export function createAiTurnRepository(sql: Sql, timeZone: string): AiTurnReposi
           INSERT INTO ai_turns (
             company_id, occurred_at, channel, model, steps,
             input_tokens, cached_input_tokens, output_tokens,
-            cost_usd_micros, duration_ms, outcome
+            cost_usd_micros, duration_ms, outcome, is_by_platform_admin
           ) VALUES (
             ${turn.companyId}, ${turn.occurredAt}, ${turn.channel}, ${turn.model}, ${turn.steps},
             ${turn.inputTokens}, ${turn.cachedInputTokens}, ${turn.outputTokens},
-            ${turn.costUsdMicros}, ${turn.durationMs}, ${turn.outcome}
+            ${turn.costUsdMicros}, ${turn.durationMs}, ${turn.outcome},
+            /* Comparado como texto: um autor que nao e uuid (o do Studio) nao
+               pode derrubar a gravacao do custo. */
+            ${turn.channel !== 'whatsapp'} AND EXISTS (
+              SELECT 1 FROM platform_admin_windows(${turn.companyId}) w
+               WHERE w.user_id::text = ${turn.actorId}
+                 AND ${turn.occurredAt}::timestamptz BETWEEN w.started_at AND w.ended_at
+            )
           )
         `,
       )

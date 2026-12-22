@@ -145,6 +145,15 @@ const apiEnvFields = baseEnvSchema.extend({
     return v
   }, z.coerce.number().int().positive().optional()),
   /**
+   * Reais por dolar, para a M7 (custo de IA sobre a mensalidade) — NR-310.
+   * Ausente = a metrica fica sem dado: a api nunca consulta cambio. A faixa
+   * recusa o valor digitado em centavos (540).
+   */
+  USD_BRL_RATE: z.preprocess((v) => {
+    if (v === undefined || v === '') return undefined
+    return v
+  }, z.coerce.number().min(1).max(100).optional()),
+  /**
    * Aposentada na NR-309: contava etapas de modelo, e nunca disse a moeda. Lida
    * so para a api avisar que ela nao tem mais efeito.
    */

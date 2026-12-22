@@ -358,7 +358,7 @@ editar o servidor:
 
 | O quê         | O que cadastrar                                                                                                                                                                                                             |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Buddy (IA)    | secret `OPENAI_API_KEY`. Opcionais: variables `AGENT_MODEL` e `AGENT_MONTHLY_BUDGET_USD_CENTS` (centavos de dólar)                                                                                                          |
+| Buddy (IA)    | secret `OPENAI_API_KEY`. Opcionais: variables `AGENT_MODEL`, `AGENT_MONTHLY_BUDGET_USD_CENTS` (centavos de dólar) e `USD_BRL_RATE` (reais por dólar, ex.: 5.40)                                                             |
 | WhatsApp Meta | secrets `WHATSAPP_API_TOKEN`, `WHATSAPP_WEBHOOK_SECRET` e `WHATSAPP_VERIFY_TOKEN`, e a variable `WHATSAPP_PHONE_NUMBER_ID`. [Passo a passo](../docs/arquitetura/integracoes/meta-cloud-api.md#ligar-o-número-passo-a-passo) |
 
 O secret ausente não apaga o que já está no servidor. O WhatsApp só é gravado com os

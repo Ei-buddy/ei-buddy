@@ -66,9 +66,10 @@ describe('recordAiTurn', () => {
     expect(turno.costUsdMicros).toBeNull()
   })
 
-  it('leva empresa, canal e hora do contexto', async () => {
+  it('leva empresa, autor, canal e hora do contexto', async () => {
     expect(await gravar()).toEqual({
       companyId: 'emp-A',
+      actorId: 'user-A',
       channel: 'whatsapp',
       model: 'openai/gpt-6-luna',
       steps: 3,

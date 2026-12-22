@@ -13,6 +13,7 @@
     "FISCAL_*",
     "AGENT_MODEL",
     "AGENT_MONTHLY_BUDGET_USD_CENTS",
+    "USD_BRL_RATE",
     "OPENAI_API_KEY"
   ],
   "tasks": {

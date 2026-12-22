@@ -795,6 +795,24 @@ export { sendTestEmail } from './email/test-email.js'
 export { listFailedJobs, resolveFailedJobs } from './platform/failed-jobs.js'
 export type { FailedJobsDeps } from './platform/failed-jobs.js'
 export type { PlatformQueues } from './ports/platform-queues.js'
+
+/* M1 a M7, funil por loja e custo de IA — spec 014, NR-310. */
+export { markTestCompany, readPlatformMetrics } from './platform/platform-metrics.js'
+export type { MetricsSettings, PlatformMetricsDeps } from './platform/platform-metrics.js'
+export { readUsageDigest } from './platform/usage-digest.js'
+export type { UsageDigest, UsageDigestDeps, UsageDigestInput } from './platform/usage-digest.js'
+export { isCompanyDataComplete } from './registration/company-data.js'
+export type {
+  AiTurnFacts,
+  CompanyMetricFacts,
+  CompanyMetrics,
+  MetricPeriod,
+  PlatformMetrics,
+  ProductFacts,
+  SaleFacts,
+  SubscriptionStatusChange,
+  TestMarkResult,
+} from './ports/platform-metrics.js'
 export type { EmailTester, TestEmailDeps } from './email/test-email.js'
 
 /* Consentimento dos documentos legais — RF-02, RF-03, LGPD art. 8 §1. */
