@@ -27,7 +27,7 @@ import {
 import { listarClientes, type ClienteDaLista } from '@/lib/clientes-api'
 import { listarCatalogo, type ProdutoDoCatalogo } from '@/lib/produtos-api'
 import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
-import { maskDocumento } from '@/lib/validation'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 import { hojeLocal, inicioDosUltimosDias } from '@/lib/periodo'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
@@ -615,9 +615,9 @@ function FormOrcamento({
               >
                 <Text style={estilos.nome}>{c.nome}</Text>
                 <Text style={estilos.apoio}>
-                  {c.documento
-                    ? maskDocumento(c.documento, c.documento.length > 11 ? 'juridica' : 'fisica')
-                    : (c.celular ?? 'sem documento')}
+                  {documentoFormatado(c.documento) ||
+                    telefoneFormatado(c.celular) ||
+                    'sem documento'}
                 </Text>
               </Pressable>
             ))

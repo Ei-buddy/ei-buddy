@@ -24,32 +24,13 @@ import CobrancaDialog from '@/components/financeiro/CobrancaDialog'
 import NovaPendencia from './NovaPendencia'
 import NovoContato from './NovoContato'
 import styles from './detalhe.module.css'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 
 const TIPO_CONTATO: Record<ContatoCliente['tipo'], string> = {
   ligacao: 'Ligação',
   whatsapp: 'WhatsApp',
   visita: 'Visita',
   observacao: 'Observação',
-}
-
-/** Documento so com digitos nao se le. CPF vira 000.000.000-00, CNPJ o seu. */
-function formatarDocumento(documento: string | null): string | null {
-  if (documento === null) return null
-  const d = documento.replace(/\D/g, '')
-
-  if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
-  if (d.length === 14) {
-    return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
-  }
-
-  /* Comprimento fora do padrao volta como veio: mascarar um documento que nao
-     e CPF nem CNPJ desenharia pontos onde nao ha nada. */
-  return documento
-}
-
-function formatarTelefone(ddd: string | null, celular: string | null): string | null {
-  if (celular === null) return null
-  return ddd === null ? celular : `(${ddd}) ${celular}`
 }
 
 /**
@@ -157,13 +138,13 @@ export default function ClienteDetalhe({ clienteId }: { clienteId: string }) {
   }
 
   const totalComprado = compras.reduce((acc, c) => acc + c.valor, 0)
-  const documento = formatarDocumento(cliente.documento)
-  const telefone = formatarTelefone(cliente.ddd, cliente.celular)
+  const documento = documentoFormatado(cliente.documento)
+  const telefone = telefoneFormatado(`${cliente.ddd ?? ''}${cliente.celular ?? ''}`)
   const endereco = linhasDoEndereco(cliente.endereco)
 
   /* O subtitulo so mostra o que existe. Cliente cadastrado so com nome —
      que a RF-009 permite — teria " · " sozinho embaixo do titulo. */
-  const subtitulo = [documento, telefone].filter((v) => v !== null).join(' · ')
+  const subtitulo = [documento, telefone].filter((v) => v !== '').join(' · ')
 
   return (
     <>
@@ -258,7 +239,7 @@ export default function ClienteDetalhe({ clienteId }: { clienteId: string }) {
           <dl className={styles.dados}>
             <div>
               <dt>Documento</dt>
-              <dd>{documento ?? 'Não informado'}</dd>
+              <dd>{documento || 'Não informado'}</dd>
             </div>
             <div>
               <dt>Tipo</dt>
@@ -277,7 +258,7 @@ export default function ClienteDetalhe({ clienteId }: { clienteId: string }) {
             </div>
             <div>
               <dt>Celular</dt>
-              <dd>{telefone ?? 'Não informado'}</dd>
+              <dd>{telefone || 'Não informado'}</dd>
             </div>
             <div>
               <dt>E-mail</dt>

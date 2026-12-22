@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import {
   type DadosDoFornecedor,
-  documentoFormatado,
   type FornecedorCadastrado,
   listarFornecedores,
   nomeDoFornecedor,
@@ -14,6 +13,7 @@ import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { documentoFormatado } from '@/lib/validation'
 
 const digitos = (t: string) => t.replace(/\D/g, '')
 

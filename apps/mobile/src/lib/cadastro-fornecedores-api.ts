@@ -74,21 +74,6 @@ export async function excluirFornecedor(id: string): Promise<Resultado<null>> {
   return r.ok ? { ok: true, dados: null } : { ok: false, erro: r.message }
 }
 
-/** `11222333000181` → `11.222.333/0001-81`; CPF com a mascara dele. */
-export function documentoFormatado(d: string | null): string {
-  if (d === null) return ''
-  if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
-  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
-  return d
-}
-
-export function telefoneFormatado(t: string | null): string {
-  if (t === null) return ''
-  if (t.length === 11) return t.replace(/^(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3')
-  if (t.length === 10) return t.replace(/^(\d{2})(\d{4})(\d{4})$/, '($1) $2-$3')
-  return t
-}
-
 const soDigitos = (t: string) => t.replace(/\D/g, '')
 
 /** O nome que aparece no produto e na compra: o fantasia, quando ha. */
