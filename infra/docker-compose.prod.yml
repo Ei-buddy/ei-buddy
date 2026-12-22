@@ -117,6 +117,8 @@ services:
     env_file: ../.env.production
     environment:
       ARQUIVOS_DIR: /arquivos
+      # O commit da imagem vira a versao do erro no Sentry — NR-301.
+      DEPLOY_TAG: ${DEPLOY_TAG:-}
     # Fotos de produto e anexos de chamado — NR-285. No HOST, e nao num volume:
     # o deploy troca o container, e o `infra/backup.sh` precisa ler a pasta para
     # copia-la para fora da maquina.
@@ -143,6 +145,8 @@ services:
     container_name: naregua-worker
     restart: unless-stopped
     env_file: ../.env.production
+    environment:
+      DEPLOY_TAG: ${DEPLOY_TAG:-}
     depends_on:
       postgres:
         condition: service_healthy
