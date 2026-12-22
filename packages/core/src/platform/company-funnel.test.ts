@@ -88,7 +88,7 @@ describe('o funil por loja — FR-025', () => {
   })
 })
 
-describe('o que o resumo semanal le — NR-306', () => {
+describe('o que o resumo semanal le — NR-406', () => {
   const lojas = [
     { ...comProduto, aiTurns: [aiTurns({ turns: 2, costUsdMicros: 700 })] },
     semProduto,

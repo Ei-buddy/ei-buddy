@@ -44,7 +44,7 @@ export type MetaOptions = {
   readonly webhookSecret?: string
   readonly fetch?: typeof globalThis.fetch
   readonly timeoutMs?: number
-  /** Sem barra no fim. So muda para falar com o Fake WhatsApp (NR-318). */
+  /** Sem barra no fim. So muda para falar com o Fake WhatsApp (NR-418). */
   readonly baseUrl?: string
   /** Versao do Graph. Fixada por quem compoe, para nao mudar sozinha. */
   readonly versao?: string
@@ -306,7 +306,7 @@ function traduzirErro(dados: Record<string, unknown>, status: number): SendResul
  *
  * O corpo vem em tres niveis — `entry[].changes[].value.messages[]` —, e a Meta
  * pode juntar avisos em qualquer um deles. Ler so o primeiro perderia os outros
- * com um 200, e ela nao os mandaria de novo — NR-319.
+ * com um 200, e ela nao os mandaria de novo — NR-419.
  *
  * Quase tudo que chega ali NAO e mensagem: recibo de entrega, atualizacao de
  * status, evento de outra versao da API. Sem mensagem nenhuma o corpo vira

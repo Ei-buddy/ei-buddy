@@ -16,7 +16,7 @@ import {
 } from '../routes/whatsapp-webhook.js'
 
 /**
- * O que a lojista recebe, e o que fica no banco, quando a Meta falha — NR-319,
+ * O que a lojista recebe, e o que fica no banco, quando a Meta falha — NR-419,
  * spec 015 FR-003.
  *
  * O Fake fica no lugar da Meta e o modelo e o dublê; o resto e o de producao.
@@ -66,7 +66,7 @@ const proposeProduct = (description: string): EtapaRoteirizada => ({
 })
 const acceptProposal: EtapaRoteirizada = { tool: 'accept_proposal', args: {} }
 
-describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-319', () => {
+describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => {
   const script: EtapaRoteirizada[] = []
   const model = roteiroDoModelo(script)
   const logs: string[] = []

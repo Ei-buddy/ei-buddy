@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { NextConfig } from 'next'
 
 /**
- * O mapa que leva o codigo minificado ao original — NR-303. So no build de
+ * O mapa que leva o codigo minificado ao original — NR-403. So no build de
  * deploy que vai envia-lo ao Sentry: `scripts/source-maps.mjs` o apaga antes de
  * a imagem ficar pronta. Num build comum ele nem nasce, entao nao ha o que vazar.
  */

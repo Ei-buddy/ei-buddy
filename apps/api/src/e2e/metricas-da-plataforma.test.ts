@@ -16,7 +16,7 @@ import { registerAuthRoutes } from '../routes/auth.js'
 import { registerCadastroRoutes } from '../routes/cadastro.js'
 
 /**
- * Metricas da plataforma, ponta a ponta — NR-310.
+ * Metricas da plataforma, ponta a ponta — NR-410.
  *
  * As contas estao provadas em `core` e no Postgres. Aqui fica o que so aparece
  * na costura: a sessao de Super Admin ABERTA de verdade nao conta como uso, a
@@ -41,7 +41,7 @@ function validCnpj(base12: string): string {
 
 const CNPJ = validCnpj(`${randomInt(1_000_000, 9_999_999)}${String(Date.now()).slice(-5)}`)
 
-describe.skipIf(!DATABASE_URL)('metricas da plataforma, ponta a ponta — NR-310', () => {
+describe.skipIf(!DATABASE_URL)('metricas da plataforma, ponta a ponta — NR-410', () => {
   let app: FastifyInstance
   let adminId: string
   let adminToken: string

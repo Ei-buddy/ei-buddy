@@ -4,7 +4,7 @@ import { OPERADORES_DECLARADOS } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 
 /**
- * O que a politica diz e o que o servidor faz, presos um ao outro — NR-301,
+ * O que a politica diz e o que o servidor faz, presos um ao outro — NR-401,
  * spec 014 FR-035.
  *
  * A api e o worker so ligam o envio de erros em producao se o Sentry estiver em

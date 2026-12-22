@@ -42,7 +42,7 @@ export const metadata: Metadata = {
  * so o lojista pode atender — e faria o lojista achar que a obrigacao dele e
  * nossa.
  *
- * ## Erros e medicao de uso — NR-302, spec 014
+ * ## Erros e medicao de uso — NR-402, spec 014
  *
  * O texto sobre Sentry e PostHog entra ANTES da coleta, que so liga com ele no
  * ar (FR-035). Ele diz o que a spec 014 permite sair, nem mais nem menos: quem

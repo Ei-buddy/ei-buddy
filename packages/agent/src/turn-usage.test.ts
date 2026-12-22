@@ -13,7 +13,7 @@ import { modelName } from './turn-usage.js'
 import type { AgentUseCases } from './catalog.js'
 
 /**
- * Um registro por turno, com o Agent real do Mastra e o modelo dublê — NR-308.
+ * Um registro por turno, com o Agent real do Mastra e o modelo dublê — NR-408.
  *
  * O consumo é DIFERENTE em cada etapa de propósito: com valores iguais, ler só a
  * última etapa e multiplicar passaria no teste.

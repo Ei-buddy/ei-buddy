@@ -34,7 +34,7 @@ export type UsageDigest = {
 
 /**
  * O custo de IA de um intervalo e as lojas paradas no funil — para a rotina do
- * sistema que monta o resumo semanal (FR-012, NR-306).
+ * sistema que monta o resumo semanal (FR-012, NR-406).
  *
  * Sem Super Admin e sem atravessar a RLS: percorre as lojas uma a uma, cada uma
  * no proprio contexto. As lojas de teste entram no custo, que e pago do mesmo

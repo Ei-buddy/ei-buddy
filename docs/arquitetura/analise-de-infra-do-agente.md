@@ -198,7 +198,7 @@ prioritária.
 
 Ordem de grandeza, contada do fonte (instruções ~6 mil caracteres de
 português; 35 schemas Zod). O `usage` devolvido pela API passou a ser gravado por
-turno na tabela `ai_turns` (NR-308); quando houver volume, troque esta estimativa
+turno na tabela `ai_turns` (NR-408); quando houver volume, troque esta estimativa
 pelo número medido.
 
 | Pedaço                                        | Tokens        | Viaja toda etapa?                       |
@@ -260,7 +260,7 @@ turnos/dia. A troca continua sendo a string `AGENT_MODEL` mais a avaliação
 
 O teto por loja (`AGENT_MONTHLY_BUDGET_USD_CENTS`, em centavos de dólar) soma o
 custo gravado em `ai_turns`, com os preços desta página em `MODEL_PRICES`, de
-`packages/core` (NR-309). Vem desligado. Quem partir da tabela acima, em reais,
+`packages/core` (NR-409). Vem desligado. Quem partir da tabela acima, em reais,
 precisa dividir pelo câmbio antes de preencher. Para conferir
 a fatura, a fonte continua sendo o painel da OpenAI, uma chave por ambiente.
 

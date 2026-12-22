@@ -260,7 +260,7 @@ describe('Sentry ausente ou com problema — FR-007', () => {
     const before = await createErrorReporter({ ...production, declaredProcessors: [] })
     before.reporter.report(new Error('x'))
     await before.reporter.flush(100)
-    expect(before.offReason).toContain('NR-302')
+    expect(before.offReason).toContain('NR-402')
     expect(envelopes).toHaveLength(0)
 
     const after = await createErrorReporter({ ...production, declaredProcessors: ['Sentry'] })

@@ -1,7 +1,7 @@
 import { Socket } from 'node:net'
 
 /**
- * Nenhum teste deste pacote alcança a internet, nem por engano — NR-317.
+ * Nenhum teste deste pacote alcança a internet, nem por engano — NR-417.
  *
  * No socket, e não no `fetch`: qualquer cliente HTTP passa por aqui, inclusive o
  * que o Mastra ou o AI SDK venham a usar.

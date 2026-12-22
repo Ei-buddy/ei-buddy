@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { textoDaPagina } from './texto-da-pagina.js'
 
 /**
- * O que a politica PROMETE — NR-302, spec 014 (FR-033, FR-034, FR-036, FR-038).
+ * O que a politica PROMETE — NR-402, spec 014 (FR-033, FR-034, FR-036, FR-038).
  *
  * Le o texto que a lojista ve, e nao o arquivo: comentario que cita "90 dias"
  * nao informa ninguem.

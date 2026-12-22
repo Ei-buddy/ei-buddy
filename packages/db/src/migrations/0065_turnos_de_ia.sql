@@ -1,4 +1,4 @@
--- Consumo e custo de cada turno do Buddy — NR-308, FR-017 a FR-019, RNF-072.
+-- Consumo e custo de cada turno do Buddy — NR-408, FR-017 a FR-019, RNF-072.
 --
 -- Ate aqui o consumo de IA era um contador em memoria, que contava etapas e
 -- zerava a cada reinicio. Sem tokens gravados, ninguem sabia quanto uma loja
@@ -45,7 +45,7 @@ CREATE INDEX ai_turns_por_periodo ON ai_turns (company_id, occurred_at DESC);
 SELECT enable_tenant_isolation('ai_turns');
 
 COMMENT ON TABLE ai_turns IS
-  'Um registro por turno do Buddy: consumo, custo, duracao e desfecho (NR-308). Nenhum texto de conversa.';
+  'Um registro por turno do Buddy: consumo, custo, duracao e desfecho (NR-408). Nenhum texto de conversa.';
 COMMENT ON COLUMN ai_turns.input_tokens IS
   'Entrada total do turno, somando as etapas. Ja inclui cached_input_tokens.';
 COMMENT ON COLUMN ai_turns.cost_usd_micros IS

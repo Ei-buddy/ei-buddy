@@ -705,12 +705,12 @@ jobs:
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 
-      # NR-301. O envio de erros da api e do worker ao Sentry. O nome do ambiente
+      # NR-401. O envio de erros da api e do worker ao Sentry. O nome do ambiente
       # vai junto porque a VM de dev tambem roda com NODE_ENV=production: sem
       # ele, erro de teste apareceria como erro de cliente.
       #
       # Em producao, gravar a chave nao basta para ligar: a api so envia com a
-      # politica de privacidade que cita o Sentry no ar (NR-302). Ate la ela sobe
+      # politica de privacidade que cita o Sentry no ar (NR-402). Ate la ela sobe
       # normalmente e avisa no log.
       - name: Configurar o envio de erros
         env:
@@ -748,7 +748,7 @@ jobs:
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 
-      # O token dos mapas de codigo (NR-303) vai pela entrada do ssh, e nunca na
+      # O token dos mapas de codigo (NR-403) vai pela entrada do ssh, e nunca na
       # linha de comando: argumento de processo aparece para qualquer programa da
       # maquina. Nao fica gravado no servidor.
       - name: Subir ${{ github.sha }}

@@ -46,7 +46,7 @@ export type NewAiTurn = {
   readonly companyId: CompanyId
   /**
    * Quem falou com o Buddy. NAO e gravado: serve so para o banco marcar o turno
-   * feito em sessao de Super Admin, que nao conta como uso da loja (NR-310).
+   * feito em sessao de Super Admin, que nao conta como uso da loja (NR-410).
    */
   readonly actorId: UserId
   readonly channel: Channel

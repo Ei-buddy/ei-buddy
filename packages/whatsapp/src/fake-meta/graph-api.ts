@@ -1,7 +1,7 @@
 import { newMessageId } from './webhook-payload.js'
 
 /**
- * A parte da Graph API que o nosso codigo chama — NR-318: enviar mensagem,
+ * A parte da Graph API que o nosso codigo chama — NR-418: enviar mensagem,
  * marcar lido, mostrar digitando e consultar o numero.
  *
  * Aqui fica a recusa por formato ou credencial. Janela de 24 horas, limite de

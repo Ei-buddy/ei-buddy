@@ -35,7 +35,7 @@ COMPOSE="docker compose -f infra/docker-compose.prod.yml"
 : "${DEPLOY_TAG:?DEPLOY_TAG e obrigatorio (o commit que esta subindo)}"
 export DEPLOY_TAG
 
-# O token que envia os mapas de codigo ao Sentry — NR-303. Opcional: sem ele o
+# O token que envia os mapas de codigo ao Sentry — NR-403. Opcional: sem ele o
 # build nem gera mapa. Exportado mesmo vazio, porque o compose o cita.
 export SENTRY_AUTH_TOKEN="${SENTRY_AUTH_TOKEN:-}"
 

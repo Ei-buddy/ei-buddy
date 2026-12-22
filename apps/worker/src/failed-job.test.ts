@@ -13,7 +13,7 @@ import { QUEUES } from './queues.js'
 import { FalhaPermanente } from './retry.js'
 
 /**
- * Do job que falha ate os bytes que chegariam ao Sentry — spec 014, NR-301.
+ * Do job que falha ate os bytes que chegariam ao Sentry — spec 014, NR-401.
  *
  * Contra um Redis de verdade: quantas vezes o BullMQ tenta, e o que ele diz da
  * tentativa, sao comportamento dele e nao nosso.

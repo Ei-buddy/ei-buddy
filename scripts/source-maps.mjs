@@ -1,5 +1,5 @@
 /**
- * Os mapas de codigo: do build para o Sentry, e nunca para a imagem — NR-303.
+ * Os mapas de codigo: do build para o Sentry, e nunca para a imagem — NR-403.
  *
  * O mapa leva o codigo minificado de volta ao original. O Sentry precisa dele
  * para mostrar a linha certa; quem abre o site, nao. Por isso ele e enviado e

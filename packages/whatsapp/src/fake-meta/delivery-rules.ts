@@ -1,7 +1,7 @@
 import { graphError, type GraphReply, type SentMessage } from './graph-api.js'
 
 /**
- * Quando a Meta recusa um envio bem formado — NR-319.
+ * Quando a Meta recusa um envio bem formado — NR-419.
  *
  * Codigos conferidos em 22/12/2026:
  * https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes

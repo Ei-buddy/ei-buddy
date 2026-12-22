@@ -13,7 +13,7 @@ import { registerCadastroRoutes } from '../routes/cadastro.js'
 import { registerWhatsAppWebhookRoutes } from '../routes/whatsapp-webhook.js'
 
 /**
- * A lojista conversa com o Buddy pelo WhatsApp, sem a Meta — NR-318, spec 015 US1.
+ * A lojista conversa com o Buddy pelo WhatsApp, sem a Meta — NR-418, spec 015 US1.
  *
  * O Fake fica no lugar da Meta e o modelo e o dublê. O resto e o de producao:
  * webhook assinado por HTTP, composicao, agente, casos de uso, Postgres e o
@@ -44,7 +44,7 @@ function validCnpj(base12: string): string {
   return `${base12}${first}${second}`
 }
 
-describe.skipIf(!DATABASE_URL)('conversa pelo WhatsApp, de ponta a ponta — NR-318', () => {
+describe.skipIf(!DATABASE_URL)('conversa pelo WhatsApp, de ponta a ponta — NR-418', () => {
   /* Quatro digitos sorteados: o relogio sozinho repetiria entre execucoes. */
   const cnpj = validCnpj(`${String(Date.now()).slice(-8)}${randomInt(1_000, 9_999)}`)
   const phone = `419${randomInt(10_000_000, 99_999_999)}`

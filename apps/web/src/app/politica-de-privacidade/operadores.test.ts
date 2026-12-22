@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { textoDaPagina } from './texto-da-pagina.js'
 
 /**
- * O portao dos operadores — NR-302, RNF-036.
+ * O portao dos operadores — NR-402, RNF-036.
  *
  * Irmao do `cookies.test.ts`: le as dependencias e os enderecos que o codigo do
  * monorepo usa de verdade, e reprova o PR que mandar dado a um terceiro que a
@@ -51,7 +51,7 @@ const OPERADORES: readonly Operador[] = [
 ]
 
 /**
- * Lacuna anterior a NR-302: ja usados e ainda nao nomeados na politica. A spec
+ * Lacuna anterior a NR-402: ja usados e ainda nao nomeados na politica. A spec
  * 014 deixa o preenchimento na DEC-016, e cada um tem de estar escrito la.
  * Operador novo NAO entra aqui: entra na politica.
  */

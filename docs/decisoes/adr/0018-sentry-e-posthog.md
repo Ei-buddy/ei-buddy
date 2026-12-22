@@ -17,7 +17,7 @@ substituida_por: null
 | **Status**            | Aceita                                                                    |
 | **Data**              | 2026-12-22                                                                |
 | **Decisores**         | Produto · Trilha 2                                                        |
-| **Decisão de origem** | [spec 014](../../../specs/014-observabilidade-analytics/spec.md) (NR-301) |
+| **Decisão de origem** | [spec 014](../../../specs/014-observabilidade-analytics/spec.md) (NR-401) |
 
 ## Contexto
 
@@ -86,11 +86,11 @@ Abdicamos de manter esse dado no Brasil. Em troca, quatro limites:
 2. **A chave precisa ser da União Europeia.** Outra região deixa o envio desligado,
    e o deploy recusa a chave.
 3. **Em produção, o envio de erros só liga com a política que cita o Sentry**
-   (NR-302). A trava é código, e não combinado: `OPERADORES_DECLARADOS`.
+   (NR-402). A trava é código, e não combinado: `OPERADORES_DECLARADOS`.
 4. **Nenhuma das duas pode afetar a lojista.** Sem chave ou com o fornecedor fora
    do ar, a resposta é a mesma e o log continua.
 
-O PostHog entra na NR-312. Esta ADR o registra porque as duas escolhas foram
+O PostHog entra na NR-412. Esta ADR o registra porque as duas escolhas foram
 feitas juntas, pelos mesmos motivos.
 
 ## Consequências
@@ -121,7 +121,7 @@ Atualizados **no mesmo PR** desta ADR:
 - [x] README de `packages/observability`, `apps/api` e `apps/worker`
 - [x] Configuração da CI: duas regras no `.dependency-cruiser.cjs`
 - [x] `docs/engenharia/ambientes.md`
-- [ ] Política de privacidade — NR-302, que é o que liga o envio em produção
+- [ ] Política de privacidade — NR-402, que é o que liga o envio em produção
 
 ## Quando revisitar
 

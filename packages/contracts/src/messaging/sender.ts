@@ -183,7 +183,7 @@ export type InboundMessage = z.infer<typeof inboundMessageSchema>
  * entrega, atualizacao de status, evento de outra versao da API. Responder 4xx
  * a isso faria o provedor reentregar para sempre.
  *
- * Uma entrega pode juntar varias mensagens, ate de numeros diferentes — NR-319.
+ * Uma entrega pode juntar varias mensagens, ate de numeros diferentes — NR-419.
  * `accepted` traz todas as legiveis, na ordem, e quantas nao deu para ler; quando
  * nenhuma e legivel, o resultado e `malformed`.
  */

@@ -48,7 +48,7 @@ type LinhaEmpresa = {
 }
 
 /**
- * Marca a primeira vez em que o cadastro ficou completo — NR-310, FR-025.
+ * Marca a primeira vez em que o cadastro ficou completo — NR-410, FR-025.
  *
  * A regra e de `core`. Fica aqui porque a loja nasce por dois caminhos (o
  * cadastro de conta e o de empresa) e os dois passam por este repositorio.

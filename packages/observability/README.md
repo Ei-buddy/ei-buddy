@@ -2,7 +2,7 @@
 
 Leva o erro inesperado para fora do servidor, sem dado pessoal.
 
-**Estado:** 🟢 em uso por `api`, `worker`, `web` e `mobile` · `NR-301`, `NR-303`,
+**Estado:** 🟢 em uso por `api`, `worker`, `web` e `mobile` · `NR-401`, `NR-403`,
 [ADR-0018](../../docs/decisoes/adr/0018-sentry-e-posthog.md)
 
 ## Responsabilidade
@@ -11,7 +11,7 @@ Receber um erro e alguns ids, montar um evento só com o que pode sair e entrega
 Sentry.
 
 **O que não faz:** decidir se um erro é inesperado (é do app), gravar log, medir
-tempo (NR-307), avisar no Discord (NR-305) ou contar cliques (NR-312).
+tempo (NR-407), avisar no Discord (NR-405) ou contar cliques (NR-412).
 
 ## Fronteiras
 
@@ -84,7 +84,7 @@ Campo novo entra na lista com um formato e com um teste.
 
 `sentryOffReason` diz por quê, e o app registra na subida: sem chave, chave ilegível,
 chave fora da União Europeia, ou produção sem o Sentry em `OPERADORES_DECLARADOS`
-(`contracts`), que é o portão da política de privacidade (NR-302).
+(`contracts`), que é o portão da política de privacidade (NR-402).
 
 ## Testes
 

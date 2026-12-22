@@ -284,8 +284,8 @@ em Repository secrets — assim um PR de fork não os alcança):
 | `VPS_SSH_KEY`       | chave privada correspondente à pública no `authorized_keys` da VM                                                                             |
 | `VPS_KNOWN_HOSTS`   | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                                 |
 | `SMTP_PASSWORD`     | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                                 |
-| `SENTRY_DSN`        | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-301). Em produção só liga com a NR-302 no ar                  |
-| `SENTRY_AUTH_TOKEN` | opcional: token de organização do Sentry que envia os mapas de código do site (NR-303). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT` |
+| `SENTRY_DSN`        | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-401). Em produção só liga com a NR-402 no ar                  |
+| `SENTRY_AUTH_TOKEN` | opcional: token de organização do Sentry que envia os mapas de código do site (NR-403). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT` |
 
 E, se a máquina fugir do padrão, as **variables** `VPS_SSH_PORT` (padrão `22`)
 e `VPS_DEPLOY_PATH` (padrão `/opt/na-regua`).

@@ -10,7 +10,7 @@ import {
 import { sentryEnvironmentOr, sentryOffReason } from './sentry-gate.ts'
 
 /**
- * Do nosso servidor para o Sentry, com o evento ja pronto — NR-303.
+ * Do nosso servidor para o Sentry, com o evento ja pronto — NR-403.
  *
  * E o unico lugar por onde o site e o app chegam la. O destino vem da
  * configuracao do servidor, nunca do pedido, e o pedido que sai e montado aqui:

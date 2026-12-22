@@ -1,7 +1,7 @@
 import type { Instrumentation } from 'next'
 
 /**
- * Erro inesperado no servidor do Next — NR-303.
+ * Erro inesperado no servidor do Next — NR-403.
  *
  * O `import` fica dentro do `if` porque o Next compila este arquivo tambem para o
  * ambiente sem Node, onde o resto nao carrega.

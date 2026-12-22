@@ -100,7 +100,7 @@ export type AuthRouteDeps = AuthDeps &
     readonly platformAudit: PlatformAuditQueries
     /* O que falhou nas filas do worker (`/admin/filas`) — NR-275, idem. */
     readonly queues: PlatformQueues
-    /* Metricas do produto (`/admin/metricas`) — NR-310, idem. */
+    /* Metricas do produto (`/admin/metricas`) — NR-410, idem. */
     readonly platformMetrics: PlatformMetrics
     readonly metricsSettings: MetricsSettings
   }

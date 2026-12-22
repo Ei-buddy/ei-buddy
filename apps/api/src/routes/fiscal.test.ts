@@ -561,7 +561,7 @@ describe('cadastro na Focus como revenda — NR-183', () => {
 
     expect(r.statusCode).toBe(200)
     expect(r.json().focus.error).toMatch(/salve de novo/)
-    /* A tela mostra a frase, e o time tambem precisa saber — NR-301. */
+    /* A tela mostra a frase, e o time tambem precisa saber — NR-401. */
     expect(sentry.events()[0]?.transaction).toBe('PUT /empresa/credenciais-fiscais')
     expect(sentry.events()[0]?.exception.values[0]?.value).toContain('provider=focusnfe status=503')
   })

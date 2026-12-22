@@ -33,7 +33,7 @@ export type TipoDeDocumentoLegal = z.infer<typeof tipoDeDocumentoLegalSchema>
  */
 export const VERSOES_LEGAIS = {
   /* 2026-12-22: a politica passou a declarar o envio de erros (Sentry) e a
-     medicao de uso (PostHog) — NR-302. */
+     medicao de uso (PostHog) — NR-402. */
   privacy: '2026-12-22',
   /* 2026-09-24: o escopo do produto nos Termos passou a dizer "comercio
      enquadrado como MEI", em vez de "comercio". Mudanca de texto obriga

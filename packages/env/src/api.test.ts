@@ -142,7 +142,7 @@ describe('agente — ADR-0010', () => {
     expect(env.AGENT_MONTHLY_BUDGET_USD_CENTS).toBeUndefined()
   })
 
-  it('le a cotacao do dolar, e vazio fica sem cotacao — NR-310', () => {
+  it('le a cotacao do dolar, e vazio fica sem cotacao — NR-410', () => {
     const rate = (v: string) => loadApiEnv({ ...base, USD_BRL_RATE: v }).USD_BRL_RATE
     expect(rate('5.4')).toBe(5.4)
     expect(rate('')).toBeUndefined()
@@ -263,7 +263,7 @@ describe('FISCAL_PROVIDER na api — NR-246', () => {
   })
 })
 
-describe('WHATSAPP_API_BASE_URL — NR-318', () => {
+describe('WHATSAPP_API_BASE_URL — NR-418', () => {
   const OFICIAL = 'https://graph.facebook.com'
   const producao = { ...base, NODE_ENV: 'production' }
 

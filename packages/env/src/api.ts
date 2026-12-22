@@ -7,7 +7,7 @@ import { parseEnv } from './parse.js'
 /** Caminho default relativo a raiz do repo. Ausente/vazio no .env cai aqui. */
 export const DEFAULT_AGENT_STUDIO_PRESETS = 'packages/agent/studio/presets.json'
 
-/** O modelo do Buddy sem `AGENT_MODEL`. Os evals leem daqui, para avaliar o mesmo — NR-317. */
+/** O modelo do Buddy sem `AGENT_MODEL`. Os evals leem daqui, para avaliar o mesmo — NR-417. */
 export const DEFAULT_AGENT_MODEL = 'openai/gpt-6-luna'
 
 /**
@@ -148,7 +148,7 @@ const apiEnvFields = baseEnvSchema.extend({
     return v
   }, z.coerce.number().int().positive().optional()),
   /**
-   * Reais por dolar, para a M7 (custo de IA sobre a mensalidade) — NR-310.
+   * Reais por dolar, para a M7 (custo de IA sobre a mensalidade) — NR-410.
    * Ausente = a metrica fica sem dado: a api nunca consulta cambio. A faixa
    * recusa o valor digitado em centavos (540).
    */
@@ -157,7 +157,7 @@ const apiEnvFields = baseEnvSchema.extend({
     return v
   }, z.coerce.number().min(1).max(100).optional()),
   /**
-   * Aposentada na NR-309: contava etapas de modelo, e nunca disse a moeda. Lida
+   * Aposentada na NR-409: contava etapas de modelo, e nunca disse a moeda. Lida
    * so para a api avisar que ela nao tem mais efeito.
    */
   AGENT_MONTHLY_BUDGET_CENTS: opcionalNaoVazia,
@@ -319,7 +319,7 @@ const apiEnvFields = baseEnvSchema.extend({
   WHATSAPP_VERIFY_TOKEN: opcionalNaoVazia,
 
   /**
-   * Para onde o adapter da Meta envia — NR-318. Existe para apontar para o Fake
+   * Para onde o adapter da Meta envia — NR-418. Existe para apontar para o Fake
    * WhatsApp em desenvolvimento e teste; vazio e o oficial.
    */
   WHATSAPP_API_BASE_URL: opcionalNaoVazia.pipe(
@@ -336,7 +336,7 @@ const apiEnvFields = baseEnvSchema.extend({
 })
 
 /**
- * Em producao so o endereco oficial da Meta — NR-318, spec 015 FR-004.
+ * Em producao so o endereco oficial da Meta — NR-418, spec 015 FR-004.
  *
  * Outro endereco receberia o token de envio e a conversa das lojas. Vale mesmo
  * com `WHATSAPP_PROVIDER=fake`: a variavel esquecida no servidor esperaria

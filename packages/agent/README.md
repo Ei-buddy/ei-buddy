@@ -168,14 +168,14 @@ avisada quando ligado —
 [RNF-072](../../docs/produto/requisitos-nao-funcionais.md),
 [RNF-073](../../docs/produto/requisitos-nao-funcionais.md).
 
-Cada turno que chama o modelo grava uma linha em `ai_turns` (NR-308): modelo,
+Cada turno que chama o modelo grava uma linha em `ai_turns` (NR-408): modelo,
 etapas, tokens, custo, duração e desfecho, sem texto. A gravação não segura a
 resposta: se falhar, vai para o log e a dona recebe a mensagem normalmente. Foto
 e aviso de teto não chamam o modelo e não geram linha. O preço fica em
 `MODEL_PRICES`, de `@na-regua/core`, e **mudança de preço é linha nova**, com o
 início da vigência. Modelo fora da tabela grava os tokens e deixa o custo nulo.
 
-O teto (`AGENT_MONTHLY_BUDGET_USD_CENTS`, NR-309) soma `ai_turns` da loja no mês
+O teto (`AGENT_MONTHLY_BUDGET_USD_CENTS`, NR-409) soma `ai_turns` da loja no mês
 civil do fuso configurado, antes de chamar o modelo. Ao atingir, a dona recebe
 `TEXTO_TETO_IA` e nada é gravado. Três escolhas:
 

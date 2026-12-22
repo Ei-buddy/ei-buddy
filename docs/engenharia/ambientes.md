@@ -115,7 +115,7 @@ Detalhes em [`integracoes/meta-cloud-api.md`](../arquitetura/integracoes/meta-cl
 | `WHATSAPP_PHONE_NUMBER_ID` |      |      | vazio  | ID Graph do número da plataforma                                                                          |
 | `WHATSAPP_WEBHOOK_SECRET`  |      |  🔒  | vazio  | App Secret do HMAC `X-Hub-Signature-256` — não é o `WHATSAPP_API_TOKEN`                                   |
 | `WHATSAPP_VERIFY_TOKEN`    |      |  🔒  | vazio  | String do handshake `GET` do webhook (cadastrada no painel)                                               |
-| `WHATSAPP_API_BASE_URL`    |      |      | vazio  | Endereço da API da Meta. Só muda para usar o Fake WhatsApp (NR-318). Vazio = `https://graph.facebook.com` |
+| `WHATSAPP_API_BASE_URL`    |      |      | vazio  | Endereço da API da Meta. Só muda para usar o Fake WhatsApp (NR-418). Vazio = `https://graph.facebook.com` |
 
 O **ID da conta WhatsApp Business** não é variável de ambiente: o adapter usa
 só o Phone Number ID. No deploy, os três segredos vêm de secrets do Environment e
@@ -159,8 +159,8 @@ do sistema — ver [`seguranca.md`](../arquitetura/seguranca.md#certificado-digi
 | `AGENT_MODEL`                    |      |      | `openai/gpt-6-luna`                  | formato Mastra `provedor/modelo`; trocar só com a avaliação `pnpm --filter @na-regua/agent eval --run`                                                                                         |
 | `AGENT_HARNESS`                  |      |      | ausente                              | `1` libera o Studio (`/api/agents`) em produção (staging). Não toca o assistente da web/WhatsApp                                                                                               |
 | `AGENT_STUDIO_PRESETS`           |      |      | `packages/agent/studio/presets.json` | path do JSON de presets do Studio (NR-121). Ausente/vazio = esse default. IDs reais fora do git                                                                                                |
-| `AGENT_MONTHLY_BUDGET_USD_CENTS` |      |      | —                                    | teto por empresa e por mês, em centavos de dólar; vazio = sem teto. Substitui `AGENT_MONTHLY_BUDGET_CENTS`, sem efeito desde a NR-309 ([RNF-073](../produto/requisitos-nao-funcionais.md))     |
-| `USD_BRL_RATE`                   |      |      | —                                    | reais por dólar, com ponto (`5.40`), entre 1 e 100. Converte o custo de IA da M7 (NR-310). Vazio = M7 sem dado; a api nunca consulta câmbio. Trocar o valor recalcula também os meses passados |
+| `AGENT_MONTHLY_BUDGET_USD_CENTS` |      |      | —                                    | teto por empresa e por mês, em centavos de dólar; vazio = sem teto. Substitui `AGENT_MONTHLY_BUDGET_CENTS`, sem efeito desde a NR-409 ([RNF-073](../produto/requisitos-nao-funcionais.md))     |
+| `USD_BRL_RATE`                   |      |      | —                                    | reais por dólar, com ponto (`5.40`), entre 1 e 100. Converte o custo de IA da M7 (NR-410). Vazio = M7 sem dado; a api nunca consulta câmbio. Trocar o valor recalcula também os meses passados |
 
 São dois porteiros (NR-254). `motivoDoAgenteIndisponivel` decide o
 assistente do lojista (web e WhatsApp) só pela `OPENAI_API_KEY`: sem ela,
@@ -194,11 +194,11 @@ de segurança (RLS furada, `AUTH_PROVIDER=fake`).
 
 | Variável             | Obr. | Seg. | local                     | Descrição                                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------- | :--: | :--: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SENTRY_DSN`         |      |  🔒  | vazio                     | api, worker e servidor do site: para onde vão os erros inesperados (NR-301). O navegador e o app não a recebem: mandam o erro ao site, que repassa (NR-303). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-302). No deploy vem do secret do Environment |
+| `SENTRY_DSN`         |      |  🔒  | vazio                     | api, worker e servidor do site: para onde vão os erros inesperados (NR-401). O navegador e o app não a recebem: mandam o erro ao site, que repassa (NR-403). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-402). No deploy vem do secret do Environment |
 | `SENTRY_ENVIRONMENT` |      |      | vazio (`NODE_ENV` decide) | `development` \| `test` \| `dev` \| `staging` \| `production`. O deploy grava o nome do Environment: a VM de dev também roda com `NODE_ENV=production`. Valor desconhecido vale `production`                                                                                                                                                                                                 |
 | `DEPLOY_TAG`         |      |      | vazio                     | commit que gerou a imagem; vira a versão do erro. O `infra/deploy.sh` define e o compose repassa, também ao site — não se preenche à mão                                                                                                                                                                                                                                                     |
 
-Os mapas de código (NR-303) usam três valores que só existem no **deploy** e no build do
+Os mapas de código (NR-403) usam três valores que só existem no **deploy** e no build do
 app, e nunca em container nenhum. Sem os três, o erro chega com o código minificado:
 
 | Variável            | Seg. | Onde                                                            |

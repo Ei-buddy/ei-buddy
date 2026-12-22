@@ -12,7 +12,7 @@ import {
 
 /**
  * Da tela ao Sentry: o que sai do aparelho e o que o nosso servidor repassa —
- * NR-303. A rede e falsa; o envelope e o transporte sao os do SDK.
+ * NR-403. A rede e falsa; o envelope e o transporte sao os do SDK.
  */
 
 const REQUEST_ID = '3f0c1c52-5d0f-4c1e-9a55-0d6f6f3a1b01'

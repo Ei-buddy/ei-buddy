@@ -2,7 +2,7 @@ import type { ErrorContext, ErrorReporter } from '@na-regua/observability'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
 /**
- * Erro inesperado da api, a caminho do Sentry — spec 014, NR-301.
+ * Erro inesperado da api, a caminho do Sentry — spec 014, NR-401.
  *
  * O destino fica na instancia do Fastify, e nao em cada rota: a maioria dos
  * erros chega aqui pelo `error-handler`, e as poucas rotas que precisam

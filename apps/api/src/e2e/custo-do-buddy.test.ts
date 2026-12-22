@@ -17,7 +17,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 /**
- * O custo do Buddy, do modelo ao banco — NR-308, spec 014 US5.
+ * O custo do Buddy, do modelo ao banco — NR-408, spec 014 US5.
  *
  * Agent real do Mastra com modelo dublê, e Postgres de verdade. Prova o que as
  * suites de `agent` e de `db` nao veem separadas: o que fica gravado depois de
@@ -48,7 +48,7 @@ const TRES_ETAPAS: readonly EtapaRoteirizada[] = [
   },
 ]
 
-describe.skipIf(!DATABASE_URL)('custo do Buddy gravado por loja — NR-308', () => {
+describe.skipIf(!DATABASE_URL)('custo do Buddy gravado por loja — NR-408', () => {
   const empresa = randomUUID()
   const usuario = randomUUID()
   const sql = () => getClient(DATABASE_URL!)
@@ -148,7 +148,7 @@ describe.skipIf(!DATABASE_URL)('custo do Buddy gravado por loja — NR-308', () 
     )
   })
 
-  it('o teto conta o que foi gasto antes do reinicio, e ao estourar nada e gravado — NR-309', async () => {
+  it('o teto conta o que foi gasto antes do reinicio, e ao estourar nada e gravado — NR-409', async () => {
     /* 100 mil tokens de entrada no luna: um centavo de dolar, redondo. */
     const caro = { texto: 'Oi!', usage: { inputTokens: 100_000, outputTokens: 0 } }
     const conversar = () => falar([caro], 'oi', 'openai/gpt-6-luna', 1)

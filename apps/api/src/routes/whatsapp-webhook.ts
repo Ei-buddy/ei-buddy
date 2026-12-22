@@ -183,7 +183,7 @@ export function registerWhatsAppWebhookRoutes(
   /** Por id de mensagem, enquanto ela esta em andamento. */
   const recebimentos = new Map<string, Promise<Recebimento>>()
   /**
-   * Por id de mensagem, a resposta que nao saiu porque a Meta caiu — NR-319.
+   * Por id de mensagem, a resposta que nao saiu porque a Meta caiu — NR-419.
    *
    * O turno ja aconteceu e pode ter gravado. Refaze-lo na reentrega leria o
    * "pode" outra vez, e ele aceitaria a proposta que estiver aberta agora. Vive
@@ -273,7 +273,7 @@ export function registerWhatsAppWebhookRoutes(
   /**
    * A Meta junta varias mensagens em uma entrega, e a resposta e uma so. Todas
    * seguem ate o fim mesmo quando uma falha; ai o erro faz a Meta reentregar, e a
-   * caixa de entrada segura as que ja deram certo — NR-319.
+   * caixa de entrada segura as que ja deram certo — NR-419.
    */
   async function receberEntrega(
     meta: MetaPronta,
@@ -630,7 +630,7 @@ export function registerWhatsAppWebhookRoutes(
   }
 
   /**
-   * A lojista ficou sem resposta, e so nos sabemos — NR-319.
+   * A lojista ficou sem resposta, e so nos sabemos — NR-419.
    *
    * Recusa pelo destinatario e resultado esperado e fica no log. Limite de envio
    * cala todas as lojas de uma vez, e por isso tambem vai ao Sentry.

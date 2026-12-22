@@ -376,7 +376,7 @@ describe('montarTesteDoCadastro — NR-063', () => {
  * A NR-263 usou `API_URL`, que em producao e `http://api:3333`: o webhook nunca
  * seria cadastrado, e o lojista que pagasse so voltaria no dia seguinte.
  */
-describe('para onde o WhatsApp envia — NR-318', () => {
+describe('para onde o WhatsApp envia — NR-418', () => {
   it('em producao, endereco que nao e o da Meta impede a api de subir', async () => {
     await expect(
       carregar({ NODE_ENV: 'production', WHATSAPP_API_BASE_URL: 'http://127.0.0.1:4010' }),
@@ -545,12 +545,12 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
     expect(deps?.studioDirectory).toBeUndefined()
   })
 
-  it('sem a variavel do teto, ninguem tem teto — NR-309', async () => {
+  it('sem a variavel do teto, ninguem tem teto — NR-409', async () => {
     const { buildAgentDeps } = await carregar({ OPENAI_API_KEY: 'sk-de-teste' })
     expect((await buildAgentDeps())?.runtime.aiBudget).toBeUndefined()
   })
 
-  it('o teto em centavos de dolar chega ao runtime — NR-309', async () => {
+  it('o teto em centavos de dolar chega ao runtime — NR-409', async () => {
     const { buildAgentDeps } = await carregar({
       OPENAI_API_KEY: 'sk-de-teste',
       AGENT_MONTHLY_BUDGET_USD_CENTS: '500',
@@ -558,7 +558,7 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
     expect((await buildAgentDeps())?.runtime.aiBudget?.monthlyBudgetUsdCents).toBe(500)
   })
 
-  it('o teto aposentado nao vira teto em dolar, e o log avisa — NR-309', async () => {
+  it('o teto aposentado nao vira teto em dolar, e o log avisa — NR-409', async () => {
     const aviso = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { buildAgentDeps } = await carregar({
       OPENAI_API_KEY: 'sk-de-teste',

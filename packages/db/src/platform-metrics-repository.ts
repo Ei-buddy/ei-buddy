@@ -3,7 +3,7 @@ import type { Sql } from 'postgres'
 import { withTenant } from './tenant.js'
 
 /**
- * Os fatos das metricas do produto — NR-310, FR-022, FR-023.
+ * Os fatos das metricas do produto — NR-410, FR-022, FR-023.
  *
  * So chama as funcoes da migration 0066. Dentro do `jsonb`, numero chega como
  * numero e data como texto: a conversao de data acontece aqui, na borda.
@@ -78,7 +78,7 @@ export function createPlatformMetrics(sql: Sql): PlatformMetrics {
   }
 }
 
-/** Uma loja, no contexto dela — a rotina do resumo semanal (NR-306). */
+/** Uma loja, no contexto dela — a rotina do resumo semanal (NR-406). */
 export function createCompanyMetrics(sql: Sql): CompanyMetrics {
   return {
     factsOf: async (companyId, { from, to, timeZone }) => {

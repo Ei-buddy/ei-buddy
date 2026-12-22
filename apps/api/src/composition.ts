@@ -471,7 +471,7 @@ export function buildAuthDeps(): AuthRouteDeps {
     storage: buildArquivosEmDisco(),
     /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
     platformAudit: createPlatformAuditQueries(sql),
-    /* Metricas do produto e funil por loja — NR-310. */
+    /* Metricas do produto e funil por loja — NR-410. */
     platformMetrics: createPlatformMetrics(sql),
     metricsSettings: {
       timeZone: env.TZ,
@@ -1978,7 +1978,7 @@ export function buildAgentUseCases(): AgentUseCases {
   }
 }
 
-/** Quem tinha teto ficou sem: a troca de nome nao pode passar em silencio — NR-309. */
+/** Quem tinha teto ficou sem: a troca de nome nao pode passar em silencio — NR-409. */
 function avisarTetoAposentado(): void {
   if (env.AGENT_MONTHLY_BUDGET_CENTS === undefined) return
   console.warn(
@@ -1994,7 +1994,7 @@ function avisarTetoAposentado(): void {
  * `null` = sem runtime utilizavel; a rota do assistente responde 503.
  *
  * `model` troca so o modelo, e dispensa a chave: e como o teste ponta a ponta
- * conversa com o resto montado de verdade — NR-318. A api nunca o passa.
+ * conversa com o resto montado de verdade — NR-418. A api nunca o passa.
  */
 export async function buildAgentDeps(
   model?: CreateBuddyBrainOptions['model'],

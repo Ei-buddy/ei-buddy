@@ -53,7 +53,7 @@ Falha de job sai em `error` com fila, id, tentativa e teto de tentativas —
 [RNF-062](../../docs/produto/requisitos-nao-funcionais.md) exige que ela fique
 visível, e "algo falhou" não é visibilidade.
 
-**Só o job que parou de tentar vai para o Sentry** — NR-301, com fila, tentativa,
+**Só o job que parou de tentar vai para o Sentry** — NR-401, com fila, tentativa,
 referência e loja. Tentativa intermediária se resolve sozinha e fica no log. Ver
 [`packages/observability`](../../packages/observability/README.md).
 
