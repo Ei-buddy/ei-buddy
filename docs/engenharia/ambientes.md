@@ -186,11 +186,24 @@ de segurança (RLS furada, `AUTH_PROVIDER=fake`).
 
 ### Erros — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
 
-| Variável             | Obr. | Seg. | local                     | Descrição                                                                                                                                                                                                                                                                                  |
-| -------------------- | :--: | :--: | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SENTRY_DSN`         |      |  🔒  | vazio                     | api e worker: para onde vão os erros inesperados (NR-301). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-302). No deploy vem do secret do Environment |
-| `SENTRY_ENVIRONMENT` |      |      | vazio (`NODE_ENV` decide) | `development` \| `test` \| `dev` \| `staging` \| `production`. O deploy grava o nome do Environment: a VM de dev também roda com `NODE_ENV=production`. Valor desconhecido vale `production`                                                                                               |
-| `DEPLOY_TAG`         |      |      | vazio                     | commit que gerou a imagem; vira a versão do erro. O `infra/deploy.sh` define e o compose repassa — não se preenche à mão                                                                                                                                                                   |
+| Variável             | Obr. | Seg. | local                     | Descrição                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------- | :--: | :--: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SENTRY_DSN`         |      |  🔒  | vazio                     | api, worker e servidor do site: para onde vão os erros inesperados (NR-301). O navegador e o app não a recebem: mandam o erro ao site, que repassa (NR-303). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-302). No deploy vem do secret do Environment |
+| `SENTRY_ENVIRONMENT` |      |      | vazio (`NODE_ENV` decide) | `development` \| `test` \| `dev` \| `staging` \| `production`. O deploy grava o nome do Environment: a VM de dev também roda com `NODE_ENV=production`. Valor desconhecido vale `production`                                                                                                                                                                                                 |
+| `DEPLOY_TAG`         |      |      | vazio                     | commit que gerou a imagem; vira a versão do erro. O `infra/deploy.sh` define e o compose repassa, também ao site — não se preenche à mão                                                                                                                                                                                                                                                     |
+
+Os mapas de código (NR-303) usam três valores que só existem no **deploy** e no build do
+app, e nunca em container nenhum. Sem os três, o erro chega com o código minificado:
+
+| Variável            | Seg. | Onde                                                            |
+| ------------------- | :--: | --------------------------------------------------------------- |
+| `SENTRY_AUTH_TOKEN` |  🔒  | secret do Environment (site) e do repositório (app)             |
+| `SENTRY_ORG`        |      | variable, nos mesmos dois lugares: o nome curto da organização  |
+| `SENTRY_PROJECT`    |      | variable, nos mesmos dois lugares: o nome curto do projeto      |
+| `SOURCE_MAPS`       |      | argumento do build do site; o compose põe `yes` quando há token |
+
+No app, `EXPO_PUBLIC_RELEASE` é o commit do pacote e **liga** o envio. O workflow
+`Build — mobile` a define; no desenvolvimento ela fica vazia e nada é enviado.
 
 O que sai é uma lista fechada, em
 [`packages/observability`](../../packages/observability/README.md).

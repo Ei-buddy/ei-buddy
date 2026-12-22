@@ -130,7 +130,7 @@ payments   →  contracts, money            ← idem: PSP é adapter
 ui         →  contracts, money
 observability → contracts                ← só os apps a importam
 api/worker →  core, contracts, adapters, db  ← adapters e db SÓ na composição
-mobile/web →  contracts, ui, money        ← nunca core, nunca db
+mobile/web →  contracts, ui, money, observability ← nunca core, nunca db
 ```
 
 ## Onde escrever cada tipo de código
