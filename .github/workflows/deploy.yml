@@ -581,6 +581,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           AGENT_MODEL: ${{ vars.AGENT_MODEL }}
           AGENT_MONTHLY_BUDGET_USD_CENTS: ${{ vars.AGENT_MONTHLY_BUDGET_USD_CENTS }}
+          USD_BRL_RATE: ${{ vars.USD_BRL_RATE }}
           TETO_APOSENTADO: ${{ vars.AGENT_MONTHLY_BUDGET_CENTS }}
           WHATSAPP_API_TOKEN: ${{ secrets.WHATSAPP_API_TOKEN }}
           WHATSAPP_WEBHOOK_SECRET: ${{ secrets.WHATSAPP_WEBHOOK_SECRET }}
@@ -595,6 +596,7 @@ jobs:
           fi
           if [ -n "$AGENT_MODEL" ]; then usar+=(AGENT_MODEL); fi
           if [ -n "$AGENT_MONTHLY_BUDGET_USD_CENTS" ]; then usar+=(AGENT_MONTHLY_BUDGET_USD_CENTS); fi
+          if [ -n "$USD_BRL_RATE" ]; then usar+=(USD_BRL_RATE); fi
           if [ -n "$TETO_APOSENTADO" ]; then
             echo "::warning title=Teto de IA::AGENT_MONTHLY_BUDGET_CENTS nao tem mais efeito. Cadastre AGENT_MONTHLY_BUDGET_USD_CENTS, em centavos de dolar, e apague a antiga."
           fi
