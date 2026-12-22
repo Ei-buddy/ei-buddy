@@ -60,8 +60,8 @@ export async function consumirCobranca(deps: ConsumerDeps): Promise<ResultadoDoJ
  */
 export function textoDaCobranca(r: RecebivelVencido): string {
   return (
-    `Ola, ${r.customerName}! Passando para lembrar do valor em aberto ` +
-    `com vencimento em ${formatarDia(r.dueDate)}. Qualquer duvida, e so responder por aqui.`
+    `Olá, ${r.customerName}! Passando para lembrar do valor em aberto ` +
+    `com vencimento em ${formatarDia(r.dueDate)}. Qualquer dúvida, é só responder por aqui.`
   )
 }
 

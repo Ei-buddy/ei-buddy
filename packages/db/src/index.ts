@@ -37,6 +37,7 @@ export { createPayableQueries, createPayableUnitOfWork } from './payable-reposit
 export { createPurchaseQueries, createPurchaseUnitOfWork } from './purchase-repository.js'
 export { createQuoteRepository } from './quote-repository.js'
 export {
+  createChargeLog,
   createManualReceivableUnitOfWork,
   createReceivableRepository,
 } from './receivable-repository.js'

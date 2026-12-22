@@ -255,12 +255,14 @@ export type {
 export { listReceivables } from './receivables/list-receivables.js'
 export { createReceivable } from './receivables/create-receivable.js'
 export type { CreateReceivableDeps } from './receivables/create-receivable.js'
-export { sendCustomerCharge, textoDaCobrancaAoCliente } from './receivables/send-customer-charge.js'
+export { textoDaCobrancaAoCliente } from './receivables/cobranca-do-cliente.js'
+export type { WhatsappConsent, WhatsappConsentReader } from './receivables/cobranca-do-cliente.js'
+export { prepareManualCharge, recordManualCharge } from './receivables/manual-charge.js'
+export type { ManualChargeDeps } from './receivables/manual-charge.js'
+export { sendCustomerCharge } from './receivables/send-customer-charge.js'
 export type {
   SendCustomerChargeDeps,
   SendCustomerChargeResult,
-  WhatsappConsent,
-  WhatsappConsentReader,
 } from './receivables/send-customer-charge.js'
 export { InMemoryManualReceivables, InMemoryReceivables } from './receivables/fakes.js'
 export { InMemorySubscriptionRepository } from './subscriptions/fakes.js'
@@ -270,6 +272,7 @@ export type {
   ReceivablesAgrupadas,
 } from './receivables/list-receivables.js'
 export type {
+  ChargeLog,
   ManualReceivableTransaction,
   ManualReceivableUnitOfWork,
   NewManualReceivable,

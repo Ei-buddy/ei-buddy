@@ -1,4 +1,4 @@
-import type { ReceivableOutput, ReceivableStatus } from '@na-regua/contracts'
+import type { ChargeChannel, ReceivableOutput, ReceivableStatus } from '@na-regua/contracts'
 import type { CompanyId, UserId } from '../context.js'
 import type { TransactionalAuditTrail } from './audit-trail.js'
 
@@ -38,6 +38,22 @@ export type ReceivableQueries = {
       readonly maisRecentes?: number
     },
   ): Promise<readonly ReceivableOutput[]>
+}
+
+/**
+ * O registro da ultima cobranca — RF-069.
+ *
+ * Porta propria, e nao um metodo de `ReceivableQueries`: aquela e so leitura, e
+ * quem cobra nao precisa de mais nada da escrita de recebiveis.
+ */
+export type ChargeLog = {
+  /** Carimba os titulos com a data e o canal. Os de outra loja sao ignorados. */
+  recordCharge(entrada: {
+    readonly companyId: CompanyId
+    readonly receivableIds: readonly string[]
+    readonly channel: ChargeChannel
+    readonly at: Date
+  }): Promise<void>
 }
 
 export type NewManualReceivable = {

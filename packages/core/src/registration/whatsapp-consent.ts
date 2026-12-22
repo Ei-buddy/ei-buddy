@@ -2,7 +2,7 @@ import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { CustomerRepository } from '../ports/registration-repositories.js'
-import type { WhatsappConsent, WhatsappConsentReader } from '../receivables/send-customer-charge.js'
+import type { WhatsappConsent, WhatsappConsentReader } from '../receivables/cobranca-do-cliente.js'
 
 /**
  * Registrar o consentimento e o opt-out do cliente — RF-016.

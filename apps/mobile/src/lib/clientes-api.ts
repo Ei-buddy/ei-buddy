@@ -1,6 +1,9 @@
 import { camposFaltandoNoCliente } from '@na-regua/contracts'
 import { chamarApi } from './api'
+import { descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
 import { centavosDoTexto } from './valor'
+
+export { linkDoWhatsApp } from './whatsapp'
 
 /**
  * Clientes no app — RF-011, US-036, as mesmas rotas do web.
@@ -112,18 +115,6 @@ export async function listarClientes(opcoes: {
       })),
     },
   }
-}
-
-/**
- * O link do WhatsApp, ou nulo sem telefone.
- *
- * O telefone chega so com digitos, com ou sem o 55: sem o pais, o `wa.me`
- * abre uma conversa com um numero que nao existe.
- */
-export function linkDoWhatsApp(celular: string | null): string | null {
-  const digitos = (celular ?? '').replace(/\D/g, '')
-  if (digitos.length < 10) return null
-  return `https://wa.me/${digitos.startsWith('55') && digitos.length > 11 ? digitos : `55${digitos}`}`
 }
 
 /**
@@ -448,6 +439,8 @@ export type PendenciaCliente = {
   /** O que falta receber, em reais. */
   valor: number
   status: 'aberto' | 'vencido' | 'parcial'
+  /** "Cobrado hoje às 14:32 pelo WhatsApp da loja". Nulo = nunca cobrado — RF-069. */
+  ultimaCobranca: string | null
 }
 
 export async function pendenciasDoCliente(
@@ -456,13 +449,13 @@ export async function pendenciasDoCliente(
   const r = await chamarApi<{
     grupos: {
       faixa: string
-      receivables: {
+      receivables: ({
         id: string
         description: string
         dueDate: string
         amountCents: number
         settledAmountCents: number
-      }[]
+      } & UltimaCobranca)[]
     }[]
   }>(`/contas-a-receber?cliente=${id(clienteId)}`)
   if (!r.ok) return { ok: false, erro: r.message }
@@ -475,6 +468,7 @@ export async function pendenciasDoCliente(
         vencimento: t.dueDate,
         valor: (t.amountCents - t.settledAmountCents) / 100,
         status: g.faixa === 'overdue' ? 'vencido' : t.settledAmountCents > 0 ? 'parcial' : 'aberto',
+        ultimaCobranca: descreverUltimaCobranca(t),
       })),
     ),
   }

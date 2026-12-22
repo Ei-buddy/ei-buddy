@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import ComandosWhatsApp from '@/components/ComandosWhatsApp'
 import { COMANDOS_CLIENTES } from '@/lib/comandos'
 import Cabecalho from '@/components/Cabecalho'
+import CobrancaModal from '@/components/CobrancaModal'
 import {
   linkDoWhatsApp,
   listarClientes,
@@ -72,6 +73,7 @@ export default function Clientes() {
   const [erro, setErro] = useState<string | null>(null)
   const [tentativa, setTentativa] = useState(0)
   const [importando, setImportando] = useState(false)
+  const [cobrando, setCobrando] = useState<ClienteInadimplente | null>(null)
   /* "Carregar mais" — NR-211: antes a lista parava nos 24 primeiros. */
   const [pagina, setPagina] = useState(1)
   const [carregandoMais, setCarregandoMais] = useState(false)
@@ -254,7 +256,11 @@ export default function Clientes() {
           /* Via WhatsApp, como no web — NR-165. */
           ListFooterComponent={<ComandosWhatsApp comandos={COMANDOS_CLIENTES} />}
           renderItem={({ item }) => (
-            <LinhaInadimplente cliente={item} onAbrir={() => abrir(item.id)} />
+            <LinhaInadimplente
+              cliente={item}
+              onAbrir={() => abrir(item.id)}
+              onCobrar={() => setCobrando(item)}
+            />
           )}
           ListEmptyComponent={
             <Vazio titulo="Ninguém em atraso" descricao="Nenhum cliente com título vencido." />
@@ -310,6 +316,15 @@ export default function Clientes() {
         />
       )}
 
+      {cobrando !== null ? (
+        <CobrancaModal
+          clienteId={cobrando.id}
+          clienteNome={cobrando.nome}
+          onCobrado={() => setCobrando(null)}
+          onFechar={() => setCobrando(null)}
+        />
+      ) : null}
+
       {importando ? (
         <ImportarCsvModal
           titulo="Importar clientes"
@@ -329,11 +344,12 @@ export default function Clientes() {
 function LinhaInadimplente({
   cliente,
   onAbrir,
+  onCobrar,
 }: {
   cliente: ClienteInadimplente
   onAbrir: () => void
+  onCobrar: () => void
 }) {
-  const whatsapp = linkDoWhatsApp(cliente.celular)
   return (
     <Pressable style={estilos.cliente} onPress={onAbrir} accessibilityRole="button">
       <View style={estilos.clienteTopo}>
@@ -349,16 +365,16 @@ function LinhaInadimplente({
       </View>
       <View style={estilos.clienteRodape}>
         <Text style={estilos.clienteUltima}>{cliente.diasDeAtraso} dia(s) de atraso</Text>
-        {whatsapp ? (
-          <Pressable
-            onPress={() => void Linking.openURL(whatsapp)}
-            style={estilos.acao}
-            accessibilityRole="button"
-            accessibilityLabel={`Enviar WhatsApp para ${cliente.nome}`}
-          >
-            <Text style={estilos.acaoTexto}>Cobrar no WhatsApp</Text>
-          </Pressable>
-        ) : null}
+        {/* Sem telefone o botao tambem aparece: a tela seguinte diz o que falta
+            e leva ao cadastro. */}
+        <Pressable
+          onPress={onCobrar}
+          style={estilos.acao}
+          accessibilityRole="button"
+          accessibilityLabel={`Cobrar ${cliente.nome}`}
+        >
+          <Text style={estilos.acaoTexto}>Cobrar no WhatsApp</Text>
+        </Pressable>
       </View>
     </Pressable>
   )

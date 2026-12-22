@@ -9,6 +9,7 @@
 import { File, Paths } from 'expo-file-system'
 import { isAvailableAsync, shareAsync } from 'expo-sharing'
 import { API_URL, chamarApi, type Resposta } from './api'
+import { daParaCobrar, descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
 import { lerToken } from './session'
 import type { StatusTitulo } from './types'
 
@@ -86,6 +87,10 @@ export type Titulo = {
   emissao: string
   /** O plano de conta — so a pagar; nulo sem classificacao. */
   accountId: string | null
+  /** O cliente a cobrar — US-033. Nulo: a pagar, sem cliente ou parcela de cartao. */
+  cobrarDe: string | null
+  /** "Cobrado hoje às 14:32 pelo WhatsApp da loja" — RF-069. */
+  ultimaCobranca: string | null
 }
 
 export type ListaDeTitulos = {
@@ -109,9 +114,10 @@ type PagarDaApi = {
   createdAt: string
 }
 
-type ReceberDaApi = {
+type ReceberDaApi = UltimaCobranca & {
   id: string
   saleId: string | null
+  customerId: string | null
   customerName: string | null
   description: string
   amountCents: number
@@ -161,6 +167,8 @@ export async function listarContasPagar(): Promise<Resposta<ListaDeTitulos>> {
     mutavel: p.settledAmountCents === 0,
     emissao: p.createdAt,
     accountId: p.accountId,
+    cobrarDe: null,
+    ultimaCobranca: null,
   })
 
   return {
@@ -201,6 +209,8 @@ export async function listarContasReceber(): Promise<Resposta<ListaDeTitulos>> {
     mutavel: rec.saleId === null && rec.settledAmountCents === 0,
     emissao: rec.createdAt,
     accountId: null,
+    cobrarDe: daParaCobrar(rec) ? rec.customerId : null,
+    ultimaCobranca: descreverUltimaCobranca(rec),
   })
 
   return {
