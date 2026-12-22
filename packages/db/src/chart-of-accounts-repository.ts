@@ -2,43 +2,20 @@ import type { AccountOutput, AccountType, AmbienteFiscal, EntryKind } from '@na-
 import type {
   ChartOfAccountsRepository,
   ContaPadrao,
-  LancamentoClassificado,
   NewAccount,
+  TotalDaConta,
 } from '@na-regua/core'
-import type { Sql } from 'postgres'
-import { impostoComNota } from './imposto-da-venda.js'
+import type { Sql, TransactionSql } from 'postgres'
+import { vendasDoPeriodo } from './imposto-da-venda.js'
 import { withTenant } from './tenant.js'
 
 /**
- * Plano de contas, classificacao e os lancamentos do DRE — NR-032, NR-077.
+ * Plano de contas, classificacao e os totais do DRE — NR-032, NR-077.
  *
- * `bigint` volta como STRING no postgres.js e `date` como `Date` a meia-noite
- * LOCAL. As duas conversoes acontecem na BORDA, como nos outros repositorios.
+ * `bigint` volta como STRING no postgres.js, e a conversao acontece na BORDA,
+ * como nos outros repositorios.
  */
 const numero = (valor: unknown): number => Number(valor)
-
-/**
- * O `Date` de uma coluna `date` vira `AAAA-MM-DD`.
- *
- * O postgres.js devolve a coluna como meia-noite **UTC** — `2026-12-01` chega
- * como `2026-12-01T00:00:00.000Z`. Entao os campos a ler sao os UTC.
- *
- * As tres copias desta funcao liam os campos LOCAIS, com um comentario meu
- * afirmando o contrario ("vem a meia-noite local, e converter para UTC pode
- * recuar um dia"). Era o inverso: em fuso negativo, a meia-noite UTC ainda e o
- * dia ANTERIOR no relogio local, e ler campo local e que recuava. Em
- * America/Sao_Paulo, todo vencimento aparecia um dia antes.
- *
- * A CI nunca pegaria: o runner roda em UTC, onde os dois caminhos dao o mesmo
- * resultado. Apareceu ao subir um Postgres na maquina de desenvolvimento.
- */
-function paraDia(v: Date | string): string {
-  if (typeof v === 'string') return v.slice(0, 10)
-  /* Campos UTC. Ver o comentario acima. */
-  const mes = String(v.getUTCMonth() + 1).padStart(2, '0')
-  const dia = String(v.getUTCDate()).padStart(2, '0')
-  return `${v.getUTCFullYear()}-${mes}-${dia}`
-}
 
 type LinhaConta = {
   id: string
@@ -54,19 +31,17 @@ const paraConta = (l: LinhaConta): AccountOutput => ({
   isDefault: l.is_default,
 })
 
-type LinhaLancamento = {
+type LinhaTotal = {
   entry_kind: string
-  entry_id: string
   account_id: string | null
   account_name: string | null
   account_type: string
-  amount_cents: string | number
-  occurred_on: Date | string
+  amount_cents: string
+  entry_count: string
 }
 
-const paraLancamento = (l: LinhaLancamento): LancamentoClassificado => ({
+const paraTotal = (l: LinhaTotal): TotalDaConta => ({
   entryKind: l.entry_kind as EntryKind | 'sale',
-  entryId: l.entry_id,
   accountId: l.account_id,
   /* Nome vazio quando nao ha conta: quem escolhe o rotulo de "sem
      classificacao" e `core`, que o mostra igual no web, no assistente e na
@@ -74,8 +49,13 @@ const paraLancamento = (l: LinhaLancamento): LancamentoClassificado => ({
   accountName: l.account_name ?? '',
   accountType: l.account_type as AccountType,
   amountCents: numero(l.amount_cents),
-  occurredOn: paraDia(l.occurred_on),
+  entryCount: numero(l.entry_count),
 })
+
+/** A soma de uma coluna de `partes` e de quantas vendas ela vem. A zerada nao conta. */
+const soma = (tx: TransactionSql, coluna: string) =>
+  tx`SUM(${tx(coluna)}) FILTER (WHERE ${tx(coluna)} > 0) AS ${tx(coluna)},
+     COUNT(*) FILTER (WHERE ${tx(coluna)} > 0) AS ${tx(`n_${coluna}`)}`
 
 export function createChartOfAccountsRepository(
   sql: Sql,
@@ -262,32 +242,53 @@ export function createChartOfAccountsRepository(
      * some-lo mudaria o total, e as linhas do relatorio deixariam de fechar com
      * o resultado.
      */
-    entriesBetween: async (companyId, from, to) => {
+    totalsBetween: async (companyId, from, to) => {
       const linhas = await withTenant(
         sql,
         companyId,
-        (tx) => tx<LinhaLancamento[]>`
+        (tx) => tx<LinhaTotal[]>`
+          WITH ${vendasDoPeriodo(tx, ambiente, timeZone, from, to)},
+          devolvido AS (
+            SELECT i.sale_id, SUM(i.returned_quantity * i.cost_price_cents) AS custo
+            FROM sale_items i
+            JOIN recorte r ON r.id = i.sale_id
+            WHERE i.returned_quantity > 0
+            GROUP BY i.sale_id
+          ),
+          /* O que cada venda vale em cada linha do DRE. */
+          partes AS (
+            SELECT v.gross_amount_cents AS vendas,
+                   v.discount_cents AS descontos,
+                   v.returned_amount_cents AS devolucoes,
+                   /* O arredondamento e por venda, e nao no total: e o centavo
+                      que a nota de cada uma tem. */
+                   ROUND(v.imposto_cents * (v.gross_amount_cents - v.returned_amount_cents)::numeric
+                         / NULLIF(v.gross_amount_cents, 0))::bigint AS impostos,
+                   v.cost_amount_cents - COALESCE(d.custo, 0) AS cmv,
+                   v.card_fee_amount_cents AS tarifas
+            FROM vendas v
+            LEFT JOIN devolvido d ON d.sale_id = v.id
+          )
           SELECT 'payable'::text AS entry_kind,
-                 p.id AS entry_id,
                  p.account_id,
                  a.name AS account_name,
                  COALESCE(a.type, 'expense') AS account_type,
-                 p.amount_cents,
-                 p.due_date AS occurred_on
+                 SUM(p.amount_cents) AS amount_cents,
+                 COUNT(*) AS entry_count
           FROM payables p
           LEFT JOIN ledger_accounts a ON a.id = p.account_id
           WHERE p.due_date BETWEEN ${from} AND ${to}
             AND p.status <> 'cancelled'
+          GROUP BY 1, 2, 3, 4
 
           UNION ALL
 
-          SELECT 'receivable'::text AS entry_kind,
-                 r.id AS entry_id,
+          SELECT 'receivable'::text,
                  r.account_id,
-                 a.name AS account_name,
-                 COALESCE(a.type, 'revenue') AS account_type,
-                 r.amount_cents,
-                 r.due_date AS occurred_on
+                 a.name,
+                 COALESCE(a.type, 'revenue'),
+                 SUM(r.amount_cents),
+                 COUNT(*)
           FROM receivables r
           LEFT JOIN ledger_accounts a ON a.id = r.account_id
           WHERE r.due_date BETWEEN ${from} AND ${to}
@@ -296,6 +297,7 @@ export function createChartOfAccountsRepository(
                contaria a receita duas vezes; e a parcela do credito vencendo
                no mes seguinte jogava a receita no mes errado. */
             AND r.sale_id IS NULL
+          GROUP BY 1, 2, 3, 4
 
           UNION ALL
 
@@ -306,40 +308,26 @@ export function createChartOfAccountsRepository(
            * account_name e um CODIGO: o rotulo e de core, como o de
            * "sem classificacao".
            */
-          SELECT 'sale'::text AS entry_kind,
-                 s.id AS entry_id,
-                 NULL::uuid AS account_id,
-                 linha.codigo AS account_name,
-                 linha.tipo AS account_type,
-                 linha.valor AS amount_cents,
-                 (s.created_at AT TIME ZONE ${timeZone})::date AS occurred_on
-          FROM sales s
-          CROSS JOIN LATERAL (
-            SELECT COALESCE(SUM(i.returned_quantity * i.cost_price_cents), 0) AS custo_devolvido
-            FROM sale_items i
-            WHERE i.sale_id = s.id
-          ) dev
+          SELECT 'sale'::text, NULL::uuid, linha.codigo, linha.tipo, linha.valor, linha.quantas
+          FROM (
+            SELECT ${soma(tx, 'vendas')}, ${soma(tx, 'descontos')}, ${soma(tx, 'devolucoes')},
+                   ${soma(tx, 'impostos')}, ${soma(tx, 'cmv')}, ${soma(tx, 'tarifas')}
+            FROM partes
+          ) t
           CROSS JOIN LATERAL (
             VALUES
-              ('vendas', 'revenue', s.gross_amount_cents),
-              ('descontos', 'deduction', s.discount_cents),
-              ('devolucoes', 'deduction', s.returned_amount_cents),
-              ('impostos', 'deduction',
-                 ROUND(${impostoComNota(tx, ambiente)} * (s.gross_amount_cents - s.returned_amount_cents)::numeric
-                       / NULLIF(s.gross_amount_cents, 0))::bigint),
-              ('cmv', 'cost', s.cost_amount_cents - dev.custo_devolvido),
-              ('tarifas_cartao', 'expense', s.card_fee_amount_cents)
-          ) AS linha(codigo, tipo, valor)
-          WHERE s.status NOT IN ('cancelled', 'returned')
-            AND s.created_at >= (${from}::date)::timestamp AT TIME ZONE ${timeZone}
-            AND s.created_at <  (${to}::date + 1)::timestamp AT TIME ZONE ${timeZone}
-            AND linha.valor > 0
-
-          ORDER BY occurred_on, entry_id
+              ('vendas', 'revenue', t.vendas, t.n_vendas),
+              ('descontos', 'deduction', t.descontos, t.n_descontos),
+              ('devolucoes', 'deduction', t.devolucoes, t.n_devolucoes),
+              ('impostos', 'deduction', t.impostos, t.n_impostos),
+              ('cmv', 'cost', t.cmv, t.n_cmv),
+              ('tarifas_cartao', 'expense', t.tarifas, t.n_tarifas)
+          ) AS linha(codigo, tipo, valor, quantas)
+          WHERE linha.quantas > 0
         `,
       )
 
-      return linhas.map(paraLancamento)
+      return linhas.map(paraTotal)
     },
 
     /**

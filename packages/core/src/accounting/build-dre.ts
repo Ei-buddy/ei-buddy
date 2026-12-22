@@ -6,10 +6,7 @@ import {
   type LancamentoDoPeriodo,
 } from '@na-regua/domain'
 import type { ExecutionContext } from '../context.js'
-import type {
-  ChartOfAccountsRepository,
-  LancamentoClassificado,
-} from '../ports/chart-of-accounts.js'
+import type { ChartOfAccountsRepository, TotalDaConta } from '../ports/chart-of-accounts.js'
 
 export type BuildDreDeps = {
   readonly accounts: ChartOfAccountsRepository
@@ -59,7 +56,7 @@ const E_DESCONTO = /devolu|desconto|abatimento|cancelamento/i
  * cancelamentos" abate a venda; "Impostos sobre venda" e "Taxas de cartao"
  * (as outras deducoes do plano padrao) sao custo variavel.
  */
-function grupoDe(l: LancamentoClassificado): GrupoDoDre {
+function grupoDe(l: TotalDaConta): GrupoDoDre {
   if (l.entryKind === 'sale') {
     if (l.accountName === 'vendas') return 'vendas'
     if (l.accountName === 'descontos' || l.accountName === 'devolucoes') return 'descontos'
@@ -99,11 +96,11 @@ export async function buildDre(
   ctx: ExecutionContext,
   input: DreInput,
 ): Promise<DreOutput> {
-  const lancamentos = await deps.accounts.entriesBetween(ctx.companyId, input.from, input.to)
+  const totais = await deps.accounts.totalsBetween(ctx.companyId, input.from, input.to)
 
-  const dre = calcularDre(lancamentos.map(paraDomain))
+  const dre = calcularDre(totais.map(paraDomain))
   const gerencial = calcularDreGerencial(
-    lancamentos.map((l) => ({ grupo: grupoDe(l), amountCents: l.amountCents })),
+    totais.map((l) => ({ grupo: grupoDe(l), amountCents: l.amountCents })),
   )
 
   return {
@@ -124,11 +121,11 @@ export async function buildDre(
     contributionMarginPoints: gerencial.margemDeContribuicaoPontos,
     operatingExpensesCents: Number(gerencial.despesas.cents),
     operatingResultCents: Number(gerencial.resultadoOperacional.cents),
-    lines: agruparPorConta(lancamentos),
+    lines: agruparPorConta(totais),
   }
 }
 
-const paraDomain = (l: LancamentoClassificado): LancamentoDoPeriodo => ({
+const paraDomain = (l: TotalDaConta): LancamentoDoPeriodo => ({
   tipo: l.accountType,
   amountCents: l.amountCents,
 })
@@ -145,11 +142,11 @@ const paraDomain = (l: LancamentoClassificado): LancamentoDoPeriodo => ({
  * mudaria o total do DRE — que continua somando tudo, classificado ou nao — e
  * o lojista veria um relatorio cujas linhas nao fecham com o resultado.
  */
-function agruparPorConta(lancamentos: readonly LancamentoClassificado[]): DreLine[] {
+function agruparPorConta(totais: readonly TotalDaConta[]): DreLine[] {
   const porConta = new Map<string, DreLine>()
   const codigoDaVenda = new Map<string, string | null>()
 
-  for (const l of lancamentos) {
+  for (const l of totais) {
     /* `null` vira uma chave propria por TIPO: sem isso, uma despesa e uma
        receita nao classificadas cairiam na mesma linha. A venda abre uma
        linha por componente (bruto, imposto, custo...). */
@@ -172,7 +169,7 @@ function agruparPorConta(lancamentos: readonly LancamentoClassificado[]): DreLin
         type: l.accountType,
         group: PARA_O_CONTRATO[grupoDe(l)],
         amountCents: l.amountCents,
-        entryCount: 1,
+        entryCount: l.entryCount,
       })
       continue
     }
@@ -180,7 +177,7 @@ function agruparPorConta(lancamentos: readonly LancamentoClassificado[]): DreLin
     porConta.set(chave, {
       ...atual,
       amountCents: atual.amountCents + l.amountCents,
-      entryCount: atual.entryCount + 1,
+      entryCount: atual.entryCount + l.entryCount,
     })
   }
 

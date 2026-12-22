@@ -189,6 +189,17 @@ describe.skipIf(!DATABASE_URL)('historico de vendas — NR-027', () => {
     expect(r.total).toBe(5)
   })
 
+  it('pagina alem do fim vem vazia, e ainda diz o total', async () => {
+    /* Quem esta na pagina 3 e filtra ate sobrarem duas vendas cai aqui: dizer
+       zero faria a tela mostrar "nenhuma venda" onde ha duas. */
+    const todas = await repo.list(empresaA, pagina)
+    const r = await repo.list(empresaA, { offset: 500, limite: 20 })
+
+    expect(r.vendas).toEqual([])
+    expect(r.total).toBe(todas.total)
+    expect(r.resumo).toEqual(todas.resumo)
+  })
+
   it('ordena da mais recente para a mais antiga', async () => {
     const r = await repo.list(empresaA, pagina)
 

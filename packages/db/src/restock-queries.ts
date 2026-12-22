@@ -18,6 +18,9 @@ type Linha = {
  * O vendido e por produto, em vendas que nao foram canceladas nem devolvidas
  * inteiras, menos o que voltou na devolucao parcial: o que voltou para a
  * prateleira nao precisa ser recomprado.
+ *
+ * As vendas do mes se somam UMA vez, e nao uma por produto (NR-297): com 3 mil
+ * produtos, a consulta antiga percorria o historico 3 mil vezes.
  */
 export function createRestockQueries(sql: Sql): RestockQueries {
   return {
@@ -26,17 +29,18 @@ export function createRestockQueries(sql: Sql): RestockQueries {
         sql,
         companyId,
         (tx) => tx<Linha[]>`
+          WITH v AS (
+            SELECT si.product_id, SUM(si.quantity - si.returned_quantity) AS vendido
+              FROM sales s
+              JOIN sale_items si ON si.sale_id = s.id
+             WHERE s.status NOT IN ('cancelled', 'returned')
+               AND s.created_at >= ${since}::date
+             GROUP BY si.product_id
+          )
           SELECT p.id, p.description, p.internal_code, p.unit_of_measure, p.stock, p.min_stock,
                  COALESCE(v.vendido, 0)::text AS vendido
             FROM products p
-            LEFT JOIN LATERAL (
-              SELECT SUM(si.quantity - si.returned_quantity) AS vendido
-                FROM sale_items si
-                JOIN sales s ON s.id = si.sale_id
-               WHERE si.product_id = p.id
-                 AND s.status NOT IN ('cancelled', 'returned')
-                 AND s.created_at >= ${since}::date
-            ) v ON true
+            LEFT JOIN v ON v.product_id = p.id
            WHERE p.deleted_at IS NULL
              AND p.is_active
              AND (COALESCE(v.vendido, 0) > 0

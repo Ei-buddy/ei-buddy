@@ -23,7 +23,17 @@ export function getClient(connectionString = process.env.DATABASE_URL): postgres
   if (!connectionString) {
     throw new Error('DATABASE_URL nao definida. Rode `pnpm setup` ou copie .env.example para .env')
   }
-  client ??= postgres(connectionString, { max: 10, onnotice: () => {} })
+  client ??= postgres(connectionString, {
+    max: 10,
+    onnotice: () => {},
+    /*
+     * Sem o compilador JIT do Postgres (NR-297). Ele se paga em consulta que
+     * roda por minutos; aqui toda consulta e curta, e ele ligava por causa da
+     * ESTIMATIVA: o recorte de 100 mil vendas parecia ter 50 milhoes de linhas,
+     * e a compilacao demorava mais que a consulta (1,1 s contra 0,35 s).
+     */
+    connection: { jit: 'off' },
+  })
   return client
 }
 
