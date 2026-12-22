@@ -19,6 +19,7 @@ import {
 import { carregarPerfil } from '@/lib/perfil-api'
 import { formatDateTime } from '@/lib/format'
 import { maskCNPJ } from '@/lib/validation'
+import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import EntrarDialog from './EntrarDialog'
 import styles from './admin.module.css'
 import stylesUsuarios from './usuarios.module.css'
@@ -68,6 +69,10 @@ export default function AdminCargosView() {
   const [paginaAtual, setPaginaAtual] = useState(1)
   const [meuUserId, setMeuUserId] = useState<string | null>(null)
   const [mudando, setMudando] = useState<string | null>(null)
+  const [promovendo, setPromovendo] = useState<{
+    usuario: UsuarioDaPlataforma
+    paraSuperAdmin: boolean
+  } | null>(null)
   const [recarregar, setRecarregar] = useState(0)
 
   /* --- Convite por e-mail, para quem ainda nao tem conta -------------- */
@@ -132,6 +137,7 @@ export default function AdminCargosView() {
       : await revogarSuperAdmin(usuario.userId)
 
     setMudando(null)
+    setPromovendo(null)
     if (!r.ok) {
       setErro(r.erro)
       return
@@ -373,7 +379,15 @@ export default function AdminCargosView() {
                       aria-label={`Perfil de ${u.name}`}
                       disabled={mudando !== null}
                       value={u.isPlatformAdmin ? 'super-admin' : 'comum'}
-                      onChange={(e) => void trocarPerfil(u, e.target.value === 'super-admin')}
+                      /* So pergunta: a lista volta ao valor do banco ate alguem confirmar.
+                         Com o foco nela, uma seta do teclado ja troca a opcao, e a
+                         opcao da acesso a TODAS as lojas (NR-306). */
+                      onChange={(e) =>
+                        setPromovendo({
+                          usuario: u,
+                          paraSuperAdmin: e.target.value === 'super-admin',
+                        })
+                      }
                     >
                       <option value="comum">Usuário — acesso à própria loja</option>
                       <option value="super-admin">Super Admin — acesso total</option>
@@ -415,6 +429,27 @@ export default function AdminCargosView() {
           </div>
         ) : null}
       </Card>
+
+      {promovendo !== null ? (
+        <ConfirmarDialog
+          titulo={
+            promovendo.paraSuperAdmin
+              ? `Tornar ${promovendo.usuario.name} Super Admin?`
+              : `Tirar o Super Admin de ${promovendo.usuario.name}?`
+          }
+          descricao={
+            promovendo.paraSuperAdmin
+              ? 'Essa pessoa passa a entrar em qualquer loja e a ver tudo da Plataforma. Fica registrado quem concedeu e quando.'
+              : 'Essa pessoa deixa de ver a Plataforma e as lojas dos outros. O acesso à própria loja continua.'
+          }
+          detalhe={promovendo.usuario.email}
+          rotuloConfirmar={promovendo.paraSuperAdmin ? 'Tornar Super Admin' : 'Tirar Super Admin'}
+          tom="perigo"
+          processando={mudando !== null}
+          onConfirmar={() => void trocarPerfil(promovendo.usuario, promovendo.paraSuperAdmin)}
+          onCancelar={() => setPromovendo(null)}
+        />
+      ) : null}
 
       {alvo !== null ? (
         <EntrarDialog
