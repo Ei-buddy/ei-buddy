@@ -1,5 +1,5 @@
 import type { AmbienteFiscal, InvoiceIssueResult } from '@na-regua/contracts'
-import type { SituacaoDaNfce } from '@na-regua/core'
+import type { InvoiceXmlArchive, SituacaoDaNfce } from '@na-regua/core'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { registerErrorHandler } from '../plugins/error-handler.js'
@@ -40,12 +40,14 @@ async function montar(
   ambiente: AmbienteFiscal,
   nota?: InvoiceIssueResult,
   situacao?: SituacaoDaNfce,
+  findBySale: InvoiceXmlArchive['findBySale'] = async () => undefined,
 ) {
   const naoUsado = async () => {
     throw new Error('nao usado neste teste')
   }
   const deps: EmissaoDeps = {
     ambiente,
+    xml: { archive: { listPending: naoUsado, store: naoUsado, findBySale } },
     sales: { forInvoice: naoUsado },
     queue: { enqueue: naoUsado },
     store: {
@@ -66,6 +68,30 @@ async function montar(
   })
   registerEmissaoRoutes(app, deps)
 }
+
+describe('GET /vendas/:id/nota/xml e /nfse/xml — NR-267', () => {
+  it.each([
+    ['/vendas/venda-1/nota/xml', 'nfce'],
+    ['/vendas/venda-1/nfse/xml', 'nfse'],
+  ] as const)('%s baixa o documento com a chave no nome', async (url, kind) => {
+    await montar('producao', undefined, undefined, async (_c, _s, k) =>
+      k === kind ? { accessKey: '4'.repeat(44), xml: '<nota/>', pending: null } : undefined,
+    )
+    const r = await app.inject({ method: 'GET', url })
+    expect(r.statusCode).toBe(200)
+    expect(r.headers['content-type']).toContain('application/xml')
+    expect(r.headers['content-disposition']).toBe(
+      `attachment; filename="${kind}-${'4'.repeat(44)}.xml"`,
+    )
+    expect(r.body).toBe('<nota/>')
+  })
+
+  it('venda sem nota responde 404', async () => {
+    await montar('producao')
+    const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota/xml' })
+    expect(r.statusCode).toBe(404)
+  })
+})
 
 describe('GET /vendas/:id/nota — NR-264', () => {
   it.each(['homologacao', 'producao'] as const)(

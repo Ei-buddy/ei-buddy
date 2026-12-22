@@ -1,5 +1,6 @@
 import type { AmbienteFiscal } from '@na-regua/contracts'
 import type {
+  ArchiveInvoiceXmlDeps,
   ConversationPurgeRepository,
   InvoiceIssuer,
   MessageSender,
@@ -38,6 +39,8 @@ export type ConsumerDeps = {
   readonly assinatura?: SweepSubscriptionDeps | undefined
   /** NFS-e nacional — NR-241. `undefined` sem banco: os jobs saem como `skipped`. */
   readonly nfse?: ServiceInvoiceJobDeps | undefined
+  /** Guarda do XML das notas — NR-267. `undefined` quando nao ha de onde baixar. */
+  readonly xml?: ArchiveInvoiceXmlDeps | undefined
 }
 
 /**

@@ -267,13 +267,15 @@ export function createServiceInvoiceRepository(
       })
     },
 
-    markCancelled: async (companyId, saleId, motivo, em) => {
+    markCancelled: async (companyId, saleId, motivo, em, xmlPath) => {
       await withTenant(
         sql,
         companyId,
         (tx) => tx`
           UPDATE service_invoices SET
             status = 'cancelled', cancellation_reason = ${motivo}, cancelled_at = ${em},
+            /* O XML do evento de cancelamento e outro documento — NR-267. */
+            cancellation_xml_path = ${xmlPath ?? null},
             updated_at = now()
           WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'authorized'
         `,

@@ -27,28 +27,41 @@ export async function baixarExportacao(
   const query = new URLSearchParams({ formato })
   for (const [k, v] of Object.entries(filtros)) if (v !== undefined && v !== '') query.set(k, v)
 
+  return baixarArquivo(
+    `/api/exportar/${lista}?${query.toString()}`,
+    `${lista}.${formato}`,
+    'Não foi possível exportar.',
+  )
+}
+
+/**
+ * Baixa um arquivo do BFF com o nome que o servidor deu. A falha vem em JSON, e
+ * vira a frase dela — um link direto abriria o JSON na tela.
+ */
+export async function baixarArquivo(
+  url: string,
+  nomePadrao: string,
+  erroPadrao: string,
+): Promise<{ ok: true } | { ok: false; erro: string }> {
   let resposta: Response
   try {
-    resposta = await fetch(`/api/exportar/${lista}?${query.toString()}`, {
-      credentials: 'same-origin',
-    })
+    resposta = await fetch(url, { credentials: 'same-origin' })
   } catch {
     return { ok: false, erro: 'Sem conexão. Verifique sua internet.' }
   }
 
   if (!resposta.ok) {
     const corpo = (await resposta.json().catch(() => ({}))) as { error?: { message?: string } }
-    return { ok: false, erro: corpo.error?.message ?? 'Não foi possível exportar.' }
+    return { ok: false, erro: corpo.error?.message ?? erroPadrao }
   }
 
-  const url = URL.createObjectURL(await resposta.blob())
+  const endereco = URL.createObjectURL(await resposta.blob())
   const link = document.createElement('a')
-  link.href = url
-  link.download =
-    nomeDoArquivo(resposta.headers.get('content-disposition')) ?? `${lista}.${formato}`
+  link.href = endereco
+  link.download = nomeDoArquivo(resposta.headers.get('content-disposition')) ?? nomePadrao
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  URL.revokeObjectURL(endereco)
   return { ok: true }
 }
