@@ -1,5 +1,6 @@
 import { ErroDeIntegracao } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
+import type { SituacaoDoModelo } from './conferir-buddy.js'
 import { conferirIntegracoes, type ConferenciaDeps } from './conferir-integracoes.js'
 
 type Ligada = Extract<ConferenciaDeps['mensalidade'], { ligada: true }>
@@ -25,9 +26,19 @@ function mensalidade(over: Partial<Ligada> = {}, conta: Partial<Ligada['conta']>
 }
 
 const conferir = (over: Partial<ConferenciaDeps> = {}) =>
-  conferirIntegracoes({ producao: true, email: EMAIL_OK, mensalidade: mensalidade(), ...over })
+  conferirIntegracoes({
+    producao: true,
+    email: EMAIL_OK,
+    assistente: { modelo: 'openai/x', perguntar: async () => ({ situacao: 'responde' }) },
+    whatsapp: async () => ({ situacao: 'no-ar', qualidade: 'GREEN' }),
+    mensalidade: mensalidade(),
+    ...over,
+  })
 
 const niveis = (a: Awaited<ReturnType<typeof conferir>>) => a.map((x) => `${x.nivel}: ${x.titulo}`)
+
+/** So a cobranca: o e-mail, o Buddy e o WhatsApp vem antes, um achado cada. */
+const daCobranca = (a: Awaited<ReturnType<typeof conferir>>) => niveis(a.slice(3))
 
 describe('e-mail', () => {
   it('senha de app revogada: diz a causa e o que fazer', async () => {
@@ -53,15 +64,54 @@ describe('e-mail', () => {
   })
 })
 
+describe('o Buddy — NR-286', () => {
+  const buddy = async (situacao: SituacaoDoModelo) =>
+    (await conferir({ assistente: { modelo: 'openai/x', perguntar: async () => situacao } }))[1]
+
+  it('sem chave no servidor: avisa, e diz o que o lojista ve', async () => {
+    const [, r] = await conferir({ assistente: null })
+    expect(r).toMatchObject({ nivel: 'aviso', titulo: 'Buddy desligado' })
+    expect(r?.detalhe).toContain('OPENAI_API_KEY')
+  })
+
+  it.each([
+    [{ situacao: 'responde' }, 'ok', 'openai/x respondeu'],
+    [{ situacao: 'chave-recusada' }, 'erro', 'Troque o secret OPENAI_API_KEY'],
+    [{ situacao: 'sem-credito' }, 'erro', 'Ponha credito'],
+    [{ situacao: 'modelo-indisponivel' }, 'erro', 'AGENT_MODEL'],
+    [{ situacao: 'nao-conferido', motivo: 'fora do ar' }, 'aviso', 'fora do ar'],
+  ] as const)('%o vira %s', async (situacao, nivel, trecho) => {
+    const r = await buddy(situacao)
+    expect(r?.nivel).toBe(nivel)
+    expect(r?.detalhe).toContain(trecho)
+  })
+})
+
+describe('o WhatsApp — NR-286', () => {
+  it.each([
+    [{ falta: 'WHATSAPP_VERIFY_TOKEN' }, 'aviso: WhatsApp desligado'],
+    [async () => ({ situacao: 'no-ar', qualidade: null }) as const, 'ok: WhatsApp'],
+    [
+      async () => ({ situacao: 'recusado', motivo: 'o token venceu' }) as const,
+      'erro: WhatsApp recusado pela Meta',
+    ],
+    [
+      async () => ({ situacao: 'nao-conferido', motivo: 'x' }) as const,
+      'aviso: WhatsApp nao conferido',
+    ],
+  ])('%o', async (whatsapp, esperado) => {
+    expect(niveis(await conferir({ whatsapp }))[2]).toBe(esperado)
+  })
+})
+
 describe('mensalidade', () => {
   it('sem a chave: desligada, e diz o que falta', async () => {
     const r = await conferir({ mensalidade: { ligada: false, falta: 'o secret ASAAS_API_KEY' } })
-    expect(r[1]).toMatchObject({ nivel: 'aviso', detalhe: 'Falta o secret ASAAS_API_KEY.' })
+    expect(r[3]).toMatchObject({ nivel: 'aviso', detalhe: 'Falta o secret ASAAS_API_KEY.' })
   })
 
   it('tudo certo: conta, Pix, webhook e a cobranca ligada', async () => {
-    expect(niveis(await conferir())).toEqual([
-      'ok: E-mail',
+    expect(daCobranca(await conferir())).toEqual([
       'ok: Conta do Asaas',
       'ok: Chave Pix da mensalidade',
       'ok: Avisos do Asaas',
@@ -82,7 +132,7 @@ describe('mensalidade', () => {
         },
       ),
     })
-    expect(niveis(r)).toEqual(['ok: E-mail', 'erro: Chave do Asaas de outro ambiente'])
+    expect(daCobranca(r)).toEqual(['erro: Chave do Asaas de outro ambiente'])
     expect(chamou).toBe(false)
   })
 
@@ -97,8 +147,8 @@ describe('mensalidade', () => {
         },
       ),
     })
-    expect(niveis(r)).toEqual(['ok: E-mail', 'erro: Conta do Asaas'])
-    expect(r[1]?.detalhe).toMatch(/ASAAS_API_KEY/u)
+    expect(daCobranca(r)).toEqual(['erro: Conta do Asaas'])
+    expect(r[3]?.detalhe).toMatch(/ASAAS_API_KEY/u)
   })
 
   it('webhook que falha e erro, e a cobranca NAO e dada como ligada', async () => {
@@ -112,8 +162,8 @@ describe('mensalidade', () => {
         },
       ),
     })
-    expect(niveis(r)).toContain('erro: Avisos do Asaas')
-    expect(niveis(r).join()).not.toContain('ligada')
+    expect(daCobranca(r)).toContain('erro: Avisos do Asaas')
+    expect(daCobranca(r).join()).not.toContain('ligada')
   })
 
   /* Em producao e pagamento que ninguem ve ate o dia seguinte. Na VM de teste a

@@ -220,6 +220,7 @@ import { createServiceInvoiceQueue } from './service-invoice-queue.js'
 import { criarFilasDaPlataforma } from './filas-da-plataforma.js'
 import { criarSinaisDasFilas, type SinaisDasFilas } from './sinais.js'
 import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
+import { criarConsultaDoModelo, criarConsultaDoNumero } from './conferir-buddy.js'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv } from '@na-regua/env'
@@ -1029,6 +1030,24 @@ function montarCobrancaDaAssinatura() {
   return { politica: inicio.politica, provider: provedorFalsoDaAssinatura }
 }
 
+/** A mesma exigencia de `buildWhatsAppWebhookDeps`: com um a menos, nada funciona. */
+function consultaDoWhatsapp(): ConferenciaDeps['whatsapp'] {
+  if (env.WHATSAPP_PROVIDER !== 'meta') {
+    return { falta: 'ligar o numero da Meta (docs/arquitetura/integracoes/meta-cloud-api.md)' }
+  }
+  const { WHATSAPP_API_TOKEN: apiToken, WHATSAPP_PHONE_NUMBER_ID: phoneNumberId } = env
+  const faltam = [
+    apiToken === undefined && 'WHATSAPP_API_TOKEN',
+    phoneNumberId === undefined && 'WHATSAPP_PHONE_NUMBER_ID',
+    env.WHATSAPP_WEBHOOK_SECRET === undefined && 'WHATSAPP_WEBHOOK_SECRET',
+    env.WHATSAPP_VERIFY_TOKEN === undefined && 'WHATSAPP_VERIFY_TOKEN',
+  ].filter((v) => v !== false)
+  if (apiToken === undefined || phoneNumberId === undefined || faltam.length > 0) {
+    return { falta: faltam.join(', ') }
+  }
+  return criarConsultaDoNumero({ apiToken, phoneNumberId })
+}
+
 /**
  * O que o deploy confere depois de subir — NR-263: e-mail e mensalidade.
  *
@@ -1038,7 +1057,15 @@ function montarCobrancaDaAssinatura() {
  */
 export function buildConferenciaDeps(): ConferenciaDeps {
   const inicio = montarInicioDoTeste()
-  const base = { producao: env.NODE_ENV === 'production', email: montarEnvioDeEmail() }
+  const base = {
+    producao: env.NODE_ENV === 'production',
+    email: montarEnvioDeEmail(),
+    assistente:
+      env.OPENAI_API_KEY === undefined
+        ? null
+        : criarConsultaDoModelo({ apiKey: env.OPENAI_API_KEY, modelo: env.AGENT_MODEL }),
+    whatsapp: consultaDoWhatsapp(),
+  }
   if (env.ASAAS_API_KEY === undefined || inicio === undefined) {
     return {
       ...base,

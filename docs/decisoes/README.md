@@ -801,13 +801,23 @@ servir a todos. Os três campos são os do padrão nacional da NFS-e.
 
 |             |                                                                 |
 | ----------- | --------------------------------------------------------------- |
-| **Status**  | 🟢 Decidida — falta o usuário do GitHub do aprovador            |
+| **Status**  | 🟢 Ligada em 2026-12-22 — falta trocar o aprovador              |
 | **Escolha** | Todo deploy em produção precisa de aprovação de Gustavo Guerios |
 | **Data**    | 2026-11-15                                                      |
 
 Fluxo: quem responde pelo produto diz "pode publicar", a publicação é
 disparada e o aprovador aprova no GitHub (Environment `production` →
 Required reviewers).
+
+**Como está.** A trava foi ligada no GitHub em 2026-12-22, e o aprovador cadastrado
+é `gupoletto`. Para cumprir a decisão falta acrescentar o usuário de Gustavo Guerios
+em _Settings → Environments → production → Required reviewers_.
+
+A aprovação vale para **todo** workflow que usa o Environment `production`: o deploy,
+"Conferir integracoes", "Diagnostico", "Testar aviso de chamado", "Recuperar Redis" e o
+**ensaio mensal de restauração do backup** ([RNF-014](../produto/requisitos-nao-funcionais.md)),
+que é agendado: ele espera o clique, e o GitHub desiste depois de 30 dias. O "Vigia da
+producao" e o backup diário não passam por ela.
 
 ---
 

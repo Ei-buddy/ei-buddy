@@ -67,6 +67,18 @@ on:
       # sem ele, o `.env.production` fica como esta. Ver "Configurar a Focus NFe".
       FOCUS_REVENDA_TOKEN:
         required: false
+      # Chave da OpenAI, que faz o Buddy responder. Opcional: sem ela, o
+      # `.env.production` fica como esta. Ver "Configurar o Buddy e o WhatsApp".
+      OPENAI_API_KEY:
+        required: false
+      # O numero oficial da Meta. Os tres juntos, mais a variable
+      # WHATSAPP_PHONE_NUMBER_ID, ligam o canal.
+      WHATSAPP_API_TOKEN:
+        required: false
+      WHATSAPP_WEBHOOK_SECRET:
+        required: false
+      WHATSAPP_VERIFY_TOKEN:
+        required: false
 
 concurrency:
   # Mesmo grupo dos atalhos `deploy-api`/`deploy-web`: tudo mexe no mesmo
@@ -553,6 +565,80 @@ jobs:
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 
+      # NR-286. A chave do modelo nunca passou por aqui: so existia no servidor
+      # se alguem a tivesse posto a mao, e nada dizia se estava la. Mesmo desenho
+      # do e-mail: so estas linhas sao trocadas, o resto e do servidor.
+      #
+      # O WhatsApp liga com os quatro valores juntos. Com um faltando o servidor
+      # diria "ligado" sem conseguir enviar ou receber — entao o passo avisa qual
+      # falta e nao mexe nele.
+      - name: Configurar o Buddy e o WhatsApp
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL }}
+          AGENT_MONTHLY_BUDGET_CENTS: ${{ vars.AGENT_MONTHLY_BUDGET_CENTS }}
+          WHATSAPP_API_TOKEN: ${{ secrets.WHATSAPP_API_TOKEN }}
+          WHATSAPP_WEBHOOK_SECRET: ${{ secrets.WHATSAPP_WEBHOOK_SECRET }}
+          WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ vars.WHATSAPP_PHONE_NUMBER_ID }}
+        run: |
+          usar=()
+          if [ -n "$OPENAI_API_KEY" ]; then
+            usar+=(OPENAI_API_KEY)
+          else
+            echo "::notice::Secret OPENAI_API_KEY ausente — a chave do Buddy no servidor (se houver) nao foi alterada."
+          fi
+          if [ -n "$AGENT_MODEL" ]; then usar+=(AGENT_MODEL); fi
+          if [ -n "$AGENT_MONTHLY_BUDGET_CENTS" ]; then usar+=(AGENT_MONTHLY_BUDGET_CENTS); fi
+
+          do_whatsapp=(WHATSAPP_API_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_WEBHOOK_SECRET WHATSAPP_VERIFY_TOKEN)
+          faltam=()
+          for nome in "${do_whatsapp[@]}"; do
+            if [ -z "${!nome}" ]; then faltam+=("$nome"); fi
+          done
+          if [ "${#faltam[@]}" -eq 0 ]; then
+            WHATSAPP_PROVIDER=meta
+            usar+=(WHATSAPP_PROVIDER "${do_whatsapp[@]}")
+          elif [ "${#faltam[@]}" -lt "${#do_whatsapp[@]}" ]; then
+            echo "::warning title=WhatsApp incompleto::Falta ${faltam[*]} no Environment: o WhatsApp do servidor nao foi alterado."
+          fi
+
+          if [ "${#usar[@]}" -eq 0 ]; then exit 0; fi
+          for nome in "${usar[@]}"; do
+            case "${!nome}" in *"'"*) echo "::error::$nome contem aspa simples, que o env_file nao aceita literal."; exit 1 ;; esac
+          done
+
+          # Chave e token nao tem espaco nem quebra de linha: se vieram, foi do
+          # copiar e colar (NR-247).
+          linha() { printf "%s='%s'\n" "$1" "$(printf '%s' "$2" | tr -d '[:space:]')"; }
+          {
+            echo "set -eu"
+            echo "cd '$CAMINHO'"
+            echo "umask 077"
+            echo "cat > .buddy.env.novo <<'FIM_DO_BUDDY'"
+            for nome in "${usar[@]}"; do linha "$nome" "${!nome}"; done
+            echo "FIM_DO_BUDDY"
+            cat <<'TROCA'
+          touch .env.production
+          chaves=$(cut -d= -f1 .buddy.env.novo | paste -sd'|')
+          # O mesmo recorte dos passos acima, com a aspa que ficou aberta — NR-247.
+          awk -v padrao="^(${chaves})=" -v q="'" '
+            pular { if (index($0, q)) pular = 0; next }
+            $0 ~ padrao {
+              v = substr($0, index($0, "=") + 1)
+              if (substr(v, 1, 1) == q && !index(substr(v, 2), q)) pular = 1
+              next
+            }
+            { print }
+          ' .env.production > .env.production.novo
+          cat .buddy.env.novo >> .env.production.novo
+          mv .env.production.novo .env.production
+          chmod 600 .env.production
+          rm -f .buddy.env.novo
+          echo "buddy configurado: $(echo "$chaves" | tr '|' ' ')"
+          TROCA
+          } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
+
       # NR-234. A chave que cifra os segredos de cada loja no banco (certificado
       # A1, token da Focus, chave do Asaas da loja). Sem ela a api sobe, mas a
       # emissao fiscal fica desligada — era o estado de producao em 18/11, e
@@ -634,7 +720,7 @@ jobs:
       # Nunca reprova o deploy: um `exit 1` aqui nao consertaria senha nenhuma, e
       # deixaria vermelho um deploy que subiu bem. O erro aparece em vermelho no
       # resumo, e o workflow "Conferir integracoes — VPS" repete isto e reprova.
-      - name: Conferir e-mail e cobranca
+      - name: Conferir e-mail, Buddy, WhatsApp e cobranca
         run: |
           set +e
           ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" \
