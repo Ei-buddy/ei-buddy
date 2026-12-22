@@ -13,12 +13,15 @@ import {
 } from '@/lib/catalogo-api'
 import { atualizarProduto, calcularMargem, nivelEstoque } from '@/lib/produtos-api'
 import { formatDate, formatMoney, formatPercent } from '@/lib/format'
+import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
 import { Badge, Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import { Spinner } from '@/components/auth/Fields'
 import FotoDoProduto from '@/components/arquivos/FotoDoProduto'
 import styles from './detalhe.module.css'
+
+const emTexto = (reais: number) => reais.toFixed(2).replace('.', ',')
 
 /**
  * O que cada causa quer dizer na tela.
@@ -73,8 +76,8 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
     setProduto(ficha.dados)
     setNovaQuantidade(String(ficha.dados.estoque))
     setEditDescricao(ficha.dados.descricao)
-    setEditVenda(String(ficha.dados.precoVenda))
-    setEditCusto(String(ficha.dados.precoCusto))
+    setEditVenda(emTexto(ficha.dados.precoVenda))
+    setEditCusto(emTexto(ficha.dados.precoCusto))
 
     /*
      * A trilha falhar NAO derruba a ficha. O cadastro e o que se veio ver; o
@@ -95,8 +98,8 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
   async function confirmarAjuste() {
     if (produto === null) return
 
-    const quantidade = Number(novaQuantidade)
-    if (novaQuantidade === '' || !Number.isInteger(quantidade) || quantidade < 0) {
+    const quantidade = inteiroDoTexto(novaQuantidade)
+    if (quantidade === null) {
       setToast({ msg: 'Informe a quantidade contada, em unidades inteiras.', tone: 'error' })
       return
     }
@@ -131,18 +134,13 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
       setToast({ msg: 'Descrição precisa ter entre 2 e 200 caracteres.', tone: 'error' })
       return
     }
-    const precoVenda = Number(editVenda.replace(',', '.'))
-    const precoCusto = Number(editCusto.replace(',', '.'))
-    if (
-      !Number.isFinite(precoVenda) ||
-      precoVenda < 0 ||
-      !Number.isFinite(precoCusto) ||
-      precoCusto < 0
-    ) {
+    const [venda, custo] = [centavosDoTexto(editVenda), centavosDoTexto(editCusto)]
+    if (venda === null || venda < 0 || custo === null || custo < 0) {
       setToast({ msg: 'Informe preço de venda e custo válidos.', tone: 'error' })
       return
     }
 
+    const [precoVenda, precoCusto] = [venda / 100, custo / 100]
     setSalvandoFicha(true)
     const r = await atualizarProduto(produto.id, { descricao, precoVenda, precoCusto })
     setSalvandoFicha(false)
@@ -169,9 +167,9 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
             title="Não foi possível abrir a ficha"
             description={erro ?? 'Este produto não existe ou não é da sua loja.'}
             action={
-              <Link href="/app/produtos" className={styles.verMais}>
+              <ButtonLink href="/app/produtos" variant="secondary">
                 Voltar ao catálogo
-              </Link>
+              </ButtonLink>
             }
           />
         </Card>

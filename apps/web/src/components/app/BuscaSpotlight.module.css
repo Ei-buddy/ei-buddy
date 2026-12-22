@@ -235,9 +235,16 @@
 /* --- Celular --- */
 
 @media (max-width: 560px) {
-  .gatilhoTexto,
   .gatilho .tecla {
     display: none;
+  }
+
+  /* Some da vista, e nao do leitor de tela: sem o texto o botao nao tem nome. */
+  .gatilhoTexto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 
   .gatilho {

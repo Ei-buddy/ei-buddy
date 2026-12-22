@@ -33,8 +33,6 @@
   color: var(--app-muted);
 }
 
-/* --- Conexoes entre usuarios --- */
-
 /* --- Certificado digital --- */
 
 .certCard {
@@ -326,6 +324,14 @@
 }
 
 /* Trocar o celular do canal — RF-132 */
+.celularNota {
+  margin: 0 0 14px;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
+
 .acoesCelular {
   display: flex;
   justify-content: flex-end;

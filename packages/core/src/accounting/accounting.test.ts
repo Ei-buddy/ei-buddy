@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import { InMemoryAuditTrail } from '../audit/fakes.js'
 import type { ExecutionContext } from '../context.js'
-import type { LancamentoClassificado } from '../ports/chart-of-accounts.js'
 import { buildDre } from './build-dre.js'
 import { classifyEntry, suggestAccount } from './classify.js'
 import { PLANO_DE_CONTAS_PADRAO } from './default-chart.js'
-import { InMemoryChartOfAccounts } from './fakes.js'
+import { InMemoryChartOfAccounts, type LancamentoDeTeste } from './fakes.js'
 import { createAccount, deleteAccount, renameAccount } from './manage-accounts.js'
 
 const AGORA = new Date('2026-09-02T12:00:00.000Z')
@@ -32,8 +31,8 @@ function cenario() {
 }
 
 const lanc = (
-  over: Partial<LancamentoClassificado> & Pick<LancamentoClassificado, 'accountType'>,
-): LancamentoClassificado => ({
+  over: Partial<LancamentoDeTeste> & Pick<LancamentoDeTeste, 'accountType'>,
+): LancamentoDeTeste => ({
   entryKind: 'payable',
   entryId: 'ent-x',
   accountId: 'acc-1',
@@ -305,7 +304,7 @@ describe('sugerir pelo historico — RF-084', () => {
 })
 
 describe('DRE do periodo — RF-085, RF-086', () => {
-  function comLancamentos(...ls: LancamentoClassificado[]) {
+  function comLancamentos(...ls: LancamentoDeTeste[]) {
     const c = cenario()
     for (const l of ls) c.accounts.adicionarLancamento('empresa-1', l)
     return c
@@ -332,7 +331,7 @@ describe('DRE do periodo — RF-085, RF-086', () => {
   it('a venda abre linhas proprias, com imposto e custo da mercadoria', async () => {
     const venda = (
       accountName: string,
-      accountType: LancamentoClassificado['accountType'],
+      accountType: LancamentoDeTeste['accountType'],
       amountCents: number,
     ) =>
       lanc({
@@ -372,7 +371,7 @@ describe('DRE do periodo — RF-085, RF-086', () => {
   it('monta o formato da margem de contribuicao, com o mesmo resultado', async () => {
     const venda = (
       accountName: string,
-      accountType: LancamentoClassificado['accountType'],
+      accountType: LancamentoDeTeste['accountType'],
       amountCents: number,
     ) =>
       lanc({

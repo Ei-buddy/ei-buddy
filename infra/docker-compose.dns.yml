@@ -1,0 +1,17 @@
+# Servidor de nomes publico para quem fala com a internet — NR-292.
+#
+# Entra junto do `docker-compose.prod.yml` quando o Environment pede
+# (`DNS_PUBLICO=sim`, que e o padrao da dev). A VM da dev mora numa rede de
+# casa, e o servidor de nomes de la perde parte dos pedidos: medido em 22/12, a
+# api levava de 5 a 20 s para achar a OpenAI, a Meta e o Asaas, ou nao achava.
+# O publico respondeu todos em milissegundos.
+#
+# Nome interno (postgres, redis, api) continua com o Docker: isto so troca para
+# quem ELE pergunta o que nao conhece.
+x-dns: &dns
+  dns: ['1.1.1.1', '8.8.8.8']
+
+services:
+  api: *dns
+  worker: *dns
+  web: *dns

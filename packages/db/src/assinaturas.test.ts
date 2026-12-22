@@ -187,6 +187,52 @@ describe.skipIf(!DATABASE_URL)('assinatura — NR-063', () => {
     expect(await repo().providerSubscriptionIdOf(empresaB)).toBeNull()
   })
 
+  it('o cancelamento fica gravado, solta a recorrencia, e escolher um plano o desfaz (NR-305)', async () => {
+    const empresa = await criarEmpresa(cnpjDeTeste('6'), 'Mercearia que cancelou')
+    await repo().startTrial({
+      companyId: empresa,
+      planCode: 'completo',
+      trialEndsAt: FIM,
+      createdAt: EM,
+    })
+    const vincular = (id: string) =>
+      repo().linkToProvider({
+        companyId: empresa,
+        planCode: 'completo',
+        providerSubscriptionId: id,
+        providerStatus: 'ACTIVE',
+        nextDueDate: '2026-10-03',
+        couponId: null,
+        updatedAt: EM,
+      })
+    await vincular(`sub_${empresa}`)
+
+    await repo().setCancellation({
+      companyId: empresa,
+      status: 'active',
+      cancelledAt: EM,
+      endsAt: FIM,
+      restrictedAt: null,
+      updatedAt: EM,
+    })
+    await repo().unlinkFromProvider({ companyId: empresa, forgetCoupon: true, updatedAt: EM })
+
+    expect(await repo().findByCompany(empresa)).toMatchObject({
+      status: 'active',
+      cancelledAt: EM.toISOString(),
+      currentPeriodEndsAt: FIM.toISOString(),
+      nextDueDate: null,
+    })
+    expect(await repo().providerSubscriptionIdOf(empresa)).toBeNull()
+
+    await vincular(`sub_nova_${empresa}`)
+    expect(await repo().findByCompany(empresa)).toMatchObject({
+      cancelledAt: null,
+      currentPeriodEndsAt: null,
+      nextDueDate: '2026-10-03',
+    })
+  })
+
   it('troca de plano e vencimento novo ficam gravados', async () => {
     await repo().startTrial({
       companyId: empresaA,

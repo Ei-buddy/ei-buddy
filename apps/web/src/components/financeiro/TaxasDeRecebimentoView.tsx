@@ -120,7 +120,7 @@ export default function TaxasDeRecebimentoView() {
           <EmptyState title="Carregando..." />
         </Card>
       ) : (
-        <form onSubmit={salvar} noValidate aria-label="Taxas de recebimento">
+        <form className="cardStack" onSubmit={salvar} noValidate aria-label="Taxas de recebimento">
           <p className={styles.taxasAviso} role="status">
             {tabela.isDefault
               ? 'Estes são os valores padrão: a loja ainda não configurou as suas taxas. Confira com o contrato da sua maquininha e salve.'

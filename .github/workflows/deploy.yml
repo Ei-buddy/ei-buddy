@@ -121,6 +121,9 @@ jobs:
       PORTA: ${{ vars.VPS_SSH_PORT || '22' }}
       CAMINHO: ${{ vars.VPS_DEPLOY_PATH || '/opt/na-regua' }}
       COMMIT: ${{ github.sha }}
+      # Servidor de nomes publico nos containers — NR-292. Ligado na dev, que
+      # mora numa rede de casa; em producao, so se a variable pedir.
+      DNS_PUBLICO: ${{ vars.DNS_PUBLICO || ((inputs.ambiente || github.ref_name) == 'dev' && 'sim') || 'nao' }}
 
     steps:
       # A VM de dev mora numa rede de casa: sem IP fixo, sem porta aberta. O
@@ -785,7 +788,7 @@ jobs:
                sleep 20
              done
              git checkout --detach '$COMMIT' || exit 3
-             SENTRY_ORG='$SENTRY_ORG' SENTRY_PROJECT='$SENTRY_PROJECT' DEPLOY_TAG='$COMMIT' bash infra/deploy.sh"
+             SENTRY_ORG='$SENTRY_ORG' SENTRY_PROJECT='$SENTRY_PROJECT' DEPLOY_TAG='$COMMIT' DNS_PUBLICO='$DNS_PUBLICO' bash infra/deploy.sh"
           codigo=$?
           # 3 = o deploy parou ANTES de trocar qualquer coisa (NR-227, NR-229,
           # NR-236): faltou espaco, o Redis no ar ja estava doente, a reescrita
@@ -860,7 +863,7 @@ jobs:
             "cd '$CAMINHO' \
              && git show '$COMMIT:infra/deploy.sh' > /tmp/deploy-da-reversao.sh \
              && git checkout --detach '$ANTERIOR' \
-             && DEPLOY_TAG='$ANTERIOR' MIGRAR=nao bash /tmp/deploy-da-reversao.sh"
+             && DEPLOY_TAG='$ANTERIOR' DNS_PUBLICO='$DNS_PUBLICO' MIGRAR=nao bash /tmp/deploy-da-reversao.sh"
 
       - name: Apagar a chave
         if: always()

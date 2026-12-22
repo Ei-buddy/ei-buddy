@@ -14,7 +14,7 @@ import {
   situacaoDoTitulo,
   type SituacaoVisual,
 } from '@/lib/financeiro-api'
-import { daParaCobrar, descreverUltimaCobranca } from '@/lib/cobranca-api'
+import { daParaCobrar, descreverUltimaCobranca, nomeDoRecebivel } from '@/lib/cobranca-api'
 import { ocorrenciaDe, type OcorrenciaDaSerie } from '@/lib/recorrencia'
 import type { StatusTitulo } from '@/lib/types'
 import { daysUntil, describeDueDate, formatCentavos, formatDate, formatMoney } from '@/lib/format'
@@ -31,6 +31,7 @@ import CorrecaoTitulo from './CorrecaoTitulo'
 import EstornoDialog from './EstornoDialog'
 import FormularioTitulo from './FormularioTitulo'
 import styles from './financeiro.module.css'
+import { plural } from '@/lib/plural'
 
 /** Forma comum entre conta a pagar e a receber, para a lista trabalhar. */
 /**
@@ -90,7 +91,7 @@ function paraLinhaAReceber(c: ContaAReceber): Linha {
   return {
     id: c.id,
     contraparte: c.customerName ?? 'Cliente não identificado',
-    descricao: c.description,
+    descricao: nomeDoRecebivel(c.description),
     vencimento: c.dueDate,
     /* Bruto, e nao `netAmountCents`: e sobre o bruto que a baixa e conferida no
        servidor. Mostrar o liquido e cobrar o bruto daria um saldo que nao fecha
@@ -150,6 +151,13 @@ const TOM_SITUACAO: Record<SituacaoVisual, 'neutral' | 'warning' | 'danger' | 's
     quitado: 'success',
     parcial: 'info',
   }
+
+/**
+ * Quantos titulos a lista desenha por vez — NR-298. Uma loja grande tem milhares
+ * em aberto, cada um com quatro ou cinco botoes, e desenhar todos travava a
+ * pagina. Os totais do topo e os filtros continuam sobre a lista inteira.
+ */
+const POR_VEZ = 100
 
 type FiltroStatus = 'todos' | 'aberto' | 'vencido' | 'quitado'
 
@@ -248,6 +256,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
   const [filtroClassificacao, setFiltroClassificacao] = useState('')
   const [filtroContraparte, setFiltroContraparte] = useState('')
   const [ate, setAte] = useState('')
+  const [quantos, setQuantos] = useState(POR_VEZ)
 
   const [lancando, setLancando] = useState(false)
   const [baixando, setBaixando] = useState<Linha | null>(null)
@@ -402,7 +411,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
         <Stat
           label={pagar ? 'Total a pagar' : 'Total a receber'}
           value={formatCentavos(totalAberto)}
-          hint={`${emAberto.length} título(s)`}
+          hint={`${emAberto.length} ${plural(emAberto.length, 'título')}`}
         />
         <Stat
           label="Vencido"
@@ -416,7 +425,11 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
              vencimento no mes — que a lista nem traz (so vem o que esta em
              aberto), e o cartao marcava zero com o caixa cheio. */
           value={quitadoNoMes === null ? '—' : formatCentavos(quitadoNoMes.totalCents)}
-          hint={quitadoNoMes === null ? undefined : `${quitadoNoMes.count} título(s)`}
+          hint={
+            quitadoNoMes === null
+              ? undefined
+              : `${quitadoNoMes.count} ${plural(quitadoNoMes.count, 'título')}`
+          }
           tone="positive"
         />
       </div>
@@ -532,7 +545,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
           )
         ) : (
           <ul className={styles.titulos}>
-            {filtradas.map((l) => {
+            {filtradas.slice(0, quantos).map((l) => {
               const saldoCents = l.valorCents - l.valorBaixadoCents
               const dias = daysUntil(l.vencimento)
               const situacao = situacaoDoTitulo(l.status, l.vencimento, dias)
@@ -631,6 +644,16 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
             })}
           </ul>
         )}
+        {!carregando && erroCarga === null && filtradas.length > quantos ? (
+          <div className={styles.maisTitulos}>
+            <span>
+              Mostrando {quantos} de {filtradas.length} títulos
+            </span>
+            <Button variant="secondary" onClick={() => setQuantos(quantos + POR_VEZ)}>
+              Mostrar mais
+            </Button>
+          </div>
+        ) : null}
       </Card>
 
       <div className={styles.comandosWrap}>

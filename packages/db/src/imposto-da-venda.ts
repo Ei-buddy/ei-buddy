@@ -29,20 +29,95 @@ import type { TransactionSql } from 'postgres'
  * Fragmentos aninhados do postgres.js, e nao texto interpolado. Os dois esperam
  * a venda com o alias `s`.
  */
+const nfceVale = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
+  tx`n.environment IN ('producao', ${ambiente}) AND n.status IN ('authorized', 'contingency')`
+
+const nfseVale = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
+  tx`n.environment IN ('producao', ${ambiente}) AND n.status = 'authorized'`
+
 export const impostoComNota = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
   tx`(CASE WHEN EXISTS (
-        SELECT 1 FROM invoices nf_imposto
-        WHERE nf_imposto.sale_id = s.id
-          AND nf_imposto.environment IN ('producao', ${ambiente})
-          AND nf_imposto.status IN ('authorized', 'contingency')
+        SELECT 1 FROM invoices n WHERE n.sale_id = s.id AND ${nfceVale(tx, ambiente)}
       ) OR EXISTS (
-        SELECT 1 FROM service_invoices nfs_imposto
-        WHERE nfs_imposto.sale_id = s.id
-          AND nfs_imposto.environment IN ('producao', ${ambiente})
-          AND nfs_imposto.status = 'authorized'
+        SELECT 1 FROM service_invoices n WHERE n.sale_id = s.id AND ${nfseVale(tx, ambiente)}
       ) THEN s.tax_amount_cents ELSE 0 END)`
 
 /** O liquido da venda com o imposto so quando ha nota: o gravado devolve o
     imposto previsto e tira o que de fato vale. */
 export const liquidoComNota = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
   tx`(s.net_amount_cents + s.tax_amount_cents - ${impostoComNota(tx, ambiente)})`
+
+/**
+ * A mesma regra para SOMAR muitas vendas — NR-297, NR-314.
+ *
+ * As expressoes de cima perguntam pela nota venda por venda, e a soma de um ano
+ * as repetia em cada parcela da conta: uma loja com 100 mil vendas fazia
+ * oitocentas mil perguntas. Aqui cada venda do recorte pergunta UMA vez, e so se
+ * tem imposto a abater.
+ *
+ * ## Por que `EXISTS`, e nao juntar o recorte com as notas
+ *
+ * Juntar era mais rapido com a estimativa certa e desastroso com a errada: achando
+ * que eram poucas linhas, o banco comparava cada venda com cada nota (bilhoes de
+ * comparacoes, minutos). O `EXISTS` ou vai ao indice por venda, ou le as notas
+ * uma vez para a memoria. Nos dois casos o tempo cresce junto com as vendas, e
+ * nao com o quadrado delas.
+ *
+ * Entra depois de uma CTE `recorte`, que tem de trazer `id`, `net_amount_cents` e
+ * `tax_amount_cents`, e cria a CTE `vendas` com `imposto_cents` e
+ * `liquido_cents` a mais. `MATERIALIZED` para a pergunta nao se repetir em cada
+ * coluna que a usa.
+ */
+export const vendasComImposto = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
+  tx`
+    com_nota AS MATERIALIZED (
+      SELECT s.*,
+             s.tax_amount_cents <> 0 AND (
+               EXISTS (
+                 SELECT 1 FROM invoices n WHERE n.sale_id = s.id AND ${nfceVale(tx, ambiente)}
+               ) OR EXISTS (
+                 SELECT 1 FROM service_invoices n
+                 WHERE n.sale_id = s.id AND ${nfseVale(tx, ambiente)}
+               )
+             ) AS tem_nota
+      FROM recorte s
+    ),
+    vendas AS (
+      SELECT v.*,
+             CASE WHEN v.tem_nota THEN v.tax_amount_cents ELSE 0 END AS imposto_cents,
+             v.net_amount_cents
+               + CASE WHEN v.tem_nota THEN 0 ELSE v.tax_amount_cents END AS liquido_cents
+      FROM com_nota v
+    )`
+
+/**
+ * Um valor da venda sem a parte devolvida, na mesma proporcao do bruto. Serve ao
+ * liquido, ao desconto e ao imposto, e vale na lista e nos relatorios: e o que
+ * faz o topo do historico, o painel e o faturamento fecharem. Bruto zero nao
+ * divide: devolve o valor inteiro. Espera a venda com o alias `v`.
+ */
+export const semDevolucao = (tx: TransactionSql, valor: ReturnType<TransactionSql>) =>
+  tx`(${valor} - COALESCE(ROUND(${valor} * v.returned_amount_cents::numeric / NULLIF(v.gross_amount_cents, 0)), 0))`
+
+/**
+ * As vendas do periodo que contam, com o imposto que vale em cada uma: a CTE
+ * `vendas` do faturamento, do ranking de clientes e do DRE. A cancelada nao
+ * aconteceu e a devolvida inteira voltou.
+ */
+export const vendasDoPeriodo = (
+  tx: TransactionSql,
+  ambiente: AmbienteFiscal,
+  timeZone: string,
+  from: string,
+  to: string,
+) => tx`
+    recorte AS MATERIALIZED (
+      SELECT s.id, s.customer_id, s.created_at, s.gross_amount_cents, s.returned_amount_cents,
+             s.discount_cents, s.tax_amount_cents, s.card_fee_amount_cents,
+             s.cost_amount_cents, s.net_amount_cents
+      FROM sales s
+      WHERE s.status NOT IN ('cancelled', 'returned')
+        AND s.created_at >= (${from}::date)::timestamp AT TIME ZONE ${timeZone}
+        AND s.created_at <  (${to}::date + 1)::timestamp AT TIME ZONE ${timeZone}
+    ),
+    ${vendasComImposto(tx, ambiente)}`

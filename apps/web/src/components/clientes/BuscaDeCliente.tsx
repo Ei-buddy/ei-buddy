@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { listarClientes, type ClienteDaLista } from '@/lib/clientes-api'
-import { maskDocumento } from '@/lib/validation'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 import styles from './busca-de-cliente.module.css'
 
 export type ClienteEscolhido = { id: string; nome: string }
@@ -144,9 +144,9 @@ export default function BuscaDeCliente({
                 <button type="button" className={styles.item} onClick={() => escolher(c)}>
                   <span>{c.nome}</span>
                   <small>
-                    {c.documento
-                      ? maskDocumento(c.documento, c.documento.length > 11 ? 'juridica' : 'fisica')
-                      : (c.celular ?? 'sem documento')}
+                    {documentoFormatado(c.documento) ||
+                      telefoneFormatado(c.celular) ||
+                      'sem documento'}
                   </small>
                 </button>
               </li>

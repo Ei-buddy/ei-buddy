@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
-import { Badge, Card, EmptyState, Field, Input } from '@/components/ui/UI'
+import { Badge, Card, EmptyState, Field, Input, PageHeader } from '@/components/ui/UI'
 import { Spinner } from '@/components/auth/Fields'
 import { IconArrowRight, IconStore } from '@/components/Icons'
 import {
@@ -18,11 +18,15 @@ import {
 } from '@/lib/admin-api'
 import { carregarPerfil } from '@/lib/perfil-api'
 import { formatDateTime } from '@/lib/format'
+import { maskCNPJ } from '@/lib/validation'
+import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import EntrarDialog from './EntrarDialog'
 import styles from './admin.module.css'
 import stylesUsuarios from './usuarios.module.css'
+import { quantos } from '@/lib/plural'
 
 const TAMANHO_DA_PAGINA = 50
+const EMPRESAS_POR_VEZ = 20
 
 /**
  * Cargos e Super Admin — ADR-0007, RF-131, NR-121, NR-122.
@@ -55,6 +59,7 @@ export default function AdminCargosView() {
   const [empresas, setEmpresas] = useState<EmpresaListada[] | null>(null)
   const [erroEmpresas, setErroEmpresas] = useState<string | null>(null)
   const [buscaEmpresa, setBuscaEmpresa] = useState('')
+  const [quantas, setQuantas] = useState(EMPRESAS_POR_VEZ)
   const [alvo, setAlvo] = useState<EmpresaListada | null>(null)
 
   /* --- Usuarios: cargos e acesso de plataforma ------------------------ */
@@ -65,6 +70,10 @@ export default function AdminCargosView() {
   const [paginaAtual, setPaginaAtual] = useState(1)
   const [meuUserId, setMeuUserId] = useState<string | null>(null)
   const [mudando, setMudando] = useState<string | null>(null)
+  const [promovendo, setPromovendo] = useState<{
+    usuario: UsuarioDaPlataforma
+    paraSuperAdmin: boolean
+  } | null>(null)
   const [recarregar, setRecarregar] = useState(0)
 
   /* --- Convite por e-mail, para quem ainda nao tem conta -------------- */
@@ -110,12 +119,14 @@ export default function AdminCargosView() {
   }, [busca, paginaAtual, recarregar])
 
   const termoEmpresa = buscaEmpresa.trim().toLowerCase()
+  /* O CNPJ se digita com pontos e se guarda sem eles. */
+  const digitosEmpresa = termoEmpresa.replace(/\D/g, '')
   const empresasFiltradas = (empresas ?? []).filter(
     (e) =>
       termoEmpresa === '' ||
       e.legalName.toLowerCase().includes(termoEmpresa) ||
       (e.tradeName?.toLowerCase().includes(termoEmpresa) ?? false) ||
-      e.cnpj.includes(termoEmpresa),
+      (digitosEmpresa !== '' && e.cnpj.includes(digitosEmpresa)),
   )
 
   async function trocarPerfil(usuario: UsuarioDaPlataforma, paraSuperAdmin: boolean) {
@@ -127,6 +138,7 @@ export default function AdminCargosView() {
       : await revogarSuperAdmin(usuario.userId)
 
     setMudando(null)
+    setPromovendo(null)
     if (!r.ok) {
       setErro(r.erro)
       return
@@ -164,13 +176,10 @@ export default function AdminCargosView() {
 
   return (
     <>
-      <div className={styles.intro}>
-        <h1 className={styles.introTitle}>Cargos e Super Admin</h1>
-        <p className={styles.introSubtitle}>
-          Entre em qualquer loja com uma justificativa — fica registrado quem, quando e por quê. A
-          auditoria de cada loja fica lá dentro, no menu Auditoria.
-        </p>
-      </div>
+      <PageHeader
+        title="Cargos e Super Admin"
+        subtitle="Entre em qualquer loja com uma justificativa: fica registrado quem, quando e por quê. A auditoria de cada loja fica lá dentro, no menu Auditoria."
+      />
 
       <Card title="Empresas">
         <div className={styles.busca}>
@@ -199,12 +208,12 @@ export default function AdminCargosView() {
           />
         ) : (
           <ul className={styles.lista}>
-            {empresasFiltradas.map((e) => (
+            {empresasFiltradas.slice(0, quantas).map((e) => (
               <li key={e.id} className={styles.linha}>
                 <IconStore size={20} />
                 <div className={styles.linhaTexto}>
                   <span className={styles.linhaTitulo}>{e.tradeName ?? e.legalName}</span>
-                  <span className={styles.linhaDetalhe}>{e.cnpj}</span>
+                  <span className={styles.linhaDetalhe}>{maskCNPJ(e.cnpj)}</span>
                 </div>
                 {!e.isActive ? <Badge tone="warning">Inativa</Badge> : null}
                 {/* So o que pede atencao: a lista completa fica em Assinaturas
@@ -221,6 +230,18 @@ export default function AdminCargosView() {
             ))}
           </ul>
         )}
+        {/* A lista inteira empurrava os usuarios, que vem embaixo, para depois de
+            cem telas de rolagem. A busca continua sobre todas. */}
+        {empresasFiltradas.length > quantas ? (
+          <div className={styles.mais}>
+            <span>
+              Mostrando {quantas} de {empresasFiltradas.length} empresas
+            </span>
+            <Button variant="secondary" onClick={() => setQuantas(quantas + EMPRESAS_POR_VEZ)}>
+              Mostrar mais
+            </Button>
+          </div>
+        ) : null}
       </Card>
 
       <Card
@@ -243,7 +264,7 @@ export default function AdminCargosView() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="pessoa@naregua.com"
+                  placeholder="pessoa@eibuddy.com.br"
                   disabled={convidando}
                   required
                 />
@@ -359,7 +380,15 @@ export default function AdminCargosView() {
                       aria-label={`Perfil de ${u.name}`}
                       disabled={mudando !== null}
                       value={u.isPlatformAdmin ? 'super-admin' : 'comum'}
-                      onChange={(e) => void trocarPerfil(u, e.target.value === 'super-admin')}
+                      /* So pergunta: a lista volta ao valor do banco ate alguem confirmar.
+                         Com o foco nela, uma seta do teclado ja troca a opcao, e a
+                         opcao da acesso a TODAS as lojas (NR-306). */
+                      onChange={(e) =>
+                        setPromovendo({
+                          usuario: u,
+                          paraSuperAdmin: e.target.value === 'super-admin',
+                        })
+                      }
                     >
                       <option value="comum">Usuário — acesso à própria loja</option>
                       <option value="super-admin">Super Admin — acesso total</option>
@@ -385,7 +414,7 @@ export default function AdminCargosView() {
               Anterior
             </button>
             <span className={stylesUsuarios.paginacaoInfo}>
-              Página {paginaAtual} de {ultimaPagina} · {pagina.total} usuário(s)
+              Página {paginaAtual} de {ultimaPagina} · {quantos(pagina.total, 'usuário')}
             </span>
             <button
               type="button"
@@ -401,6 +430,27 @@ export default function AdminCargosView() {
           </div>
         ) : null}
       </Card>
+
+      {promovendo !== null ? (
+        <ConfirmarDialog
+          titulo={
+            promovendo.paraSuperAdmin
+              ? `Tornar ${promovendo.usuario.name} Super Admin?`
+              : `Tirar o Super Admin de ${promovendo.usuario.name}?`
+          }
+          descricao={
+            promovendo.paraSuperAdmin
+              ? 'Essa pessoa passa a entrar em qualquer loja e a ver tudo da Plataforma. Fica registrado quem concedeu e quando.'
+              : 'Essa pessoa deixa de ver a Plataforma e as lojas dos outros. O acesso à própria loja continua.'
+          }
+          detalhe={promovendo.usuario.email}
+          rotuloConfirmar={promovendo.paraSuperAdmin ? 'Tornar Super Admin' : 'Tirar Super Admin'}
+          tom="perigo"
+          processando={mudando !== null}
+          onConfirmar={() => void trocarPerfil(promovendo.usuario, promovendo.paraSuperAdmin)}
+          onCancelar={() => setPromovendo(null)}
+        />
+      ) : null}
 
       {alvo !== null ? (
         <EntrarDialog

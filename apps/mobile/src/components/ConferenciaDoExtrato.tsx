@@ -10,9 +10,11 @@ import {
   semDuvida,
   type ParAutomatico,
 } from '@/lib/conciliacao-api'
+import { nomeDoRecebivel } from '@na-regua/contracts'
 import { formatDate, formatMoney } from '@/lib/format'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * Conferencia lado a lado — DEC-026, o par do web.
@@ -122,16 +124,18 @@ export default function ConferenciaDoExtrato({
                   <Text style={estilos.rotulo}>Conta · vence {formatDate(s.entry.dueDate)}</Text>
                   <Text style={estilos.nome}>{s.entry.counterparty}</Text>
                   <Text style={estilos.apoio} numberOfLines={1}>
-                    {s.entry.description}
+                    {nomeDoRecebivel(s.entry.description)}
                   </Text>
                   <View style={estilos.selos}>
                     <Etiqueta
                       tom={s.daysApart === 0 && s.alternatives === 0 ? 'sucesso' : 'atencao'}
                     >
-                      {s.daysApart === 0 ? 'mesmo dia' : `${s.daysApart} dia(s) de diferença`}
+                      {s.daysApart === 0
+                        ? 'mesmo dia'
+                        : `${quantos(s.daysApart, 'dia')} de diferença`}
                     </Etiqueta>
                     {s.alternatives > 0 ? (
-                      <Etiqueta tom="atencao">{`${s.alternatives} outra(s) do mesmo valor`}</Etiqueta>
+                      <Etiqueta tom="atencao">{`${quantos(s.alternatives, 'outra')} do mesmo valor`}</Etiqueta>
                     ) : null}
                   </View>
                 </>

@@ -350,7 +350,15 @@ no log (`endereco da web invalido para e-mail`), e o **Diagnostico — VPS**
 mostra.
 
 O clone na VM precisa conseguir `git fetch` sozinho — deploy key de leitura no
-repositório, ou credencial já configurada na máquina.
+repositório, ou credencial já configurada na máquina. Se o SSH do GitHub não
+responder, o deploy tenta HTTPS sem credencial, que vale enquanto o repositório for
+público (NR-291).
+
+**Servidor de nomes (NR-292).** Na dev os containers perguntam a um servidor de nomes
+público (`docker-compose.dns.yml`), porque o da rede dela perde pedidos: a api levava até
+20 s para achar a OpenAI, ou não achava. Em produção isso fica desligado. Se o
+**Diagnostico — VPS** mostrar o mesmo lá (seção "Traducao de nomes"), a variable
+`DNS_PUBLICO=sim` no Environment e um deploy resolvem.
 
 ### O Buddy e o WhatsApp (NR-286)
 

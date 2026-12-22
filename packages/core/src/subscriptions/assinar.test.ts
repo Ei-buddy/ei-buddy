@@ -86,6 +86,8 @@ function provedorFalso() {
       changePlan: async (sub: string, p: { planCode: string; amountCents: number }) => {
         trocas.push({ sub, ...p })
       },
+      settledInvoices: async () => [],
+      cancelSubscription: async () => undefined,
       openInvoice: async () => fatura,
       invoiceStatus: async (sub: string, id: string) =>
         sub === 'sub_1' && situacoes.has(id)
@@ -324,11 +326,13 @@ describe('assinar — NR-063', () => {
     expect(p.pedidos).toHaveLength(0)
   })
 
-  it('assinatura encerrada nao reabre sozinha', async () => {
-    const { deps } = cenario(emTeste({ status: 'cancelled' }))
-    await expect(assinar(deps, ctx(), { planCode: 'completo' })).rejects.toMatchObject({
-      code: 'CONFLICT',
-    })
+  it('assinatura encerrada reabre so com o pagamento — NR-305', async () => {
+    const { deps, p } = cenario(
+      emTeste({ status: 'cancelled', cancelledAt: '2026-11-01T12:00:00.000Z' }),
+    )
+    const r = await assinar(deps, ctx(), { planCode: 'completo' })
+    expect(r).toMatchObject({ status: 'restricted', cancelledAt: null, nextDueDate: '2026-12-10' })
+    expect(p.pedidos).toHaveLength(1)
   })
 })
 

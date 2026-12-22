@@ -93,7 +93,7 @@ export function montarComprovante({ loja, venda }: DadosDoComprovante): string {
   if (loja.telefone) l.push(centro(loja.telefone))
   l.push(linha('='))
   l.push(centro('COMPROVANTE DE VENDA'))
-  l.push(centro('NAO E DOCUMENTO FISCAL'))
+  l.push(centro('NÃO É DOCUMENTO FISCAL'))
   l.push(linha('='))
   l.push(colunas(`Venda #${venda.numero}`, venda.quando))
   if (venda.cliente) l.push(...quebrar(`Cliente: ${venda.cliente}`))
@@ -135,7 +135,7 @@ export function montarComprovante({ loja, venda }: DadosDoComprovante): string {
   }
 
   l.push(linha())
-  l.push(centro('Obrigado pela preferencia!'))
+  l.push(centro('Obrigado pela preferência!'))
 
   return l.join('\n')
 }
@@ -166,10 +166,10 @@ export function montarOrcamento({ loja, orcamento }: DadosDoOrcamento): string {
   if (loja.endereco) l.push(...quebrar(loja.endereco).map(centro))
   if (loja.telefone) l.push(centro(loja.telefone))
   l.push(linha('='))
-  l.push(centro('ORCAMENTO'))
-  l.push(centro('NAO E DOCUMENTO FISCAL'))
+  l.push(centro('ORÇAMENTO'))
+  l.push(centro('NÃO É DOCUMENTO FISCAL'))
   l.push(linha('='))
-  l.push(colunas(`Orcamento #${orcamento.numero}`, orcamento.emitido))
+  l.push(colunas(`Orçamento #${orcamento.numero}`, orcamento.emitido))
   if (orcamento.cliente) l.push(...quebrar(`Cliente: ${orcamento.cliente}`))
   l.push(linha())
 
@@ -190,10 +190,10 @@ export function montarOrcamento({ loja, orcamento }: DadosDoOrcamento): string {
   }
   l.push(colunas('TOTAL', dinheiro(orcamento.total)))
   l.push(linha())
-  l.push(`Valido ate ${orcamento.validoAte}`)
+  l.push(`Válido até ${orcamento.validoAte}`)
   if (orcamento.observacoes) l.push(...quebrar(`Obs.: ${orcamento.observacoes}`))
   l.push(linha())
-  l.push(centro('Obrigado pela preferencia!'))
+  l.push(centro('Obrigado pela preferência!'))
 
   return l.join('\n')
 }

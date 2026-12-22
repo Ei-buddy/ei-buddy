@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { Button, ButtonLink } from '@/components/ui/Button'
-import { Card, EmptyState } from '@/components/ui/UI'
+import { Card, EmptyState, PageHeader } from '@/components/ui/UI'
+import { SkeletonLinhas } from '@/components/ui/Skeleton'
 import { IconUsers } from '@/components/Icons'
 import {
   aceitarConexao,
@@ -13,6 +14,19 @@ import {
 } from '@/lib/connections-api'
 import type { Resultado } from '@/lib/http'
 import styles from './conexoes.module.css'
+import { telefoneFormatado } from '@/lib/validation'
+
+const CABECALHO = (
+  <PageHeader
+    title="Minhas conexões"
+    subtitle="Pedidos que você recebeu, pedidos que você enviou, e com quem a loja já está conectada."
+    actions={
+      <ButtonLink href="/app/fornecedores" variant="secondary">
+        Buscar fornecedores
+      </ButtonLink>
+    }
+  />
+)
 
 const enderecoDe = (c: Conexao['contact']): string | null => {
   if (c === null) return null
@@ -68,10 +82,15 @@ export default function ConexoesView() {
   }
 
   if (conexoes === null) {
-    return erro !== null ? (
-      <EmptyState title="Não deu para carregar suas conexões" description={erro} />
-    ) : (
-      <p className={styles.introSubtitle}>Carregando...</p>
+    return (
+      <>
+        {CABECALHO}
+        {erro !== null ? (
+          <EmptyState title="Não deu para carregar suas conexões" description={erro} />
+        ) : (
+          <SkeletonLinhas linhas={3} />
+        )}
+      </>
     )
   }
 
@@ -81,19 +100,7 @@ export default function ConexoesView() {
 
   return (
     <>
-      <div className={styles.intro}>
-        <div className={styles.introTopo}>
-          <div>
-            <h1 className={styles.introTitle}>Minhas conexões</h1>
-            <p className={styles.introSubtitle}>
-              Pedidos que você recebeu, pedidos que você enviou, e com quem já está conectada.
-            </p>
-          </div>
-          <ButtonLink href="/app/fornecedores" variant="secondary" size="sm">
-            Buscar fornecedores
-          </ButtonLink>
-        </div>
-      </div>
+      {CABECALHO}
 
       {erro !== null ? <EmptyState title="Algo não funcionou" description={erro} /> : null}
 
@@ -178,7 +185,7 @@ export default function ConexoesView() {
                   <span className={styles.linhaTitulo}>{c.otherCompanyName}</span>
                   {c.contact !== null ? (
                     <div className={styles.contato}>
-                      <span>{c.contact.phone}</span>
+                      <span>{telefoneFormatado(c.contact.phone)}</span>
                       {enderecoDe(c.contact) !== null ? <span>{enderecoDe(c.contact)}</span> : null}
                     </div>
                   ) : null}

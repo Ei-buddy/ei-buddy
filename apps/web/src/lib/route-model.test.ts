@@ -8,6 +8,8 @@ const APP = fileURLToPath(new URL('../app', import.meta.url))
 const screensInFolders = readdirSync(APP, { recursive: true, encoding: 'utf8' })
   .map((file) => file.replaceAll('\\', '/'))
   .filter((file) => /(^|\/)page\.tsx$/.test(file))
+  /* `[...resto]` so responde "nao encontrada": nao e tela, e o endereco nao e dito. */
+  .filter((file) => !file.includes('[...'))
   .map((file) => routeModelFromFile(`/${file.replace(/\.tsx$/, '')}`))
 
 describe('rota modelo', () => {

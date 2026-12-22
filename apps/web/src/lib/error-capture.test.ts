@@ -6,7 +6,7 @@ import {
   SENTENCE,
 } from '@na-regua/observability/test-support'
 import { NextRequest } from 'next/server'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * O caminho inteiro do erro do site: a pagina, a nossa rota e o Sentry — NR-403.
@@ -73,9 +73,15 @@ const throwInPage = (type: 'error' | 'unhandledrejection', error: unknown) =>
   page.dispatchEvent(Object.assign(new Event(type), { error, reason: error }))
 
 const events = () => envelopes.flatMap(eventsInEnvelope)
-const sentOne = () => vi.waitFor(() => expect(envelopes).toHaveLength(1))
+const sentOne = () => vi.waitFor(() => expect(envelopes).toHaveLength(1), { timeout: 4_000 })
 /** Tempo para o que NAO deveria sair ter saido. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+/* A primeira carga da rota leva mais de um segundo em maquina lenta, e o teste
+   que a pagasse estouraria e deixaria o envio dele para o seguinte. */
+beforeAll(async () => {
+  await import('../app/api/erros/route')
+}, 30_000)
 
 beforeEach(() => {
   vi.resetModules()

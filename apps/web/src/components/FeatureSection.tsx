@@ -31,7 +31,7 @@ export default function FeatureSection({
 }: FeatureSectionProps) {
   return (
     <section
-      className={`section ${styles.section} ${muted ? styles.muted : ''} ${fundo ? styles.comFundo : ''}`}
+      className={`section ${muted ? styles.muted : ''} ${fundo ? styles.comFundo : ''}`}
       id={id}
     >
       {fundo}

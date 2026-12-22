@@ -4,12 +4,10 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   cadastrarFornecedor,
   type DadosDoFornecedor,
-  documentoFormatado,
   editarFornecedor,
   excluirFornecedor,
   type FornecedorCadastrado,
   listarFornecedores,
-  telefoneFormatado,
 } from '@/lib/fornecedores-cadastro-api'
 import { buscarCep, buscarCnpj, UFS } from '@/lib/empresa-api'
 import {
@@ -28,6 +26,7 @@ import Toast from '@/components/ui/Toast'
 import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import { IconPlus, IconSearch } from '@/components/Icons'
 import styles from './fornecedores-cadastro.module.css'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 
 type Campos = {
   nome: string

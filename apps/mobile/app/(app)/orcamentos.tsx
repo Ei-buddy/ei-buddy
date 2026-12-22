@@ -26,8 +26,8 @@ import {
 } from '@/lib/orcamentos-api'
 import { listarClientes, type ClienteDaLista } from '@/lib/clientes-api'
 import { listarCatalogo, type ProdutoDoCatalogo } from '@/lib/produtos-api'
-import { centavosDoTexto } from '@/lib/valor'
-import { maskDocumento } from '@/lib/validation'
+import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 import { hojeLocal, inicioDosUltimosDias } from '@/lib/periodo'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
@@ -517,9 +517,9 @@ function FormOrcamento({
     setLinhas((atual) => atual.map((l) => (l.produtoId === id ? { ...l, [campo]: valor } : l)))
 
   const subtotal = linhas.reduce((soma, l) => {
-    const q = Number.parseInt(l.quantidade, 10)
+    const q = inteiroDoTexto(l.quantidade) ?? 0
     const c = centavosDoTexto(l.preco)
-    return soma + (Number.isFinite(q) && q > 0 && c !== null ? q * c : 0)
+    return soma + (q > 0 && c !== null ? q * c : 0)
   }, 0)
   const descontoCents = desconto.trim() === '' ? 0 : (centavosDoTexto(desconto) ?? 0)
 
@@ -530,9 +530,9 @@ function FormOrcamento({
     if (data === null) return Alert.alert('Orçamento', 'Validade inválida. Use DD/MM/AAAA.')
     const itens = []
     for (const l of linhas) {
-      const quantity = Number.parseInt(l.quantidade, 10)
+      const quantity = inteiroDoTexto(l.quantidade)
       const unitPriceCents = centavosDoTexto(l.preco)
-      if (!Number.isFinite(quantity) || quantity < 1) {
+      if (quantity === null || quantity < 1) {
         return Alert.alert('Orçamento', `Quantidade inválida em "${l.descricao}".`)
       }
       if (unitPriceCents === null || unitPriceCents < 0) {
@@ -601,7 +601,7 @@ function FormOrcamento({
               setListaAberta(true)
             }}
             placeholder="Nome ou CPF/CNPJ"
-            dica="Enter mostra os cadastrados"
+            dica="Buscar, no teclado, mostra os cadastrados"
             aoConfirmar={mostrarClientes}
           />
         )}
@@ -615,9 +615,9 @@ function FormOrcamento({
               >
                 <Text style={estilos.nome}>{c.nome}</Text>
                 <Text style={estilos.apoio}>
-                  {c.documento
-                    ? maskDocumento(c.documento, c.documento.length > 11 ? 'juridica' : 'fisica')
-                    : (c.celular ?? 'sem documento')}
+                  {documentoFormatado(c.documento) ||
+                    telefoneFormatado(c.celular) ||
+                    'sem documento'}
                 </Text>
               </Pressable>
             ))
@@ -642,7 +642,7 @@ function FormOrcamento({
             if (v.trim().length < 2) setAchados([])
           }}
           placeholder="Nome, código ou código de barras"
-          dica="Enter mostra a lista"
+          dica="Buscar, no teclado, mostra a lista"
           aoConfirmar={() => void listarProdutos()}
           refDaEntrada={buscaRef}
         />

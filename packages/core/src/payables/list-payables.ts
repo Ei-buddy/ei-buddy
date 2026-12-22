@@ -9,6 +9,8 @@ export type ListPayablesDeps = PayableQueries
 export type GrupoDeVencimento = {
   readonly faixa: FaixaDeVencimento
   readonly payables: readonly PayableOutput[]
+  /** Quantos titulos o grupo tem, mesmo quando so os primeiros vem em `payables`. */
+  readonly count: number
   /** Soma do que AINDA falta pagar, nao do valor original. */
   readonly totalCents: number
 }
@@ -51,14 +53,21 @@ const ORDEM: readonly FaixaDeVencimento[] = ['overdue', 'today', 'week', 'month'
  * Os grupos so tem o que esta em aberto. Conta paga nao pertence a "o que vence
  * esta semana" — ela vem a parte, em `quitadas` —, e cancelada nao pertence a
  * lugar nenhum.
+ *
+ * Com `porGrupo`, so os primeiros titulos de cada grupo, e nenhuma quitada: o
+ * sino de avisos e o painel querem a contagem e o total, e buscavam a lista
+ * inteira em toda pagina (NR-298). `count` e `totalCents` continuam do grupo todo.
  */
 export async function listPayables(
   deps: ListPayablesDeps,
   ctx: ExecutionContext,
+  filtro: { readonly porGrupo?: number } = {},
 ): Promise<PayablesAgrupadas> {
   const [abertas, quitadas] = await Promise.all([
     deps.list(ctx.companyId, { status: ['open', 'partially_settled'] }),
-    deps.list(ctx.companyId, { status: ['settled'], maisRecentes: QUITADAS_NA_LISTA }),
+    filtro.porGrupo === undefined
+      ? deps.list(ctx.companyId, { status: ['settled'], maisRecentes: QUITADAS_NA_LISTA })
+      : [],
   ])
 
   const hoje = hojeDaLoja(ctx.now)
@@ -73,13 +82,18 @@ export async function listPayables(
       .get(faixa)!
       /* Dentro do grupo, o que vence antes vem antes. */
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-    return { faixa, payables, totalCents: somarEmAberto(payables) }
+    return {
+      faixa,
+      payables: payables.slice(0, filtro.porGrupo),
+      count: payables.length,
+      totalCents: somarEmAberto(payables),
+    }
   })
 
   return {
     grupos,
     totalCents: grupos.reduce((soma, g) => soma + g.totalCents, 0),
-    temVencidas: grupos.find((g) => g.faixa === 'overdue')!.payables.length > 0,
+    temVencidas: grupos.find((g) => g.faixa === 'overdue')!.count > 0,
     quitadas,
   }
 }

@@ -2,10 +2,13 @@ import { Stack, usePathname, useRouter, useSegments } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useRef } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { ErrorCaptureBoundary } from '@/components/ErrorCaptureBoundary'
+import ErroDaTela from '@/components/ErroDaTela'
 import { setCurrentScreen, startErrorCapture } from '@/lib/error-capture'
 import { TemaProvider } from '@/theme/tema'
 import { cores } from '@/theme/tokens'
+
+/** A ultima rede: entrada, login e o que escapar do painel — NR-309. */
+export { ErroDaTela as ErrorBoundary }
 
 startErrorCapture()
 
@@ -32,23 +35,21 @@ export default function LayoutRaiz() {
   }, [caminho])
 
   return (
-    <ErrorCaptureBoundary>
-      <SafeAreaProvider>
-        <TemaProvider aoTrocar={guardarTela}>
-          {(tema) => (
-            <Arvore
-              key={tema}
-              tema={tema}
-              aoMontar={() => {
-                const destino = voltarPara.current
-                voltarPara.current = null
-                if (destino) router.replace(destino as never)
-              }}
-            />
-          )}
-        </TemaProvider>
-      </SafeAreaProvider>
-    </ErrorCaptureBoundary>
+    <SafeAreaProvider>
+      <TemaProvider aoTrocar={guardarTela}>
+        {(tema) => (
+          <Arvore
+            key={tema}
+            tema={tema}
+            aoMontar={() => {
+              const destino = voltarPara.current
+              voltarPara.current = null
+              if (destino) router.replace(destino as never)
+            }}
+          />
+        )}
+      </TemaProvider>
+    </SafeAreaProvider>
   )
 }
 

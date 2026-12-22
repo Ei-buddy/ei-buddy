@@ -1,4 +1,5 @@
 import { pedir } from './http'
+import { plural } from './plural'
 
 /**
  * O que precisa da atencao do lojista agora — NR-013.
@@ -56,14 +57,12 @@ type ResumoDoCatalogo = {
 
 type ContasAgrupadas = {
   temVencidas: boolean
-  grupos: { faixa: string; payables: unknown[] }[]
+  grupos: { faixa: string; count: number }[]
 }
 
 type ChamadosDaApi = { unread: number }
 type ClientesInativos = { total: number }
 type ConexoesPendentes = { count: number }
-
-const plural = (n: number, um: string, muitos: string) => (n === 1 ? um : muitos)
 
 /**
  * Busca os sinais em paralelo e ignora quem falhar.
@@ -75,7 +74,8 @@ const plural = (n: number, um: string, muitos: string) => (n === 1 ? um : muitos
 export async function carregarAvisos(): Promise<Aviso[]> {
   const [catalogo, contas, chamados, inativos, conexoes] = await Promise.all([
     pedir<ResumoDoCatalogo>('/api/produtos/resumo'),
-    pedir<ContasAgrupadas>('/api/contas-a-pagar'),
+    /* So a contagem: o sino busca em toda pagina (NR-298). */
+    pedir<ContasAgrupadas>('/api/contas-a-pagar?porGrupo=0'),
     pedir<ChamadosDaApi>('/api/suporte/chamados'),
     pedir<ClientesInativos>('/api/clientes?filter=inativos&pageSize=1'),
     pedir<ConexoesPendentes>('/api/conexoes/pendentes'),
@@ -141,7 +141,7 @@ export async function carregarAvisos(): Promise<Aviso[]> {
   }
 
   if (contas.ok && contas.dados.temVencidas) {
-    const vencidas = contas.dados.grupos.find((g) => g.faixa === 'overdue')?.payables.length ?? 0
+    const vencidas = contas.dados.grupos.find((g) => g.faixa === 'overdue')?.count ?? 0
     avisos.push({
       texto: `${vencidas} ${plural(vencidas, 'conta vencida', 'contas vencidas')}`,
       href: '/app/financeiro/contas-a-pagar',

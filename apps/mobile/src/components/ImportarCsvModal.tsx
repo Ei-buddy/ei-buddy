@@ -6,6 +6,7 @@ import { lerCsv, type PlanilhaLida } from '@/lib/planilha'
 import Botao from '@/components/ui/Botao'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 export type CampoDaImportacao = {
   key: string
@@ -122,11 +123,11 @@ export default function ImportarCsvModal({
 
             {resultado !== null ? (
               <>
-                <Text style={estilos.ok}>{resultado.importados} importado(s).</Text>
+                <Text style={estilos.ok}>{quantos(resultado.importados, 'importado')}.</Text>
                 {resultado.recusadas.length > 0 ? (
                   <>
                     <Text style={estilos.apoio}>
-                      {resultado.recusadas.length} linha(s) recusada(s):
+                      {quantos(resultado.recusadas.length, 'linha recusada', 'linhas recusadas')}:
                     </Text>
                     {resultado.recusadas.slice(0, 50).map((r) => (
                       <Text key={`${r.index}-${r.reason}`} style={estilos.recusada}>
@@ -153,7 +154,7 @@ export default function ImportarCsvModal({
             ) : (
               <>
                 <Text style={estilos.apoio}>
-                  {planilha.linhas.length} linha(s). Confira de qual coluna sai cada campo.
+                  {quantos(planilha.linhas.length, 'linha')}. Confira de qual coluna sai cada campo.
                 </Text>
                 {campos.map((c) => (
                   <View key={c.key} style={estilos.campo}>

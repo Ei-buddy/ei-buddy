@@ -12,6 +12,7 @@ import { ACAO_TUTORIAL, GRUPOS } from '@/lib/navegacao'
 import { iniciarTutorial } from '@/lib/tutorial'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 export default function MenuLateral(props: DrawerContentComponentProps) {
   const router = useRouter()
@@ -207,7 +208,7 @@ export default function MenuLateral(props: DrawerContentComponentProps) {
                         {i.rota === '/suporte' && respostasDoSuporte > 0 ? (
                           <View
                             style={estilos.badge}
-                            accessibilityLabel={`${respostasDoSuporte} resposta(s) nova(s)`}
+                            accessibilityLabel={`${quantos(respostasDoSuporte, 'resposta nova', 'respostas novas')}`}
                           >
                             <Text style={estilos.badgeTexto}>{respostasDoSuporte}</Text>
                           </View>

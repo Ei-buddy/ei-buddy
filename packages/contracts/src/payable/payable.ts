@@ -164,6 +164,16 @@ export const exportarTitulosQuerySchema = z
 
 export type ExportarTitulosQuery = z.infer<typeof exportarTitulosQuerySchema>
 
+/**
+ * `?porGrupo=N`: so os N primeiros titulos de cada faixa de vencimento. Zero traz
+ * a contagem e o total sem titulo nenhum — e o que o sino de avisos e o painel
+ * pedem (NR-298).
+ */
+export const porGrupoSchema = z.coerce.number().int().min(0).max(50).optional()
+
+/** Filtro da lista de contas a pagar. */
+export const payablesFilterSchema = z.object({ porGrupo: porGrupoSchema }).strict()
+
 export const payableOutputSchema = z.object({
   id: idSchema,
   supplier: z.string(),

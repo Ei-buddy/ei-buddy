@@ -153,6 +153,26 @@ export function verificarContratoDeAssinatura(nome: string, criar: () => Provedo
       await expect(provedor.cancelSubscription(pedido)).resolves.toBeUndefined()
     })
 
+    it('quem cancelou e voltou ganha uma recorrencia nova, com o vencimento pedido', async () => {
+      const provedor = criar()
+      const antiga = await provedor.createSubscription(pedidoDeAssinatura())
+      await provedor.cancelSubscription({
+        companyId: EMPRESA,
+        providerSubscriptionId: antiga.providerSubscriptionId,
+        reason: 'Lojista encerrou',
+        requestedAt: AGORA,
+      })
+
+      const nova = await provedor.createSubscription(
+        pedidoDeAssinatura({ firstDueDate: '2027-03-15' }),
+      )
+
+      /* Devolver a cancelada daria a loja um vinculo que nunca mais cobra — e um
+         vencimento que ja passou. */
+      expect(nova.providerSubscriptionId).not.toBe(antiga.providerSubscriptionId)
+      expect(nova.nextDueDate).toBe('2027-03-15')
+    })
+
     it('cancelar assinatura de outra empresa nao faz nada, e nao lanca', async () => {
       const provedor = criar()
       const criada = await provedor.createSubscription(pedidoDeAssinatura())

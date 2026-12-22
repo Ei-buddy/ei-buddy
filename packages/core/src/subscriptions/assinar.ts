@@ -14,6 +14,7 @@ import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
 import { hojeDaLoja } from '../dia-no-fuso.js'
+import { concluirCancelamento } from './cancelar.js'
 import { previewCouponForCompany } from './preview-coupon.js'
 import { vencimentoDepoisDePagar } from './vencimento.js'
 
@@ -31,7 +32,12 @@ export type AssinarDeps = {
   readonly subscriptions: SubscriptionRepository
   readonly provider: Pick<
     SubscriptionProvider,
-    'ensureCustomer' | 'createSubscription' | 'discountFirstInvoice' | 'changePlan'
+    | 'ensureCustomer'
+    | 'createSubscription'
+    | 'discountFirstInvoice'
+    | 'changePlan'
+    | 'cancelSubscription'
+    | 'settledInvoices'
   >
   readonly companies: Pick<CompanyRepository, 'findById'>
   readonly coupons: CouponRepository
@@ -67,12 +73,11 @@ export async function assinar(
   const plano = planoPorCodigo(entrada.planCode)
   if (plano === undefined) throw AppError.validation('Plano inválido.')
 
+  /* Cancelou e voltou (NR-305): a recorrencia antiga acaba antes de nascer outra.
+     Quase sempre ja acabou; so sobra algo se o cancelamento parou no meio. */
+  const antes = await deps.subscriptions.findByCompany(ctx.companyId)
+  if (antes !== undefined && antes.cancelledAt !== null) await concluirCancelamento(deps, ctx)
   const atual = await deps.subscriptions.findByCompany(ctx.companyId)
-  if (atual?.status === 'cancelled') {
-    throw AppError.conflict(
-      'A assinatura desta loja foi encerrada. Fale com o suporte para reativar.',
-    )
-  }
 
   /* Ja tem recorrencia: escolher outro plano e TROCAR, nao assinar de novo.
      Duas recorrencias seriam a loja paga em dobro todo mes. */
@@ -100,11 +105,24 @@ export async function assinar(
      tinha usado o cupom no cadastro) deixava a mensalidade criada no Asaas sem
      vinculo com a loja. Se o provedor falhar daqui para a frente, o resgate
      fica gravado e a proxima tentativa o encontra. */
-  const cupom = await cupomDaPrimeiraMensalidade(deps, ctx, plano.monthlyPriceCents, entrada)
+  const cupom = await cupomDaPrimeiraMensalidade(
+    deps,
+    ctx,
+    plano.monthlyPriceCents,
+    entrada,
+    atual?.couponId ?? null,
+  )
 
   const hoje = hojeDaLoja(ctx.now)
-  const fimDoTeste = atual?.status === 'trial' ? (atual.trialEndsAt?.slice(0, 10) ?? null) : null
-  const primeiroVencimento = fimDoTeste !== null && fimDoTeste >= hoje ? fimDoTeste : hoje
+  /* O que a loja ja tem direito de usar: o teste, ou o mes pago de quem cancelou e
+     mudou de ideia antes do fim. */
+  const jaCoberto =
+    atual?.status === 'trial'
+      ? (atual.trialEndsAt?.slice(0, 10) ?? null)
+      : atual?.status === 'active'
+        ? (atual.currentPeriodEndsAt?.slice(0, 10) ?? null)
+        : null
+  const primeiroVencimento = jaCoberto !== null && jaCoberto >= hoje ? jaCoberto : hoje
 
   /* Loja sem assinatura nenhuma (criada antes de a cobranca ser ligada):
      ganha a linha agora, como teste que acaba no dia do vencimento — dali a
@@ -147,9 +165,23 @@ export async function assinar(
     providerSubscriptionId: recorrencia.providerSubscriptionId,
     providerStatus: recorrencia.providerStatus,
     nextDueDate: recorrencia.nextDueDate,
-    couponId: cupom?.couponId ?? null,
+    /* O cupom ja usado continua anotado: e o que impede o desconto de voltar a
+       cada vez que a loja cancela e assina de novo. */
+    couponId: cupom?.couponId ?? atual?.couponId ?? null,
     updatedAt: ctx.now,
   })
+
+  /* Encerrada que volta deve a primeira fatura, como a restrita: o acesso volta
+     com o pagamento, e nao com o clique. */
+  if (atual?.status === 'cancelled') {
+    await deps.subscriptions.updateStatus({
+      companyId: ctx.companyId,
+      status: 'restricted',
+      restrictedAt: ctx.now,
+      cancelledAt: null,
+      updatedAt: ctx.now,
+    })
+  }
 
   const gravada = await deps.subscriptions.findByCompany(ctx.companyId)
   if (gravada === undefined) throw new Error('A assinatura não ficou gravada.')
@@ -165,7 +197,15 @@ async function cupomDaPrimeiraMensalidade(
   ctx: ExecutionContext,
   precoDoPlanoCents: number,
   entrada: SubscribeInput,
+  jaUsado: string | null,
 ): Promise<Extract<CouponApplication, { status: 'applied' }> | null> {
+  if (jaUsado !== null) {
+    if (entrada.couponCode === undefined) return null
+    throw AppError.validation(
+      'O cupom vale só na primeira mensalidade, e esta loja já usou o dela.',
+    )
+  }
+
   const resgate = await deps.coupons.redemptionOf(ctx.companyId)
   const code = entrada.couponCode ?? resgate?.code
   if (code === undefined) return null

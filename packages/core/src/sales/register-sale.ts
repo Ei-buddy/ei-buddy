@@ -480,7 +480,9 @@ function recebiveisDoPagamento(
     registro: { method: metodo, amountCents: valor, cardFeeCents: tarifaDoPix },
     gerados: [
       {
-        description: liquidado ? `Recebimento em ${metodo}` : 'Fiado',
+        description: !liquidado
+          ? 'Fiado'
+          : `Recebimento em ${metodo === 'cash' ? 'dinheiro' : 'Pix'}`,
         customerId,
         amountCents: valor,
         netAmountCents: valor - tarifaDoPix,

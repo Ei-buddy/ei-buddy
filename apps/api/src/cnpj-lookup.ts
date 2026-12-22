@@ -13,6 +13,10 @@ import { USER_AGENT } from './identificacao-do-cliente-http.js'
  * texto porque endereco tem "S/N" e "482-A"; converter para numero perderia os
  * dois casos.
  */
+/** Quanto esperar pelo provedor. Sem limite, ele travado deixava o lojista olhando
+    "Buscando..." para sempre; estourado, a tela pede para preencher a mao. */
+const TEMPO_LIMITE_MS = 8000
+
 const BASE_URL = 'https://brasilapi.com.br/api/cnpj/v1'
 
 type RespostaBrasilApi = {
@@ -44,6 +48,7 @@ export function createBrasilApiCnpjLookup(): CnpjLookup {
       try {
         resposta = await fetch(`${BASE_URL}/${digitos}`, {
           headers: { 'user-agent': USER_AGENT },
+          signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
         })
       } catch (erro) {
         console.warn(

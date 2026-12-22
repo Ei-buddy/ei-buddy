@@ -77,6 +77,24 @@ export function alternarTemaDoPainel(): void {
 }
 
 /**
+ * Poe no `<html>` a escolha guardada, quando o script inline nao a pos — NR-313.
+ *
+ * Quando a pagina responde "nao encontrada", o Next monta o documento inteiro no
+ * navegador, e script inline montado pelo React nao roda: quem usa o claro via
+ * a tela de erro no escuro. O painel chama isto ao montar.
+ */
+export function garantirTemaDoPainel(): void {
+  try {
+    if (window.localStorage.getItem(CHAVE_TEMA_PAINEL) !== 'light') return
+  } catch {
+    return
+  }
+  if (lerAtributo() === 'claro') return
+  document.documentElement.setAttribute('data-theme', 'light')
+  for (const ouvinte of ouvintes) ouvinte()
+}
+
+/**
  * O script que roda ANTES da hidratacao — string, para ir inline no `<head>`.
  *
  * Precisa ser JS puro e autocontido: nada de import, nada que dependa de o

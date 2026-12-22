@@ -871,11 +871,12 @@ chance de regularizar.
 
 **Como** administradora da plataforma, **quero** que o acesso seja restrito
 após o prazo **para** proteger a receita sem sequestrar dados do cliente.
-`MUST` · P5 P1 · `packages/billing` `apps/api` · RF-117, RF-118
+`MUST` · P5 P1 · `packages/billing` `apps/api` · RF-117, RF-118, RF-152
 
 - **DADO** o prazo de tolerância vencido **QUANDO** o bloqueio ocorre **ENTÃO** o lojista não cria novos lançamentos, mas **continua lendo e exportando** tudo
 - **DADO** uma empresa bloqueada **QUANDO** o pagamento é confirmado **ENTÃO** o acesso volta em minutos, sem intervenção manual
 - **DADO** uma empresa bloqueada **QUANDO** uma mensagem chega ao assistente **ENTÃO** ele responde informando o bloqueio, sem executar ação
+- **DADO** uma mensalidade em dia **QUANDO** o dono cancela pela tela **ENTÃO** não há nova cobrança, a loja funciona até o fim do período já pago e, depois, continua lendo e exportando
 
 ---
 

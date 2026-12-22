@@ -16,6 +16,7 @@ import {
   type GrupoDeAssinatura,
   type Tom,
 } from '@/lib/assinatura-api'
+import { maskCNPJ } from '@/lib/validation'
 import EntrarDialog from './EntrarDialog'
 import admin from './admin.module.css'
 import styles from './assinaturas.module.css'
@@ -141,7 +142,7 @@ export default function AdminAssinaturasView() {
                   <IconStore size={20} />
                   <div className={admin.linhaTexto}>
                     <span className={admin.linhaTitulo}>{e.tradeName ?? e.legalName}</span>
-                    <span className={admin.linhaDetalhe}>{e.cnpj}</span>
+                    <span className={admin.linhaDetalhe}>{maskCNPJ(e.cnpj)}</span>
                   </div>
                   <div className={styles.situacao}>
                     <Badge tone={BADGE[TOM_DO_ESTADO[estado]]}>{ROTULO_DO_ESTADO[estado]}</Badge>

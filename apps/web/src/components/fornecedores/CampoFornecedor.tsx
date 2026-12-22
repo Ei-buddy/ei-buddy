@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom'
 import {
   cadastrarFornecedor,
   type DadosDoFornecedor,
-  documentoFormatado,
   type FornecedorCadastrado,
   listarFornecedores,
   nomeDoFornecedor,
@@ -19,6 +18,7 @@ import { useDialogo } from '@/components/app/useDialogo'
 import campo from '@/components/app/campoTag.module.css'
 import dialogo from '@/components/app/dialog.module.css'
 import styles from './campoFornecedor.module.css'
+import { documentoFormatado } from '@/lib/validation'
 
 const digitos = (t: string) => t.replace(/\D/g, '')
 

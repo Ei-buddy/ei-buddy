@@ -90,6 +90,27 @@ export function diaDoInstante(valor: string): string {
   return formatDate(diaLocal(new Date(valor)))
 }
 
+/**
+ * Ate quando a loja que PEDIU para cancelar ainda funciona — NR-305. Nulo para
+ * quem nao pediu, e para quem ja encerrou.
+ */
+export function funcionaAte(a: Assinatura | null | undefined): string | null {
+  if (a == null || a.cancelledAt === null || a.status === 'cancelled') return null
+  return a.currentPeriodEndsAt === null ? null : formatDate(a.currentPeriodEndsAt.slice(0, 10))
+}
+
+/** O que acontece ao cancelar, dito ANTES de confirmar: depende do que ja foi pago. */
+export function consequenciaDeCancelar(a: Assinatura): string {
+  const resto = 'Depois disso, você continua podendo ver e exportar tudo.'
+  if (a.status === 'trial' && a.trialEndsAt !== null) {
+    return `Nada será cobrado, e a loja funciona até o fim do teste, em ${diaDoInstante(a.trialEndsAt)}. ${resto}`
+  }
+  if (a.status === 'active' && a.nextDueDate !== null) {
+    return `Não haverá nova cobrança, e a loja funciona até ${formatDate(a.nextDueDate)}, o fim do período que você já pagou. ${resto}`
+  }
+  return 'A fatura em aberto é cancelada, e a loja deixa de registrar vendas e lançamentos agora. Você continua podendo ver e exportar tudo.'
+}
+
 export type Tom = 'positive' | 'warning' | 'negative' | 'neutral'
 
 export type ResumoDaAssinatura = {
@@ -106,6 +127,14 @@ export type ResumoDaAssinatura = {
  */
 export function resumoDaAssinatura(s: SituacaoDaAssinatura): ResumoDaAssinatura {
   const a = s.subscription
+  const ate = funcionaAte(a)
+  if (ate !== null) {
+    return {
+      rotulo: 'Cancelada',
+      detalhe: `a loja funciona até ${ate} · não haverá nova cobrança`,
+      tom: 'warning',
+    }
+  }
 
   switch (s.status) {
     case null:
@@ -153,7 +182,7 @@ export function resumoDaAssinatura(s: SituacaoDaAssinatura): ResumoDaAssinatura 
     case 'cancelled':
       return {
         rotulo: 'Assinatura cancelada',
-        detalhe: 'seus dados continuam salvos',
+        detalhe: 'você ainda pode ver e exportar tudo',
         tom: 'negative',
       }
   }
@@ -414,6 +443,14 @@ export async function assinarPlano(
           : { planCode, couponCode },
       ),
     }),
+  )
+  return r.subscription
+}
+
+/** Cancela a mensalidade. Devolve a assinatura como ficou, com ate quando funciona. */
+export async function cancelarAssinatura(): Promise<Assinatura> {
+  const r = await lerOuFalhar<{ subscription: Assinatura }>(
+    await fetch('/api/assinatura', { method: 'DELETE', credentials: 'same-origin' }),
   )
   return r.subscription
 }

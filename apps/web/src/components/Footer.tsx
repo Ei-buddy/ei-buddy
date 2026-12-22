@@ -6,7 +6,7 @@ export default function Footer() {
   return (
     <footer className={styles.footer}>
       <div className={`container ${styles.inner}`}>
-        <div className={styles.about}>
+        <div>
           <span className={styles.brand}>
             <span className={styles.brandName}>{BRAND}</span>
           </span>
@@ -18,7 +18,7 @@ export default function Footer() {
 
         <div className={styles.columns}>
           {footerColumns.map((col) => (
-            <nav key={col.title} className={styles.column} aria-label={col.title}>
+            <nav key={col.title} aria-label={col.title}>
               <h3 className={styles.columnTitle}>{col.title}</h3>
               <ul className={styles.columnList}>
                 {col.links.map((link) => (

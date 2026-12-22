@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { carregarPlano, criarConta, type ContaContabil } from '@/lib/contabilidade-api'
 import { lancarContaAPagar, lancarContaAReceber } from '@/lib/financeiro-api'
-import { listarClientes } from '@/lib/clientes-api'
+import BuscaDeCliente, { type ClienteEscolhido } from '@/components/clientes/BuscaDeCliente'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/auth/Fields'
 import { IconClose } from '@/components/Icons'
@@ -47,17 +47,17 @@ export default function FormularioTitulo({
 
   /** `null`: a pessoa ainda nao mexeu, e vale a sugestao do historico. */
   const [planoEscolhido, setPlano] = useState<string | null>(null)
-  /** Fornecedor: nome, buscado no cadastro (o texto livre vale). Cliente: id. */
+  /** O nome, buscado no cadastro (o texto livre vale). */
   const [fornecedor, setFornecedor] = useState('')
-  const [clienteId, setClienteId] = useState('')
+  /** Buscado no servidor. Era um `<select>` com a primeira pagina: da loja com
+      mais de vinte clientes, o resto nao dava para escolher (NR-303). */
+  const [cliente, setCliente] = useState<ClienteEscolhido | null>(null)
   const [vencimento, setVencimento] = useState('')
   const [valor, setValor] = useState('')
   const [descricao, setDescricao] = useState('')
   /* So a pagar — RF-057. */
   const [repete, setRepete] = useState<'' | Frequencia>('')
   const [vezes, setVezes] = useState('12')
-
-  const [clientes, setClientes] = useState<{ id: string; nome: string }[]>([])
 
   /*
    * O plano de conta e o plano de contas DE VERDADE (`GET /contas-contabeis`).
@@ -72,17 +72,12 @@ export default function FormularioTitulo({
   const [planosNovos, setPlanosNovos] = useState<string[]>([])
 
   useEffect(() => {
+    if (tipo !== 'pagar') return
     void (async () => {
-      if (tipo === 'pagar') {
-        const r = await carregarPlano()
-        if (r.ok) {
-          setContas(r.dados.accounts.filter((c) => c.type === 'cost' || c.type === 'expense'))
-        }
-        return
+      const r = await carregarPlano()
+      if (r.ok) {
+        setContas(r.dados.accounts.filter((c) => c.type === 'cost' || c.type === 'expense'))
       }
-
-      const r = await listarClientes({})
-      if (r.ok) setClientes(r.dados.clientes.map((c) => ({ id: c.id, nome: c.nome })))
     })()
   }, [tipo])
 
@@ -167,7 +162,7 @@ export default function FormularioTitulo({
       description: descricao.trim(),
       amountCents: Math.round(reaisDoTexto(valor) * 100),
       dueDate: vencimento,
-      ...(clienteId === '' ? {} : { customerId: clienteId }),
+      ...(cliente === null ? {} : { customerId: cliente.id }),
     })
     setSalvando(false)
 
@@ -254,22 +249,15 @@ export default function FormularioTitulo({
               </label>
             </div>
           ) : (
-            <label className={styles.campo}>
-              <span>Cliente</span>
-              <select
-                className={styles.input}
-                value={clienteId}
-                onChange={(e) => setClienteId(e.target.value)}
-                aria-label="Cliente"
-              >
-                <option value="">Sem cliente identificado</option>
-                {clientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
+            /* `div`, e nao `label`: a busca tem botoes dentro. */
+            <div className={styles.campo}>
+              <span>Cliente (opcional)</span>
+              <BuscaDeCliente
+                valor={cliente}
+                onEscolher={setCliente}
+                classeDoCampo={styles.input}
+              />
+            </div>
           )}
 
           <div className={styles.formLinha}>

@@ -15,6 +15,7 @@ import { SkeletonLinhas } from '@/components/ui/Skeleton'
 import Toast from '@/components/ui/Toast'
 import admin from './admin.module.css'
 import styles from './filas.module.css'
+import { quantos } from '@/lib/plural'
 
 /**
  * O trabalho em segundo plano que falhou — RNF-062, NR-275.
@@ -144,7 +145,8 @@ export default function AdminFilasView() {
                   <div className={admin.linhaTexto}>
                     <span className={admin.linhaTitulo}>{q.label}</span>
                     <span className={admin.linhaDetalhe}>
-                      {q.waiting} esperando · {q.active} em andamento · {q.delayed} agendado(s)
+                      {q.waiting} esperando · {q.active} em andamento ·{' '}
+                      {quantos(q.delayed, 'agendado')}
                     </span>
                   </div>
                   <Badge tone={q.failed > 0 ? 'danger' : 'success'}>

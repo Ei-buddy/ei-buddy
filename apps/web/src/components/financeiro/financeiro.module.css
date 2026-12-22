@@ -179,6 +179,16 @@
   padding-top: 4px;
 }
 
+.maisTitulos {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 16px;
+  font-size: 13px;
+  color: var(--app-muted);
+}
+
 .comandosWrap {
   margin-top: 14px;
 }
@@ -825,7 +835,14 @@
 
   .duasColunas {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    /* O plano e comprido e os custos sao curtos: os dois cartoes de custo ficam
+       um embaixo do outro a direita, e a sobra vai para a ultima linha — NR-311. */
+    grid-template-rows: auto 1fr;
     align-items: start;
+  }
+
+  .duasColunas > :first-child {
+    grid-row: 1 / span 2;
   }
 }
 
@@ -896,20 +913,6 @@
   .contaBancaria {
     grid-template-columns: 1fr auto;
   }
-}
-
-/* Exportar o ranking ao lado do titulo — NR-155. */
-.blocoCabecalho {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.blocoAcoes {
-  display: flex;
-  gap: 8px;
 }
 
 /* Extrato da conta bancaria — achado do QA. */
@@ -1135,11 +1138,12 @@
 /* Taxas de recebimento — DEC-027 (NR-224). */
 .taxasAviso {
   margin: 0 0 16px;
-  color: var(--text-muted, inherit);
+  color: var(--app-muted);
+  font-size: 14px;
 }
 .taxasAjuda {
   margin: 0 0 12px;
-  color: var(--text-muted, inherit);
+  color: var(--app-muted);
   font-size: 0.9em;
 }
 .taxasParcelas {

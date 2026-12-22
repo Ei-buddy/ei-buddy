@@ -79,6 +79,42 @@ export class InMemorySubscriptionRepository implements SubscriptionRepository {
       planCode: entry.planCode,
       nextDueDate: entry.nextDueDate,
       couponId: entry.couponId,
+      cancelledAt: null,
+      currentPeriodEndsAt: null,
+    })
+  }
+
+  async setCancellation(entry: {
+    companyId: string
+    status: SubscriptionStatus
+    cancelledAt: Date | null
+    endsAt: Date | null
+    restrictedAt: Date | null
+    updatedAt: Date
+  }): Promise<void> {
+    const atual = this.porEmpresa.get(entry.companyId)
+    if (!atual) return
+    this.porEmpresa.set(entry.companyId, {
+      ...atual,
+      status: entry.status,
+      cancelledAt: entry.cancelledAt?.toISOString() ?? null,
+      currentPeriodEndsAt: entry.endsAt?.toISOString() ?? null,
+      restrictedAt: entry.restrictedAt?.toISOString() ?? null,
+    })
+  }
+
+  async unlinkFromProvider(entry: {
+    companyId: string
+    forgetCoupon: boolean
+    updatedAt: Date
+  }): Promise<void> {
+    const atual = this.porEmpresa.get(entry.companyId)
+    if (!atual) return
+    this.vinculos.delete(entry.companyId)
+    this.porEmpresa.set(entry.companyId, {
+      ...atual,
+      nextDueDate: null,
+      couponId: entry.forgetCoupon ? null : atual.couponId,
     })
   }
 

@@ -14,6 +14,7 @@ import {
 } from '@/lib/avisos-api'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * Cabecalho das telas do app.
@@ -51,7 +52,9 @@ export default function Cabecalho({
         const [lista, vistos] = await Promise.all([carregarAvisos(), lerAvisosVistos()])
         if (cancelado) return
         setAvisos(lista)
-        setNovos(avisosNovos(lista, vistos).reduce((t, a) => t + a.contagem, 0))
+        /* Quantos avisos, como no site: somar os itens dava "99+" para uma
+           loja com cem contas vencidas, que e UM aviso. */
+        setNovos(avisosNovos(lista, vistos).length)
       })()
       return () => {
         cancelado = true
@@ -115,7 +118,9 @@ export default function Cabecalho({
             onPress={abrirAvisos}
             style={estilos.atalho}
             accessibilityRole="button"
-            accessibilityLabel={novos > 0 ? `Notificações: ${novos} nova(s)` : 'Notificações'}
+            accessibilityLabel={
+              novos > 0 ? `Notificações: ${quantos(novos, 'nova')}` : 'Notificações'
+            }
             hitSlop={4}
           >
             <View style={estilos.sinoCorpo} />

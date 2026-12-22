@@ -121,8 +121,9 @@ export async function deleteAccount(
     /* O numero na mensagem: "esta conta tem 42 lancamentos" diz que ele vai
        mexer em coisa seria; "esta conta esta em uso" nao diz nada. */
     throw AppError.conflict(
-      `Esta conta tem ${lancamentos} lançamento(s) e não pode ser apagada. ` +
-        'Reclassifique-os antes, ou renomeie a conta.',
+      lancamentos === 1
+        ? 'Esta conta tem 1 lançamento e não pode ser apagada. Reclassifique-o antes, ou renomeie a conta.'
+        : `Esta conta tem ${lancamentos} lançamentos e não pode ser apagada. Reclassifique-os antes, ou renomeie a conta.`,
     )
   }
 

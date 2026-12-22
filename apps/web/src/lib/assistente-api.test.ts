@@ -170,7 +170,7 @@ describe('assistente com os dados da loja', () => {
       HOJE,
     )
 
-    expect(r.texto.replace(/\s/g, ' ')).toBe('1 conta(s) vencendo hoje, somando R$ 100,00.')
+    expect(r.texto.replace(/\s/g, ' ')).toBe('1 conta vencendo hoje, somando R$ 100,00.')
     expect(texto(r)).toContain('Fornecedor atrasada')
     expect(texto(r)).not.toContain('Fornecedor futura')
     expect(texto(r)).not.toContain('Torrefacao')

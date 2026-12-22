@@ -167,6 +167,20 @@ Para o que é legitimamente global — migrations, tarefas de plataforma — exi
 `withPlatformScope`. Nomeado assim, e não `withoutTenant`, para que quem lê a
 chamada veja uma exceção consciente e não um esquecimento.
 
+## Loja pequena e loja grande na mesma conexão
+
+O texto da consulta é igual para todas as lojas: quem separa é a RLS. O Postgres guarda o plano da
+consulta por conexão, e o plano feito para uma loja de poucas vendas atendia a de cem mil. O histórico
+foi de 0,35 s para mais de seis minutos, e dez pedidos assim paravam a api (NR-314). Por isso:
+
+- **A conexão planeja a cada consulta** (`plan_cache_mode`) e tem prazo de 30 s (`statement_timeout`).
+  Está em `CONFIGURACAO_DA_CONEXAO`, e os testes conectam com os mesmos ajustes.
+- **Consulta de soma não junta uma CTE com outra.** Só é rápido quando a estimativa acerta; quando erra,
+  o custo é o produto das duas. Pergunte por linha com `EXISTS` ou subconsulta indexada: o custo cresce
+  junto com as linhas.
+- **Meça com duas lojas**, e não com uma: a pequena primeiro, umas oito vezes, e depois a grande, na
+  mesma conexão. `plano-por-loja.test.ts` faz isso.
+
 ## Tabelas
 
 Baseline 0001–0007 (ADR-0006 / NR-089). Volume antigo com `schema_migrations`

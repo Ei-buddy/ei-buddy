@@ -31,6 +31,11 @@
 set -euo pipefail
 
 COMPOSE="docker compose -f infra/docker-compose.prod.yml"
+# NR-292. O teste do arquivo e por causa da reversao: ela roda este script sobre
+# o checkout de um commit anterior, que pode nao ter o arquivo.
+if [ "${DNS_PUBLICO:-}" = sim ] && [ -f infra/docker-compose.dns.yml ]; then
+  COMPOSE="$COMPOSE -f infra/docker-compose.dns.yml"
+fi
 
 : "${DEPLOY_TAG:?DEPLOY_TAG e obrigatorio (o commit que esta subindo)}"
 export DEPLOY_TAG
@@ -187,6 +192,26 @@ garantir_imagens_base() {
   done
 }
 
+# Monta a imagem, e tenta de novo SO quando a queixa foi de rede — NR-293. Em
+# 22/12 a VM da dev nao achou `registry.npmjs.org` por uns segundos, e o deploy
+# inteiro foi perdido. Erro de codigo falha na primeira: repetir so demoraria.
+montar() {
+  local registro vez
+  registro=$(mktemp)
+  for vez in 1 2 3; do
+    if $COMPOSE build "$1" 2>&1 | tee "$registro"; then
+      rm -f "$registro"
+      return 0
+    fi
+    grep -qE 'EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|TLS handshake timeout|i/o timeout|Temporary failure|[Tt]imed out|socket hang up|Error while requesting resource' "$registro" || break
+    [ "$vez" -lt 3 ] || break
+    echo "falha de rede no build de $1 (tentativa ${vez} de 3): de novo em 20 s"
+    sleep 20
+  done
+  rm -f "$registro"
+  return 1
+}
+
 if precisa_build; then
   passo 'Imagem base dos Dockerfiles'
   garantir_imagens_base
@@ -201,7 +226,7 @@ if precisa_build; then
     passo "Build da imagem ${servico} (cache da maquina; sem registry)"
     # Build que falha nao trocou nada: as imagens novas nem existem, e os
     # containers no ar seguem os de antes. Codigo 3, e nao reversao.
-    if ! $COMPOSE build "$servico"; then
+    if ! montar "$servico"; then
       printf '\n\033[31mO build de %s falhou. Nada foi trocado; a versao no ar segue a mesma.\033[0m\n' "$servico"
       exit 3
     fi

@@ -365,7 +365,7 @@ export const importCustomersInputSchema = z
   .object({
     customers: z
       .array(createCustomerInputSchema)
-      .min(1, 'Nenhuma linha valida para importar.')
+      .min(1, 'Nenhuma linha válida para importar.')
       .max(
         TETO_DA_IMPORTACAO_DE_CLIENTES,
         `A importação aceita até ${TETO_DA_IMPORTACAO_DE_CLIENTES} linhas por vez.`,

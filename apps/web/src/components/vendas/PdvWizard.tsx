@@ -20,7 +20,14 @@ import { buscarCep, UFS } from '@/lib/empresa-api'
 import { carregarOrcamento, converterOrcamento, type Orcamento } from '@/lib/orcamentos-api'
 import { formatDate, formatMoney } from '@/lib/format'
 import { novoId } from '@/lib/id'
-import { maskCEP, maskCPF, maskPhone, validateCPF } from '@/lib/validation'
+import {
+  maskCEP,
+  maskCPF,
+  maskPhone,
+  validateCPF,
+  documentoFormatado,
+  telefoneFormatado,
+} from '@/lib/validation'
 import { Card, EmptyState, PageHeader } from '@/components/ui/UI'
 import { SkeletonLinhas } from '@/components/ui/Skeleton'
 import { Button, ButtonLink } from '@/components/ui/Button'
@@ -31,6 +38,7 @@ import EtapaCatalogo from './EtapaCatalogo'
 import EtapaPagamento from './EtapaPagamento'
 import EtapaFiscal from './EtapaFiscal'
 import styles from './vendas.module.css'
+import { useDialogo } from '@/components/app/useDialogo'
 
 type Etapa = 1 | 2 | 3 | 4
 
@@ -420,9 +428,11 @@ function EtapaCliente({
                     <strong>{c.nome}</strong>
                     {/* Cliente so com nome e legitimo (RF-009): o traco e
                         honesto, e "000.000.000-00" nao seria. */}
-                    <span>{c.documento ?? 'sem documento'}</span>
+                    <span>{documentoFormatado(c.documento) || 'sem documento'}</span>
                   </span>
-                  <span className={styles.clienteContato}>{c.celular ?? '—'}</span>
+                  <span className={styles.clienteContato}>
+                    {telefoneFormatado(c.celular) || '—'}
+                  </span>
                 </button>
               </li>
             ))}
@@ -486,6 +496,8 @@ function CadastroRapido({
   const [uf, setUf] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
+  const painel = useRef<HTMLDivElement>(null)
+  useDialogo(painel, onCancelar, salvando)
 
   /**
    * Clientes parecidos, quando a api acha telefone ou documento repetido.
@@ -618,6 +630,8 @@ function CadastroRapido({
       />
 
       <div
+        ref={painel}
+        tabIndex={-1}
         className={styles.dialogPainel}
         role="dialog"
         aria-modal="true"
@@ -647,7 +661,11 @@ function CadastroRapido({
                     onClick={() => onCriado({ id: d.id, nome: d.name })}
                   >
                     <strong>{d.name}</strong>
-                    <span>{d.phone ?? d.document ?? 'sem contato'}</span>
+                    <span>
+                      {telefoneFormatado(d.phone) ||
+                        documentoFormatado(d.document) ||
+                        'sem contato'}
+                    </span>
                   </button>
                 </li>
               ))}

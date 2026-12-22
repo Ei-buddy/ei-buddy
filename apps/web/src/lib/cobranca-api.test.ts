@@ -1,4 +1,8 @@
-import { chargeChannelSchema, PREFIXO_RECEBIVEL_DE_CARTAO } from '@na-regua/contracts'
+import {
+  chargeChannelSchema,
+  nomeDoRecebivel as doContrato,
+  PREFIXO_RECEBIVEL_DE_CARTAO,
+} from '@na-regua/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   cobradoHoje,
@@ -7,6 +11,7 @@ import {
   PREFIXO_DE_CARTAO,
   prepararCobranca,
   registrarCobranca,
+  nomeDoRecebivel,
   ROTULO_DO_CANAL,
 } from './cobranca-api'
 
@@ -19,6 +24,18 @@ afterEach(() => vi.unstubAllGlobals())
 describe('copias do contrato', () => {
   it('nao se separam dele', () => {
     expect(PREFIXO_DE_CARTAO).toBe(PREFIXO_RECEBIVEL_DE_CARTAO)
+    for (const d of [
+      'Cartao de credito 1/3',
+      'Cartao de debito',
+      'Fiado',
+      'Recebimento em cash',
+      'Recebimento em pix',
+      'Recebimento em dinheiro',
+      'Conserto do Cartao de credito',
+    ]) {
+      expect(nomeDoRecebivel(d)).toBe(doContrato(d))
+    }
+    expect(nomeDoRecebivel('Cartao de credito 1/3')).toBe('Cartão de crédito 1/3')
     expect(Object.keys(ROTULO_DO_CANAL).sort()).toEqual([...chargeChannelSchema.options].sort())
   })
 })

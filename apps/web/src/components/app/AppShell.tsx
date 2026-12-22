@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -63,6 +64,8 @@ import {
   type IconProps,
 } from '../Icons'
 import styles from './AppShell.module.css'
+import { quantos } from '@/lib/plural'
+import { garantirTemaDoPainel } from '@/lib/tema-painel'
 
 type NavItem = {
   href: string
@@ -167,6 +170,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     lerSidebarRecolhida,
     lerSidebarRecolhidaNoServidor,
   )
+  /* A pagina "nao encontrada" e montada no navegador, sem o script do tema. */
+  useLayoutEffect(garantirTemaDoPainel, [])
   const [perfil, setPerfil] = useState<Perfil | null>(null)
   const [avisos, setAvisos] = useState<Aviso[]>([])
   const [avisosAbertos, setAvisosAbertos] = useState(false)
@@ -542,7 +547,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 <span className={styles.navLabel}>{item.label}</span>
                 {/* Respostas de suporte que a pessoa ainda nao viu */}
                 {item.href === '/app/suporte' && naoLidas > 0 ? (
-                  <span className={styles.navBadge} aria-label={`${naoLidas} resposta(s) nova(s)`}>
+                  <span
+                    className={styles.navBadge}
+                    aria-label={`${quantos(naoLidas, 'resposta nova', 'respostas novas')}`}
+                  >
                     {naoLidas}
                   </span>
                 ) : null}
@@ -658,8 +666,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   avisos.length === 0
                     ? 'Notificações — nada pendente'
                     : novos.length === 0
-                      ? `Notificações — nada novo, ${avisos.length} pendente(s)`
-                      : `Notificações — ${novos.length} nova(s)`
+                      ? `Notificações — nada novo, ${quantos(avisos.length, 'pendente')}`
+                      : `Notificações — ${quantos(novos.length, 'nova')}`
                 }
                 aria-expanded={avisosAbertos}
                 onClick={alternarAvisos}

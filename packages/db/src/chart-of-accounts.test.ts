@@ -246,7 +246,7 @@ describe.skipIf(!DATABASE_URL)('plano de contas e DRE — NR-077', () => {
     })
   })
 
-  describe('os lancamentos do periodo — RF-085, RF-086', () => {
+  describe('os totais do periodo — RF-085, RF-086', () => {
     it('sai por competencia e deixa o cancelado de fora', async () => {
       const aluguel = await repo.findByName(empresaB, 'Aluguel')
 
@@ -256,18 +256,26 @@ describe.skipIf(!DATABASE_URL)('plano de contas e DRE — NR-077', () => {
         status: 'cancelled',
       })
 
-      const lancamentos = await repo.entriesBetween(empresaB, '2026-10-01', '2026-10-31')
+      const totais = await repo.totalsBetween(empresaB, '2026-10-01', '2026-10-31')
 
       /* Conta cancelada nao e despesa: soma-la faria o resultado piorar por
          causa de algo que nao aconteceu. */
-      expect(lancamentos).toHaveLength(1)
-      expect(lancamentos[0]).toMatchObject({ amountCents: 50_000, occurredOn: '2026-10-05' })
+      expect(totais).toEqual([
+        {
+          entryKind: 'payable',
+          accountId: aluguel!.id,
+          accountName: 'Aluguel',
+          accountType: 'expense',
+          amountCents: 50_000,
+          entryCount: 1,
+        },
+      ])
     })
 
     it('quem nao tem conta ganha o tipo da propria natureza', async () => {
       await criarConta(empresaB, 7_700, '2026-11-03')
 
-      const [semConta] = await repo.entriesBetween(empresaB, '2026-11-01', '2026-11-30')
+      const [semConta] = await repo.totalsBetween(empresaB, '2026-11-01', '2026-11-30')
 
       /* Sem isto, `accountType` teria de ser nulo e o DRE nao saberia de que
          lado somar o que ninguem classificou. Some-lo mudaria o total, e as
@@ -312,15 +320,15 @@ describe.skipIf(!DATABASE_URL)('plano de contas e DRE — NR-077', () => {
       })
     }
 
-    const porConta = (lancamentos: Awaited<ReturnType<typeof repo.entriesBetween>>) =>
-      Object.fromEntries(lancamentos.map((l) => [l.accountName, [l.accountType, l.amountCents]]))
+    const porConta = (totais: Awaited<ReturnType<typeof repo.totalsBetween>>) =>
+      Object.fromEntries(totais.map((t) => [t.accountName, [t.accountType, t.amountCents]]))
 
     it('a venda com nota entra na data dela, com imposto, custo e tarifa; o recebivel dela nao', async () => {
       await vendaNoDia(1, '2027-01-10', 'authorized')
 
-      const lancamentos = await repo.entriesBetween(empresaB, '2027-01-01', '2027-01-31')
+      const totais = await repo.totalsBetween(empresaB, '2027-01-01', '2027-01-31')
 
-      expect(porConta(lancamentos)).toEqual({
+      expect(porConta(totais)).toEqual({
         vendas: ['revenue', 10000],
         descontos: ['deduction', 500],
         impostos: ['deduction', 570],
@@ -335,20 +343,51 @@ describe.skipIf(!DATABASE_URL)('plano de contas e DRE — NR-077', () => {
       await vendaNoDia(2, '2027-03-10', null)
       await vendaNoDia(3, '2027-03-11', 'cancelled')
 
-      const lancamentos = await repo.entriesBetween(empresaB, '2027-03-01', '2027-03-31')
+      const totais = await repo.totalsBetween(empresaB, '2027-03-01', '2027-03-31')
 
-      expect(lancamentos.filter((l) => l.accountName === 'impostos')).toHaveLength(0)
-      expect(lancamentos.filter((l) => l.accountName === 'vendas')).toHaveLength(2)
+      expect(totais.find((t) => t.accountName === 'impostos')).toBeUndefined()
+      expect(totais.find((t) => t.accountName === 'vendas')).toMatchObject({
+        amountCents: 20_000,
+        entryCount: 2,
+      })
+    })
+
+    it('a devolucao parcial tira o imposto na proporcao e o custo do que voltou', async () => {
+      await vendaNoDia(4, '2027-04-10', 'authorized')
+      await vendaNoDia(5, '2027-04-11', 'authorized')
+      await withTenant(sql, empresaB, async (tx) => {
+        const [venda] = await tx<{ id: string }[]>`
+          UPDATE sales SET returned_amount_cents = 2500 WHERE number = 4 RETURNING id
+        `
+        await tx`
+          INSERT INTO sale_items
+            (company_id, sale_id, description, unit_of_measure, quantity, returned_quantity,
+             unit_price_cents, cost_price_cents, total_cents)
+          VALUES (${empresaB}, ${venda!.id}, 'Camiseta', 'un', 4, 1, 2500, 1500, 10000)
+        `
+      })
+
+      const totais = await repo.totalsBetween(empresaB, '2027-04-01', '2027-04-30')
+
+      /* 570 da venda inteira e 427,50 (arredondado) dos tres quartos da outra. */
+      expect(porConta(totais)).toMatchObject({
+        vendas: ['revenue', 20000],
+        devolucoes: ['deduction', 2500],
+        impostos: ['deduction', 998],
+        cmv: ['cost', 10500],
+      })
     })
 
     it('a data nao recua um dia por causa de fuso', async () => {
       await criarConta(empresaB, 1_100, '2026-12-01')
 
-      const lancamentos = await repo.entriesBetween(empresaB, '2026-12-01', '2026-12-01')
+      const doDia = await repo.totalsBetween(empresaB, '2026-12-01', '2026-12-01')
+      const daVespera = await repo.totalsBetween(empresaB, '2026-11-30', '2026-11-30')
 
       /* `toISOString()` sobre o `Date` de uma coluna `date` recuaria para
          2026-11-30 em fuso negativo — e jogaria a despesa para o mes anterior. */
-      expect(lancamentos[0]?.occurredOn).toBe('2026-12-01')
+      expect(doDia).toHaveLength(1)
+      expect(daVespera).toHaveLength(0)
     })
   })
 

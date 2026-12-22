@@ -29,7 +29,7 @@ import {
   type TipoDeContato,
 } from '@/lib/clientes-api'
 import { describeDueDate, formatDate, formatDateTime, formatMoney, hoje } from '@/lib/format'
-import { maskPhone } from '@/lib/validation'
+import { maskPhone, documentoFormatado } from '@/lib/validation'
 import { centavosDoTexto } from '@/lib/valor'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
@@ -109,7 +109,7 @@ export default function ClienteScreen() {
     <SafeAreaView style={estilos.tela} edges={['top']}>
       <Cabecalho
         titulo={cliente.nomeFantasia ?? cliente.nome}
-        subtitulo={cliente.documento ?? 'sem documento'}
+        subtitulo={documentoFormatado(cliente.documento) || 'sem documento'}
         acao={
           anonimizado ? undefined : (
             <Botao
