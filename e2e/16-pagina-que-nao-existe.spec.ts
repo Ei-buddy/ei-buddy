@@ -35,3 +35,12 @@ test('no painel: o menu continua ali, para endereco errado e para venda que nao 
   await page.getByRole('link', { name: 'Ir para a tela principal' }).click()
   await expect(page.getByText('Vendas na semana')).toBeVisible()
 })
+
+test('no painel, a pagina respeita o tema claro de quem o escolheu (NR-313)', async ({ page }) => {
+  await lojaNova(page.request)
+  await page.addInitScript(() => localStorage.setItem('nr:tema-painel', 'light'))
+
+  await page.goto('/app/nao-existe')
+  await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+})

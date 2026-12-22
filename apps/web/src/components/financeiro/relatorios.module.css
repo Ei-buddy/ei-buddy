@@ -202,11 +202,91 @@
     display: none;
   }
 
+  /*
+   * Cinco colunas nao cabem no celular: os valores se tocavam e o liquido saia
+   * do cartao — NR-313. Cada mes vira duas linhas: o mes e o liquido em cima, e
+   * o resto embaixo, com o rotulo que estava no cabecalho.
+   */
+  .meses,
+  .meses tbody {
+    display: block;
+  }
+
+  .meses thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .meses tbody tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px 14px;
+    padding: 10px 0;
+  }
+
+  .meses tbody tr + tr {
+    border-top: 1px solid var(--app-border);
+  }
+
+  .meses tbody tr th[scope='row'],
+  .meses tbody tr td,
+  .meses tbody tr + tr td {
+    padding: 0;
+    border-top: 0;
+  }
+
+  .meses .liquido {
+    grid-row: 1;
+    grid-column: 2 / -1;
+    font-weight: 600;
+  }
+
+  .meses td[data-rotulo] {
+    grid-row: 2;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .meses td[data-rotulo='Bruto'] {
+    text-align: right;
+  }
+
+  .meses td[data-rotulo]::before {
+    content: attr(data-rotulo);
+    display: block;
+    font-size: 11.5px;
+    color: var(--app-muted);
+  }
+
+  /* Mes parado: a linha de cima ja diz tudo. */
+  .mesParado td[data-rotulo] {
+    display: none;
+  }
+
+  .legenda {
+    margin-top: 6px;
+  }
+
+  /* Titulo em cima e botoes embaixo: nao encostam na primeira linha. */
+  .blocoAcoes {
+    margin-bottom: 8px;
+  }
+
   .posicao {
     grid-template-columns: 26px 1fr auto;
+    row-gap: 2px;
+  }
+
+  .posicao .valor {
+    grid-row: 1;
+    grid-column: 3;
   }
 
   .detalhe {
+    grid-row: 2;
     grid-column: 2 / -1;
   }
 }

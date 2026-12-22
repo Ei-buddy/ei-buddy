@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -64,6 +65,7 @@ import {
 } from '../Icons'
 import styles from './AppShell.module.css'
 import { quantos } from '@/lib/plural'
+import { garantirTemaDoPainel } from '@/lib/tema-painel'
 
 type NavItem = {
   href: string
@@ -168,6 +170,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     lerSidebarRecolhida,
     lerSidebarRecolhidaNoServidor,
   )
+  /* A pagina "nao encontrada" e montada no navegador, sem o script do tema. */
+  useLayoutEffect(garantirTemaDoPainel, [])
   const [perfil, setPerfil] = useState<Perfil | null>(null)
   const [avisos, setAvisos] = useState<Aviso[]>([])
   const [avisosAbertos, setAvisosAbertos] = useState(false)
