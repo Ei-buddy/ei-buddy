@@ -28,13 +28,12 @@ import {
   validatePassword,
   validatePhone,
 } from '@/lib/validation'
+import { WEB_URL } from '@/lib/web-url'
 import { TIPOS_DE_CHAVE, type TipoDeChave } from '@/lib/parceiro-api'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
-
-const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3100'
 
 /**
  * Criar conta — RF-001, a mesma rota do web.

@@ -6,6 +6,7 @@
     "@expo/vector-icons": "^15.1.1",
     "@na-regua/contracts": "workspace:*",
     "@na-regua/money": "workspace:*",
+    "@na-regua/observability": "workspace:*",
     "@na-regua/ui": "workspace:*",
     "@react-native-async-storage/async-storage": "3.1.1",
     "@react-navigation/drawer": "^7.14.7",
@@ -35,6 +36,7 @@
     "react-native-web": "^0.21.3"
   },
   "devDependencies": {
+    "@sentry/cli": "4.9.0",
     "@types/node": "^26.6.12",
     "@types/react": "~19.2.2",
     "babel-preset-expo": "~57.0.17",

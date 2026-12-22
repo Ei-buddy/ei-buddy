@@ -80,7 +80,7 @@ jobs:
       - name: Testes dos scripts
         # O vigia da producao (NR-269) e o filtro do log publico (NR-270) nao
         # moram em pacote nenhum, e `pnpm test` nao os ve.
-        run: node --test scripts/vigia.test.mjs scripts/mascarar-log.test.mjs scripts/fake-fora-da-imagem.test.mjs
+        run: node --test scripts/vigia.test.mjs scripts/mascarar-log.test.mjs scripts/fake-fora-da-imagem.test.mjs scripts/source-maps.test.mjs
 
       - name: Fronteiras entre modulos
         # A matriz de docs/arquitetura/principios.md, executavel.

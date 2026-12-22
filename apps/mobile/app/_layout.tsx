@@ -1,9 +1,13 @@
-import { Stack, usePathname, useRouter } from 'expo-router'
+import { Stack, usePathname, useRouter, useSegments } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useRef } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { ErrorCaptureBoundary } from '@/components/ErrorCaptureBoundary'
+import { setCurrentScreen, startErrorCapture } from '@/lib/error-capture'
 import { TemaProvider } from '@/theme/tema'
 import { cores } from '@/theme/tokens'
+
+startErrorCapture()
 
 /**
  * Layout raiz.
@@ -19,26 +23,32 @@ export default function LayoutRaiz() {
   const router = useRouter()
   const voltarPara = useRef<string | null>(null)
 
+  /* Durante o desenho, e nao num efeito: a tela nova que quebra ao desenhar nao
+     chega a rodar efeito nenhum, e o erro iria com o nome da anterior. */
+  setCurrentScreen(useSegments())
+
   const guardarTela = useCallback(() => {
     voltarPara.current = caminho
   }, [caminho])
 
   return (
-    <SafeAreaProvider>
-      <TemaProvider aoTrocar={guardarTela}>
-        {(tema) => (
-          <Arvore
-            key={tema}
-            tema={tema}
-            aoMontar={() => {
-              const destino = voltarPara.current
-              voltarPara.current = null
-              if (destino) router.replace(destino as never)
-            }}
-          />
-        )}
-      </TemaProvider>
-    </SafeAreaProvider>
+    <ErrorCaptureBoundary>
+      <SafeAreaProvider>
+        <TemaProvider aoTrocar={guardarTela}>
+          {(tema) => (
+            <Arvore
+              key={tema}
+              tema={tema}
+              aoMontar={() => {
+                const destino = voltarPara.current
+                voltarPara.current = null
+                if (destino) router.replace(destino as never)
+              }}
+            />
+          )}
+        </TemaProvider>
+      </SafeAreaProvider>
+    </ErrorCaptureBoundary>
   )
 }
 

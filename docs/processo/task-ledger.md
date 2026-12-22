@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     292 |  517 |
-| ✅ Concluídas                 |     261 |  458 |
+| ✅ Concluídas                 |     262 |  460 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      29 |   51 |
+| ⬜ A fazer, pode começar hoje |      28 |   49 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -537,7 +537,7 @@ pelas que não dependem de ninguém.
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | :----: | ------------------------------------- | --: | ---------------------------------------------- | ---- | ------------------------------------------- | :----: |
 | NR-301 | Erros da api e do worker no Sentry, sem dado pessoal, e a ADR das ferramentas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-301.md)) |   🟠   | `api` `worker`                        |   2 | —                                              | —    | RNF-034, RNF-058, RF-129                    |   ✅   |
 | NR-302 | Política de privacidade declara Sentry, PostHog, finalidade e prazos ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-302.md))          |   🟢   | `web` `mobile` `docs`                 |   1 | —                                              | —    | RNF-031, RNF-036                            |   ✅   |
-| NR-303 | Erros do site e do app no Sentry, no código original ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-303.md))                          |   🟢   | `web` `mobile`                        |   2 | NR-301                                         | —    | RNF-034, RNF-064                            |   ⬜   |
+| NR-303 | Erros do site e do app no Sentry, no código original ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-303.md))                          |   🟢   | `web` `mobile`                        |   2 | NR-301                                         | —    | RNF-034, RNF-064                            |   ✅   |
 | NR-304 | Tela de erro com "Tentar de novo" e chamado que leva o código ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-304.md))                 |   🟢   | `web` `mobile`                        |   2 | NR-303                                         | —    | RNF-054, RNF-056                            |   ⬜   |
 | NR-305 | Alertas imediatos no Discord, com o vigia externo ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-305.md))                             |   🟠   | `core` `api` `infra`                  |   2 | NR-301                                         | —    | RNF-009, RNF-061                            |   ⬜   |
 | NR-306 | Resumo no Discord toda segunda-feira às 8h ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-306.md))                                    |   🟠   | `worker` `core`                       |   1 | NR-305, NR-307, NR-309, NR-311                 | —    | RNF-061, RNF-063                            |   ⬜   |

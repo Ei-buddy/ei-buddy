@@ -1,7 +1,7 @@
 import type { ErrorEvent, NodeOptions } from '@sentry/node'
-import { createBeforeSend } from './allowed-event.js'
-import { noopErrorReporter, type ErrorContext, type ErrorReporter } from './error-reporter.js'
-import { sentryOffReason } from './sentry-gate.js'
+import { createBeforeSend } from './allowed-event.ts'
+import { noopErrorReporter, type ErrorContext, type ErrorReporter } from './error-reporter.ts'
+import { sentryOffReason } from './sentry-gate.ts'
 
 /**
  * O Sentry dos processos Node (api e worker) — NR-301.

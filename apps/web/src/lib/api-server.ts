@@ -202,7 +202,7 @@ export async function chamarApi<T>(
       return { ok: true, dados: undefined as T, status: 204 }
     }
 
-    return { ok: true, dados: (await resposta.json()) as T, status: resposta.status }
+    return { ok: true, dados: await lerJson<T>(resposta), status: resposta.status }
   }
 
   /*
@@ -212,6 +212,18 @@ export async function chamarApi<T>(
    */
   const envelope = await lerEnvelopeDeErro(resposta)
   return { ok: false, status: resposta.status, ...envelope }
+}
+
+/**
+ * Sucesso que nao veio em JSON quebra a tela. O erro leva o `requestId` da api,
+ * que e o que acha o pedido no log dela — NR-303.
+ */
+async function lerJson<T>(resposta: Response): Promise<T> {
+  try {
+    return (await resposta.json()) as T
+  } catch (erro) {
+    throw Object.assign(erro as Error, { requestId: resposta.headers.get('x-request-id') })
+  }
 }
 
 /** O mesmo envelope de erro, para quem nao precisa do corpo cru — so isto e o resto. */

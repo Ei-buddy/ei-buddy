@@ -4,8 +4,15 @@ import type { AddressInfo } from 'node:net'
 import { hostname } from 'node:os'
 import { makeNodeTransport } from '@sentry/node'
 import { describe, expect, it, vi } from 'vitest'
-import { createErrorReporter, reportCrashes, type ErrorReporterConfig } from './node.js'
-import { createBrokenTransport, createCapturingTransport, FAKE_DSN } from './test-support/index.js'
+import { createErrorReporter, reportCrashes, type ErrorReporterConfig } from './node.ts'
+import {
+  ANY_PERSONAL,
+  createBrokenTransport,
+  createCapturingTransport,
+  FAKE_DSN,
+  PERSONAL,
+  SENTENCE,
+} from './test-support/index.ts'
 
 /** O que chega ao Sentry, em bytes — spec 014, FR-003 e FR-007. */
 
@@ -28,18 +35,6 @@ async function send(error: unknown, context = {}) {
   await reporter.flush(1_000)
   return { sentry, event: sentry.events()[0], raw: sentry.envelopes.join('\n') }
 }
-
-/** Inventados. O CPF e valido na conta e reservado para teste. */
-const PERSONAL = {
-  cpf: '529.982.247-25',
-  cpfDigits: '52998224725',
-  phone: '11987654321',
-  email: 'maria.souza@exemplo.com.br',
-  name: 'Maria Souza',
-  amount: '1.234,56',
-} as const
-const ANY_PERSONAL = /529\.?982|98765|maria|souza|exemplo\.com|1\.?234,56/i
-const SENTENCE = Object.values(PERSONAL).join(' ')
 
 describe('o que sai', () => {
   it('leva onde aconteceu, a versao e os ids', async () => {
