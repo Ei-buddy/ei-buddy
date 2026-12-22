@@ -197,6 +197,10 @@ WhatsApp ainda é o remetente falso (a NR-046 é o adapter real); incluí-lo no
 navegador exercitaria mock. Os fluxos 1 e 2 também seguem aqui, mais baratos,
 cobrindo o que a tela não mostra (liquido, tarifa, cancelamento, devolução).
 
+A conversa da lojista com o Buddy (`conversa-pelo-whatsapp.test.ts`) usa o
+[Fake WhatsApp](../../packages/whatsapp/README.md#fake-whatsapp) no lugar da Meta e o
+modelo dublê; webhook, adapter, agente e Postgres são os de verdade.
+
 ## O que não testar
 
 | Não teste                            | Por quê                                |
