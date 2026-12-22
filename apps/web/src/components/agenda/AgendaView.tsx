@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import {
   cancelarEvento,
   criarEvento,
@@ -23,6 +23,7 @@ import { Spinner } from '@/components/auth/Fields'
 import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import { IconClose, IconPlus } from '@/components/Icons'
 import styles from './agenda.module.css'
+import { useDialogo } from '@/components/app/useDialogo'
 
 export default function AgendaView() {
   /*
@@ -421,6 +422,8 @@ function FormCompromisso({
 
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
+  const painel = useRef<HTMLDivElement>(null)
+  useDialogo(painel, onCancelar, salvando)
 
   async function salvar(event: React.FormEvent) {
     event.preventDefault()
@@ -477,6 +480,8 @@ function FormCompromisso({
       />
 
       <div
+        ref={painel}
+        tabIndex={-1}
         className={styles.dialogPainel}
         role="dialog"
         aria-modal="true"

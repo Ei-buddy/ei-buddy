@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import {
   carregarCatalogo,
   type ProdutoDoCatalogo,
@@ -26,6 +26,7 @@ import FotoDoProduto from '@/components/arquivos/FotoDoProduto'
 import { IconBarcode, IconBox, IconClose, IconSearch, IconTrash } from '@/components/Icons'
 import styles from './vendas.module.css'
 import { reaisDoTexto } from '@/lib/valor'
+import { useDialogo } from '@/components/app/useDialogo'
 
 export default function EtapaCatalogo({
   itens,
@@ -568,6 +569,8 @@ function DialogoDesconto({
   onAplicar: (desconto: Desconto | null) => void
   onCancelar: () => void
 }) {
+  const painel = useRef<HTMLDivElement>(null)
+  useDialogo(painel, onCancelar)
   const [tipo, setTipo] = useState<'percentual' | 'valor'>(atual?.tipo ?? 'percentual')
   const [quantia, setQuantia] = useState(atual ? String(atual.quantia).replace('.', ',') : '')
   /*
@@ -610,6 +613,8 @@ function DialogoDesconto({
       />
 
       <div
+        ref={painel}
+        tabIndex={-1}
         className={styles.dialogPainel}
         role="dialog"
         aria-modal="true"

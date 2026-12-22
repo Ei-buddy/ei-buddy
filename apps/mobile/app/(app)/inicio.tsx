@@ -393,7 +393,7 @@ function Grafico({ dias }: { dias: readonly DiaDaSemana[] }) {
           key={d.dia}
           style={estilos.graficoColuna}
           accessible
-          accessibilityLabel={`${d.rotulo}: ${formatMoney(emReais(d.grossCents))} em ${d.salesCount} vendas`}
+          accessibilityLabel={`${d.rotulo}: ${formatMoney(emReais(d.grossCents))} em ${d.salesCount} ${d.salesCount === 1 ? 'venda' : 'vendas'}`}
         >
           <View style={estilos.graficoTrilho}>
             <View

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import {
   abrirChamado,
   CATEGORIAS,
@@ -19,6 +19,7 @@ import { IconPlus } from '@/components/Icons'
 import CampoDoAnexo, { enviarAnexo } from '@/components/arquivos/CampoDoAnexo'
 import ChamadoDetalhe from './ChamadoDetalhe'
 import styles from './suporte.module.css'
+import { useDialogo } from '@/components/app/useDialogo'
 
 const TOM_STATUS: Record<string, 'neutral' | 'info' | 'warning' | 'success'> = {
   open: 'neutral',
@@ -199,6 +200,8 @@ function FormChamado({
   const [anexo, setAnexo] = useState<File | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
+  const painel = useRef<HTMLDivElement>(null)
+  useDialogo(painel, onCancelar, salvando)
 
   async function salvar(event: React.FormEvent) {
     event.preventDefault()
@@ -230,6 +233,8 @@ function FormChamado({
       />
 
       <div
+        ref={painel}
+        tabIndex={-1}
         className={styles.dialogPainel}
         role="dialog"
         aria-modal="true"

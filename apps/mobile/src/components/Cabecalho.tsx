@@ -51,7 +51,9 @@ export default function Cabecalho({
         const [lista, vistos] = await Promise.all([carregarAvisos(), lerAvisosVistos()])
         if (cancelado) return
         setAvisos(lista)
-        setNovos(avisosNovos(lista, vistos).reduce((t, a) => t + a.contagem, 0))
+        /* Quantos avisos, como no site: somar os itens dava "99+" para uma
+           loja com cem contas vencidas, que e UM aviso. */
+        setNovos(avisosNovos(lista, vistos).length)
       })()
       return () => {
         cancelado = true
