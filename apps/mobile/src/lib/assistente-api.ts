@@ -85,6 +85,25 @@ export type BlocoResposta =
       acaoRecusar?: string
     }
 
+/**
+ * A tabela na largura do celular: a primeira coluna vira o rotulo, a ultima o
+ * valor, e as do MEIO descem para uma linha de apoio com o nome delas. O web
+ * mostra a tabela inteira; aqui nenhuma coluna pode sumir calada.
+ */
+export function linhasDaTabela(
+  bloco: Extract<BlocoResposta, { tipo: 'tabela' }>,
+): { rotulo: string; apoio: string | null; valor: string }[] {
+  const ultima = bloco.colunas.length - 1
+  return bloco.linhas.map((linha) => {
+    const meio = bloco.colunas.slice(1, ultima).map((c, i) => `${c} ${linha[i + 1] ?? '—'}`)
+    return {
+      rotulo: linha[0] ?? '',
+      apoio: meio.length === 0 ? null : meio.join(' · '),
+      valor: linha[ultima] ?? '',
+    }
+  })
+}
+
 export type Mensagem = {
   id: string
   autor: 'usuario' | 'assistente'
