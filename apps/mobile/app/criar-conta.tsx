@@ -28,20 +28,11 @@ import {
   validatePassword,
   validatePhone,
 } from '@/lib/validation'
+import { TIPOS_DE_CHAVE, type TipoDeChave } from '@/lib/parceiro-api'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
-
-type TipoDeChave = 'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'EVP'
-
-const TIPOS_DE_CHAVE: [TipoDeChave, string][] = [
-  ['CPF', 'CPF'],
-  ['CNPJ', 'CNPJ'],
-  ['EMAIL', 'E-mail'],
-  ['PHONE', 'Telefone'],
-  ['EVP', 'Aleatória'],
-]
 
 const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3100'
 

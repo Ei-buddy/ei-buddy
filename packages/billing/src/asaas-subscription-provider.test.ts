@@ -415,6 +415,53 @@ describe('fatura da mensalidade — NR-063', () => {
     expect((await p.openInvoice('sub_1'))?.pix).toBeNull()
   })
 
+  it('as mensalidades pagas saem pelo valor cheio e na data do cliente — NR-279', async () => {
+    const { p } = comCobrancas([
+      { id: 'pay_dez', status: 'PENDING', value: 89, dueDate: '2026-12-05' },
+      { id: 'pay_apagada', status: 'RECEIVED', value: 89, dueDate: '2026-11-20', deleted: true },
+      {
+        id: 'pay_nov',
+        status: 'RECEIVED',
+        value: 89,
+        netValue: 87.01,
+        dueDate: '2026-11-05',
+        clientPaymentDate: '2026-11-04',
+        paymentDate: '2026-11-05',
+      },
+      {
+        id: 'pay_out',
+        status: 'CONFIRMED',
+        value: 62.3,
+        dueDate: '2026-10-05',
+        confirmedDate: '2026-10-03',
+      },
+      { id: 'pay_set', status: 'REFUNDED', value: 89, dueDate: '2026-09-05' },
+    ])
+    expect(await p.settledInvoices('sub_1')).toEqual([
+      {
+        invoiceId: 'pay_nov',
+        amountCents: 8900,
+        dueDate: '2026-11-05',
+        paidOn: '2026-11-04',
+        refunded: false,
+      },
+      {
+        invoiceId: 'pay_out',
+        amountCents: 6230,
+        dueDate: '2026-10-05',
+        paidOn: '2026-10-03',
+        refunded: false,
+      },
+      {
+        invoiceId: 'pay_set',
+        amountCents: 8900,
+        dueDate: '2026-09-05',
+        paidOn: '2026-09-05',
+        refunded: true,
+      },
+    ])
+  })
+
   it('nada em aberto e nenhuma fatura, e nao erro', async () => {
     const { p } = comCobrancas([
       { id: 'pay_1', status: 'CONFIRMED', value: 89, dueDate: '2026-12-05' },

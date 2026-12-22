@@ -10,6 +10,7 @@ import type {
   ProviderInvoice,
   ProviderInvoiceStatus,
   ProviderSubscription,
+  SettledInvoice,
   SubscriptionEventType,
   SubscriptionInvoiceStatus,
   SubscriptionWebhookResult,
@@ -416,6 +417,34 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       }
       return { status: situacaoDaFatura(corpo), dueDate: dataOuNulo(corpo.dueDate) }
     },
+
+    /**
+     * As mensalidades pagas, e as que voltaram depois — NR-279.
+     *
+     * `value`, e nao `netValue`: o que a loja pagou, e nao o que sobra depois da
+     * tarifa do Asaas. A data e a do cliente; a do cartao confirmado (que cai
+     * depois) e a do credito ficam de reserva, e o vencimento so para a fatura
+     * estornada, que perde as outras.
+     *
+     * Estornada SEM ter sido paga nao existe no Asaas; cobranca apagada, sim, e
+     * essa nunca entrou.
+     */
+    settledInvoices: async (providerSubscriptionId: string): Promise<SettledInvoice[]> =>
+      (await faturasDe(providerSubscriptionId))
+        .filter((p) => p.deleted !== true)
+        .map((p) => ({ p, situacao: situacaoDaFatura(p) }))
+        .filter(({ situacao }) => situacao === 'paid' || situacao === 'cancelled')
+        .map(({ p, situacao }) => ({
+          invoiceId: String(p.id ?? ''),
+          amountCents: decimalParaCentavos(p.value),
+          dueDate: String(p.dueDate ?? '').slice(0, 10),
+          paidOn:
+            dataOuNulo(p.clientPaymentDate) ??
+            dataOuNulo(p.paymentDate) ??
+            dataOuNulo(p.confirmedDate) ??
+            String(p.dueDate ?? '').slice(0, 10),
+          refunded: situacao === 'cancelled',
+        })),
 
     /**
      * A quem a recorrencia pertence — NR-261. Perguntado so quando o aviso de

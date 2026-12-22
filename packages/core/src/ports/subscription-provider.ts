@@ -4,6 +4,7 @@ import type {
   ProviderInvoice,
   ProviderInvoiceStatus,
   ProviderSubscription,
+  SettledInvoice,
   SubscriptionWebhookResult,
 } from '@na-regua/contracts'
 
@@ -91,6 +92,12 @@ export type SubscriptionProvider = {
    * Provedor fora do ar LANCA: "nao consegui perguntar" nao e "cancelada".
    */
   invoiceStatus(providerSubscriptionId: string, invoiceId: string): Promise<ProviderInvoiceStatus>
+
+  /**
+   * As mensalidades ja pagas desta assinatura, e as que foram estornadas depois
+   * de pagas — NR-279. Provedor fora do ar LANCA.
+   */
+  settledInvoices(providerSubscriptionId: string): Promise<readonly SettledInvoice[]>
 
   /**
    * A referencia que demos a recorrencia (o `company_id`), perguntada ao

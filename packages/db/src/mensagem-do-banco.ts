@@ -37,6 +37,12 @@ const COM_ACENTO: ReadonlyMap<string, string> = new Map([
     'Nao e possivel resgatar o proprio cupom.',
     'Este cupom é da sua própria loja, e só vale para quem você indicar.',
   ],
+  /* 0063_comissao_do_parceiro */
+  ['Parceiro nao encontrado.', 'Parceiro não encontrado.'],
+  [
+    'O valor passa do que ha a pagar a este Parceiro.',
+    'O valor passa do que há a pagar a este Parceiro.',
+  ],
 ])
 
 export function mensagemDoBanco(crua: string): string {

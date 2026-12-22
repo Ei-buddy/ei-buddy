@@ -57,8 +57,20 @@ export type MinhaCandidatura = {
   reviewedAt: string | null
 }
 
+/** O que o Parceiro ganhou e ja recebeu — NR-279. O saldo vem calculado do servidor. */
+export type TotaisDoParceiro = {
+  commissionPercent: number
+  /** Lojas que entraram com o cupom. Quais, o Parceiro nao ve. */
+  referredCount: number
+  earnedCents: number
+  paidCents: number
+  /** Negativo quando uma mensalidade foi estornada depois do repasse. */
+  balanceCents: number
+  lastPayoutAt: string | null
+}
+
 export const buscarMinhaCandidatura = (): Promise<
-  Resultado<{ application: MinhaCandidatura | null }>
+  Resultado<{ application: MinhaCandidatura | null; commission: TotaisDoParceiro | null }>
 > => pedir('/api/parceiros/mim')
 
 export const reenviarCandidatura = (input: {
@@ -67,3 +79,40 @@ export const reenviarCandidatura = (input: {
   message: string
 }): Promise<Resultado<{ ok: true }>> =>
   pedir('/api/parceiros/reenviar', { method: 'POST', body: JSON.stringify(input) })
+
+/* --- Comissao dos Parceiros, para o Super Admin — NR-279 --------------- */
+
+export type ComissaoDoParceiro = TotaisDoParceiro & {
+  partnerId: string
+  companyName: string
+  companyPhone: string
+  companyEmail: string
+  pixKey: string
+  pixKeyType: PixKeyType
+  couponCode: string | null
+}
+
+export const listarComissoes = (): Promise<Resultado<{ partners: ComissaoDoParceiro[] }>> =>
+  pedir('/api/admin/parceiros/comissoes')
+
+/**
+ * Registra um Pix JA feito. O `payoutId` nasce uma vez por formulario aberto: se
+ * a resposta se perder e a pessoa clicar de novo, o servidor reconhece o mesmo
+ * repasse.
+ */
+export const registrarRepasse = (
+  partnerId: string,
+  repasse: { payoutId: string; amountCents: number; note?: string },
+): Promise<Resultado<{ ok: true }>> =>
+  pedir(`/api/admin/parceiros/${encodeURIComponent(partnerId)}/repasses`, {
+    method: 'POST',
+    body: JSON.stringify(repasse),
+  })
+
+export const ROTULO_TIPO_DE_CHAVE: Record<PixKeyType, string> = {
+  CPF: 'CPF',
+  CNPJ: 'CNPJ',
+  EMAIL: 'E-mail',
+  PHONE: 'Telefone',
+  EVP: 'Chave aleatória',
+}

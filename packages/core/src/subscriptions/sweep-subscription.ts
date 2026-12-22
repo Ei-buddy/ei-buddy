@@ -12,7 +12,7 @@ export type SweepSubscriptionDeps = {
   readonly subscriptions: SubscriptionRepository
   readonly politica: PoliticaDeAssinatura
   /** Ausente sem a conta do Asaas: ai so o relogio decide. */
-  readonly provider?: Pick<SubscriptionProvider, 'openInvoice'>
+  readonly provider?: Pick<SubscriptionProvider, 'openInvoice' | 'settledInvoices'>
   /** Ausente sem envio: o aviso fica so na faixa do painel. */
   readonly avisar?: AvisarLojistaDeps
 }
@@ -130,6 +130,10 @@ export async function sweepSubscription(
     }
   }
 
+  /* Por ultimo: a lista das pagas alimenta a comissao de quem indicou, e um
+     tropeco aqui nao pode segurar o estado nem o aviso da loja — NR-279. */
+  if (deps.provider !== undefined) await registrarPagas(deps.subscriptions, deps.provider, ctx)
+
   return {
     status: assinatura.status,
     mudou: assinatura.status !== gravada.status,
@@ -138,4 +142,23 @@ export async function sweepSubscription(
     envio,
     motivoDaFalha,
   }
+}
+
+/**
+ * As mensalidades pagas, copiadas do provedor uma vez por dia — NR-279.
+ *
+ * Perguntar a lista inteira, e nao anotar cada aviso, e o que faz a conta
+ * fechar: pago por boleto, por Pix na tela, com o aviso perdido ou estornado
+ * depois, o provedor responde a mesma coisa. Gravar de novo nao muda nada.
+ */
+async function registrarPagas(
+  subscriptions: SubscriptionRepository,
+  provider: Pick<SubscriptionProvider, 'settledInvoices'>,
+  ctx: ExecutionContext,
+): Promise<void> {
+  const vinculo = await subscriptions.providerSubscriptionIdOf(ctx.companyId)
+  if (vinculo === null) return
+  const invoices = await provider.settledInvoices(vinculo)
+  if (invoices.length === 0) return
+  await subscriptions.recordSettledInvoices({ companyId: ctx.companyId, invoices })
 }

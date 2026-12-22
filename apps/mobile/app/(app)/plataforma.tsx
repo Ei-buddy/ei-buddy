@@ -7,6 +7,7 @@ import AuditoriaDaPlataforma from '@/components/AuditoriaDaPlataforma'
 import Cabecalho from '@/components/Cabecalho'
 import ChamadosDaPlataforma from '@/components/ChamadosDaPlataforma'
 import ConfirmarModal from '@/components/ConfirmarModal'
+import ComissoesDosParceiros from '@/components/ComissoesDosParceiros'
 import FilasDaPlataforma from '@/components/FilasDaPlataforma'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
@@ -182,7 +183,10 @@ export default function Plataforma() {
         ) : aba === 'lista' ? (
           <ListaDeEspera />
         ) : aba === 'parceiros' ? (
-          <Parceiros />
+          <>
+            <Parceiros />
+            <ComissoesDosParceiros />
+          </>
         ) : aba === 'filas' ? (
           <FilasDaPlataforma />
         ) : (

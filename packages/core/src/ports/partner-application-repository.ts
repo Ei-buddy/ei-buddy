@@ -1,5 +1,7 @@
 import type {
   MyPartnerApplicationOutput,
+  MyPartnerCommission,
+  PartnerCommission,
   PendingPartnerApplication,
   PixKeyType,
 } from '@na-regua/contracts'
@@ -67,6 +69,24 @@ export type PartnerApplicationRepository = {
     reviewedBy: UserId
     partnerId: string
     decision: 'approve' | 'reject'
+    note: string | undefined
+  }): Promise<void>
+
+  /** Os Parceiros ativos com o que ganharam e receberam — NR-279. So Super Admin. */
+  listCommissions(requestedBy: UserId): Promise<readonly PartnerCommission[]>
+
+  /** O total do Parceiro que e esta empresa. `undefined` para quem nao e. */
+  commissionOf(companyId: CompanyId): Promise<MyPartnerCommission | undefined>
+
+  /**
+   * Registra um Pix ja feito. Idempotente pelo `payoutId`; acima do saldo, ou
+   * de um Parceiro que nao existe, LANCA `AppError` com a frase para a tela.
+   */
+  recordPayout(input: {
+    requestedBy: UserId
+    partnerId: string
+    payoutId: string
+    amountCents: number
     note: string | undefined
   }): Promise<void>
 }

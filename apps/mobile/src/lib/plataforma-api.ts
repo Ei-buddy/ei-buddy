@@ -1,5 +1,6 @@
 import { chamarApi } from './api'
 import type { EstadoDaAssinatura } from './assinatura-api'
+import type { TipoDeChave, TotaisDoParceiro } from './parceiro-api'
 
 /**
  * Area da plataforma (Super Admin) — ADR-0007, as mesmas rotas do web.
@@ -186,6 +187,31 @@ export const recusarParceiro = (partnerId: string, note: string) =>
   pedir<unknown>(`/admin/parceiros/${encodeURIComponent(partnerId)}/recusar`, {
     method: 'POST',
     body: { note: note.trim() },
+  })
+
+/* --- Comissao dos Parceiros — NR-279 ---------------------------------- */
+
+export type ComissaoDoParceiro = TotaisDoParceiro & {
+  partnerId: string
+  companyName: string
+  companyPhone: string
+  companyEmail: string
+  pixKey: string
+  pixKeyType: TipoDeChave
+  couponCode: string | null
+}
+
+export const listarComissoes = () =>
+  pedir<{ partners: ComissaoDoParceiro[] }>('/admin/parceiros/comissoes')
+
+/** Registra um Pix JA feito. O `payoutId` nasce uma vez por formulario aberto. */
+export const registrarRepasse = (
+  partnerId: string,
+  repasse: { payoutId: string; amountCents: number },
+) =>
+  pedir<unknown>(`/admin/parceiros/${encodeURIComponent(partnerId)}/repasses`, {
+    method: 'POST',
+    body: repasse,
   })
 
 /** Resultado do envio de teste de e-mail — achado do QA, o par do web. */

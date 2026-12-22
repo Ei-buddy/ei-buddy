@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { signupInputSchema } from '@na-regua/contracts'
-import { getClient, migrate } from '@na-regua/db'
+import { createSubscriptionRepository, getClient, migrate } from '@na-regua/db'
 import Fastify, { type FastifyInstance } from 'fastify'
 
 /* Celular unico por chamada: o cadastro exige e nao aceita repetido. */
@@ -153,7 +153,7 @@ describe.skipIf(!DATABASE_URL)('conta de parceiro, ponta a ponta — NR-115', ()
 
     const rMinha = await comToken(sessao.token, { method: 'GET', url: '/parceiros/mim' })
     expect(rMinha.statusCode).toBe(200)
-    expect(rMinha.json()).toEqual({ application: null })
+    expect(rMinha.json()).toEqual({ application: null, commission: null })
   })
 
   it('cadastro com `account.type: "parceiro"` cria candidatura pending', async () => {
@@ -192,6 +192,106 @@ describe.skipIf(!DATABASE_URL)('conta de parceiro, ponta a ponta — NR-115', ()
 
     const rMinha = await comToken(sessao.token, { method: 'GET', url: '/parceiros/mim' })
     expect(rMinha.json().application.status).toBe('active')
+  })
+
+  /*
+   * NR-279: a loja indicada paga a mensalidade, o Parceiro ve a comissao, e o
+   * Super Admin registra o Pix que fez. A mensalidade entra pelo repositorio que
+   * a varredura do worker usa; o resto e rota de verdade, sob RLS.
+   */
+  it('a mensalidade paga vira comissao, e o repasse baixa o saldo', async () => {
+    const codigo = codigoUnico()
+    const parceiro = await cadastrarComoParceiro(codigo)
+    const fila = (await comToken(adminToken, { method: 'GET', url: '/admin/parceiros' })).json()
+      .applications as { partnerId: string; couponCode: string | null }[]
+    const { partnerId } = fila.find((f) => f.couponCode === codigo)!
+    await comToken(adminToken, {
+      method: 'POST',
+      url: `/admin/parceiros/${partnerId}/aprovar`,
+      payload: {},
+    })
+
+    const indicada = await app.inject({
+      method: 'POST',
+      url: '/auth/signup',
+      payload: signupInputSchema.parse({
+        name: 'Loja Indicada',
+        email: `indicada-${randomUUID()}@loja.local`,
+        phone: celularDeTeste(),
+        secret: 'senha-de-teste',
+        legalName: 'Loja Indicada LTDA',
+        cnpj: cnpjDeTeste(),
+        acceptedLegalTerms: true,
+        referralCode: codigo,
+      }),
+    })
+    expect(indicada.statusCode).toBe(201)
+    const loja = indicada.json().activeCompanyId as string
+
+    const subscriptions = createSubscriptionRepository(getClient(DATABASE_URL!))
+    await subscriptions.startTrial({
+      companyId: loja,
+      planCode: 'completo',
+      trialEndsAt: new Date(),
+      createdAt: new Date(),
+    })
+    const mensalidade = {
+      invoiceId: `pay_${randomUUID()}`,
+      amountCents: 6230,
+      dueDate: '2026-12-20',
+      paidOn: '2026-12-19',
+      refunded: false,
+    }
+    await subscriptions.recordSettledInvoices({ companyId: loja, invoices: [mensalidade] })
+
+    const minha = await comToken(parceiro.token, { method: 'GET', url: '/parceiros/mim' })
+    expect(minha.json().commission).toEqual({
+      commissionPercent: 30,
+      referredCount: 1,
+      earnedCents: 1869,
+      paidCents: 0,
+      balanceCents: 1869,
+      lastPayoutAt: null,
+    })
+
+    const repassar = (amountCents: number, payoutId: string) =>
+      comToken(adminToken, {
+        method: 'POST',
+        url: `/admin/parceiros/${partnerId}/repasses`,
+        payload: { payoutId, amountCents },
+      })
+    const demais = await repassar(1870, randomUUID())
+    expect(demais.statusCode).toBe(409)
+    expect(demais.json().error.message).toBe('O valor passa do que há a pagar a este Parceiro.')
+
+    const id = randomUUID()
+    expect((await repassar(1869, id)).statusCode).toBe(200)
+    /* O mesmo clique de novo: ja esta feito, e nao paga duas vezes. */
+    expect((await repassar(1869, id)).statusCode).toBe(200)
+
+    const lista = await comToken(adminToken, { method: 'GET', url: '/admin/parceiros/comissoes' })
+    const linha = lista
+      .json()
+      .partners.find((p: { partnerId: string }) => p.partnerId === partnerId)
+    expect(linha).toMatchObject({
+      couponCode: codigo,
+      pixKeyType: 'PHONE',
+      paidCents: 1869,
+      balanceCents: 0,
+    })
+    expect(linha.lastPayoutAt).toEqual(expect.any(String))
+
+    /* Ninguem alem do Super Admin ve ou registra. */
+    for (const pedido of [
+      { method: 'GET' as const, url: '/admin/parceiros/comissoes' },
+      {
+        method: 'POST' as const,
+        url: `/admin/parceiros/${partnerId}/repasses`,
+        payload: { payoutId: randomUUID(), amountCents: 1 },
+      },
+    ]) {
+      expect((await comToken(parceiro.token, pedido)).statusCode).toBe(403)
+    }
   })
 
   it('Super Admin recusa, e o Parceiro consegue reenviar depois', async () => {

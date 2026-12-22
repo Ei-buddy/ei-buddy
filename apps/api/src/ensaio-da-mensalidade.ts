@@ -160,7 +160,14 @@ export async function ensaiarMensalidade(deps: EnsaioDeps): Promise<readonly Ach
           s = await provider.invoiceStatus(id, paga)
         }
         exigir(s.status === 'paid', `a fatura continua "${s.status}"`)
-        return 'A consulta que libera a loja leu "paga".'
+        /* A mesma lista de onde sai a comissao do Parceiro — NR-279. */
+        const registrada = (await provider.settledInvoices(id)).find((f) => f.invoiceId === paga)
+        exigir(registrada !== undefined, 'a paga nao apareceu entre as mensalidades pagas')
+        exigir(
+          registrada?.amountCents === semNota && !registrada.refunded,
+          'a mensalidade paga veio com outro valor',
+        )
+        return 'A consulta que libera a loja leu "paga", e a mensalidade entrou na lista das pagas.'
       })
     }
   }

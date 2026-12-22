@@ -1,4 +1,9 @@
-import type { MyPartnerApplicationOutput, PendingPartnerApplication } from '@na-regua/contracts'
+import type {
+  MyPartnerApplicationOutput,
+  MyPartnerCommission,
+  PartnerCommission,
+  PendingPartnerApplication,
+} from '@na-regua/contracts'
 import { AppError } from '../app-error.js'
 import type { PartnerApplicationRepository } from '../ports/partner-application-repository.js'
 
@@ -107,5 +112,62 @@ export class InMemoryPartnerApplicationRepository implements PartnerApplicationR
     registro.status = input.decision === 'approve' ? 'active' : 'rejected'
     registro.reviewNote = input.note ?? null
     registro.reviewedAt = new Date().toISOString()
+  }
+
+  /** So para teste: o que cada Parceiro ganhou. No banco, nasce da mensalidade paga. */
+  readonly ganhos = new Map<string, { referredCount: number; earnedCents: number }>()
+  private readonly repasses = new Map<string, { partnerId: string; amountCents: number }>()
+
+  private totais(partnerId: string) {
+    const { referredCount, earnedCents } = this.ganhos.get(partnerId) ?? {
+      referredCount: 0,
+      earnedCents: 0,
+    }
+    const paidCents = [...this.repasses.values()]
+      .filter((r) => r.partnerId === partnerId)
+      .reduce((soma, r) => soma + r.amountCents, 0)
+    return {
+      commissionPercent: 30,
+      referredCount,
+      earnedCents,
+      paidCents,
+      balanceCents: earnedCents - paidCents,
+      lastPayoutAt: null,
+    }
+  }
+
+  async listCommissions(): Promise<readonly PartnerCommission[]> {
+    return this.registros
+      .filter((r) => r.status === 'active')
+      .map((r) => ({
+        partnerId: r.partnerId,
+        companyName: 'Empresa de Teste',
+        companyPhone: '41999990000',
+        companyEmail: 'teste@empresa.local',
+        pixKey: r.pixKey,
+        pixKeyType: r.pixKeyType,
+        couponCode: r.couponCode,
+        ...this.totais(r.partnerId),
+      }))
+  }
+
+  async commissionOf(companyId: string): Promise<MyPartnerCommission | undefined> {
+    const meu = this.registros.find((r) => r.ownerCompanyId === companyId && r.status === 'active')
+    return meu === undefined ? undefined : this.totais(meu.partnerId)
+  }
+
+  async recordPayout(input: {
+    partnerId: string
+    payoutId: string
+    amountCents: number
+  }): Promise<void> {
+    if (!this.registros.some((r) => r.partnerId === input.partnerId)) {
+      throw AppError.notFound('Parceiro não encontrado.')
+    }
+    if (this.repasses.has(input.payoutId)) return
+    if (input.amountCents > this.totais(input.partnerId).balanceCents) {
+      throw AppError.conflict('O valor passa do que há a pagar a este Parceiro.')
+    }
+    this.repasses.set(input.payoutId, input)
   }
 }

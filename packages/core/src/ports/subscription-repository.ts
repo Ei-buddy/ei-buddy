@@ -1,4 +1,4 @@
-import type { Subscription, SubscriptionStatus } from '@na-regua/contracts'
+import type { SettledInvoice, Subscription, SubscriptionStatus } from '@na-regua/contracts'
 
 /**
  * A assinatura no nosso banco — NR-063, RF-110 a RF-118.
@@ -88,4 +88,16 @@ export type SubscriptionRepository = {
     readonly nextDueDate: string
     readonly updatedAt: Date
   }): Promise<void>
+
+  /**
+   * Guarda as mensalidades pagas (e marca as estornadas) — NR-279.
+   *
+   * Uma linha por fatura do provedor: gravar a mesma lista de novo nao muda
+   * nada. E desta gravacao que nasce a comissao de quem indicou a loja, no
+   * proprio banco. Devolve quantas mensalidades eram novas ou mudaram.
+   */
+  recordSettledInvoices(entry: {
+    readonly companyId: string
+    readonly invoices: readonly SettledInvoice[]
+  }): Promise<number>
 }

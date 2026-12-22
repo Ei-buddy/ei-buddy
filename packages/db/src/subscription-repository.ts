@@ -189,5 +189,36 @@ export function createSubscriptionRepository(sql: Sql): SubscriptionRepository {
         `,
       )
     },
+
+    /**
+     * Uma linha por fatura do provedor — NR-279. `subscription_id` sai da
+     * propria empresa, que so tem uma assinatura. O `WHERE` do conflito e o que
+     * faz a segunda passada do dia nao escrever nada.
+     */
+    recordSettledInvoices: async ({ companyId, invoices }) => {
+      if (invoices.length === 0) return 0
+      return withTenant(sql, companyId, async (tx) => {
+        let mudaram = 0
+        for (const fatura of invoices) {
+          const linhas = await tx`
+            INSERT INTO subscription_cycles (
+              company_id, subscription_id, amount_cents, due_date, status,
+              provider_payment_id, paid_at
+            )
+            SELECT ${companyId}, id, ${fatura.amountCents}, ${fatura.dueDate},
+                   ${fatura.refunded ? 'refunded' : 'paid'}, ${fatura.invoiceId},
+                   (${fatura.paidOn}::date + time '12:00') AT TIME ZONE 'America/Sao_Paulo'
+              FROM subscriptions
+             WHERE company_id = ${companyId}
+            ON CONFLICT (company_id, provider_payment_id) WHERE provider_payment_id IS NOT NULL
+            DO UPDATE SET status = excluded.status
+             WHERE subscription_cycles.status <> excluded.status
+            RETURNING id
+          `
+          mudaram += linhas.length
+        }
+        return mudaram
+      })
+    },
   }
 }

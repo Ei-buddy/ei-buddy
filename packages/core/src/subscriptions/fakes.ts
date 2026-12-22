@@ -1,4 +1,4 @@
-import type { Subscription, SubscriptionStatus } from '@na-regua/contracts'
+import type { SettledInvoice, Subscription, SubscriptionStatus } from '@na-regua/contracts'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 
 /**
@@ -94,6 +94,24 @@ export class InMemorySubscriptionRepository implements SubscriptionRepository {
   }): Promise<void> {
     const atual = this.porEmpresa.get(entry.companyId)
     if (atual) this.porEmpresa.set(entry.companyId, { ...atual, nextDueDate: entry.nextDueDate })
+  }
+
+  /** Por empresa, as mensalidades gravadas, pelo id da fatura. */
+  readonly pagas = new Map<string, Map<string, SettledInvoice>>()
+
+  async recordSettledInvoices(entry: {
+    companyId: string
+    invoices: readonly SettledInvoice[]
+  }): Promise<number> {
+    const gravadas = this.pagas.get(entry.companyId) ?? new Map<string, SettledInvoice>()
+    this.pagas.set(entry.companyId, gravadas)
+    let novas = 0
+    for (const fatura of entry.invoices) {
+      if (gravadas.get(fatura.invoiceId)?.refunded === fatura.refunded) continue
+      gravadas.set(fatura.invoiceId, fatura)
+      novas += 1
+    }
+    return novas
   }
 
   /** Para o teste montar um estado sem passar pelo caminho feliz. */
