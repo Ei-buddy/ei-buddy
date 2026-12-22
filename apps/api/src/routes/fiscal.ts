@@ -315,11 +315,16 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
     const { id } = request.params as { id: string }
 
     const nota = await deps.store.findBySale(ctx.companyId, id)
+    /* A cancelada nao e nota valendo, mas a tela precisa saber: oferecer
+       "Emitir" para ela terminaria numa recusa — NR-265. */
+    const cancelada =
+      nota === undefined &&
+      (await deps.store.situationOf(ctx.companyId, id))?.status === 'cancelled'
 
     /* O ambiente vai junto em qualquer estado — NR-264: "autorizada" sozinha,
        em homologacao, faria o lojista achar que tem uma nota. */
     return reply.code(200).send({
-      ...(nota === undefined ? { status: 'pending' } : nota.resultado),
+      ...(nota?.resultado ?? { status: cancelada ? 'cancelled' : 'pending' }),
       environment: deps.ambiente,
     })
   })

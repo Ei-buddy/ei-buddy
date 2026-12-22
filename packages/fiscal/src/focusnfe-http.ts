@@ -30,6 +30,24 @@ export function referenciaFocus(id: string, sufixo = ''): string {
   return `${id.replace(/[^A-Za-z0-9]/g, '')}${sufixo}`
 }
 
+/** Resposta 5xx (ou "devagar") e falha do provedor, e nao recusa da nota. */
+export const provedorIndisponivel = (status: number): boolean =>
+  status >= 500 || status === 408 || status === 429
+
+/** Lanca para o job tentar de novo: rejeicao seria dizer que a SEFAZ respondeu. */
+export function falhaDoProvedor(
+  status: number,
+  operacao: string,
+  corpo: unknown,
+): ErroDeIntegracao {
+  return new ErroDeIntegracao(`Focus NFe respondeu ${status} em ${operacao}.`, {
+    provedor: 'focusnfe',
+    operacao,
+    status,
+    resposta: JSON.stringify(corpo),
+  })
+}
+
 export type ChamadaFocus = (
   caminho: string,
   init: { method: string; token: string; body?: unknown },

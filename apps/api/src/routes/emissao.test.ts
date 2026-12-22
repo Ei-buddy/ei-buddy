@@ -1,4 +1,5 @@
 import type { AmbienteFiscal, InvoiceIssueResult } from '@na-regua/contracts'
+import type { SituacaoDaNfce } from '@na-regua/core'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { registerErrorHandler } from '../plugins/error-handler.js'
@@ -35,7 +36,11 @@ afterEach(async () => {
   await app?.close()
 })
 
-async function montar(ambiente: AmbienteFiscal, nota?: InvoiceIssueResult) {
+async function montar(
+  ambiente: AmbienteFiscal,
+  nota?: InvoiceIssueResult,
+  situacao?: SituacaoDaNfce,
+) {
   const naoUsado = async () => {
     throw new Error('nao usado neste teste')
   }
@@ -47,6 +52,8 @@ async function montar(ambiente: AmbienteFiscal, nota?: InvoiceIssueResult) {
       findBySale: async () => (nota === undefined ? undefined : { resultado: nota }),
       listContingency: async () => [],
       markAuthorized: naoUsado,
+      situationOf: async () => situacao,
+      discardRejected: naoUsado,
     },
     invoices: { issue: naoUsado, consult: naoUsado, cancel: naoUsado },
     audit: { record: naoUsado },
@@ -70,6 +77,12 @@ describe('GET /vendas/:id/nota — NR-264', () => {
       expect(r.json()).toMatchObject({ status: 'authorized', number: 12, environment: ambiente })
     },
   )
+
+  it('cancelada diz que foi cancelada: a venda nao tem segunda nota — NR-265', async () => {
+    await montar('producao', undefined, { status: 'cancelled' })
+    const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota' })
+    expect(r.json()).toEqual({ status: 'cancelled', environment: 'producao' })
+  })
 
   it('sem nota, segue "pending", com o ambiente', async () => {
     await montar('homologacao')

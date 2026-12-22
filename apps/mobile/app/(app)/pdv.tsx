@@ -14,13 +14,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
 import {
-  estadoDaNota,
+  emitirNfce,
   faltaPagarCentavos,
   fecharVenda,
   listarHistoricoDeVendas,
   margemEmPontos,
   novaChaveDeVenda,
-  pedirNota,
   reconciliarContingencia,
   prontidaoFiscal,
   type Desconto,
@@ -1090,46 +1089,25 @@ function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: (
     }
   }, [])
 
+  /** Pede a nota e espera a SEFAZ — ver `emitirNfce`. */
   async function emitir() {
     setEstado('processando')
     setErro(null)
 
-    const pedido = await pedirNota(vendaId)
-    if (!pedido.ok) {
-      setErro(pedido.erro)
+    const r = await emitirNfce(vendaId)
+    if (!r.ok) {
+      setErro(r.erro)
       setEstado('erro')
       return
     }
 
-    /* NFC-e e sincrona no provedor, entao a resposta costuma vir logo — doze
-       tentativas de um segundo cobrem uma fila ocupada sem prender a tela.
-       Desistir nao e erro: a nota pode sair depois, e a venda ja esta
-       registrada. */
-    for (let tentativa = 0; tentativa < 12; tentativa += 1) {
-      const atual = await estadoDaNota(vendaId)
-
-      if (atual !== null && atual.status !== 'pending') {
-        if (atual.status === 'rejected') {
-          setErro(atual.rejection.message)
-          setEstado('erro')
-          return
-        }
-
-        setNota({
-          tipo: 'nfce',
-          numero: String(atual.number),
-          chave: atual.accessKey,
-          url: atual.status === 'authorized' ? atual.danfeUrl : '',
-        })
-        setEstado('emitida')
-        return
-      }
-
-      await new Promise((r) => setTimeout(r, 1000))
-    }
-
-    setErro('A nota ainda está sendo processada. Confira o estado dela em Vendas daqui a pouco.')
-    setEstado('erro')
+    setNota({
+      tipo: 'nfce',
+      numero: String(r.nota.numero),
+      chave: r.nota.chave,
+      url: r.nota.url,
+    })
+    setEstado('emitida')
   }
 
   const podeEmitir = certificado === 'valido'

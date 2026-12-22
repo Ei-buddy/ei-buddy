@@ -3,8 +3,7 @@
 import type { AmbienteFiscal } from '@na-regua/contracts'
 import { useEffect, useState } from 'react'
 import {
-  estadoDaNota,
-  pedirNota,
+  emitirNfce,
   prontidaoFiscal,
   reconciliarContingencia,
   type EstadoEmissao,
@@ -87,69 +86,26 @@ export default function EtapaFiscal({
     }
   }, [])
 
-  /**
-   * Pede a nota — RF-045.
-   *
-   * O servidor ENFILEIRA e responde 202: a venda nao espera a SEFAZ (RNF-004).
-   * Por isso a tela nao diz "emitida" ao voltar — ela passa a acompanhar o
-   * estado, que e o que a RF-054 pede que seja explicito.
-   */
+  /** Pede a nota e espera a SEFAZ — ver `emitirNfce`. */
   async function emitir() {
     setEstado('processando')
     setErro(null)
 
-    const pedido = await pedirNota(vendaId)
-
-    if (!pedido.ok) {
-      /* A recusa por classificacao (RF-046) chega com o NOME dos produtos que
-         faltam. Mostrar a mensagem inteira e o que manda o lojista ao lugar
-         certo — resumi-la aqui desfaria o trabalho do servidor. */
-      setErro(pedido.error)
+    const r = await emitirNfce(vendaId)
+    if (!r.ok) {
+      setErro(r.error)
       setEstado('erro')
       return
     }
 
-    /*
-     * Acompanha ate a SEFAZ responder.
-     *
-     * NFC-e e sincrona no provedor, entao a resposta costuma vir na primeira ou
-     * segunda tentativa — o que se espera aqui e o worker tirar o job da fila.
-     * Doze tentativas de um segundo cobrem uma fila ocupada sem prender a tela
-     * indefinidamente.
-     *
-     * Desistir NAO e erro: a nota pode sair depois, e a venda ja esta
-     * registrada. O que a tela diz e "ainda processando", com o caminho para
-     * conferir mais tarde — dizer "falhou" mandaria o lojista pedir de novo e
-     * arriscar uma segunda.
-     */
-    for (let tentativa = 0; tentativa < 12; tentativa += 1) {
-      const atual = await estadoDaNota(vendaId)
-
-      if (atual !== null && atual.status !== 'pending') {
-        if (atual.status === 'rejected') {
-          setErro(atual.rejection.message)
-          setEstado('erro')
-          return
-        }
-
-        setNota({
-          tipo: 'nfce',
-          numero: String(atual.number),
-          chave: atual.accessKey,
-          url: atual.status === 'authorized' ? atual.danfeUrl : '',
-          impostos: [],
-        })
-        setEstado('emitida')
-        return
-      }
-
-      await new Promise((r) => setTimeout(r, 1000))
-    }
-
-    setErro(
-      'A nota ainda está sendo processada. A venda está registrada — confira o estado dela em Vendas daqui a pouco.',
-    )
-    setEstado('erro')
+    setNota({
+      tipo: 'nfce',
+      numero: String(r.nota.numero),
+      chave: r.nota.chave,
+      url: r.nota.url,
+      impostos: [],
+    })
+    setEstado('emitida')
   }
 
   const podeEmitir = certificado === 'valido'

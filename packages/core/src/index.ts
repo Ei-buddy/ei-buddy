@@ -567,6 +567,9 @@ export type {
   ItemFiscalDaVenda,
   SaleFiscalReader,
   VendaParaNota,
+  FiscalReadiness,
+  SaleInvoiceState,
+  SituacaoDaNfce,
 } from './ports/sale-fiscal.js'
 export { reconcileContingency } from './fiscal/reconcile-contingency.js'
 export { cancelSaleInvoice, PRAZO_DE_CANCELAMENTO_MINUTOS } from './fiscal/cancel-invoice.js'

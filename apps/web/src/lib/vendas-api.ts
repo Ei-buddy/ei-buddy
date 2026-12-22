@@ -849,11 +849,17 @@ export async function carregarCatalogo(
 /* Emissao da nota — NR-042, RF-045, RF-054                                    */
 /* -------------------------------------------------------------------------- */
 
-export type EstadoDaNota =
+export type EstadoDaNota = (
   | { status: 'pending' }
   | { status: 'authorized'; accessKey: string; number: number; danfeUrl: string }
   | { status: 'contingency'; accessKey: string; number: number; reason: string }
   | { status: 'rejected'; rejection: { code: string; message: string } }
+  /** Emitida e desfeita: a venda nao tem uma segunda NFC-e — NR-265. */
+  | { status: 'cancelled' }
+) & {
+  /** Onde o servidor emite — NR-264. */
+  environment?: AmbienteFiscal
+}
 
 /**
  * Pede a nota da venda — RF-045.
@@ -898,6 +904,64 @@ export async function estadoDaNota(vendaId: string): Promise<EstadoDaNota | null
     return null
   }
 }
+
+/** A NFC-e que acabou de sair (autorizada ou em contingencia). */
+export type NfceEmitida = {
+  numero: number
+  chave: string
+  /** Vazio em contingencia: o PDF so existe depois da SEFAZ. */
+  url: string
+  ambiente: AmbienteFiscal | null
+}
+
+const TENTATIVAS_DA_NOTA = 12
+
+/**
+ * Pede a NFC-e e acompanha ate a SEFAZ responder — RF-045, NR-265.
+ *
+ * NFC-e e sincrona no provedor, entao a resposta costuma vir na primeira ou
+ * segunda tentativa: o que se espera aqui e o worker tirar o job da fila. Doze
+ * tentativas de um segundo cobrem uma fila ocupada sem prender a tela.
+ *
+ * Desistir NAO e erro de emissao: a nota pode sair depois, e a venda ja esta
+ * registrada. A mensagem diz "ainda processando" e onde conferir — dizer
+ * "falhou" mandaria o lojista procurar um defeito que nao existe.
+ *
+ * Usada pelo PDV e pelo detalhe da venda, para os dois mostrarem o mesmo.
+ */
+export async function emitirNfce(
+  vendaId: string,
+  esperaMs = 1_000,
+): Promise<{ ok: true; nota: NfceEmitida } | { ok: false; error: string }> {
+  const pedido = await pedirNota(vendaId)
+  /* A recusa por classificacao (RF-046) chega com o NOME dos produtos que
+     faltam: a mensagem vai inteira. */
+  if (!pedido.ok) return pedido
+
+  for (let tentativa = 0; tentativa < TENTATIVAS_DA_NOTA; tentativa += 1) {
+    const atual = await estadoDaNota(vendaId)
+    if (atual?.status === 'rejected') return { ok: false, error: atual.rejection.message }
+    if (atual?.status === 'authorized' || atual?.status === 'contingency') {
+      return { ok: true, nota: paraNfceEmitida(atual) }
+    }
+    await new Promise((r) => setTimeout(r, esperaMs))
+  }
+
+  return {
+    ok: false,
+    error:
+      'A nota ainda está sendo processada. A venda está registrada — confira o estado dela em Vendas daqui a pouco.',
+  }
+}
+
+export const paraNfceEmitida = (
+  e: Extract<EstadoDaNota, { status: 'authorized' | 'contingency' }>,
+): NfceEmitida => ({
+  numero: e.number,
+  chave: e.accessKey,
+  url: e.status === 'authorized' ? e.danfeUrl : '',
+  ambiente: e.environment ?? null,
+})
 
 /**
  * Pede ao servidor que confira as notas em contingencia — RF-053.

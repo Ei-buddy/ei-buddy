@@ -591,6 +591,79 @@ describe('a tela e o cancelamento — NR-241', () => {
     expect(r?.status).toBe('processing')
   })
 
+  /*
+   * O envio que nunca chegou — NR-265. A Focus ficou fora do ar durante as cinco
+   * tentativas, e a nota ficava "processando" para sempre: nao dava para pedir
+   * outra, nem para estornar a venda.
+   */
+  it('a Focus nao conhece a nota: espera dez minutos e so entao libera o pedido novo', async () => {
+    const g = await processando()
+    const f = fila()
+    const issuer = { consult: async () => undefined }
+    const em = (min: number) => contexto({ now: new Date(AGORA.getTime() + min * 60_000) })
+
+    const cedo = await getSaleServiceInvoice({ nfse: g.repo, issuer }, em(9), {
+      saleId: 'venda-1',
+    })
+    expect(cedo?.status).toBe('processing')
+
+    const tarde = await getSaleServiceInvoice({ nfse: g.repo, issuer }, em(11), {
+      saleId: 'venda-1',
+    })
+    expect(tarde).toMatchObject({ status: 'rejected' })
+    expect(tarde?.rejection?.message).toMatch(/Nada foi emitido/)
+
+    const nova = await requestServiceInvoice(
+      { nfse: g.repo, queue: f.queue, cities: cidades() },
+      em(12),
+      { saleId: 'venda-1' },
+    )
+    expect(nova.status).toBe('processing')
+    expect(f.envios).toHaveLength(1)
+  })
+
+  it('loja sem emissao liberada le o motivo, e nenhuma NFS-e e aberta — NR-265', async () => {
+    const g = guarda()
+    const f = fila()
+    const erro = await pegaErro(() =>
+      requestServiceInvoice(
+        {
+          nfse: g.repo,
+          queue: f.queue,
+          cities: cidades(),
+          readiness: { blockedBecause: async () => 'Falta o certificado digital.' },
+        },
+        contexto(),
+        { saleId: 'venda-1' },
+      ),
+    )
+    expect(isAppError(erro) && erro.message).toBe('Falta o certificado digital.')
+    expect(g.notas.size).toBe(0)
+    expect(f.envios).toHaveLength(0)
+  })
+
+  it('cancelar com o emissor fora do ar vira uma frase, e a nota segue autorizada', async () => {
+    const g = await processando()
+    await g.repo.record(EMPRESA, 'venda-1', AUTORIZADA, AGORA)
+    const erro = await pegaErro(() =>
+      cancelSaleServiceInvoice(
+        {
+          nfse: g.repo,
+          issuer: {
+            cancel: async () => {
+              throw new ErroDeIntegracao('fora', { provedor: 'focusnfe', operacao: 'DELETE' })
+            },
+          },
+          audit: { record: async () => ({}) as never },
+        },
+        contexto(),
+        { saleId: 'venda-1', reason: 'Servico lancado em duplicidade' },
+      ),
+    )
+    expect(isAppError(erro) && erro.message).toMatch(/não respondeu agora/)
+    expect(g.notas.get('venda-1')?.status).toBe('authorized')
+  })
+
   it('venda sem NFS-e responde nulo', async () => {
     const g = guarda()
     expect(

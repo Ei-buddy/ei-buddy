@@ -42,6 +42,12 @@ function focusDeMentira(
     corpoIlegivel?: boolean
     semChave?: boolean
     cancelamentoSemProtocolo?: boolean
+    /** O provedor responde isto a TODA chamada (503, 429...), com corpo JSON. */
+    foraDoAr?: number
+    /** O POST autoriza e a resposta se perde: a rede caiu no meio. */
+    perderRespostaDoEnvio?: boolean
+    /** A SEFAZ ainda nao decidiu. */
+    processando?: boolean
   } = {},
 ) {
   const emitidas = new Map<string, { numero: number; serie: number; chave: string }>()
@@ -68,8 +74,16 @@ function focusDeMentira(
           configurar.corpoIlegivel === true ? '<html>502</html>' : JSON.stringify(corpo),
       }) as Response
 
+    if (configurar.foraDoAr !== undefined) {
+      return responder(configurar.foraDoAr, { codigo: 'indisponivel', mensagem: 'Tente depois.' })
+    }
+
     if (method === 'POST') {
       const ref = new URL(endereco).searchParams.get('ref') ?? ''
+
+      if (configurar.processando === true) {
+        return responder(202, { status: 'processando_autorizacao' })
+      }
 
       if (emitidas.has(ref)) {
         /* O provedor recusa reusar referencia de nota autorizada. */
@@ -100,6 +114,11 @@ function focusDeMentira(
 
       const chave = String(numero).padStart(44, '4')
       emitidas.set(ref, { numero, serie, chave })
+
+      if (configurar.perderRespostaDoEnvio === true) {
+        configurar.perderRespostaDoEnvio = false
+        throw new TypeError('fetch failed')
+      }
 
       return responder(200, {
         status: 'autorizado',
@@ -300,6 +319,49 @@ describe('o que so o adapter Focus NFe faz', () => {
      * que talvez tenha sido autorizada do outro lado.
      */
     await expect(c.emissor.issue(pedidoValido())).rejects.toThrow(/ilegivel/i)
+  })
+
+  /*
+   * O provedor fora do ar — NR-265. Um 503 com corpo JSON virava "a SEFAZ
+   * recusou", GRAVADO na venda, e ninguem tentava de novo.
+   */
+  it.each([500, 503, 429, 408])('resposta %i lanca e nada e gravado', async (status) => {
+    const focus = focusDeMentira({ foraDoAr: status })
+    const store = new InMemoryInvoiceStore()
+    const e = criarEmissorFocusNfe({
+      ambiente: 'homologacao',
+      credenciais,
+      store,
+      fetch: focus.fetch,
+    })
+    await expect(e.issue(pedidoValido())).rejects.toThrow(String(status))
+    await expect(e.consult({ companyId: 'empresa-1', saleId: 'venda-1' })).rejects.toThrow()
+    expect(await store.findBySale('empresa-1', 'venda-1')).toBeUndefined()
+  })
+
+  /*
+   * A pior das falhas: a nota autorizou, a resposta se perdeu e o job tentou de
+   * novo. A Focus responde "referencia ja utilizada", e gravar isso como recusa
+   * diria ao lojista que a nota nao existe, com ela valendo na SEFAZ.
+   */
+  it('resposta perdida: a segunda tentativa acha a nota que ja saiu', async () => {
+    const e = emissor({ perderRespostaDoEnvio: true })
+    await expect(e.emissor.issue(pedidoValido())).rejects.toThrow(/fetch failed/)
+
+    const r = await e.emissor.issue(pedidoValido())
+    expect(r).toMatchObject({ status: 'authorized', number: 1 })
+    expect(e.focus.chamadas.map((c) => c.method)).toEqual(['POST', 'POST', 'GET'])
+  })
+
+  it('recusa da SEFAZ nao e conferida de novo: a resposta dela ja e o desfecho', async () => {
+    const e = emissor({ rejeitarCom: { status_sefaz: '462', mensagem_sefaz: 'CSC invalido' } })
+    expect((await e.emissor.issue(pedidoValido())).status).toBe('rejected')
+    expect(e.focus.chamadas.map((c) => c.method)).toEqual(['POST'])
+  })
+
+  it('ainda processando lanca, para a fila perguntar de novo, e nao vira recusa', async () => {
+    const e = emissor({ processando: true })
+    await expect(e.emissor.issue(pedidoValido())).rejects.toThrow(/ainda esta processando/)
   })
 
   it('empresa sem emissao habilitada lanca, em vez de rejeitar a nota', async () => {

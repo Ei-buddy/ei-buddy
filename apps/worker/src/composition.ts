@@ -2,6 +2,7 @@ import { ambienteDoAsaas, criarProvedorDeAssinaturaAsaas } from '@na-regua/billi
 import { criarEnvioDeEmail } from '@na-regua/email'
 import {
   createFakeInvoiceIssuer,
+  criarEmissorFalsoComGuarda,
   criarEmissorFocusNfe,
   criarEmissorNfsenFalso,
   criarEmissorNfsenFocus,
@@ -105,7 +106,15 @@ function montarExpurgo(): Pick<ConsumerDeps, 'conversations' | 'listTenantIds'> 
  * nunca saiu documento nenhum.
  */
 function montarEmissor(): ConsumerDeps['invoices'] {
-  if (env.FISCAL_PROVIDER === 'fake') return createFakeInvoiceIssuer()
+  if (env.FISCAL_PROVIDER === 'fake') {
+    /* Com banco, o falso GUARDA a nota: a api e a tela a enxergam, e a emissao
+       funciona de ponta a ponta sem credencial nenhuma — NR-265. */
+    return env.DATABASE_URL === undefined
+      ? createFakeInvoiceIssuer()
+      : criarEmissorFalsoComGuarda(
+          createInvoiceStore(getClient(env.DATABASE_URL), env.FISCAL_AMBIENTE),
+        )
+  }
 
   if (env.DATABASE_URL === undefined || env.SECRETS_KEY === undefined) {
     throw new Error(

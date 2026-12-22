@@ -500,6 +500,12 @@ jobs:
             fake|focusnfe) ;;
             *) echo "::error::FISCAL_PROVIDER deve ser fake ou focusnfe (veio '$FISCAL_PROVIDER')."; exit 1 ;;
           esac
+          # NR-265: o emissor falso guarda as notas dele no banco. Em producao elas
+          # apareceriam como nota de verdade.
+          if [ "$FISCAL_AMBIENTE" = producao ] && [ "$FISCAL_PROVIDER" = fake ]; then
+            echo "::error title=Emissor falso em producao::FISCAL_AMBIENTE=producao com FISCAL_PROVIDER=fake: as notas pareceriam reais sem existir na SEFAZ."
+            exit 1
+          fi
           case "$FOCUS_REVENDA_TOKEN" in *"'"*) echo "::error::O token da Focus contem aspa simples, que o env_file nao aceita literal."; exit 1 ;; esac
           if [ -z "$FOCUS_WEBHOOK_BASE_URL" ] && [ "$AMBIENTE_DO_DEPLOY" = production ]; then
             FOCUS_WEBHOOK_BASE_URL='https://api.eibuddy.com.br'

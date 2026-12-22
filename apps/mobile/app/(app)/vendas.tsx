@@ -22,6 +22,7 @@ import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import CancelarVendaModal from '@/components/CancelarVendaModal'
 import CancelarNotaModal from '@/components/CancelarNotaModal'
 import AvisoDeHomologacao from '@/components/AvisoDeHomologacao'
+import EmitirNfce from '@/components/EmitirNfce'
 import NfseDaVenda from '@/components/NfseDaVenda'
 import DevolverItensModal from '@/components/DevolverItensModal'
 import BotoesExportar from '@/components/BotoesExportar'
@@ -325,6 +326,12 @@ export default function Vendas() {
                       ) : null}
                       <Acao rotulo="Estornar venda" perigo onPress={() => setEstornando(v)} />
                     </View>
+                  ) : null}
+
+                  {/* A nota que nao saiu no PDV, ou que a SEFAZ recusou, e pedida
+                      daqui — NR-265. */}
+                  {v.nota === null && !estornada ? (
+                    <EmitirNfce vendaId={v.id} onEmitida={recarregar} />
                   ) : null}
 
                   {/* Os servicos da venda saem na NFS-e nacional — NR-242. So

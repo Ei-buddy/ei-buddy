@@ -1,7 +1,6 @@
 import {
   type CancelServiceInvoiceRequest,
   cancelServiceInvoiceRequestSchema,
-  ErroDeIntegracao,
   LOCAL_REJECTION_CODES,
   type ServiceInvoiceCancellation,
   type ServiceInvoiceRequest,
@@ -9,7 +8,13 @@ import {
   type ServiceInvoiceResult,
   type SimplesNacionalOption,
 } from '@na-regua/contracts'
-import { type ChamadaFocus, criarChamadaFocus, referenciaFocus } from './focusnfe-http.js'
+import {
+  type ChamadaFocus,
+  criarChamadaFocus,
+  falhaDoProvedor,
+  provedorIndisponivel,
+  referenciaFocus,
+} from './focusnfe-http.js'
 import { type AmbienteFocusNfe, FOCUS_NFE_URLS, reaisDeCentavos } from './focusnfe-issuer.js'
 
 /**
@@ -271,16 +276,6 @@ export function paraResultadoDaNfsen(corpo: RespostaDaNfsen): ServiceInvoiceResu
   }
 }
 
-/** Resposta 5xx e falha do provedor, nao recusa da nota: lanca para o job tentar de novo. */
-function falhaDoProvedor(status: number, operacao: string, corpo: unknown): ErroDeIntegracao {
-  return new ErroDeIntegracao(`Focus NFe respondeu ${status} em ${operacao}.`, {
-    provedor: 'focusnfe',
-    operacao,
-    status,
-    resposta: JSON.stringify(corpo),
-  })
-}
-
 export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfsen {
   const chamar: ChamadaFocus = criarChamadaFocus({
     base: FOCUS_NFE_URLS[opcoes.ambiente],
@@ -301,7 +296,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
     const caminho = `/nfsen/${ref}`
     const { status, corpo } = await chamar(caminho, { method: 'GET', token })
     if (status === 404) return undefined
-    if (status >= 500) throw falhaDoProvedor(status, `GET ${caminho}`, corpo)
+    if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `GET ${caminho}`, corpo)
     return paraResultadoDaNfsen(corpo as RespostaDaNfsen)
   }
 
@@ -340,7 +335,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
         body: corpoDaNfsen(pedido),
       })
 
-      if (status >= 500) throw falhaDoProvedor(status, `POST ${caminho}`, corpo)
+      if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `POST ${caminho}`, corpo)
 
       /* 400 e 422: a pre-validacao da Focus recusou, de forma sincrona. */
       if (status >= 400) {
@@ -385,7 +380,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
           },
         }
       }
-      if (status >= 500) throw falhaDoProvedor(status, `DELETE ${caminho}`, corpo)
+      if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `DELETE ${caminho}`, corpo)
 
       const resposta = corpo as RespostaDaNfsen
       if (resposta.status === 'cancelado') return { status: 'cancelled' }
