@@ -58,6 +58,14 @@ export type AsaasSubscriptionOptions = {
   readonly esperar?: (ms: number) => Promise<void>
 }
 
+/** Sandbox ou producao do Asaas: `ASAAS_AMBIENTE` manda; sem ela, o `NODE_ENV`. */
+export function ambienteDoAsaas(env: {
+  readonly ASAAS_AMBIENTE?: AmbienteAsaas | undefined
+  readonly NODE_ENV: string
+}): AmbienteAsaas {
+  return env.ASAAS_AMBIENTE ?? (env.NODE_ENV === 'production' ? 'producao' : 'sandbox')
+}
+
 const URLS: Record<AmbienteAsaas, string> = {
   sandbox: 'https://api-sandbox.asaas.com/v3',
   producao: 'https://api.asaas.com/v3',

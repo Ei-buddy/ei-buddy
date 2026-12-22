@@ -2,7 +2,7 @@ import type { IssueInvoiceRequest } from '@na-regua/contracts'
 import type { InvoiceQueue } from '@na-regua/core'
 import { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
-import { motivoDoErro } from './motivo-do-erro.js'
+import { motivoDoErro } from '@na-regua/contracts'
 
 /**
  * Produtor da fila de emissao — NR-042, RNF-004.

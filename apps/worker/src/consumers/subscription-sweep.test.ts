@@ -72,16 +72,62 @@ describe('varredura de assinatura', () => {
     expect(r.detalhes).toMatchObject({ empresas: 2, restringidas: 1 })
   })
 
-  it('conta quem precisa ser avisado do fim do teste', async () => {
+  /* Termina em 06/10, e hoje e 04 — dentro da janela de 3 dias. */
+  const ACABANDO = { trialEndsAt: '2026-10-06T23:59:59.999Z' }
+
+  const avisar = (send: (m: { to: string }) => Promise<void>) => ({
+    webUrl: 'https://eibuddy.com.br',
+    email: { send },
+    notices: {
+      jaAvisou: async () => false,
+      registrar: async () => undefined,
+      destinatarios: async (id: string) => ({
+        loja: id,
+        donos: [{ nome: 'Dona', email: `${id}@loja.local` }],
+      }),
+    },
+  })
+
+  it('avisa quem esta com o teste acabando', async () => {
+    const enviados: string[] = []
     const d = deps({
-      tenants: ['e1'],
-      /* Termina em 06/10, e hoje e 04 — dentro da janela de 3 dias. */
-      assinaturas: [assinatura('e1', { trialEndsAt: '2026-10-06T23:59:59.999Z' })],
+      tenants: ['e1', 'e2'],
+      assinaturas: [assinatura('e1', ACABANDO), assinatura('e2', { status: 'active' })],
+    })
+    const r = await consumirVarreduraDeAssinatura({
+      ...d,
+      assinatura: { ...d.assinatura!, avisar: avisar(async (m) => void enviados.push(m.to)) },
     })
 
-    const r = await consumirVarreduraDeAssinatura(d)
+    expect(r.detalhes).toMatchObject({ restringidas: 0, avisadas: 1, avisosComFalha: 0 })
+    expect(enviados).toEqual(['e1@loja.local'])
+  })
 
-    expect(r.detalhes).toMatchObject({ restringidas: 0, aAvisar: 1 })
+  it('e-mail recusado e contado, e nao derruba o job', async () => {
+    const d = deps({ tenants: ['e1'], assinaturas: [assinatura('e1', ACABANDO)] })
+    const r = await consumirVarreduraDeAssinatura({
+      ...d,
+      assinatura: {
+        ...d.assinatura!,
+        avisar: avisar(async () => {
+          throw new Error('535 senha recusada')
+        }),
+      },
+    })
+    expect(r).toMatchObject({ outcome: 'swept', detalhes: { avisadas: 0, avisosComFalha: 1 } })
+  })
+
+  it('uma loja que falha nao para as outras, e o job falha no fim para tentar de novo', async () => {
+    const d = deps({ tenants: ['e1', 'e2', 'e3'], assinaturas: [assinatura('e3')] })
+    const subscriptions = d.assinatura!.subscriptions
+    const original = subscriptions.findByCompany.bind(subscriptions)
+    subscriptions.findByCompany = async (id) => {
+      if (id === 'e1') throw new Error('Asaas fora do ar')
+      return original(id)
+    }
+
+    await expect(consumirVarreduraDeAssinatura(d)).rejects.toThrow(/1 de 3 lojas/u)
+    expect((await original('e3'))?.status).toBe('restricted')
   })
 
   it('sem politica configurada, NAO varre e diz por que', async () => {

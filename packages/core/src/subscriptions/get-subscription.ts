@@ -1,9 +1,19 @@
-import { podeEscrever, type Subscription, type SubscriptionStatus } from '@na-regua/contracts'
+import {
+  podeEscrever,
+  type Subscription,
+  type SubscriptionNotice,
+  type SubscriptionStatus,
+} from '@na-regua/contracts'
 import type { ExecutionContext } from '../context.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
+import { avisoDoDia } from './aviso-do-dia.js'
+import { paraDecidir, type PoliticaDeAssinatura } from './estado.js'
+import { hojeDaLoja } from './hoje.js'
 
 export type GetSubscriptionDeps = {
   readonly subscriptions: SubscriptionRepository
+  /** Os prazos (QST-002). Sem eles nao ha aviso a calcular, so a situacao. */
+  readonly politica?: PoliticaDeAssinatura
 }
 
 /**
@@ -18,6 +28,8 @@ export type SubscriptionView = {
   readonly assinatura: Subscription | null
   readonly status: SubscriptionStatus | null
   readonly podeLancar: boolean
+  /** O que a loja precisa saber hoje: teste acabando, fatura vencendo, bloqueio. */
+  readonly aviso: SubscriptionNotice | null
 }
 
 /**
@@ -34,12 +46,16 @@ export async function getSubscription(
   const assinatura = await deps.subscriptions.findByCompany(ctx.companyId)
 
   if (assinatura === undefined) {
-    return { assinatura: null, status: null, podeLancar: true }
+    return { assinatura: null, status: null, podeLancar: true, aviso: null }
   }
 
   return {
     assinatura,
     status: assinatura.status,
     podeLancar: podeEscrever(assinatura.status),
+    aviso:
+      deps.politica === undefined
+        ? null
+        : avisoDoDia(paraDecidir(assinatura), hojeDaLoja(ctx.now), deps.politica),
   }
 }

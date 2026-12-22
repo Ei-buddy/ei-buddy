@@ -1,5 +1,5 @@
 import type { EmailSender, SupportAlertDirectory, SupportTicketAlert } from '@na-regua/core'
-import { motivoDoErro } from './motivo-do-erro.js'
+import { motivoDoErro } from '@na-regua/contracts'
 
 /**
  * O aviso de chamado novo por e-mail — DEC-029, NR-220.

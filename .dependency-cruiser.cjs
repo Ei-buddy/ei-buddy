@@ -54,7 +54,7 @@ module.exports = {
         'A seta aponta para dentro. Adapter que conhece core nao e substituivel — ' +
         'ele implementa uma porta declarada por core, e so.',
       severity: 'error',
-      from: { path: '^packages/(fiscal|whatsapp|banking|billing|payments)' },
+      from: { path: '^packages/(fiscal|whatsapp|banking|billing|payments|email)' },
       to: { path: '^packages/(core|db|domain)' },
     },
     {

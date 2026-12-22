@@ -1,7 +1,6 @@
-import type { EmailSender } from '@na-regua/core'
+import { motivoDoErro } from '@na-regua/contracts'
 import type { EnvioDeEmail } from './envio-de-email.js'
 import nodemailer from 'nodemailer'
-import { motivoDoErro } from './motivo-do-erro.js'
 
 /**
  * E-mail por SMTP — NR-014.
@@ -63,7 +62,7 @@ export function criarEmailSmtp(config: ConfiguracaoSmtp): EnvioDeEmail {
       : { auth: { user: config.user, pass: config.password ?? '' } }),
   })
 
-  const enviar: EmailSender['send'] = async (mensagem) => {
+  const enviar: EnvioDeEmail['send'] = async (mensagem) => {
     const envio = await transporte.sendMail({
       from: config.from,
       to: mensagem.to,

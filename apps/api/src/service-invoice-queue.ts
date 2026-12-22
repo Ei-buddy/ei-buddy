@@ -2,7 +2,7 @@ import type { ServiceInvoiceRequest } from '@na-regua/contracts'
 import type { ServiceInvoiceQueue } from '@na-regua/core'
 import { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
-import { motivoDoErro } from './motivo-do-erro.js'
+import { motivoDoErro } from '@na-regua/contracts'
 
 /**
  * A fila de envio da NFS-e nacional — NR-241. O worker consome.

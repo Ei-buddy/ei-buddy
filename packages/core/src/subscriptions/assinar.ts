@@ -12,7 +12,8 @@ import type { CouponRepository } from '../ports/coupon-repository.js'
 import type { CompanyRepository } from '../ports/registration-repositories.js'
 import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
-import { avancar, type PoliticaDeAssinatura } from './estado.js'
+import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
+import { hojeDaLoja } from './hoje.js'
 import { previewCoupon } from './preview-coupon.js'
 import { vencimentoDepoisDePagar } from './vencimento.js'
 
@@ -105,7 +106,7 @@ export async function assinar(
   const empresa = await deps.companies.findById(ctx.companyId)
   if (empresa === undefined) throw AppError.notFound('Empresa não encontrada.')
 
-  const hoje = ctx.now.toISOString().slice(0, 10)
+  const hoje = hojeDaLoja(ctx.now)
   const fimDoTeste = atual?.status === 'trial' ? (atual.trialEndsAt?.slice(0, 10) ?? null) : null
   const primeiroVencimento = fimDoTeste !== null && fimDoTeste >= hoje ? fimDoTeste : hoje
 
@@ -204,15 +205,7 @@ export async function situacaoDaFatura(
 
   const atual = await deps.subscriptions.findByCompany(ctx.companyId)
   if (atual === undefined) return fatura.status
-  const transicao = avancar(
-    {
-      status: atual.status,
-      fimDoTeste: atual.trialEndsAt === null ? null : atual.trialEndsAt.slice(0, 10),
-      proximoVencimento: atual.nextDueDate,
-    },
-    { tipo: 'pago' },
-    deps.politica,
-  )
+  const transicao = avancar(paraDecidir(atual), { tipo: 'pago' }, deps.politica)
   if (transicao.mudou) {
     await deps.subscriptions.updateStatus({
       companyId: ctx.companyId,

@@ -105,7 +105,7 @@ Esta tabela é a fonte da verdade. O arquivo de configuração do
 | `packages/db`                                    |   ✅    |    ❌    |     ✅      |  —   |   ❌   |    ❌    |  ❌  |
 | `packages/core`                                  |   ✅    |    ✅    |     ✅      |  ✅  |   —    |    ❌    |  ❌  |
 | `packages/agent`                                 |   ✅    |    ❌    |     ✅      |  ❌  |   ✅   |    ❌    |  ❌  |
-| `packages/fiscal` `whatsapp` `banking` `billing` |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
+| `packages/fiscal` `whatsapp` `banking` `billing` `payments` `email` |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
 | `packages/ui`                                    |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  —   |
 | `apps/api` `apps/worker`                         |   ✅    |    ❌    |     ✅      | ✅ ¹ |   ✅   |   ✅ ¹   |  ❌  |
 | `apps/mobile` `apps/web`                         |   ✅    |    ❌    |     ✅      |  ❌  |  ❌ ²  |    ❌    |  ✅  |

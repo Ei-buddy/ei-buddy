@@ -2,7 +2,7 @@
 
 Adapter de assinatura SaaS — a **nossa** mensalidade.
 
-**Estado:** 🔴 não implementado · ⬜ provedor Asaas decidido ([ADR-0004](../../docs/decisoes/adr/0004-asaas.md)) · `NR-063` na fila da `NR-044`
+**Estado:** 🟢 Asaas ([ADR-0004](../../docs/decisoes/adr/0004-asaas.md)) e falso na mesma suíte de contrato · `NR-063`, `NR-261`, `NR-262`
 
 ## Responsabilidade
 

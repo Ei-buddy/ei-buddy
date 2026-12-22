@@ -1,6 +1,11 @@
 import type { SubscriptionEvent, SubscriptionStatus } from '@na-regua/contracts'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
-import { avancar, type EventoDaAssinatura, type PoliticaDeAssinatura } from './estado.js'
+import {
+  avancar,
+  paraDecidir,
+  type EventoDaAssinatura,
+  type PoliticaDeAssinatura,
+} from './estado.js'
 import { vencimentoDepoisDeAtrasar, vencimentoDepoisDePagar } from './vencimento.js'
 
 export type HandleSubscriptionEventDeps = {
@@ -80,11 +85,7 @@ export async function handleSubscriptionEvent(
   }
 
   const transicao = avancar(
-    {
-      status: assinatura.status,
-      fimDoTeste: assinatura.trialEndsAt === null ? null : assinatura.trialEndsAt.slice(0, 10),
-      proximoVencimento: assinatura.nextDueDate,
-    },
+    paraDecidir(assinatura),
     paraEventoDeDominio(evento.type),
     deps.politica,
   )

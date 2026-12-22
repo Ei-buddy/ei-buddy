@@ -90,6 +90,11 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 >   ([infra/README.md](../../infra/README.md#cobrança-da-mensalidade-asaas)).
 >   Ainda a confirmar na QST-002: quem paga R$ 79 × R$ 89 — o plano não trava
 >   o tipo de nota.
+>   **Correção de 2026-12-22:** aquele fechamento foi cedo demais. A varredura
+>   diária não tinha agendamento (o teste nunca acabaria e ninguém seria
+>   bloqueado) e o RF-111 e o RF-116 só contavam quem avisar, sem avisar. A
+>   NR-261 e a NR-262 fecharam isso; o aviso por WhatsApp do RF-116 segue
+>   dependendo do canal da Meta.
 > - **NR-049** — os tres fluxos rodam na CI: 1 e 2 pela TELA (`e2e/`, job
 >   "E2E navegador"), e o 3 pela api, do link ate o titulo baixado (#256) — o
 >   navegador nao dirige o WhatsApp. O que falta e a etapa 4 do fluxo 1, o Pix

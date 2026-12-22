@@ -135,7 +135,7 @@ pacote só e gerar changelog por módulo.
 ```
 api · worker · mobile · web
 core · domain · contracts · db · agent
-fiscal · whatsapp · banking · billing · payments · money · ui
+fiscal · whatsapp · banking · billing · payments · email · money · ui
 infra · docs · repo
 ```
 

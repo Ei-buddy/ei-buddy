@@ -54,6 +54,7 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
       subscription: view.assinatura,
       status: view.status,
       canWrite: view.podeLancar,
+      notice: view.aviso,
     }
     return reply.code(200).send(corpo)
   })

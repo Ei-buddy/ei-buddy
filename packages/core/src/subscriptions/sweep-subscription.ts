@@ -1,11 +1,20 @@
-import type { SubscriptionStatus } from '@na-regua/contracts'
+import { motivoDoErro, type SubscriptionNotice, type SubscriptionStatus } from '@na-regua/contracts'
 import type { ExecutionContext } from '../context.js'
+import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
-import { avancar, deveAvisarDoFimDoTeste, type PoliticaDeAssinatura } from './estado.js'
+import { avisarLojista, type AvisarLojistaDeps, type DesfechoDoAviso } from './avisar-lojista.js'
+import { avisoDoDia } from './aviso-do-dia.js'
+import { conciliarComProvedor } from './conciliar.js'
+import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
+import { hojeDaLoja } from './hoje.js'
 
 export type SweepSubscriptionDeps = {
   readonly subscriptions: SubscriptionRepository
   readonly politica: PoliticaDeAssinatura
+  /** Ausente sem a conta do Asaas: ai so o relogio decide. */
+  readonly provider?: Pick<SubscriptionProvider, 'openInvoice'>
+  /** Ausente sem envio: o aviso fica so na faixa do painel. */
+  readonly avisar?: AvisarLojistaDeps
 }
 
 export type ResultadoDaVarredura = {
@@ -13,8 +22,12 @@ export type ResultadoDaVarredura = {
   readonly status: SubscriptionStatus | null
   readonly mudou: boolean
   readonly motivo: string
-  /** Hora de avisar que o teste esta acabando — RF-111. */
-  readonly avisarDoFimDoTeste: boolean
+  /** O aviso que vale hoje — o mesmo da faixa do painel. */
+  readonly aviso: SubscriptionNotice | null
+  /** O que aconteceu com o e-mail dele. `null` quando nao havia o que mandar. */
+  readonly envio: DesfechoDoAviso | 'falhou' | null
+  /** Por que o e-mail nao saiu, para o log. */
+  readonly motivoDaFalha: string | null
 }
 
 /**
@@ -41,69 +54,88 @@ export type ResultadoDaVarredura = {
  *
  * ## O relogio, e o cuidado com o dia
  *
- * `hoje` sai de `ctx.now`, em UTC. O prazo do lojista e um DIA de calendario, e
- * entre 21h e meia-noite em Brasilia o UTC ja virou — uma varredura naquele
- * intervalo restringiria a loja um dia antes do combinado. **O agendamento
- * deste job precisa cair entre 03h e 21h de Brasilia**, e e por isso que o
- * relogio entra por parametro em vez de ser lido aqui dentro.
+ * O prazo do lojista e um DIA de calendario, e `hojeDaLoja` responde no fuso
+ * dele: em UTC, uma varredura entre 21h e meia-noite restringiria a loja um
+ * dia antes do combinado.
+ *
+ * ## A ordem importa
+ *
+ * 1. pergunta ao provedor o que a loja deve (quem pagou nao e bloqueado);
+ * 2. o relogio decide o estado;
+ * 3. o aviso sai pelo estado NOVO — no dia do bloqueio, o e-mail diz
+ *    "bloqueada", e nao "vai ser".
+ *
+ * E-mail que falha nao desfaz nem impede nada: o estado ja esta gravado, a
+ * faixa do painel mostra o mesmo aviso, e amanha a varredura tenta de novo.
  */
 export async function sweepSubscription(
   deps: SweepSubscriptionDeps,
   ctx: ExecutionContext,
 ): Promise<ResultadoDaVarredura> {
-  const assinatura = await deps.subscriptions.findByCompany(ctx.companyId)
+  const gravada = await deps.subscriptions.findByCompany(ctx.companyId)
 
-  if (assinatura === undefined) {
+  if (gravada === undefined) {
     return {
       status: null,
       mudou: false,
       motivo: 'Empresa sem assinatura.',
-      avisarDoFimDoTeste: false,
+      aviso: null,
+      envio: null,
+      motivoDaFalha: null,
     }
   }
 
-  const hoje = ctx.now.toISOString().slice(0, 10)
+  const conferida =
+    deps.provider === undefined
+      ? gravada
+      : await conciliarComProvedor({ ...deps, provider: deps.provider }, gravada, ctx.now)
 
-  const transicao = avancar(
-    {
-      status: assinatura.status,
-      fimDoTeste: assinatura.trialEndsAt === null ? null : assinatura.trialEndsAt.slice(0, 10),
-      proximoVencimento: assinatura.nextDueDate,
-    },
-    { tipo: 'tempo_passou', hoje },
-    deps.politica,
-  )
+  const hoje = hojeDaLoja(ctx.now)
+  const transicao = avancar(paraDecidir(conferida), { tipo: 'tempo_passou', hoje }, deps.politica)
+  const restrictedAt = transicao.status === 'restricted' ? ctx.now : null
 
   if (transicao.mudou) {
     await deps.subscriptions.updateStatus({
       companyId: ctx.companyId,
       status: transicao.status,
       /*
-       * A passagem do tempo so leva a `restricted` — nunca a `cancelled`, que
-       * e ato do lojista. Por isso `cancelledAt` vai nulo aqui: a varredura
-       * nao tem por que preservar nem inventar uma data de encerramento.
+       * A passagem do tempo so leva a `overdue` ou `restricted` — nunca a
+       * `cancelled`, que e ato do lojista. Por isso `cancelledAt` vai nulo
+       * aqui: a varredura nao tem por que preservar nem inventar uma data de
+       * encerramento.
        */
-      restrictedAt: transicao.status === 'restricted' ? ctx.now : null,
+      restrictedAt,
       cancelledAt: null,
       updatedAt: ctx.now,
     })
   }
 
+  const assinatura = transicao.mudou
+    ? {
+        ...conferida,
+        status: transicao.status,
+        restrictedAt: restrictedAt === null ? null : restrictedAt.toISOString(),
+      }
+    : conferida
+  const aviso = avisoDoDia(paraDecidir(assinatura), hoje, deps.politica)
+
+  let envio: ResultadoDaVarredura['envio'] = null
+  let motivoDaFalha: string | null = null
+  if (aviso !== null && deps.avisar !== undefined) {
+    try {
+      envio = await avisarLojista(deps.avisar, { assinatura, aviso, agora: ctx.now })
+    } catch (erro) {
+      envio = 'falhou'
+      motivoDaFalha = motivoDoErro(erro)
+    }
+  }
+
   return {
-    status: transicao.status,
-    mudou: transicao.mudou,
+    status: assinatura.status,
+    mudou: assinatura.status !== gravada.status,
     motivo: transicao.motivo,
-    /*
-     * So avisa quem CONTINUA em teste. Depois da transicao para `restricted`
-     * a mensagem e outra — "seu teste acabou", nao "esta acabando" —, e mandar
-     * as duas no mesmo dia e o lojista recebendo um aviso que ja nao vale.
-     */
-    avisarDoFimDoTeste:
-      transicao.status === 'trial' &&
-      deveAvisarDoFimDoTeste(
-        assinatura.trialEndsAt === null ? null : assinatura.trialEndsAt.slice(0, 10),
-        hoje,
-        deps.politica,
-      ),
+    aviso,
+    envio,
+    motivoDaFalha,
   }
 }
