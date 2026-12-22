@@ -14,6 +14,7 @@ import type {
   SubscriptionInvoiceStatus,
   SubscriptionWebhookResult,
 } from '@na-regua/contracts'
+import { motivoDaRecusa } from './asaas-erro.js'
 
 /**
  * Assinatura do SaaS no Asaas — NR-063, ADR-0004.
@@ -124,6 +125,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
         operacao: `GET ${semIds(caminho)}`,
         status,
         resposta: corpo,
+        motivo: motivoDaRecusa(status, corpo),
       })
     }
     return corpo.data as Record<string, unknown>[]
@@ -176,6 +178,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
         operacao: 'trocar plano',
         status,
         resposta: corpo,
+        motivo: motivoDaRecusa(status, corpo),
       })
     }
   }
@@ -259,6 +262,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
           operacao: 'criar assinatura',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
 
@@ -301,6 +305,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
             operacao: 'cancelar assinatura',
             status,
             resposta: corpo,
+            motivo: motivoDaRecusa(status, corpo),
           },
         )
       }
@@ -344,6 +349,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
           operacao: 'cadastrar cliente',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
       return id
@@ -399,6 +405,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
           operacao: 'consultar fatura',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
       /* A fatura tem de ser DESTA assinatura. Sem a conferencia, uma loja
@@ -425,6 +432,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
           operacao: 'consultar assinatura',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
       return textoOuNulo(corpo.externalReference)
@@ -462,6 +470,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
             operacao: 'aplicar cupom',
             status: atualizada.status,
             resposta: atualizada.corpo,
+            motivo: motivoDaRecusa(atualizada.status, atualizada.corpo),
           },
         )
       }

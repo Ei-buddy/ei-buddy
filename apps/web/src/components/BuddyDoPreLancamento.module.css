@@ -124,7 +124,9 @@
   }
 }
 
-@media (min-width: 940px) {
+/* Abaixo disto a sobra da direita e menor que ele, e ele cobria o texto. O
+   mesmo numero esta no componente, que decide de onde ele chega. */
+@media (min-width: 1220px) {
   /*
    * Fora do fluxo: a coluna de texto continua centrada na secao, como estava,
    * e o Buddy ocupa a sobra da direita sem empurrar nada.
@@ -152,6 +154,16 @@
     margin-left: -85px;
   }
 
+  .balao {
+    width: 232px;
+    margin-left: -116px;
+    font-size: 14px;
+  }
+}
+
+/* So com esta largura o balao cabe AO LADO: em 1280 e 1366, que e a maioria dos
+   notebooks, ele tapava o fim do titulo. Ate aqui fica acima da cabeca. */
+@media (min-width: 1480px) {
   /*
    * No desktop ele fala do lado esquerdo, para a sobra da direita continuar
    * sendo so dele. Um pouco mais alto que a linha dos olhos: na altura do
@@ -161,9 +173,7 @@
     bottom: 94%;
     left: auto;
     right: 68%;
-    width: 232px;
     margin-left: 0;
-    font-size: 14px;
     text-align: left;
     transform-origin: 100% 60%;
   }

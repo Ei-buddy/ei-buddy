@@ -6,8 +6,6 @@
  *  | Funcao              | Endpoint esperado              | Disparo          |
  *  |---------------------|--------------------------------|------------------|
  *  | criarVenda          | POST /vendas                   | fim do carrinho  |
- *  | criarCobrancaVenda  | POST /vendas/:id/cobrancas     | etapa pagamento  |
- *  | statusCobrancaVenda | GET  /vendas/:id/cobrancas/:cid| polling          |
  *  | confirmarDinheiro   | POST /vendas/:id/pagamentos    | recebimento manual|
  *  | listarVendas        | GET  /vendas?de=&ate=          | historico        |
  *  | estornarVenda       | POST /vendas/:id/estorno       | estorno          |
@@ -28,10 +26,7 @@ import type { AmbienteFiscal } from '@na-regua/contracts'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { baixarArquivo } from './exportar-api'
 import { pedir } from './http'
-import type { PixCharge, PixChargeStatus } from './auth-api'
 import type { FormaPagamento } from './types'
-
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Data de referencia do app. */
 export const HOJE = '2026-08-24'
@@ -155,35 +150,26 @@ export async function buscarPorEan(ean: string): Promise<ProdutoDoCatalogo | nul
 /* Pagamento                                                                  */
 /* -------------------------------------------------------------------------- */
 
-export const FORMAS: {
-  valor: FormaPagamento
-  rotulo: string
-  /**
-   * Abre cobranca com QR para o cliente pagar — nenhuma forma, por enquanto.
-   *
-   * No balcao o pagamento e REGISTRADO (ADR-0004: o Asaas nao tem captura
-   * presencial). Cartao passa na maquininha; Pix cai na chave do lojista; o
-   * operador confirma quando ve o dinheiro. A cobranca Pix com QR dinamico
-   * do PDV ainda e simulada (`criarCobrancaVenda`), e sem o botao de
-   * demonstracao, que nao existe em producao, uma venda em Pix nunca
-   * fechava. Volta a ser `true` quando a cobranca real existir.
-   */
-  online: boolean
-}[] = [
+/**
+ * As formas do balcao. O pagamento e REGISTRADO, e nao cobrado por aqui
+ * (ADR-0004: o Asaas nao tem captura presencial): cartao passa na maquininha,
+ * Pix cai na chave do lojista, e o operador confirma quando ve o dinheiro.
+ */
+export const FORMAS: { valor: FormaPagamento; rotulo: string }[] = [
   /* A taxa NAO mora aqui desde a DEC-027: cada loja configura a sua
      (`taxas-api.ts`), e o PDV le a mesma tabela que o servidor usa. */
-  { valor: 'dinheiro', rotulo: 'Dinheiro', online: false },
-  { valor: 'pix', rotulo: 'Pix', online: false },
-  { valor: 'debito', rotulo: 'Débito', online: false },
-  { valor: 'credito', rotulo: 'Crédito', online: false },
-  { valor: 'carteira', rotulo: 'Carteira', online: false },
+  { valor: 'dinheiro', rotulo: 'Dinheiro' },
+  { valor: 'pix', rotulo: 'Pix' },
+  { valor: 'debito', rotulo: 'Débito' },
+  { valor: 'credito', rotulo: 'Crédito' },
+  { valor: 'carteira', rotulo: 'Carteira' },
 ]
 
 export type Pagamento = {
   id: string
   forma: FormaPagamento
   valor: number
-  status: 'pendente' | 'confirmado' | 'falhou'
+  status: 'confirmado'
   /** So no credito. Ausente = a vista. */
   parcelas?: number
 }
@@ -207,35 +193,6 @@ export function valorLiquido(pagamentos: Pagamento[], tabela: TabelaDeTaxas): nu
   return pagamentos
     .filter((p) => p.status === 'confirmado')
     .reduce((acc, p) => acc + p.valor - taxaDoPagamento(p, tabela), 0)
-}
-
-/** SUBSTITUIR POR: POST /vendas/:id/cobrancas */
-export async function criarCobrancaVenda(valor: number): Promise<PixCharge> {
-  await delay(800)
-
-  const chargeId = `vch-${Math.random().toString(36).slice(2, 10)}`
-  const payload = [
-    '00020126580014BR.GOV.BCB.PIX0136',
-    chargeId.padEnd(36, '0'),
-    '52040000530398654',
-    valor.toFixed(2).padStart(6, '0'),
-    '5802BR5913EI BUDDY LTDA6008CURITIBA62070503***6304',
-  ].join('')
-
-  return {
-    chargeId,
-    payload,
-    expiresAt: Date.now() + 15 * 60_000,
-    amount: valor,
-    planName: 'Venda',
-  }
-}
-
-/** SUBSTITUIR POR: GET /vendas/:id/cobrancas/:cid */
-export async function statusCobrancaVenda(chargeId: string): Promise<PixChargeStatus> {
-  await delay(400)
-  void chargeId
-  return 'pending'
 }
 
 /* -------------------------------------------------------------------------- */

@@ -56,7 +56,7 @@ export default function BuddyDoPreLancamento() {
   const [estreito, setEstreito] = useState(false)
 
   useEffect(() => {
-    const consulta = window.matchMedia('(max-width: 939px)')
+    const consulta = window.matchMedia('(max-width: 1219px)')
     const ler = () => setEstreito(consulta.matches)
     ler()
     consulta.addEventListener('change', ler)

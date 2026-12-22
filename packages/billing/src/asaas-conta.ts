@@ -1,4 +1,5 @@
 import { ErroDeIntegracao } from '@na-regua/contracts'
+import { descricaoDoErro } from './asaas-erro.js'
 import { URLS_DO_ASAAS, type AmbienteAsaas } from './asaas-subscription-provider.js'
 
 /**
@@ -187,11 +188,4 @@ const NOME_DA_ETAPA: Readonly<Record<string, string>> = {
   bankAccountInfo: 'conta bancaria',
   documentation: 'documentos',
   general: 'aprovacao geral',
-}
-
-/** `errors[0].description`, que e onde o Asaas explica a recusa. */
-function descricaoDoErro(corpo: Record<string, unknown>): string | undefined {
-  const erros = Array.isArray(corpo.errors) ? (corpo.errors as Record<string, unknown>[]) : []
-  const descricao = erros[0]?.description
-  return typeof descricao === 'string' && descricao !== '' ? descricao : undefined
 }

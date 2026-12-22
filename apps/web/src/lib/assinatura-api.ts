@@ -1,3 +1,4 @@
+import { ErroDaCobranca } from './cobranca-pix'
 import { diaLocal, formatDate } from './format'
 
 /**
@@ -375,7 +376,7 @@ export type PreviaDoCupom =
   | { status: 'rejected'; rejection: { code: string; message: string } }
 
 /** Erro com a mensagem que o servidor escreveu para a tela. */
-export class ErroDaAssinatura extends Error {}
+export class ErroDaAssinatura extends ErroDaCobranca {}
 
 async function lerOuFalhar<T>(resposta: Response): Promise<T> {
   const corpo = (await resposta.json().catch(() => null)) as

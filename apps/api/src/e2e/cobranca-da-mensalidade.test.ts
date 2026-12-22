@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { createFakeSubscriptionProvider } from '@na-regua/billing'
-import { signupInputSchema } from '@na-regua/contracts'
+import { ErroDeIntegracao, signupInputSchema } from '@na-regua/contracts'
 import {
   createCompanyRepository,
   createCouponRepository,
@@ -160,6 +160,43 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
       payload: { planCode: 'gratis' },
     })
     expect(r.statusCode).toBe(400)
+  })
+
+  /* RF-113. Vem ANTES de assinar: a recusa nao pode deixar nada pela metade, e
+     o teste seguinte, que assina a mesma loja, e a prova. */
+  it('o provedor recusou: a tela le o motivo; fora do ar, pede para esperar', async () => {
+    const assinar = () =>
+      app.inject({
+        method: 'POST',
+        url: '/assinatura',
+        headers: como(),
+        payload: { planCode: 'completo' },
+      })
+    const falha = vi.spyOn(provedor, 'ensureCustomer')
+
+    falha.mockRejectedValueOnce(
+      new ErroDeIntegracao('O Asaas recusou o cadastro do cliente (HTTP 400).', {
+        provedor: 'asaas',
+        operacao: 'cadastrar cliente',
+        status: 400,
+        motivo: 'O CPF/CNPJ informado é inválido',
+      }),
+    )
+    const recusou = await assinar()
+    expect(recusou.statusCode).toBe(422)
+    expect(recusou.json().error).toEqual({
+      code: 'PROVIDER_REFUSED',
+      message:
+        'O sistema de cobrança recusou: O CPF/CNPJ informado é inválido. Nada foi cobrado. Confira os dados da loja em Empresa e tente de novo.',
+    })
+
+    falha.mockRejectedValueOnce(
+      new ErroDeIntegracao('O Asaas nao respondeu.', { provedor: 'asaas', operacao: 'POST' }),
+    )
+    const caiu = await assinar()
+    expect(caiu.statusCode).toBe(502)
+    expect(caiu.json().error.message).toMatch(/em alguns minutos/)
+    falha.mockRestore()
   })
 
   it('assina, paga o Pix e a loja fica ativa', async () => {

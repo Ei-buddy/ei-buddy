@@ -217,7 +217,7 @@ IDs cancelados não se reaproveitam. RF-146 é elegibilidade de emissão na Focu
 | RF-110 | Iniciar período de teste ao concluir o cadastro da empresa, com prazo e limites explícitos            | US-054 | `billing`   |  M  | ✅  |
 | RF-111 | Avisar o lojista com antecedência do fim do período de teste                                          | US-054 | `billing`   |  M  | ✅  |
 | RF-112 | Ativar assinatura imediatamente após confirmação do pagamento                                         | US-055 | `billing`   |  M  | ✅  |
-| RF-113 | Informar o motivo da recusa de pagamento e permitir nova tentativa sem perda de dados                 | US-055 | `billing`   |  M  | ⬜  |
+| RF-113 | Informar o motivo da recusa de pagamento e permitir nova tentativa sem perda de dados                 | US-055 | `billing`   |  M  | ✅  |
 | RF-114 | Aplicar cupom de desconto exibindo o valor final antes da confirmação                                 | US-056 | `billing`   |  S  | ✅  |
 | RF-115 | Recusar cupom expirado, inválido ou já utilizado, informando o motivo exato                           | US-056 | `billing`   |  S  | ✅  |
 | RF-116 | Notificar inadimplência por WhatsApp e e-mail informando o prazo até o bloqueio                       | US-057 | `billing`   |  M  | 🟨  |
