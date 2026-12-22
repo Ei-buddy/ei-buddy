@@ -15,6 +15,7 @@ import {
   type RequestInvoiceDeps,
 } from '@na-regua/core'
 import type { CadastroDeEmpresasFocus, DadosDaEmpresaFocus, EmpresaNaFocus } from '@na-regua/fiscal'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance, FastifyBaseLogger } from 'fastify'
 import { lerCertificadoA1, validadeConferida } from '../certificado-a1.js'
 import type { DesfechoDoGatilho } from '../gatilho-da-nfse.js'
@@ -260,7 +261,7 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
       const ctx = requireContext(request)
       const { id } = request.params as { id: string }
 
-      const r = await requestInvoice(deps, ctx, { saleId: id })
+      const r = await traced(requestInvoice)(deps, ctx, { saleId: id })
 
       return reply.code(202).send(r)
     },
@@ -291,7 +292,7 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
     async (request, reply) => {
       const ctx = requireContext(request)
 
-      const r = await reconcileContingency(deps, ctx)
+      const r = await traced(reconcileContingency)(deps, ctx)
 
       return reply.code(200).send(r)
     },
@@ -311,7 +312,7 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
       const { id } = request.params as { id: string }
       const input = validate(cancelSaleInvoiceInputSchema, request.body)
 
-      const r = await cancelSaleInvoice(deps, ctx, { saleId: id, reason: input.reason })
+      const r = await traced(cancelSaleInvoice)(deps, ctx, { saleId: id, reason: input.reason })
 
       return reply.code(200).send(r)
     },

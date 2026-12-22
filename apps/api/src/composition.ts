@@ -228,8 +228,13 @@ import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv, sentryEnvironment } from '@na-regua/env'
 import {
   createErrorReporter,
+  createPerformanceMonitor,
   createTeamAlerts,
+  tracedAll,
+  withEmailDelivery,
   type ErrorReporting,
+  type PerformanceMonitor,
+  type PerformanceMonitorConfig,
   type TeamAlerts,
   type TeamAlertsConfig,
 } from '@na-regua/observability/node'
@@ -269,6 +274,21 @@ export function buildTeamAlerts(
     store: getRedis(),
     log,
     ...(channel === undefined ? {} : { channel }),
+  })
+}
+
+/** O tempo de cada rota e de cada provedor, e o traco — NR-407. */
+export function buildPerformanceMonitor(
+  log: PerformanceMonitorConfig['log'],
+): Promise<PerformanceMonitor> {
+  return createPerformanceMonitor({
+    service: 'api',
+    dsn: env.SENTRY_DSN,
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+    store: getRedis(),
+    log,
   })
 }
 
@@ -763,8 +783,18 @@ export function modoDoEmail(): 'smtp' | 'log' {
   return montarEnvioDeEmail().mode
 }
 
+/** O envio de verdade e um provedor externo; o de log nao sai daqui — NR-407. */
+function medirEnvio(envio: EnvioDeEmail): EnvioDeEmail {
+  if (envio.mode === 'log') return envio
+  return {
+    ...envio,
+    send: (mensagem) => withEmailDelivery(() => envio.send(mensagem)),
+    enviarOuFalhar: (mensagem) => withEmailDelivery(() => envio.enviarOuFalhar(mensagem)),
+  }
+}
+
 function montarEnvioDeEmail(): EnvioDeEmail {
-  envioDeEmail ??= criarEnvioDeEmail(env)
+  envioDeEmail ??= medirEnvio(criarEnvioDeEmail(env))
   return envioDeEmail
 }
 
@@ -2028,7 +2058,7 @@ export async function buildAgentDeps(
 ): Promise<AgentComposition | null> {
   if (model === undefined && motivoDoAgenteIndisponivel() !== undefined) return null
 
-  const useCases = buildAgentUseCases()
+  const useCases = tracedAll(buildAgentUseCases())
   /* Presets de fixture so quando o Studio pode subir: em producao sem
      harness eles nao tem uso, e o aviso de "presets ausentes" seria ruido. */
   const studioDirectory =

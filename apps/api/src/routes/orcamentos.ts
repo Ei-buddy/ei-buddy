@@ -13,6 +13,7 @@ import {
   type QuoteDeps,
   updateQuote,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -74,7 +75,7 @@ export function registerOrcamentosRoutes(app: FastifyInstance, deps: OrcamentosD
     async (request, reply) => {
       const ctx = requireContext(request)
       const input = validate(convertQuoteInputSchema, request.body)
-      return reply.code(200).send(await convertQuote(deps, ctx, request.params.id, input))
+      return reply.code(200).send(await traced(convertQuote)(deps, ctx, request.params.id, input))
     },
   )
 }

@@ -10,6 +10,8 @@
     "migrar:identidade": "tsx --env-file-if-exists=../../.env src/bin/migrar-identidade.ts",
     "testar:aviso-de-chamado": "tsx --env-file-if-exists=../../.env src/bin/testar-aviso-de-chamado.ts",
     "conferir:integracoes": "tsx --env-file-if-exists=../../.env src/bin/conferir-integracoes.ts",
+    "tempos-de-resposta": "tsx --env-file-if-exists=../../.env src/bin/tempos-de-resposta.ts",
+    "medir:instrumentacao": "tsx src/bin/medir-instrumentacao.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",

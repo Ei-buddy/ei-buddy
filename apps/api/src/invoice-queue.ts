@@ -1,5 +1,6 @@
 import type { AmbienteFiscal, IssueInvoiceRequest } from '@na-regua/contracts'
 import type { InvoiceQueue } from '@na-regua/core'
+import { queueTrace } from '@na-regua/observability/node'
 import { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -99,6 +100,7 @@ export function createInvoiceQueue(
          * sem desaparecer da vida dele.
          */
         removeOnFail: false,
+        ...queueTrace(),
       })
     },
   }
