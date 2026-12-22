@@ -10,13 +10,15 @@
  * inventado num assistente financeiro e pior que "nao sei".
  *
  * A regra e a do web: se a resposta nao sai de uma consulta real, ela diz que
- * nao sabe e aponta a tela — nunca preenche com exemplo. O agente com modelo
- * de linguagem (DEC-007) ainda nao esta ligado; a frase e reconhecida aqui por
- * palavra-chave, e a assinatura de `enviarMensagem` deixa o backend
- * (POST /assistente/mensagens) entrar sem mexer na tela.
+ * nao sabe e aponta a tela — nunca preenche com exemplo.
  *
- * ACAO SEMPRE CONFIRMA. Consulta responde direto; o que grava (cadastrar,
- * baixar titulo, mandar mensagem ao cliente) nao e feito por aqui: a resposta
+ * Quem responde e o agente (Buddy, ADR-0010), o mesmo do site e do WhatsApp —
+ * NR-281. Sem modelo na instalacao (a api responde 503), a frase e reconhecida
+ * aqui por palavra-chave.
+ *
+ * ACAO SEMPRE CONFIRMA. Consulta responde direto. O que grava, o agente propoe
+ * e espera o "sim" (NR-061): a tela desenha os botoes, e o toque manda a
+ * resposta como mensagem. No caminho por palavra-chave nada grava: a resposta
  * leva para a tela que faz.
  */
 
@@ -74,8 +76,13 @@ export type BlocoResposta =
   | {
       tipo: 'confirmacao'
       pergunta: string
-      /** `abrir_cadastro_cliente` ou uma rota do app (`/clientes`...) para abrir. */
+      /**
+       * `abrir_cadastro_cliente`, uma rota do app (`/clientes`...) para abrir, ou
+       * `responder:<texto>` — o texto vai ao agente como mensagem.
+       */
       acao: string
+      /** O que o "Não" faz. Ausente = so dispensa na tela. */
+      acaoRecusar?: string
     }
 
 export type Mensagem = {
@@ -1098,12 +1105,93 @@ export async function responder(
   )
 }
 
+/* -------------------------------------------------------------------------- */
+/* Agente — NR-281, o par do web                                              */
+/* -------------------------------------------------------------------------- */
+
+/** Prefixo de acao que vira mensagem ao agente — ver `BlocoResposta`. */
+export const ACAO_RESPONDER = 'responder:'
+
+export const RESPOSTA_SIM = 'Sim, pode confirmar.'
+export const RESPOSTA_NAO = 'Não, cancela.'
+
+/** O que `POST /agent/messages` devolve — `AgentReply` em `@na-regua/contracts`. */
+export type RespostaDoAgente = {
+  kind: 'answer' | 'clarify' | 'unknown' | 'confirmation' | 'ignored'
+  text: string
+  confirmationId?: string
+}
+
 /**
- * SUBSTITUIR POR: POST /assistente/mensagens
+ * Como o pedido ao agente terminou.
  *
- * Recebe a pergunta e o contexto corrente e devolve a resposta com o
- * contexto atualizado.
+ * `indisponivel` e so o 503 da api (instalacao sem modelo): ai a tela cai no
+ * caminho por palavra-chave. Qualquer outra falha e mostrada como falha —
+ * responder com outro "cerebro" depois de um erro faria a mesma pergunta ter
+ * duas respostas diferentes conforme o humor da rede.
  */
-export function enviarMensagem(texto: string, contexto: Contexto): Promise<Resposta> {
-  return responder(texto, contexto, FONTES_REAIS, diaLocal(new Date()))
+export type TurnoDoAgente =
+  | { status: 'respondeu'; resposta: RespostaDoAgente }
+  | { status: 'indisponivel' }
+  | { status: 'falhou'; erro: string }
+
+export type EnviarAoAgente = (texto: string) => Promise<TurnoDoAgente>
+
+export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto) => {
+  const r = await chamarApi<RespostaDoAgente>('/agent/messages', {
+    method: 'POST',
+    body: { text: texto },
+  })
+  if (r.ok) return { status: 'respondeu', resposta: r.dados }
+  return r.status === 503 ? { status: 'indisponivel' } : { status: 'falhou', erro: r.message }
+}
+
+/** A resposta do agente no formato da tela. */
+export function respostaDoAgente(r: RespostaDoAgente, contexto: Contexto): Resposta {
+  if (r.kind === 'confirmation') {
+    return {
+      texto: r.text,
+      blocos: [
+        {
+          tipo: 'confirmacao',
+          pergunta: 'Confirma?',
+          acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
+          acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+        },
+      ],
+      contexto,
+      intencao: 'agente:confirmacao',
+    }
+  }
+
+  /* `ignored` so acontece quando a api nao achou quem fala — com sessao, nao
+     devia. Balao vazio seria pior que dizer o que houve. */
+  const texto =
+    r.kind === 'ignored' || r.text.trim() === ''
+      ? 'Não consegui responder agora. Tenta de novo em instantes?'
+      : r.text
+
+  return { texto, blocos: [], contexto, intencao: `agente:${r.kind}` }
+}
+
+/**
+ * Pergunta ao agente; sem modelo na instalacao, responde por palavra-chave.
+ *
+ * O contexto so muda no caminho por palavra-chave: o do agente fica no servidor.
+ */
+export async function enviarMensagem(
+  texto: string,
+  contexto: Contexto,
+  agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
+  fontes: FontesDoAssistente = FONTES_REAIS,
+): Promise<Resposta> {
+  const turno = await agente(texto)
+
+  if (turno.status === 'respondeu') return respostaDoAgente(turno.resposta, contexto)
+
+  if (turno.status === 'falhou') {
+    return { texto: turno.erro, blocos: [], contexto, intencao: 'agente:falha' }
+  }
+
+  return responder(texto, contexto, fontes, diaLocal(new Date()))
 }

@@ -63,6 +63,17 @@
   color: var(--app-muted);
 }
 
+/* No celular, a situacao e o botao descem: ao lado do nome, passavam da tela. */
+@media (max-width: 520px) {
+  .linha {
+    flex-wrap: wrap;
+  }
+
+  .linhaTexto {
+    flex-basis: calc(100% - 40px);
+  }
+}
+
 /* --- Convite de Super Admin --- */
 
 .conviteForm {

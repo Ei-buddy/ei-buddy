@@ -5,11 +5,18 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('./api', () => ({ chamarApi: vi.fn() }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 import {
+  ACAO_RESPONDER,
   CONTEXTO_VAZIO,
+  ENVIAR_AO_AGENTE,
+  enviarMensagem,
+  RESPOSTA_NAO,
+  RESPOSTA_SIM,
   responder,
   resumoDasCompras,
   type FontesDoAssistente,
+  type TurnoDoAgente,
 } from './assistente-api'
+import { chamarApi } from './api'
 
 /**
  * As perguntas prontas respondem com os dados da LOJA.
@@ -416,5 +423,76 @@ describe('resumo das compras do cliente', () => {
     expect(resumoDasCompras(7)).toBe('com 7 compras')
     /* A lista do cliente vem com no maximo 20 vendas. */
     expect(resumoDasCompras(20)).toBe('com 20 compras ou mais')
+  })
+})
+
+/* Os mesmos casos do web — NR-254, NR-281. */
+describe('enviarMensagem — o agente primeiro', () => {
+  const agenteQue = (turno: TurnoDoAgente) => async () => turno
+
+  it('devolve o texto do agente, e nao mexe no contexto', async () => {
+    const r = await enviarMensagem(
+      'quanto vendi hoje?',
+      CONTEXTO_VAZIO,
+      agenteQue({ status: 'respondeu', resposta: { kind: 'answer', text: 'Hoje: R$ 120,00.' } }),
+    )
+    expect(r).toEqual({
+      texto: 'Hoje: R$ 120,00.',
+      blocos: [],
+      contexto: CONTEXTO_VAZIO,
+      intencao: 'agente:answer',
+    })
+  })
+
+  it('a proposta vira sim e nao, que voltam como mensagem', async () => {
+    const r = await enviarMensagem(
+      'lança 50 de luz',
+      CONTEXTO_VAZIO,
+      agenteQue({
+        status: 'respondeu',
+        resposta: { kind: 'confirmation', text: 'Lanço R$ 50,00 de luz?', confirmationId: 'c1' },
+      }),
+    )
+    expect(r.blocos[0]).toMatchObject({
+      tipo: 'confirmacao',
+      acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
+      acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+    })
+  })
+
+  it('falha aparece como falha, e nao vira resposta por palavra-chave', async () => {
+    const r = await enviarMensagem(
+      'quanto vendi hoje?',
+      CONTEXTO_VAZIO,
+      agenteQue({ status: 'falhou', erro: 'Sem conexão com o servidor.' }),
+      fontes({}),
+    )
+    expect([r.texto, r.intencao]).toEqual(['Sem conexão com o servidor.', 'agente:falha'])
+  })
+
+  it('sem modelo na instalacao, responde por palavra-chave', async () => {
+    const r = await enviarMensagem(
+      'asdfgh',
+      CONTEXTO_VAZIO,
+      agenteQue({ status: 'indisponivel' }),
+      fontes({}),
+    )
+    expect(r.intencao).toBe('desconhecida')
+  })
+
+  it('so o 503 da api e "sem modelo"; o resto e falha com a mensagem', async () => {
+    const responde = (status: number) =>
+      vi
+        .mocked(chamarApi)
+        .mockResolvedValueOnce({ ok: false, status, code: 'X', message: 'Deu ruim.', corpo: null })
+
+    responde(503)
+    expect(await ENVIAR_AO_AGENTE('oi')).toEqual({ status: 'indisponivel' })
+    responde(429)
+    expect(await ENVIAR_AO_AGENTE('oi')).toEqual({ status: 'falhou', erro: 'Deu ruim.' })
+    expect(chamarApi).toHaveBeenLastCalledWith('/agent/messages', {
+      method: 'POST',
+      body: { text: 'oi' },
+    })
   })
 })
