@@ -3,6 +3,7 @@ import type { AgentUseCases } from './catalog.js'
 import { InMemoryConfirmations } from './confirmations.js'
 import { InMemoryConversationStore } from './conversations.js'
 import { CONFIRMATION_TTL_MS } from './process-message.js'
+import type { OnToolFailure } from './tools/shared.js'
 import type {
   AgentRuntime,
   BuddyBrain,
@@ -21,7 +22,11 @@ export type CreateRuntimeOptions = {
   readonly conversations?: ConversationStore
 } & (
   | { readonly brain: BuddyBrain }
-  | { readonly model: CreateBuddyBrainOptions['model']; readonly useCases: AgentUseCases }
+  | {
+      readonly model: CreateBuddyBrainOptions['model']
+      readonly useCases: AgentUseCases
+      readonly onToolFailure?: OnToolFailure
+    }
 )
 
 /**
@@ -39,6 +44,7 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
           useCases: opcoes.useCases,
           confirmations,
           ttlMs: confirmationTtlMs,
+          ...(opcoes.onToolFailure === undefined ? {} : { onToolFailure: opcoes.onToolFailure }),
         })
 
   return {
