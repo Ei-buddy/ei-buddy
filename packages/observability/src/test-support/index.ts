@@ -31,11 +31,42 @@ export type SentEvent = {
   }
 }
 
+export type SentSpan = {
+  readonly op: string
+  readonly description: string
+  readonly span_id: string
+  readonly parent_span_id: string
+  readonly start_timestamp: number
+  readonly timestamp: number
+  readonly status: string
+  readonly data: Record<string, string | number>
+}
+
+export type SentTrace = {
+  readonly type: 'transaction'
+  readonly transaction: string
+  readonly start_timestamp: number
+  readonly timestamp: number
+  readonly tags: Record<string, string>
+  readonly contexts: {
+    readonly trace: {
+      readonly trace_id: string
+      readonly span_id: string
+      readonly parent_span_id?: string
+      readonly op: string
+      readonly status: string
+      readonly data: Record<string, string | number>
+    }
+  }
+  readonly spans: readonly SentSpan[]
+}
+
 export type CapturingTransport = {
   readonly transport: NonNullable<NodeOptions['transport']>
   /** Tudo o que sairia, cru. */
   readonly envelopes: readonly string[]
   events(): readonly SentEvent[]
+  traces(): readonly SentTrace[]
 }
 
 export function createCapturingTransport(): CapturingTransport {
@@ -48,6 +79,7 @@ export function createCapturingTransport(): CapturingTransport {
         return { statusCode: 200 }
       }),
     events: () => envelopes.flatMap(eventsInEnvelope),
+    traces: () => envelopes.flatMap(eventsInEnvelope) as unknown as SentTrace[],
   }
 }
 
@@ -69,5 +101,9 @@ export function createBrokenTransport(
     )
 }
 
+export { createFakeProvider } from './fake-provider.ts'
+export type { FakeProvider } from './fake-provider.ts'
+export { createMemoryStore } from './memory-store.ts'
+export type { MemoryStore } from './memory-store.ts'
 export { createFakeDiscord, FAKE_WEBHOOK_TOKEN } from './fake-discord.ts'
 export type { FakeAnswer, FakeDiscord } from './fake-discord.ts'

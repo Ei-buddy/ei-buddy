@@ -14,12 +14,12 @@ import { allowedFrames, stackWithoutMessage } from './stack-frames.ts'
  */
 
 export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-const HTTP_METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/
+export const HTTP_METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/
 /** Rota modelo. Sem `%`, `?` ou tres digitos seguidos: isso ja seria a URL pedida. */
-const ROUTE = /^(?!.*\d{3})\/[\w\-/:*.]{0,150}$/
-const QUEUE = /^[a-z]+(-[a-z]+)*$/
+export const ROUTE = /^(?!.*\d{3})\/[\w\-/:*.]{0,150}$/
+export const QUEUE = /^[a-z]+(-[a-z]+)*$/
 const TOOL = /^[a-z]+(_[a-z]+)*$/
-const SMALL_NUMBER = /^\d{1,3}$/
+export const SMALL_NUMBER = /^\d{1,3}$/
 /**
  * O codigo que o Next da ao erro do servidor. A tela recebe so ele, no lugar da
  * mensagem: e o que junta o erro visto no navegador ao que quebrou no servidor.
@@ -40,11 +40,11 @@ const ALLOWED_TAGS: Readonly<Record<string, RegExp>> = {
   digest: NEXT_DIGEST,
 }
 
-const EVENT_ID = /^[0-9a-f]{32}$/
+export const EVENT_ID = /^[0-9a-f]{32}$/
 export const RELEASE = /^[\w.@+-]{1,80}$/
-const ENVIRONMENT = /^(development|test|dev|staging|production)$/
+export const ENVIRONMENT = /^(development|test|dev|staging|production)$/
 
-function matching(value: unknown, format: RegExp): string | undefined {
+export function matching(value: unknown, format: RegExp): string | undefined {
   return typeof value === 'string' && format.test(value) ? value : undefined
 }
 
