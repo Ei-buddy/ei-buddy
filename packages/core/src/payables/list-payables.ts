@@ -2,6 +2,7 @@ import type { PayableOutput } from '@na-regua/contracts'
 import { type FaixaDeVencimento, faixaDeVencimento } from '@na-regua/domain'
 import type { ExecutionContext } from '../context.js'
 import type { PayableQueries } from '../ports/payable-repository.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type ListPayablesDeps = PayableQueries
 
@@ -60,13 +61,7 @@ export async function listPayables(
     deps.list(ctx.companyId, { status: ['settled'], maisRecentes: QUITADAS_NA_LISTA }),
   ])
 
-  /*
-   * O dia de hoje sai de `ctx.now`, que e UTC. O fuso da empresa ainda nao
-   * existe no contexto — quando existir, e aqui que ele se aplica, e o efeito
-   * e real: as 21h de Brasilia ja e o dia seguinte em UTC, e uma conta que
-   * vence amanha apareceria como vencendo hoje.
-   */
-  const hoje = ctx.now.toISOString().slice(0, 10)
+  const hoje = hojeDaLoja(ctx.now)
 
   const porFaixa = new Map<FaixaDeVencimento, PayableOutput[]>(ORDEM.map((f) => [f, []]))
   for (const conta of abertas) {

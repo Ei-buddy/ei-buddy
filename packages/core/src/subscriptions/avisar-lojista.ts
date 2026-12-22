@@ -1,6 +1,7 @@
 import type { Subscription, SubscriptionNotice } from '@na-regua/contracts'
 import type { SubscriptionNotices } from '../ports/subscription-notices.js'
 import type { EmailSender } from '../ports/password-reset.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type AvisarLojistaDeps = {
   readonly notices: SubscriptionNotices
@@ -63,7 +64,7 @@ export async function avisarLojista(
 
 /** Sobre qual fatura (ou teste) o aviso fala — o que faz o do mes que vem sair. */
 function referenciaDoAviso(a: Subscription, agora: Date): string {
-  return a.nextDueDate ?? a.trialEndsAt?.slice(0, 10) ?? agora.toISOString().slice(0, 10)
+  return a.nextDueDate ?? a.trialEndsAt?.slice(0, 10) ?? hojeDaLoja(agora)
 }
 
 function textoDoAviso(

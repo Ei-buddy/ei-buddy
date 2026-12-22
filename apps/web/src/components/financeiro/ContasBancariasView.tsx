@@ -8,15 +8,13 @@ import {
   listarContasBancarias,
   type ContaBancaria,
 } from '@/lib/contas-bancarias-api'
-import { formatDate, formatMoney } from '@/lib/format'
+import { formatDate, formatMoney, hoje } from '@/lib/format'
 import { centavosDoTexto } from '@/lib/valor'
 import { Card, EmptyState, Field, FormGrid, Input, PageHeader } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import ExtratoContaBancaria from './ExtratoContaBancaria'
 import styles from './financeiro.module.css'
-
-const hoje = () => new Date().toISOString().slice(0, 10)
 
 /**
  * Contas bancarias da loja — RF-073, US-035.

@@ -159,13 +159,16 @@ export async function paraPdf(
 
   pagina.drawText(titulo, { x: MARGEM, y, size: 16, font: fonteNegrito })
   y -= ALTURA_LINHA
-  pagina.drawText(`Gerado em ${geradoEm.toLocaleString('pt-BR')}`, {
-    x: MARGEM,
-    y,
-    size: 9,
-    font: fonte,
-    color: rgb(0.4, 0.4, 0.4),
-  })
+  pagina.drawText(
+    `Gerado em ${geradoEm.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`,
+    {
+      x: MARGEM,
+      y,
+      size: 9,
+      font: fonte,
+      color: rgb(0.4, 0.4, 0.4),
+    },
+  )
   y -= ALTURA_LINHA * 1.5
 
   desenharCabecalhoDaTabela()

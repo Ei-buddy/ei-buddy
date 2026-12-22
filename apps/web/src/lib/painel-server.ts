@@ -118,22 +118,22 @@ export type Painel = {
   readonly totalClientes: number | null
 }
 
-const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'] as const
+const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
 
 const DIAS_LONGOS = [
   'Domingo',
   'Segunda-feira',
-  'Terca-feira',
+  'Terça-feira',
   'Quarta-feira',
   'Quinta-feira',
   'Sexta-feira',
-  'Sabado',
+  'Sábado',
 ] as const
 
 const MESES = [
   'janeiro',
   'fevereiro',
-  'marco',
+  'março',
   'abril',
   'maio',
   'junho',

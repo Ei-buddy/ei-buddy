@@ -229,7 +229,7 @@ function LinhaCompromisso({
           {item.title}
         </Text>
         <Text style={estilos.compromissoApoio}>
-          {mostrarData ? `${formatDate(item.startsAt.slice(0, 10))} · ` : ''}
+          {mostrarData ? `${formatDate(item.startsAt)} · ` : ''}
           {horaLocal(item.startsAt)}
         </Text>
       </View>

@@ -6,6 +6,7 @@ import type { ExecutionContext } from '../context.js'
 import type { SettleDeps } from './settle.js'
 import type { SettlementTransaction } from '../ports/settlement-writers.js'
 import { mexeNoSaldoDoCliente } from './customer-balance.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 /**
  * Estorna uma baixa — RF-060, RF-067.
@@ -77,7 +78,7 @@ export async function estornarNaTransacao(
     amountCents: -baixa.amountCents,
     method: baixa.method,
     bankAccount: baixa.bankAccount,
-    settledOn: ctx.now.toISOString().slice(0, 10),
+    settledOn: hojeDaLoja(ctx.now),
     notes: reason,
     reversesId: baixa.id,
     createdBy: ctx.userId,

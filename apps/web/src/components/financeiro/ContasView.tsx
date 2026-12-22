@@ -540,9 +540,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                     <span>
                       {l.descricao} · {l.classificacao || (pagar ? 'Sem plano de conta' : '—')}
                     </span>
-                    <span className={styles.tituloEmissao}>
-                      Emissão {formatDate(l.emissao.slice(0, 10))}
-                    </span>
+                    <span className={styles.tituloEmissao}>Emissão {formatDate(l.emissao)}</span>
                     {l.ultimaCobranca !== null && !quitado ? (
                       <span className={styles.tituloEmissao}>{l.ultimaCobranca}</span>
                     ) : null}

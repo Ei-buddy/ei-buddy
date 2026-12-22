@@ -32,21 +32,43 @@ export function formatPercent(value: number, digits = 1): string {
   return `${value.toFixed(digits).replace('.', ',')}%`
 }
 
+/** Data pura (ou meia-noite UTC cravada, que e como uma data vem num campo de
+    instante) nao tem fuso a converter; o resto e um momento, e vira hora local. */
+function momento(value: string): Date | null {
+  if (!/T.*(Z|[+-]\d{2}:?\d{2})$/.test(value) || /T00:00:00(\.0+)?Z$/.test(value)) return null
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/**
+ * O dia `AAAA-MM-DD` de um valor da api, para quem esta olhando — NR-276.
+ *
+ * A api manda instantes em UTC. Cortar o texto (`.slice(0, 10)`) da o dia de
+ * Londres: a venda das 21h30 aparecia como do dia seguinte.
+ */
+export function diaDe(value: string): string {
+  const d = momento(value)
+  return d === null ? value.slice(0, 10) : diaLocal(d)
+}
+
 /** Aceita "2026-08-24" ou ISO completo e devolve "24/08/2026". */
 export function formatDate(value: string | null): string {
   if (!value) return '—'
-  const [date] = value.split('T')
+  const date = diaDe(value)
   const [year, month, day] = date.split('-')
   if (!year || !month || !day) return value
   return `${day}/${month}/${year}`
 }
 
-/** Devolve "24/08/2026 14:32" quando houver hora no valor. */
+/** Devolve "24/08/2026 14:32", na hora de quem esta olhando, quando houver hora no valor. */
 export function formatDateTime(value: string): string {
+  const d = momento(value)
+  if (d !== null) {
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${formatDate(value)} ${p(d.getHours())}:${p(d.getMinutes())}`
+  }
   const [date, time] = value.split('T')
-  const formatted = formatDate(date)
-  if (!time) return formatted
-  return `${formatted} ${time.slice(0, 5)}`
+  return time ? `${formatDate(date!)} ${time.slice(0, 5)}` : formatDate(value)
 }
 
 /**

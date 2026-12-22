@@ -21,7 +21,10 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import {
   daysUntil,
   describeDueDate,
+  diaDe,
   diaLocal,
+  formatDate,
+  formatDateTime,
   formaPagamentoLabel,
   formatCentavos,
   hoje,
@@ -202,5 +205,31 @@ describe('formaPagamentoLabel', () => {
     expect(['cash', 'pix', 'debit', 'credit', 'wallet'].map((m) => formaPagamentoLabel[m])).toEqual(
       ['Dinheiro', 'Pix', 'Débito', 'Crédito', 'Fiado'],
     )
+  })
+})
+
+describe('instante da api na hora de quem esta olhando — NR-276', () => {
+  /* 21h30 de 31/12 em Sao Paulo ja e 2027 em Londres: dia, mes e ano errados. */
+  const VENDA = '2027-01-01T00:30:00.000Z'
+
+  it('a venda das 21h30 e de hoje, e das 21h30', () => {
+    expect(formatDateTime(VENDA)).toBe('31/12/2026 21:30')
+    expect(formatDate(VENDA)).toBe('31/12/2026')
+    expect(diaDe(VENDA)).toBe('2026-12-31')
+  })
+
+  it('data pura nao tem fuso: vencimento nao anda para tras', () => {
+    expect(formatDate('2026-12-31')).toBe('31/12/2026')
+    expect(formatDateTime('2026-12-31')).toBe('31/12/2026')
+    expect(diaDe('2026-12-31')).toBe('2026-12-31')
+    /* A mesma data, vinda num campo de instante. */
+    expect(formatDate('2026-12-31T00:00:00.000Z')).toBe('31/12/2026')
+  })
+
+  it('hora sem fuso ja e local, e o que nao se le sai como veio', () => {
+    expect(formatDateTime('2026-08-24T14:32')).toBe('24/08/2026 14:32')
+    expect(formatDate(null)).toBe('—')
+    expect(formatDateTime('')).toBe('—')
+    expect(formatDate('nunca')).toBe('nunca')
   })
 })

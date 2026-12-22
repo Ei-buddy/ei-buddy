@@ -30,6 +30,7 @@ import type {
   SaleProductSnapshot,
   UnitOfWork,
 } from '../ports/sale-writers.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type RegisterSaleDeps = {
   readonly unitOfWork: UnitOfWork
@@ -383,8 +384,8 @@ function avisosDeEstoque(
   return avisos
 }
 
-/** AAAA-MM-DD em UTC — a coluna e `date`, sem hora. */
-const soData = (instante: Date): string => instante.toISOString().slice(0, 10)
+/** O dia da LOJA — a coluna e `date`, sem hora. A venda das 21h30 e de hoje. */
+const soData = (instante: Date): string => hojeDaLoja(instante)
 
 const somarDias = (instante: Date, dias: number): Date => {
   const saida = new Date(instante)
