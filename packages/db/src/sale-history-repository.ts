@@ -1,4 +1,4 @@
-import type { PaymentMethod } from '@na-regua/contracts'
+import type { AmbienteFiscal, PaymentMethod } from '@na-regua/contracts'
 import type { FiltroDoHistorico, SaleHistoryRepository, VendaDoHistorico } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
 import { impostoComNota, liquidoComNota } from './imposto-da-venda.js'
@@ -52,6 +52,7 @@ type LinhaVenda = {
   pagamentos: { method: string; amount_cents: string; installments: number | null }[]
   invoice_number: number | null
   invoice_access_key: string | null
+  invoice_environment: AmbienteFiscal | null
   total_geral?: string
   resumo_contagem?: string
   resumo_bruto?: string
@@ -94,6 +95,8 @@ const paraVenda = (l: LinhaVenda): VendaDoHistorico => ({
   })),
   invoiceNumber: l.invoice_number,
   invoiceAccessKey: l.invoice_access_key,
+  /* So com nota: a rejeitada tem linha e nao tem numero, e nao e nota. */
+  invoiceEnvironment: l.invoice_number === null ? null : l.invoice_environment,
 })
 
 /**
@@ -112,21 +115,27 @@ const conta = (tx: TransactionSql) => tx`s.status NOT IN ('cancelled', 'returned
 const descontoSemDevolucao = (tx: TransactionSql) =>
   tx`(s.discount_cents - COALESCE(ROUND(s.discount_cents * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
 
-const impostoSemDevolucao = (tx: TransactionSql) =>
-  tx`(${impostoComNota(tx)} - COALESCE(ROUND(${impostoComNota(tx)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
+const impostoSemDevolucao = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
+  tx`(${impostoComNota(tx, ambiente)} - COALESCE(ROUND(${impostoComNota(tx, ambiente)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
 
-const liquidoSemDevolucao = (tx: TransactionSql) =>
-  tx`(${liquidoComNota(tx)} - COALESCE(ROUND(${liquidoComNota(tx)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
+const liquidoSemDevolucao = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
+  tx`(${liquidoComNota(tx, ambiente)} - COALESCE(ROUND(${liquidoComNota(tx, ambiente)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
 
-export function createSaleHistoryRepository(sql: Sql, timeZone: string): SaleHistoryRepository {
+export function createSaleHistoryRepository(
+  sql: Sql,
+  timeZone: string,
+  /** A lista mostra, e o imposto conta, so a nota deste ambiente — NR-264. */
+  ambiente: AmbienteFiscal,
+): SaleHistoryRepository {
   /** O SELECT compartilhado pela lista e pela busca de uma venda so. */
   const colunas = (tx: TransactionSql) => tx`
     s.id, s.number, s.created_at, s.customer_id, c.name AS customer_name, s.status,
-    s.gross_amount_cents, s.discount_cents, ${liquidoComNota(tx)} AS net_amount_cents,
-    ${impostoComNota(tx)} AS tax_amount_cents, s.card_fee_amount_cents,
+    s.gross_amount_cents, s.discount_cents, ${liquidoComNota(tx, ambiente)} AS net_amount_cents,
+    ${impostoComNota(tx, ambiente)} AS tax_amount_cents, s.card_fee_amount_cents,
     s.returned_amount_cents, s.change_cents,
     i.itens, p.pagamentos,
-    nf.number AS invoice_number, nf.access_key AS invoice_access_key
+    nf.number AS invoice_number, nf.access_key AS invoice_access_key,
+    nf.environment AS invoice_environment
   `
 
   /*
@@ -162,7 +171,8 @@ export function createSaleHistoryRepository(sql: Sql, timeZone: string): SaleHis
              ) AS pagamentos
       FROM payments pg WHERE pg.sale_id = s.id
     ) p ON true
-    LEFT JOIN invoices nf ON nf.sale_id = s.id AND nf.status <> 'cancelled'
+    LEFT JOIN invoices nf
+      ON nf.sale_id = s.id AND nf.status <> 'cancelled' AND nf.environment = ${ambiente}
   `
 
   return {
@@ -189,13 +199,13 @@ export function createSaleHistoryRepository(sql: Sql, timeZone: string): SaleHis
                    AS resumo_contagem,
                  COALESCE(SUM(s.gross_amount_cents - s.returned_amount_cents)
                    FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_bruto,
-                 COALESCE(SUM(${liquidoSemDevolucao(tx)})
+                 COALESCE(SUM(${liquidoSemDevolucao(tx, ambiente)})
                    FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_liquido,
                  COALESCE(SUM(s.card_fee_amount_cents)
                    FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_tarifa,
                  COALESCE(SUM(${descontoSemDevolucao(tx)})
                    FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_desconto,
-                 COALESCE(SUM(${impostoSemDevolucao(tx)})
+                 COALESCE(SUM(${impostoSemDevolucao(tx, ambiente)})
                    FILTER (WHERE ${conta(tx)}) OVER (), 0) AS resumo_imposto
           FROM sales s
           ${filhos(tx)}

@@ -1,5 +1,6 @@
 'use client'
 
+import { rotuloDaNota } from '@/lib/ambiente-fiscal'
 import { useState } from 'react'
 import {
   cancelarNota,
@@ -14,6 +15,7 @@ import { Badge, Card, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import ConfirmarDialog from '@/components/app/ConfirmarDialog'
+import AvisoDeHomologacao from './AvisoDeHomologacao'
 import NfseDaVenda from './NfseDaVenda'
 import styles from './vendas.module.css'
 
@@ -277,7 +279,9 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
             <div className={styles.notaDetalhe}>
               {/* A NFC-e e da mercadoria; os servicos saem na NFS-e, logo
                   abaixo (NR-242). */}
-              <Badge tone="info">NFC-e</Badge>
+              <Badge tone={venda.notaAmbiente === 'homologacao' ? 'warning' : 'info'}>
+                {rotuloDaNota('NFC-e', venda.notaAmbiente)}
+              </Badge>
               <strong>Número {notaNumero}</strong>
               {venda.notaChave !== null ? (
                 <span className={styles.notaChave}>{venda.notaChave}</span>
@@ -290,6 +294,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
                   Cancelar nota
                 </Button>
               ) : null}
+              <AvisoDeHomologacao ambiente={venda.notaAmbiente} />
             </div>
           ) : venda.notaNumero !== null ? (
             <p className={styles.semNota}>Nota cancelada.</p>

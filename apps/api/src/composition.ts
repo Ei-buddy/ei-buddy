@@ -357,16 +357,16 @@ export function buildSaleDeps(): SaleRouteDeps {
     unitOfWork: createSaleUnitOfWork(sql),
     /* Cancelamento tem escopo transacional proprio — ver
        ports/sale-cancellation.ts, em core. */
-    uow: createSaleCancellationUnitOfWork(sql),
+    uow: createSaleCancellationUnitOfWork(sql, env.FISCAL_AMBIENTE),
     /* Devolucao parcial — RF-044. Mesma transacao por empresa, porta propria. */
-    returns: createSaleReturnUnitOfWork(sql),
+    returns: createSaleReturnUnitOfWork(sql, env.FISCAL_AMBIENTE),
     /* Taxas de recebimento da loja (DEC-027, NR-223): a tabela gravada pela
        loja; sem ela, a padrao de `core` — a mesma de antes. */
     settings: comTaxasDaLoja(createDefaultSaleSettings(), createPaymentFeeSettingsRepository(sql)),
     /* O fuso vem da `TZ` pelo mesmo motivo dos relatorios: "vendas de 15 de
        marco" e uma pergunta com fuso embutido, e a venda das 21h30 em Sao
        Paulo e 16 de marco em UTC. */
-    history: createSaleHistoryRepository(sql, env.TZ),
+    history: createSaleHistoryRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
   }
 }
 
@@ -393,7 +393,7 @@ export function buildAuthDeps(): AuthRouteDeps {
     provider: identidade,
     registrar: identidade,
     companies: createCompanyRepository(sql),
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     users: createUserDirectory(sql),
     /*
      * Sessao e desaceleracao no POSTGRES — NR-083.
@@ -606,7 +606,7 @@ export function buildCadastroDeps(): CadastroDeps {
     /* NCM que nao existe na tabela oficial e recusado no cadastro. */
     ncmLookup: createBrasilApiNcmLookup(),
     /* O onboarding semeia o plano de contas padrao — RF-081, NR-077. */
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     /*
      * A importacao de planilha grava o saldo inicial, e saldo so muda por
      * MOVIMENTO (RF-124). Por isso o cadastro precisa do estoque: sem ele, o
@@ -879,7 +879,7 @@ export function buildConciliacaoDeps(): ConciliacaoDeps {
  */
 export function buildRelatoriosDeps(): RelatoriosDeps {
   const sql = getClient(env.DATABASE_URL)
-  return { reports: createReportRepository(sql, env.TZ) }
+  return { reports: createReportRepository(sql, env.TZ, env.FISCAL_AMBIENTE) }
 }
 
 /** Leitura da trilha de auditoria — US-061. Sob RLS, pela conexao comum. */
@@ -1108,7 +1108,7 @@ export function buildPrivacidadeDeps(): PrivacidadeDeps {
 export function buildContabilidadeDeps(): ContabilidadeDeps {
   const sql = getClient(env.DATABASE_URL)
   return {
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     /* Mesma pendencia das outras: `db` nao expoe repositorio de auditoria. */
     audit: createAuditTrail(sql),
   }
@@ -1253,6 +1253,7 @@ export function buildFiscalDeps(): CredenciaisFiscaisDeps {
   const fiscalCredentials = createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE })
   const baseUrl = env.FOCUS_WEBHOOK_BASE_URL
   return {
+    ambiente: env.FISCAL_AMBIENTE,
     fiscalCredentials,
     /* Sem o token da revenda, nada vai para a Focus — e a tela diz isso. */
     ...(env.FOCUS_REVENDA_TOKEN === undefined
@@ -1305,11 +1306,12 @@ export function buildFocusWebhookDeps(): FocusWebhookDeps | undefined {
  */
 export function buildEmissaoDeps(): EmissaoDeps {
   const sql = getClient(env.DATABASE_URL)
-  const store = createInvoiceStore(sql)
+  const store = createInvoiceStore(sql, env.FISCAL_AMBIENTE)
 
   return {
+    ambiente: env.FISCAL_AMBIENTE,
     sales: createSaleFiscalReader(sql),
-    queue: createInvoiceQueue(getRedis()),
+    queue: createInvoiceQueue(getRedis(), env.FISCAL_AMBIENTE),
     store,
     /*
      * A reconciliacao usa o emissor REAL quando ha chave e credenciais, e o
@@ -1359,11 +1361,55 @@ function montarEmissorDaApi(
 export function buildNfseDeps(): NfseDeps {
   const sql = getClient(env.DATABASE_URL)
   return {
-    nfse: createServiceInvoiceRepository(sql),
+    nfse: createServiceInvoiceRepository(sql, env.FISCAL_AMBIENTE),
     queue: createServiceInvoiceQueue(getRedis()),
     cities: createBrasilApiIbgeLookup(),
     issuer: montarEmissorNfsenDaApi(sql),
     audit: createAuditTrail(sql),
+    ...montarGatilhoDaNfse(sql),
+  }
+}
+
+/**
+ * O gatilho da NFS-e garantido a cada PEDIDO de nota — NR-264.
+ *
+ * Salvar Empresa ja o cadastra (NR-245), mas so no ambiente daquele momento.
+ * Depois da virada para producao, nenhuma loja teria gatilho la ate salvar
+ * Empresa de novo, e ninguem saberia que precisa. Pedir a nota e o momento em
+ * que ele passa a fazer falta — e, com o gatilho ja cadastrado, isto e uma
+ * leitura no banco e mais nada.
+ *
+ * Vazio quando a api nao fala com a Focus ou nao tem endereco publico: a nota
+ * segue pela consulta do worker, como sempre.
+ */
+function montarGatilhoDaNfse(sql: ReturnType<typeof getClient>): Pick<NfseDeps, 'garantirGatilho'> {
+  const baseUrl = env.FOCUS_WEBHOOK_BASE_URL
+  if (env.SECRETS_KEY === undefined || env.FISCAL_PROVIDER === 'fake' || baseUrl === undefined) {
+    return {}
+  }
+
+  const chave = lerChaveDeSegredo(env.SECRETS_KEY)
+  const credenciais = createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE })
+  const gatilhos = criarGatilhosFocus({ ambiente: env.FISCAL_AMBIENTE })
+  /* Dois pedidos seguidos da mesma loja nao criam dois gatilhos na Focus. */
+  const emAndamento = new Set<string>()
+
+  return {
+    garantirGatilho: async (companyId) => {
+      if (emAndamento.has(companyId)) return
+      emAndamento.add(companyId)
+      try {
+        const cnpj = await credenciais.cnpjDe(companyId)
+        if (cnpj === undefined) return
+        await garantirGatilhoNfsen(
+          { credenciais, gatilhos, baseUrl, chave },
+          /* Quem esta pedindo NFS-e emite NFS-e. */
+          { companyId, cnpj, emiteNfse: true },
+        )
+      } finally {
+        emAndamento.delete(companyId)
+      }
+    },
   }
 }
 
@@ -1402,7 +1448,7 @@ export function buildContasDeps(): ContasDeps {
     queries: createPayableQueries(sql),
     receivables: createReceivableRepository(sql),
     receivablesUow: createManualReceivableUnitOfWork(sql),
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     settlementTotals: createSettlementTotals(sql, env.TZ),
     timeZone: env.TZ,
     ids: { next: () => randomUUID() },

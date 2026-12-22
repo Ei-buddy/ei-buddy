@@ -1,3 +1,4 @@
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import { chamarApi } from './api'
 
 /**
@@ -275,6 +276,8 @@ export const UFS = [
 /* -------------------------------------------------------------------------- */
 
 export type SituacaoFiscal = {
+  /** Onde o servidor emite hoje — NR-264. `null` se ele ainda nao diz. */
+  ambiente: AmbienteFiscal | null
   temCertificado: boolean
   validoAte: string | null
   temCscProducao: boolean
@@ -284,6 +287,7 @@ export type SituacaoFiscal = {
 }
 
 type SituacaoDaApi = {
+  environment?: AmbienteFiscal
   hasCertificate: boolean
   certificateExpiresAt: string | null
   hasCscProduction?: boolean
@@ -292,6 +296,7 @@ type SituacaoDaApi = {
 }
 
 const paraSituacao = (d: SituacaoDaApi): SituacaoFiscal => ({
+  ambiente: d.environment ?? null,
   temCertificado: d.hasCertificate,
   validoAte: d.certificateExpiresAt,
   temCscProducao: d.hasCscProduction ?? false,

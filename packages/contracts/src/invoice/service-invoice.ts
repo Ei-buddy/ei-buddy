@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { dateSchema, dateTimeSchema, idSchema, moneyCentsSchema } from '../common/primitives.js'
+import { ambienteFiscalSchema } from '../fiscal/ambiente.js'
 import {
   invoiceRejectionSchema,
   issRatePercentSchema,
@@ -200,6 +201,8 @@ export type ServiceInvoiceCancellation = z.infer<typeof serviceInvoiceCancellati
  * numero, e rejeitada nao tem PDF.
  */
 export const saleServiceInvoiceOutputSchema = z.object({
+  /** Onde a nota saiu — NR-264. `homologacao` nao tem valor fiscal. */
+  environment: ambienteFiscalSchema,
   status: z.enum(['processing', 'authorized', 'rejected', 'cancelled']),
   amountCents: z.number().int(),
   discountCents: z.number().int(),

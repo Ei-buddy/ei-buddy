@@ -1,5 +1,6 @@
 'use client'
 
+import { rotuloDaNota } from '@/lib/ambiente-fiscal'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   cancelarNfse,
@@ -14,6 +15,7 @@ import { Badge } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Spinner } from '@/components/auth/Fields'
 import ConfirmarDialog from '@/components/app/ConfirmarDialog'
+import AvisoDeHomologacao from './AvisoDeHomologacao'
 import styles from './vendas.module.css'
 
 /**
@@ -35,10 +37,13 @@ const CONSULTAS_NA_TELA = 15
 export default function NfseDaVenda({
   vendaId,
   podeCancelar = true,
+  avisarHomologacao = true,
 }: {
   vendaId: string
   /** Venda estornada nao cancela nota pela tela: o estorno ja exigiu isso. */
   podeCancelar?: boolean
+  /** A etapa fiscal do PDV ja avisa, uma vez, para as duas notas — NR-264. */
+  avisarHomologacao?: boolean
 }) {
   const [nfse, setNfse] = useState<Nfse | null | undefined>(undefined)
   const [certificado, setCertificado] = useState<SituacaoCertificado | null>(null)
@@ -157,7 +162,7 @@ export default function NfseDaVenda({
         </div>
       ) : nfse.status === 'processing' ? (
         <div className={styles.notaDetalhe}>
-          <Badge tone="info">NFS-e</Badge>
+          <Badge tone="info">{rotuloDaNota('NFS-e', nfse.environment)}</Badge>
           {acompanhando ? <Spinner size={15} /> : null}
           <span className={styles.semNota}>
             Processando no Ambiente Nacional · {formatCentavos(nfse.amountCents)}
@@ -170,7 +175,9 @@ export default function NfseDaVenda({
         </div>
       ) : nfse.status === 'authorized' ? (
         <div className={styles.notaDetalhe}>
-          <Badge tone="success">NFS-e</Badge>
+          <Badge tone={nfse.environment === 'homologacao' ? 'warning' : 'success'}>
+            {rotuloDaNota('NFS-e', nfse.environment)}
+          </Badge>
           <strong>Número {nfse.number}</strong>
           {nfse.accessKey !== null ? (
             <span className={styles.notaChave}>{nfse.accessKey}</span>
@@ -214,6 +221,10 @@ export default function NfseDaVenda({
       ) : (
         <p className={styles.semNota}>NFS-e {nfse.number ?? ''} cancelada.</p>
       )}
+
+      {avisarHomologacao && nfse?.status === 'authorized' ? (
+        <AvisoDeHomologacao ambiente={nfse.environment} />
+      ) : null}
 
       {erro !== null ? (
         <p className={styles.erro} role="alert">

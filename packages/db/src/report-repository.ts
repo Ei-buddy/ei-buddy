@@ -1,4 +1,4 @@
-import type { CustomerRank, ProductRank } from '@na-regua/contracts'
+import type { AmbienteFiscal, CustomerRank, ProductRank } from '@na-regua/contracts'
 import type { MesFaturado, Ranking, ReportRepository } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
 import { liquidoComNota } from './imposto-da-venda.js'
@@ -41,8 +41,8 @@ import { withTenant } from './tenant.js'
  * parametro). Bruto zero nao divide: devolve o liquido inteiro. O imposto so
  * entra com nota emitida — ver `imposto-da-venda.ts`.
  */
-const liquidoSemDevolucao = (tx: TransactionSql) =>
-  tx`(${liquidoComNota(tx)} - COALESCE(ROUND(${liquidoComNota(tx)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
+const liquidoSemDevolucao = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
+  tx`(${liquidoComNota(tx, ambiente)} - COALESCE(ROUND(${liquidoComNota(tx, ambiente)} * s.returned_amount_cents::numeric / NULLIF(s.gross_amount_cents, 0)), 0))`
 
 /** bigint volta como texto no driver; `count` tambem. */
 const numero = (v: unknown): number => Number(v)
@@ -85,7 +85,12 @@ function semRanking(id: string | null): boolean {
   return id === null
 }
 
-export function createReportRepository(sql: Sql, timeZone: string): ReportRepository {
+export function createReportRepository(
+  sql: Sql,
+  timeZone: string,
+  /** So a nota deste ambiente gera imposto — NR-264. */
+  ambiente: AmbienteFiscal,
+): ReportRepository {
   return {
     revenueByMonth: async (companyId, from, to): Promise<readonly MesFaturado[]> => {
       const linhas = await withTenant(
@@ -95,7 +100,7 @@ export function createReportRepository(sql: Sql, timeZone: string): ReportReposi
           SELECT to_char(s.created_at AT TIME ZONE ${timeZone}, 'YYYY-MM') AS month,
                  SUM(s.gross_amount_cents - s.returned_amount_cents) AS gross_cents,
                  SUM(s.discount_cents)     AS discounts_cents,
-                 SUM(${liquidoSemDevolucao(tx)}) AS net_cents,
+                 SUM(${liquidoSemDevolucao(tx, ambiente)}) AS net_cents,
                  COUNT(*)                  AS sales_count
           FROM sales s
           WHERE s.status NOT IN ('cancelled', 'returned')
@@ -121,7 +126,7 @@ export function createReportRepository(sql: Sql, timeZone: string): ReportReposi
         companyId,
         (tx) => tx<LinhaDeCliente[]>`
           WITH vendas AS (
-            SELECT s.customer_id, ${liquidoSemDevolucao(tx)} AS net_amount_cents, s.created_at
+            SELECT s.customer_id, ${liquidoSemDevolucao(tx, ambiente)} AS net_amount_cents, s.created_at
             FROM sales s
             WHERE s.status NOT IN ('cancelled', 'returned')
               AND s.created_at >= (${from}::date)::timestamp AT TIME ZONE ${timeZone}

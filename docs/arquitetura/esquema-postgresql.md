@@ -373,26 +373,27 @@ não há `billing_type` de vendor.
 Espelho da nota no provedor fiscal. Linha **só** quando há emissão. `kind` só `nfce` \| `nfse`. Sem
 colunas de NF-e modelo 55.
 
-| Coluna                 | Tipo                   | Notas                                                                      |
-| ---------------------- | ---------------------- | -------------------------------------------------------------------------- |
-| `id`                   | `uuid` PK              |                                                                            |
-| `company_id`           | `uuid NOT NULL`        | → `companies`                                                              |
-| `sale_id`              | `uuid NOT NULL`        | → `sales`                                                                  |
-| `kind`                 | `text NOT NULL`        | `nfce` \| `nfse`                                                           |
-| `status`               | `text NOT NULL`        | `processing` \| `authorized` \| `rejected` \| `contingency` \| `cancelled` |
-| `provider_ref`         | `text NOT NULL`        | `UNIQUE (company_id, provider_ref)`                                        |
-| `provider_status_code` | `text`                 |                                                                            |
-| `provider_message`     | `text`                 |                                                                            |
-| `provider_payload`     | `jsonb`                |                                                                            |
-| `number`               | `text`                 | NFS-e; NFC-e também pode preencher                                         |
-| `xml_path`             | `text`                 | object storage                                                             |
-| `danfe_url`            | `text`                 |                                                                            |
-| `access_key`           | `text`                 | NFC-e                                                                      |
-| `series`               | `text`                 | NFC-e                                                                      |
-| `qr_code`              | `text`                 | NFC-e                                                                      |
-| `deleted_at`           | `timestamptz`          | nulo = vigente                                                             |
-| `created_at`           | `timestamptz NOT NULL` |                                                                            |
-| `updated_at`           | `timestamptz NOT NULL` |                                                                            |
+| Coluna                 | Tipo                   | Notas                                                                             |
+| ---------------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `id`                   | `uuid` PK              |                                                                                   |
+| `company_id`           | `uuid NOT NULL`        | → `companies`                                                                     |
+| `sale_id`              | `uuid NOT NULL`        | → `sales`                                                                         |
+| `environment`          | `text NOT NULL`        | `homologacao` \| `producao` (NR-264). `UNIQUE (company_id, sale_id, environment)` |
+| `kind`                 | `text NOT NULL`        | `nfce` \| `nfse`                                                                  |
+| `status`               | `text NOT NULL`        | `processing` \| `authorized` \| `rejected` \| `contingency` \| `cancelled`        |
+| `provider_ref`         | `text NOT NULL`        | `UNIQUE (company_id, provider_ref)`                                               |
+| `provider_status_code` | `text`                 |                                                                                   |
+| `provider_message`     | `text`                 |                                                                                   |
+| `provider_payload`     | `jsonb`                |                                                                                   |
+| `number`               | `text`                 | NFS-e; NFC-e também pode preencher                                                |
+| `xml_path`             | `text`                 | object storage                                                                    |
+| `danfe_url`            | `text`                 |                                                                                   |
+| `access_key`           | `text`                 | NFC-e                                                                             |
+| `series`               | `text`                 | NFC-e                                                                             |
+| `qr_code`              | `text`                 | NFC-e                                                                             |
+| `deleted_at`           | `timestamptz`          | nulo = vigente                                                                    |
+| `created_at`           | `timestamptz NOT NULL` |                                                                                   |
+| `updated_at`           | `timestamptz NOT NULL` |                                                                                   |
 
 Índice: `(company_id, sale_id)`.
 

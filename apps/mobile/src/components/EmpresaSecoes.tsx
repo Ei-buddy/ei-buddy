@@ -1,3 +1,4 @@
+import { avisoDoAmbienteFiscal } from '@na-regua/contracts'
 import { getDocumentAsync } from 'expo-document-picker'
 import { File } from 'expo-file-system'
 import { useEffect, useState } from 'react'
@@ -176,6 +177,10 @@ export function EmissaoNfce() {
   }, [])
 
   const focus = situacao?.focus
+  const avisoDoAmbiente =
+    situacao === null || situacao.ambiente === null
+      ? null
+      : avisoDoAmbienteFiscal(situacao.ambiente, situacao.temCscProducao)
   const etiqueta =
     situacao === null ? null : !focus?.disponivel ? (
       <Etiqueta tom="neutro">Em breve</Etiqueta>
@@ -215,6 +220,12 @@ export function EmissaoNfce() {
           <Text style={estilos.texto}>
             Para cadastrar, envie o certificado digital e o CSC. O endereço completo da empresa
             também é necessário.
+          </Text>
+        )}
+        {/* Onde a nota sai hoje, e o que falta para ela valer — NR-264. */}
+        {avisoDoAmbiente === null ? null : (
+          <Text style={avisoDoAmbiente.atencao ? estilos.aviso : estilos.texto}>
+            {avisoDoAmbiente.texto}
           </Text>
         )}
         <FormularioCsc
@@ -449,6 +460,7 @@ export function MeusDados() {
 const estilos = criarEstilos(() => ({
   bloco: { gap: espaco.md },
   texto: { fontSize: fonte.micro, lineHeight: 19, color: cores.textoFraco },
+  aviso: { fontSize: fonte.pequeno, color: cores.atencao },
   erro: { fontSize: fonte.pequeno, color: cores.erro },
   ok: { fontSize: fonte.pequeno, color: cores.sucesso },
   rotuloCsc: { fontSize: fonte.pequeno, fontWeight: peso.forte, color: cores.texto },

@@ -1,3 +1,4 @@
+import { rotuloDaNota } from '@na-regua/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, Text, View } from 'react-native'
 import {
@@ -10,6 +11,7 @@ import {
   type SituacaoCertificado,
 } from '@/lib/vendas-api'
 import { formatMoney } from '@/lib/format'
+import AvisoDeHomologacao from '@/components/AvisoDeHomologacao'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso } from '@/theme/tokens'
@@ -33,9 +35,12 @@ function abrir(url: string) {
 export default function NfseDaVenda({
   vendaId,
   podeCancelar = true,
+  avisarHomologacao = true,
 }: {
   vendaId: string
   podeCancelar?: boolean
+  /** A etapa fiscal do PDV ja avisa, uma vez, para as duas notas — NR-264. */
+  avisarHomologacao?: boolean
 }) {
   const [nfse, setNfse] = useState<Nfse | null | undefined>(undefined)
   const [certificado, setCertificado] = useState<SituacaoCertificado | null>(null)
@@ -128,6 +133,9 @@ export default function NfseDaVenda({
   return (
     <View style={estilos.bloco}>
       <Text style={estilos.titulo}>NFS-e — serviços</Text>
+      {avisarHomologacao && nfse?.status === 'authorized' ? (
+        <AvisoDeHomologacao ambiente={nfse.environment} />
+      ) : null}
 
       {nfse === null || nfse === undefined ? (
         <>
@@ -160,7 +168,9 @@ export default function NfseDaVenda({
         </>
       ) : nfse.status === 'authorized' ? (
         <>
-          <Text style={estilos.ok}>NFS-e {nfse.number} emitida</Text>
+          <Text style={estilos.ok}>
+            {rotuloDaNota('NFS-e', nfse.environment)} {nfse.number} emitida
+          </Text>
           {nfse.accessKey !== null ? <Text style={estilos.apoio}>{nfse.accessKey}</Text> : null}
           {nfse.danfseUrl !== null ? (
             <Botao variante="secundario" onPress={() => abrir(nfse.danfseUrl!)} largura>

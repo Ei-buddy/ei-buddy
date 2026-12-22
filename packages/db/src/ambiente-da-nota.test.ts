@@ -1,0 +1,257 @@
+import { randomUUID } from 'node:crypto'
+import type { AmbienteFiscal } from '@na-regua/contracts'
+import postgres, { type Sql } from 'postgres'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createChartOfAccountsRepository } from './chart-of-accounts-repository.js'
+import { migrate } from './migrate.js'
+import { createReportRepository } from './report-repository.js'
+import {
+  createSaleCancellationUnitOfWork,
+  createSaleReturnUnitOfWork,
+} from './sale-cancellation.js'
+import { createSaleHistoryRepository } from './sale-history-repository.js'
+import { cnpjDeTeste, conectarComoAplicacao, type ConexaoDeAplicacao } from './test-support.js'
+import { withTenant } from './tenant.js'
+
+/**
+ * O que muda na loja quando o ambiente fiscal vira — NR-264.
+ *
+ * A mesma venda, lida pelos dois lados: em homologacao ela tem a nota de teste;
+ * em producao, nenhuma. Cada leitura que depende de "esta venda tem nota"
+ * aparece aqui, porque a virada muda todas ao mesmo tempo.
+ */
+
+const DATABASE_URL = process.env.DATABASE_URL
+const MIGRATION_URL = process.env.DATABASE_MIGRATION_URL ?? DATABASE_URL
+const SP = 'America/Sao_Paulo'
+
+type Nota = {
+  readonly tipo: 'nfce' | 'nfse'
+  readonly ambiente: AmbienteFiscal
+  readonly status: 'authorized' | 'contingency' | 'rejected' | 'processing' | 'cancelled'
+}
+
+describe.skipIf(!DATABASE_URL)('ambiente da nota — NR-264', () => {
+  let admin: Sql
+  let sql: Sql
+  let aplicacao: ConexaoDeAplicacao
+  let empresa: string
+  let numero = 1
+
+  const chave = () => Array.from({ length: 44 }, () => Math.floor(Math.random() * 10)).join('')
+
+  /** Venda de R$ 100 com R$ 6 de imposto previsto, no mes pedido. */
+  async function venda(mes: string, notas: readonly Nota[] = []): Promise<string> {
+    const id = randomUUID()
+    await withTenant(sql, empresa, async (tx) => {
+      const n = numero++
+      await tx`
+        INSERT INTO sales
+          (id, company_id, number, status, gross_amount_cents, discount_cents,
+           tax_amount_cents, net_amount_cents, created_at)
+        VALUES (${id}, ${empresa}, ${n}, 'settled', 10000, 0, 600, 9400,
+                ${`${mes}-10T15:00:00Z`})
+      `
+      for (const nota of notas) {
+        if (nota.tipo === 'nfce') {
+          const rejeitada = nota.status === 'rejected'
+          await tx`
+            INSERT INTO invoices
+              (company_id, sale_id, environment, access_key, number, series, status,
+               rejection_code, rejection_message, cancelled_at)
+            VALUES (${empresa}, ${id}, ${nota.ambiente}, ${rejeitada ? null : chave()},
+                    ${rejeitada ? null : n}, 1, ${nota.status},
+                    ${rejeitada ? '539' : null}, ${rejeitada ? 'Recusada' : null},
+                    ${nota.status === 'cancelled' ? `${mes}-10T16:00:00Z` : null})
+          `
+        } else {
+          const autorizada = nota.status === 'authorized'
+          await tx`
+            INSERT INTO service_invoices
+              (company_id, sale_id, environment, status, amount_cents, description,
+               requested_at, number, danfse_url, rejection_message)
+            VALUES (${empresa}, ${id}, ${nota.ambiente}, ${nota.status}, 10000, '1x Corte',
+                    ${`${mes}-10T15:00:00Z`}, ${autorizada ? String(n) : null},
+                    ${autorizada ? 'https://nfse.invalid/x.pdf' : null},
+                    ${nota.status === 'rejected' ? 'Recusada' : null})
+          `
+        }
+      }
+    })
+    return id
+  }
+
+  beforeAll(async () => {
+    const r = await migrate(MIGRATION_URL!)
+    expect([...r.aplicadas, ...r.jaEstavam]).toContain('0058_ambiente_da_nota')
+
+    admin = postgres(DATABASE_URL!, { max: 4, onnotice: () => {} })
+    aplicacao = await conectarComoAplicacao(admin, DATABASE_URL!)
+    sql = aplicacao.sql
+
+    empresa = randomUUID()
+    const cnpj = cnpjDeTeste('8')
+    await withTenant(
+      sql,
+      empresa,
+      (tx) => tx`
+        INSERT INTO companies (id, legal_name, cnpj, email, phone)
+        VALUES (${empresa}, 'Loja que virou', ${cnpj}, ${`c@${cnpj}.local`}, '41999990000')
+      `,
+    )
+  }, 60_000)
+
+  afterAll(async () => {
+    if (!sql) {
+      await admin?.end({ timeout: 5 })
+      return
+    }
+    await withTenant(sql, empresa, async (tx) => {
+      await tx`DELETE FROM service_invoices`
+      await tx`DELETE FROM invoices`
+      await tx`DELETE FROM sales`
+      await tx`DELETE FROM companies WHERE id = ${empresa}`
+    })
+    await aplicacao.encerrar()
+    await admin.end({ timeout: 5 })
+  })
+
+  const historico = async (ambiente: AmbienteFiscal, saleId: string) =>
+    (await createSaleHistoryRepository(sql, SP, ambiente).findById(empresa, saleId))!
+
+  /** O que o DRE deduz de imposto no mes. */
+  const impostoNoDre = async (ambiente: AmbienteFiscal, mes: string) => {
+    const l = await createChartOfAccountsRepository(sql, SP, ambiente).entriesBetween(
+      empresa,
+      `${mes}-01`,
+      `${mes}-28`,
+    )
+    return l.filter((x) => x.accountName === 'impostos').reduce((s, x) => s + x.amountCents, 0)
+  }
+
+  it('a nota de teste some do historico, do relatorio e do DRE quando o ambiente vira', async () => {
+    const id = await venda('2027-02', [
+      { tipo: 'nfce', ambiente: 'homologacao', status: 'authorized' },
+    ])
+
+    const teste = await historico('homologacao', id)
+    expect(teste).toMatchObject({
+      invoiceEnvironment: 'homologacao',
+      taxAmountCents: 600,
+      netAmountCents: 9400,
+    })
+    expect(teste.invoiceNumber).not.toBeNull()
+
+    expect(await historico('producao', id)).toMatchObject({
+      invoiceNumber: null,
+      invoiceAccessKey: null,
+      invoiceEnvironment: null,
+      taxAmountCents: 0,
+      netAmountCents: 10000,
+    })
+
+    const liquido = async (a: AmbienteFiscal) =>
+      (
+        await createReportRepository(sql, SP, a).revenueByMonth(empresa, '2027-02-01', '2027-02-28')
+      ).map((m) => m.netCents)
+    expect(await liquido('homologacao')).toEqual([9400])
+    expect(await liquido('producao')).toEqual([10000])
+
+    expect(await impostoNoDre('homologacao', '2027-02')).toBe(600)
+    expect(await impostoNoDre('producao', '2027-02')).toBe(0)
+  })
+
+  it('com nota nos dois ambientes, a venda aparece uma vez, com a nota do ambiente em uso', async () => {
+    const id = await venda('2027-03', [
+      { tipo: 'nfce', ambiente: 'homologacao', status: 'authorized' },
+      { tipo: 'nfce', ambiente: 'producao', status: 'authorized' },
+    ])
+
+    const lista = await createSaleHistoryRepository(sql, SP, 'producao').list(empresa, {
+      offset: 0,
+      limite: 20,
+      from: '2027-03-01',
+      to: '2027-03-31',
+    })
+    /* Sem o ambiente no JOIN, a venda viria duas vezes e o total dobraria. */
+    expect(lista.vendas.map((v) => v.id)).toEqual([id])
+    expect(lista.vendas[0]?.invoiceEnvironment).toBe('producao')
+    expect(lista.resumo).toMatchObject({ salesCount: 1, grossCents: 10000, taxCents: 600 })
+  })
+
+  it('a NFS-e autorizada tambem traz o imposto da venda; a que processa, ainda nao', async () => {
+    const autorizada = await venda('2027-04', [
+      { tipo: 'nfse', ambiente: 'producao', status: 'authorized' },
+    ])
+    const processando = await venda('2027-04', [
+      { tipo: 'nfse', ambiente: 'producao', status: 'processing' },
+    ])
+
+    expect((await historico('producao', autorizada)).taxAmountCents).toBe(600)
+    expect((await historico('producao', processando)).taxAmountCents).toBe(0)
+    expect(await impostoNoDre('producao', '2027-04')).toBe(600)
+  })
+
+  it('a venda mista, com as duas notas, conta o imposto uma vez so', async () => {
+    await venda('2027-05', [
+      { tipo: 'nfce', ambiente: 'producao', status: 'authorized' },
+      { tipo: 'nfse', ambiente: 'producao', status: 'authorized' },
+    ])
+    expect(await impostoNoDre('producao', '2027-05')).toBe(600)
+  })
+
+  describe('o que trava o cancelamento e a devolucao da venda', () => {
+    const casos: readonly [string, readonly Nota[], boolean][] = [
+      ['sem nota', [], false],
+      ['NFC-e autorizada', [{ tipo: 'nfce', ambiente: 'producao', status: 'authorized' }], true],
+      [
+        'NFC-e em contingencia',
+        [{ tipo: 'nfce', ambiente: 'producao', status: 'contingency' }],
+        true,
+      ],
+      ['NFC-e cancelada', [{ tipo: 'nfce', ambiente: 'producao', status: 'cancelled' }], false],
+      /* Nao ha documento para cancelar: travar aqui deixava a venda sem saida. */
+      ['NFC-e rejeitada', [{ tipo: 'nfce', ambiente: 'producao', status: 'rejected' }], false],
+      ['NFS-e autorizada', [{ tipo: 'nfse', ambiente: 'producao', status: 'authorized' }], true],
+      ['NFS-e processando', [{ tipo: 'nfse', ambiente: 'producao', status: 'processing' }], true],
+      ['NFS-e rejeitada', [{ tipo: 'nfse', ambiente: 'producao', status: 'rejected' }], false],
+      ['NFS-e cancelada', [{ tipo: 'nfse', ambiente: 'producao', status: 'cancelled' }], false],
+      [
+        'so nota de teste',
+        [
+          { tipo: 'nfce', ambiente: 'homologacao', status: 'authorized' },
+          { tipo: 'nfse', ambiente: 'homologacao', status: 'authorized' },
+        ],
+        false,
+      ],
+    ]
+
+    it('nota de verdade trava mesmo com o servidor de volta em homologacao', async () => {
+      const id = await venda('2027-07', [
+        { tipo: 'nfse', ambiente: 'producao', status: 'authorized' },
+      ])
+      const v = await createSaleCancellationUnitOfWork(sql, 'homologacao').transaction(
+        empresa,
+        (tx) => tx.findSale(id),
+      )
+      expect(v?.hasIssuedInvoice).toBe(true)
+      /* E o imposto dela continua no DRE: ela existe para o fisco. */
+      expect(await impostoNoDre('homologacao', '2027-07')).toBe(600)
+    })
+
+    it.each(casos)('%s', async (_nome, notas, trava) => {
+      const id = await venda('2027-06', notas)
+
+      const cancelar = await createSaleCancellationUnitOfWork(sql, 'producao').transaction(
+        empresa,
+        (tx) => tx.findSale(id),
+      )
+      const devolver = await createSaleReturnUnitOfWork(sql, 'producao').transaction(
+        empresa,
+        (tx) => tx.findSale(id),
+      )
+      expect(cancelar?.hasIssuedInvoice).toBe(trava)
+      expect(devolver?.hasIssuedInvoice).toBe(trava)
+    })
+  })
+})

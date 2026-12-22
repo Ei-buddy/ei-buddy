@@ -5,6 +5,7 @@ import {
   moneyCentsSchema,
   unitOfMeasureSchema,
 } from '../common/primitives.js'
+import { ambienteFiscalSchema } from '../fiscal/ambiente.js'
 import { paymentMethodSchema } from '../sale/sale.js'
 
 /**
@@ -239,6 +240,13 @@ export const issueInvoiceRequestSchema = z
       .min(1, 'Informe ao menos uma forma de pagamento.'),
     recipient: invoiceRecipientSchema.optional(),
     requestedAt: dateTimeSchema,
+    /**
+     * Em que ambiente o pedido foi feito — NR-264. Quem enfileira preenche, e o
+     * worker descarta o que veio do outro: um pedido de teste que sobrou na
+     * fila nao pode sair como nota de verdade depois da virada. Ausente vale
+     * como `homologacao`, que era o unico ambiente antes deste campo.
+     */
+    environment: ambienteFiscalSchema.optional(),
   })
   .strict()
 

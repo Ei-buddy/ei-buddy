@@ -1,3 +1,4 @@
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import type {
   ConversationPurgeRepository,
   InvoiceIssuer,
@@ -17,6 +18,8 @@ import type {
  */
 
 export type ConsumerDeps = {
+  /** Onde este worker emite — NR-264. Pedido feito no outro ambiente nao sai. */
+  readonly ambienteFiscal: AmbienteFiscal
   readonly invoices: InvoiceIssuer
   readonly messages: MessageSender
   readonly overdue: OverdueReader

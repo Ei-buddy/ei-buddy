@@ -254,10 +254,11 @@ not accepted`. A senha de app em `SMTP_PASSWORD` foi revogada ou trocada.
 Até a NR-259, o envio engolia o erro e o aviso contava "0 falhas" com os três
 envios recusados. Foi assim que o teste de 21/12 em produção passou verde.
 
-**Contagens sem dado pessoal (NR-258).** O **Diagnostico — VPS** mostra também o
-`FISCAL_AMBIENTE` em uso e, dos últimos 30 dias, as notas por situação (NFC-e/NF-e
-e NFS-e), os chamados abertos, quantos Super Admin recebem o aviso e as
-assinaturas por situação. São só números: nenhuma linha leva nome, e-mail,
+**Contagens sem dado pessoal (NR-258, NR-264).** O **Diagnostico — VPS** mostra
+também o `FISCAL_AMBIENTE` em uso, as notas dos últimos 30 dias por ambiente e
+situação (NFC-e e NFS-e), quantas lojas têm certificado, cadastro na Focus e CSC,
+os chamados abertos, quantos Super Admin recebem o aviso e as assinaturas por
+situação. São só números: nenhuma linha leva nome, e-mail,
 documento ou valor.
 
 **"Abriram um chamado e o e-mail não chegou" (NR-252).** Mesma seção: o aviso
@@ -358,6 +359,46 @@ Depois de ligado:
   escolherem um plano.
 - **Plataforma → Assinaturas** mostra quem está em teste, em dia, atrasado ou
   restrito; o **Diagnostico — VPS** conta as assinaturas por situação.
+
+### Nota fiscal valendo (homologação → produção)
+
+O servidor inteiro emite em **um** ambiente, o da variable `FISCAL_AMBIENTE`.
+Sem ela, é `homologacao`: a SEFAZ autoriza, devolve chave e PDF, e a nota é só
+um teste. As telas dizem isso em cada nota e em **Empresa** (NR-264).
+
+Antes de virar, teste em homologação com uma loja de verdade:
+
+1. Em **Empresa**: endereço completo, certificado A1 e, para NFC-e, o CSC de
+   homologação (gerado no site da SEFAZ do estado). Para NFS-e, o Código de
+   Tributação Nacional. A tela mostra se a Focus aceitou o cadastro.
+2. Uma venda com mercadoria (NFC-e) e uma com serviço (NFS-e). Emita, abra o PDF
+   e cancele uma de cada.
+3. O **Diagnostico — VPS** mostra as notas por ambiente e situação, e quantas
+   lojas têm certificado, cadastro na Focus e CSC. Só números.
+
+Para virar:
+
+1. **Variable** `FISCAL_AMBIENTE=producao` no Environment `production`.
+2. Rodar o deploy. Ele para se o Environment não for o `production`, ou se
+   faltar o secret `FOCUS_REVENDA_TOKEN`.
+3. Em **Empresa**, o CSC de **produção** (só para NFC-e: o de homologação não
+   serve).
+4. Emitir uma nota de valor baixo e conferir no site da SEFAZ ou no portal da
+   NFS-e.
+
+O que a virada faz sozinha:
+
+- as notas de teste saem das telas, do cancelamento e do imposto do DRE. Ficam no
+  banco, marcadas, e a mesma venda pode ter a nota de verdade;
+- pedido de teste que tenha sobrado na fila **não** sai como nota real: o worker
+  descarta, e a venda continua sem nota até alguém pedir;
+- o aviso (webhook) da NFS-e em produção é cadastrado na Focus no primeiro pedido
+  de cada loja.
+
+Para voltar, é a mesma variable com `homologacao`. As notas reais continuam
+válidas: seguem travando o estorno da venda e contando no imposto. Mas somem das
+telas enquanto o servidor estiver em teste, e só dá para cancelá-las com ele de
+volta em produção.
 
 ### O ambiente de teste (`dev`)
 

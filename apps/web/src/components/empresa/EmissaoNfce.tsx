@@ -1,5 +1,6 @@
 'use client'
 
+import { avisoDoAmbienteFiscal } from '@/lib/ambiente-fiscal'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { carregarSituacaoFiscal, salvarCsc, type Csc, type SituacaoFiscal } from '@/lib/empresa-api'
 import { formatDateTime } from '@/lib/format'
@@ -71,6 +72,7 @@ export default function EmissaoNfce() {
       </div>
 
       <SituacaoDaFocus situacao={situacao} />
+      <AmbienteEmUso situacao={situacao} />
 
       <FormularioCsc
         titulo="CSC de produção"
@@ -134,6 +136,16 @@ function SituacaoDaFocus({ situacao }: { situacao: SituacaoFiscal }) {
     <p className={styles.certNota}>
       Para cadastrar, envie o certificado digital acima e o CSC abaixo. O endereço completo da
       empresa também é necessário.
+    </p>
+  )
+}
+
+/** Onde a nota sai hoje, e o que falta para ela valer — NR-264. */
+function AmbienteEmUso({ situacao }: { situacao: SituacaoFiscal }) {
+  const aviso = avisoDoAmbienteFiscal(situacao.environment, situacao.hasCscProduction)
+  return (
+    <p className={aviso.atencao ? styles.certAlert : styles.certNota} role="note">
+      {aviso.texto}
     </p>
   )
 }

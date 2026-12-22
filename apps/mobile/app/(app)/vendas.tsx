@@ -1,3 +1,4 @@
+import { rotuloDaNota } from '@na-regua/contracts'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -20,6 +21,7 @@ import Botao from '@/components/ui/Botao'
 import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import CancelarVendaModal from '@/components/CancelarVendaModal'
 import CancelarNotaModal from '@/components/CancelarNotaModal'
+import AvisoDeHomologacao from '@/components/AvisoDeHomologacao'
 import NfseDaVenda from '@/components/NfseDaVenda'
 import DevolverItensModal from '@/components/DevolverItensModal'
 import BotoesExportar from '@/components/BotoesExportar'
@@ -287,10 +289,12 @@ export default function Vendas() {
                     rotulo="Nota fiscal"
                     valor={
                       v.nota
-                        ? `${v.nota.tipo === 'nfce' ? 'NFC-e' : 'NFS-e'} ${v.nota.numero}`
+                        ? `${rotuloDaNota(v.nota.tipo === 'nfce' ? 'NFC-e' : 'NFS-e', v.nota.ambiente)} ${v.nota.numero}`
                         : 'sem nota'
                     }
                   />
+
+                  <AvisoDeHomologacao ambiente={v.nota?.ambiente} />
 
                   {/* Recibo nao fiscal, para a venda estornada tambem (sai
                       marcado) — NR-154. */}

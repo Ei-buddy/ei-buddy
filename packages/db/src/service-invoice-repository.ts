@@ -1,4 +1,4 @@
-import type { ServiceInvoiceResult } from '@na-regua/contracts'
+import type { AmbienteFiscal, ServiceInvoiceResult } from '@na-regua/contracts'
 import type {
   EmpresaParaNfse,
   NfseGuardada,
@@ -14,9 +14,13 @@ import { withTenant } from './tenant.js'
  * Uma linha por venda (`service_invoices_uma_por_venda`). A rejeitada volta a
  * `processing` quando o lojista corrige e pede de novo; a que ja foi
  * autorizada nunca e sobrescrita por uma resposta atrasada.
+ *
+ * Um ambiente por vez, como a guarda da NFC-e (NR-264): a nota de homologacao
+ * nao impede a de producao da mesma venda.
  */
 
 type Linha = {
+  environment: AmbienteFiscal
   status: NfseGuardada['status']
   amount_cents: string | number
   discount_cents: string | number
@@ -39,6 +43,7 @@ const iso = (d: Date | null): string | null => (d === null ? null : d.toISOStrin
 
 function paraGuardada(l: Linha): NfseGuardada {
   return {
+    environment: l.environment,
     status: l.status,
     amountCents: Number(l.amount_cents),
     discountCents: Number(l.discount_cents),
@@ -60,7 +65,10 @@ function paraGuardada(l: Linha): NfseGuardada {
   }
 }
 
-export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceRepository {
+export function createServiceInvoiceRepository(
+  sql: Sql,
+  ambiente: AmbienteFiscal,
+): ServiceInvoiceRepository {
   return {
     saleForNfse: async (companyId, saleId): Promise<VendaParaNfse | undefined> =>
       withTenant(sql, companyId, async (tx) => {
@@ -170,7 +178,10 @@ export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceReposito
       const [l] = await withTenant(
         sql,
         companyId,
-        (tx) => tx<Linha[]>`SELECT * FROM service_invoices WHERE sale_id = ${saleId}`,
+        (tx) => tx<Linha[]>`
+          SELECT * FROM service_invoices
+          WHERE sale_id = ${saleId} AND environment = ${ambiente}
+        `,
       )
       return l === undefined ? undefined : paraGuardada(l)
     },
@@ -185,13 +196,14 @@ export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceReposito
         companyId,
         (tx) => tx<{ id: string }[]>`
           INSERT INTO service_invoices (
-            company_id, sale_id, status, amount_cents, discount_cents, description, requested_at
+            company_id, sale_id, environment, status, amount_cents, discount_cents, description,
+            requested_at
           )
           VALUES (
-            ${companyId}, ${saleId}, 'processing', ${p.amountCents}, ${p.discountCents},
+            ${companyId}, ${saleId}, ${ambiente}, 'processing', ${p.amountCents}, ${p.discountCents},
             ${p.description}, ${p.requestedAt}
           )
-          ON CONFLICT (company_id, sale_id) DO UPDATE SET
+          ON CONFLICT (company_id, sale_id, environment) DO UPDATE SET
             status = 'processing',
             amount_cents = EXCLUDED.amount_cents,
             discount_cents = EXCLUDED.discount_cents,
@@ -221,7 +233,7 @@ export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceReposito
             return tx`
               UPDATE service_invoices
               SET last_checked_at = ${em}, checks = checks + 1, updated_at = now()
-              WHERE sale_id = ${saleId} AND status = 'processing'
+              WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
             `
           case 'authorized':
             return tx`
@@ -232,7 +244,7 @@ export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceReposito
                 danfse_url = ${r.danfseUrl}, public_url = ${r.publicUrl ?? null},
                 xml_path = ${r.xmlPath}, issued_at = ${r.issuedAt},
                 last_checked_at = ${em}, checks = checks + 1, updated_at = now()
-              WHERE sale_id = ${saleId} AND status = 'processing'
+              WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
             `
           case 'rejected':
             return tx`
@@ -240,7 +252,7 @@ export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceReposito
                 status = 'rejected', rejection_code = ${r.rejection.code},
                 rejection_message = ${r.rejection.message},
                 last_checked_at = ${em}, checks = checks + 1, updated_at = now()
-              WHERE sale_id = ${saleId} AND status = 'processing'
+              WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
             `
           case 'cancelled':
             return tx`
@@ -249,7 +261,7 @@ export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceReposito
                 access_key = COALESCE(${r.accessKey ?? null}, access_key),
                 cancelled_at = COALESCE(cancelled_at, ${em}),
                 last_checked_at = ${em}, checks = checks + 1, updated_at = now()
-              WHERE sale_id = ${saleId} AND status = 'processing'
+              WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
             `
         }
       })
@@ -263,7 +275,7 @@ export function createServiceInvoiceRepository(sql: Sql): ServiceInvoiceReposito
           UPDATE service_invoices SET
             status = 'cancelled', cancellation_reason = ${motivo}, cancelled_at = ${em},
             updated_at = now()
-          WHERE sale_id = ${saleId} AND status = 'authorized'
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'authorized'
         `,
       )
     },
