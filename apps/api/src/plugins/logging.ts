@@ -42,7 +42,52 @@ const REDACTED_PATHS = [
   '*.email',
   '*.phone',
   '*.telefone',
+  /* Erro do Postgres: o texto diz a coluna, estes dizem o VALOR da linha
+     (`Key (email)=(maria@loja.com.br) already exists`) — NR-270. */
+  'err.detail',
+  'err.where',
+  'err.query',
+  'err.parameters',
 ]
+
+/** O que numa busca nao identifica ninguem: pagina, data, id, sim/nao. */
+const VALOR_INOFENSIVO =
+  /^(\d{1,4}|\d{4}-\d{2}(-\d{2})?|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|true|false)$/i
+
+/**
+ * A URL sem o que foi digitado — RNF-034, NR-270.
+ *
+ * `/clientes?busca=Maria` grava o nome do cliente no log, e um link com
+ * `?token=` grava a credencial. A lista e do que PASSA, e nao do que some:
+ * parametro novo nasce oculto. O nome do parametro fica, porque e ele que diz
+ * o que a tela pediu.
+ */
+export function urlSemDado(url: string): string {
+  const corte = url.indexOf('?')
+  if (corte === -1) return url
+
+  const busca = url
+    .slice(corte + 1)
+    .split('&')
+    .map((par) => {
+      const igual = par.indexOf('=')
+      if (igual === -1) return par
+      return VALOR_INOFENSIVO.test(par.slice(igual + 1)) ? par : `${par.slice(0, igual)}=***`
+    })
+    .join('&')
+  return `${url.slice(0, corte)}?${busca}`
+}
+
+/** O mesmo que o Fastify grava por padrao, com a URL limpa. */
+function serializarRequisicao(req: FastifyRequest): Record<string, unknown> {
+  return {
+    method: req.method,
+    url: urlSemDado(req.url),
+    host: req.host,
+    remoteAddress: req.ip,
+    remotePort: req.socket?.remotePort,
+  }
+}
 
 /**
  * Aceita o id que vem de fora, mas nao qualquer coisa.
@@ -71,10 +116,12 @@ export function generateRequestId(req: IncomingMessage): string {
 export function buildLoggerOptions(level: string): {
   level: string
   redact: { paths: string[]; censor: string }
+  serializers: { req: (req: FastifyRequest) => Record<string, unknown> }
 } {
   return {
     level,
     redact: { paths: REDACTED_PATHS, censor: '[oculto]' },
+    serializers: { req: serializarRequisicao },
   }
 }
 
