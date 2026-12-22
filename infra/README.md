@@ -338,6 +338,11 @@ verdade. Tudo certo aparece como "Cobranca da mensalidade ligada". Para repetir
 sem subir versão nova (depois de mexer no painel do Asaas, por exemplo), use o
 workflow **Conferir integracoes — VPS**.
 
+Marcando **ensaiar** nesse workflow, num ambiente com chave de sandbox (a `dev`), ele
+percorre a mensalidade inteira no Asaas de teste (NR-268): assina, gera o Pix, aplica
+cupom, troca de plano, paga, cadastra webhook e cancela, conferindo cada resposta. Com
+chave de produção ele se recusa.
+
 **Para mudar um prazo**, crie a **variable** no Environment e rode o deploy:
 `BILLING_TRIAL_DAYS`, `BILLING_TRIAL_WARNING_DAYS`, `BILLING_GRACE_DAYS`,
 `BILLING_BLOCK_WARNING_DAYS`, `BILLING_TRIAL_PLAN`. Se os 6 dias finais **não**

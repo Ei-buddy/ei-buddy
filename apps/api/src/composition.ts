@@ -211,6 +211,7 @@ import { createBrasilApiIbgeLookup } from './ibge-lookup.js'
 import { createServiceInvoiceQueue } from './service-invoice-queue.js'
 import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
+import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv } from '@na-regua/env'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -1031,6 +1032,22 @@ export function buildConferenciaDeps(): ConferenciaDeps {
         `${politica.diasDeTeste} dias de teste, aviso ${politica.diasDeAvisoDoFimDoTeste} antes, ` +
         `bloqueio ${politica.diasDeTolerancia + politica.diasDeAvisoDoBloqueio} dias depois do vencimento`,
     },
+  }
+}
+
+/**
+ * O ensaio da mensalidade contra o Asaas — NR-268. `undefined` sem chave.
+ */
+export function buildEnsaioDeps(): EnsaioDeps | undefined {
+  if (env.ASAAS_API_KEY === undefined) return undefined
+  const ambiente = ambienteDoAsaas(env)
+  const acesso = { ambiente, apiKey: env.ASAAS_API_KEY }
+  return {
+    ambiente,
+    provider: criarProvedorDeAssinaturaAsaas(acesso),
+    conta: criarContaAsaas(acesso),
+    novoId: randomUUID,
+    agora: () => new Date(),
   }
 }
 

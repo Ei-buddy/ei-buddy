@@ -112,6 +112,39 @@ describe('webhook da mensalidade — NR-263', () => {
   })
 })
 
+describe('o ensaio — NR-268', () => {
+  it('simula o pagamento no sandbox, e recusa a producao antes da rede', async () => {
+    const pedidos: string[] = []
+    const fetch: typeof globalThis.fetch = async (entrada, init) => {
+      pedidos.push(`${init?.method} ${new URL(String(entrada)).pathname}`)
+      return new Response('{}', { status: 200 })
+    }
+    await criarContaAsaas({ ambiente: 'sandbox', apiKey: 'x', fetch }).simularPagamento('pay_1')
+    expect(pedidos).toEqual(['POST /v3/sandbox/payment/pay_1/confirm'])
+
+    await expect(
+      criarContaAsaas({ ambiente: 'producao', apiKey: 'x', fetch }).simularPagamento('pay_1'),
+    ).rejects.toThrow(/sandbox/)
+    expect(pedidos).toHaveLength(1)
+  })
+
+  it('remove so o webhook do endereco pedido', async () => {
+    const pedidos: string[] = []
+    const fetch: typeof globalThis.fetch = async (entrada, init) => {
+      pedidos.push(`${init?.method} ${new URL(String(entrada)).pathname}`)
+      const data = [
+        { id: 'w1', url: 'https://a.exemplo/x' },
+        { id: 'w2', url: 'https://b.exemplo/y' },
+      ]
+      return new Response(JSON.stringify({ data }), { status: 200 })
+    }
+    const api = criarContaAsaas({ ambiente: 'sandbox', apiKey: 'x', fetch })
+    expect(await api.removerWebhook('https://b.exemplo/y')).toBe(true)
+    expect(await api.removerWebhook('https://c.exemplo/z')).toBe(false)
+    expect(pedidos).toEqual(['GET /v3/webhooks', 'DELETE /v3/webhooks/w2', 'GET /v3/webhooks'])
+  })
+})
+
 describe('a rede falha — NR-266', () => {
   /** Falha as `n` primeiras chamadas e depois responde vazio. */
   const instavel = (n: number) => {
