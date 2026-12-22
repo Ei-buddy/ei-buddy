@@ -4,7 +4,12 @@ import { FLUSH_TIMEOUT_MS, reportCrashes, withTeamAlerts } from '@na-regua/obser
 import { Queue, Worker } from 'bullmq'
 import { Redis } from 'ioredis'
 import { AGENDA, registrarAgenda } from './agenda.js'
-import { buildErrorReporting, buildTeamAlerts, montarDeps } from './composition.js'
+import {
+  buildErrorReporting,
+  buildPerformanceMonitor,
+  buildTeamAlerts,
+  montarDeps,
+} from './composition.js'
 import { consumidorDe, filasSemConsumidor } from './consumers/index.js'
 import { onJobFailed } from './failed-job.js'
 import { log, safeUrl } from './logging.js'
@@ -42,6 +47,13 @@ if (teamAlerts.offReason !== undefined) {
   )
 }
 
+const performanceMonitor = await buildPerformanceMonitor(connection)
+if (performanceMonitor.tracesOffReason !== undefined) {
+  log(env.SENTRY_DSN === undefined ? 'info' : 'warn', 'tracos desligados', {
+    motivo: performanceMonitor.tracesOffReason,
+  })
+}
+
 const queues = new Map<QueueName, Queue>()
 const workers: Worker[] = []
 
@@ -65,7 +77,10 @@ for (const name of Object.values(QUEUES)) {
         return { outcome: 'sem-consumidor' }
       }
 
-      const r = await consumir(deps, job.data)
+      const r = await performanceMonitor.runJob(
+        { queue: name, attempt: job.attemptsMade + 1, parent: job.opts.telemetry?.metadata },
+        () => consumir(deps, job.data),
+      )
 
       /* O desfecho vai para o log SEMPRE, inclusive quando e 'rejected': job
          concluido sem dizer o que aconteceu faz uma nota autorizada e uma
@@ -114,6 +129,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       log('info', `${signal} recebido, encerrando`)
       await Promise.allSettled(workers.map((w) => w.close()))
       await Promise.allSettled([...queues.values()].map((q) => q.close()))
+      /* Antes de fechar o Redis, onde o tempo e gravado. */
+      await performanceMonitor.close(FLUSH_TIMEOUT_MS)
       await connection.quit()
       await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
       process.exit(0)
