@@ -121,11 +121,13 @@ async function conferirMensalidade(deps: ConferenciaDeps): Promise<readonly Acha
 
   if (m.webhook === null) {
     achados.push({
-      nivel: 'erro',
+      /* Na VM de teste a api nao tem endereco publico, e e esperado. */
+      nivel: m.ambiente === 'producao' ? 'erro' : 'aviso',
       titulo: 'Avisos do Asaas desligados',
       detalhe:
-        'Sem API_URL publica (https) ou sem ASAAS_WEBHOOK_AUTH_TOKEN, o Asaas nao tem como avisar. ' +
-        'O pagamento so e visto pela tela aberta ou na varredura do dia seguinte.',
+        'Falta ASAAS_WEBHOOK_BASE_URL (o endereco https publico da api) ou ' +
+        'ASAAS_WEBHOOK_AUTH_TOKEN: o Asaas nao tem como avisar. O pagamento so e visto pela ' +
+        'tela aberta ou na varredura do dia seguinte.',
     })
   } else {
     const webhook = m.webhook

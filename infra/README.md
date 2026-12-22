@@ -324,13 +324,13 @@ Asaas. Para ligar em produção é **uma coisa só** (NR-263):
 
 O resto o deploy faz, e o resumo dele diz como ficou:
 
-| O quê             | Como                                                                                                                                     |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Ambiente          | sai da própria chave. Chave de produção fora do `production`, ou de teste dentro dele, **para o deploy**                                 |
-| Token dos avisos  | gerado no servidor na primeira vez e mantido depois. Nunca passa pelo GitHub nem pelo log                                                |
-| Webhook           | cadastrado (ou acertado) no Asaas a cada deploy: `/webhooks/asaas/plataforma`, com os quatro eventos. Se a fila tinha parado, é religada |
-| Chave Pix         | se a conta não tem nenhuma ativa, uma aleatória é criada                                                                                 |
-| Prazos da QST-002 | 16 dias de teste, aviso 6 antes, tolerância de 8 e mais 6 de aviso: o bloqueio vem 14 dias depois do vencimento                          |
+| O quê             | Como                                                                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ambiente          | sai da própria chave. Chave de produção fora do `production`, ou de teste dentro dele, **para o deploy**                                                                                                                                          |
+| Token dos avisos  | gerado no servidor na primeira vez e mantido depois. Nunca passa pelo GitHub nem pelo log                                                                                                                                                         |
+| Webhook           | cadastrado (ou acertado) no Asaas a cada deploy: `/webhooks/asaas/plataforma`, com os quatro eventos. Se a fila tinha parado, é religada. O endereço é `https://api.eibuddy.com.br`; fora de produção, só com a variable `ASAAS_WEBHOOK_BASE_URL` |
+| Chave Pix         | se a conta não tem nenhuma ativa, uma aleatória é criada                                                                                                                                                                                          |
+| Prazos da QST-002 | 16 dias de teste, aviso 6 antes, tolerância de 8 e mais 6 de aviso: o bloqueio vem 14 dias depois do vencimento                                                                                                                                   |
 
 O último passo, **Conferir e-mail e cobrança**, fala com o Asaas e com o Gmail de
 verdade. Tudo certo aparece como "Cobranca da mensalidade ligada". Para repetir

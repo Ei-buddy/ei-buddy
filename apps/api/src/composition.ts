@@ -991,7 +991,8 @@ function montarCobrancaDaAssinatura() {
 /**
  * O que o deploy confere depois de subir — NR-263: e-mail e mensalidade.
  *
- * O endereco do webhook sai de `API_URL`, que em producao e a publica. Sem
+ * O endereco do webhook e o PUBLICO da api (`ASAAS_WEBHOOK_BASE_URL`), e nao o
+ * `API_URL`, que em producao aponta para a rede interna do compose — NR-266. Sem
  * https (desenvolvimento) nao ha webhook a cadastrar: o Asaas nao alcancaria.
  */
 export function buildConferenciaDeps(): ConferenciaDeps {
@@ -1021,9 +1022,9 @@ export function buildConferenciaDeps(): ConferenciaDeps {
       ambienteDaChave: ambienteDaChave(env.ASAAS_API_KEY),
       conta: criarContaAsaas({ ambiente, apiKey: env.ASAAS_API_KEY }),
       webhook:
-        token === undefined || !env.API_URL.startsWith('https://')
+        token === undefined || env.ASAAS_WEBHOOK_BASE_URL === undefined
           ? null
-          : { url: new URL('/webhooks/asaas/plataforma', env.API_URL).href, authToken: token },
+          : { url: `${env.ASAAS_WEBHOOK_BASE_URL}/webhooks/asaas/plataforma`, authToken: token },
       emailDeAlerta: env.AVISO_PARCEIRO_EMAIL ?? 'eibuddyerp@gmail.com',
       prazos:
         `${politica.diasDeTeste} dias de teste, aviso ${politica.diasDeAvisoDoFimDoTeste} antes, ` +

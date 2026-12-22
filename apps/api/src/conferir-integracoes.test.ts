@@ -116,6 +116,21 @@ describe('mensalidade', () => {
     expect(niveis(r).join()).not.toContain('ligada')
   })
 
+  /* Em producao e pagamento que ninguem ve ate o dia seguinte. Na VM de teste a
+     api nao tem endereco publico, e e o esperado — NR-266. */
+  it.each([
+    ['producao', 'erro'],
+    ['sandbox', 'aviso'],
+  ] as const)('sem endereco publico, com Asaas de %s: %s', async (ambiente, nivel) => {
+    const r = await conferir({
+      producao: ambiente === 'producao',
+      mensalidade: mensalidade({ ambiente, ambienteDaChave: ambiente, webhook: null }),
+    })
+    const avisos = r.find((a) => a.titulo === 'Avisos do Asaas desligados')
+    expect(avisos?.nivel).toBe(nivel)
+    expect(avisos?.detalhe).toContain('ASAAS_WEBHOOK_BASE_URL')
+  })
+
   it('sandbox em producao avisa que ninguem consegue pagar', async () => {
     const r = await conferir({
       mensalidade: mensalidade({ ambiente: 'sandbox', ambienteDaChave: 'sandbox' }),

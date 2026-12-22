@@ -112,6 +112,42 @@ describe('webhook da mensalidade — NR-263', () => {
   })
 })
 
+describe('a rede falha — NR-266', () => {
+  /** Falha as `n` primeiras chamadas e depois responde vazio. */
+  const instavel = (n: number) => {
+    const metodos: string[] = []
+    const fetch: typeof globalThis.fetch = async (_e, init) => {
+      metodos.push(init?.method ?? 'GET')
+      if (metodos.length <= n) throw new DOMException('timeout', 'TimeoutError')
+      return new Response(JSON.stringify({ data: [], id: 'k1' }), { status: 200 })
+    }
+    return { api: criarContaAsaas({ ambiente: 'sandbox', apiKey: 'x', fetch }), metodos }
+  }
+
+  it('a leitura tenta mais uma vez antes de dizer que o Asaas nao respondeu', async () => {
+    const c = instavel(1)
+    expect(await c.api.pendenciasDoCadastro()).toEqual([])
+    expect(c.metodos).toEqual(['GET', 'GET'])
+  })
+
+  it('duas falhas seguidas sobem, dizendo qual consulta foi', async () => {
+    const c = instavel(2)
+    await expect(c.api.pendenciasDoCadastro()).rejects.toThrow(/situacao da conta/)
+  })
+
+  it('escrita nao repete: o pedido pode ter chegado', async () => {
+    const metodos: string[] = []
+    const fetch: typeof globalThis.fetch = async (_e, init) => {
+      metodos.push(init?.method ?? 'GET')
+      if (init?.method === 'POST') throw new DOMException('timeout', 'TimeoutError')
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    }
+    const api = criarContaAsaas({ ambiente: 'sandbox', apiKey: 'x', fetch })
+    await expect(api.garantirChavePix()).rejects.toThrow(/criar chave Pix/)
+    expect(metodos).toEqual(['GET', 'POST'])
+  })
+})
+
 describe('chave Pix e cadastro', () => {
   it('com chave ativa nao cria outra', async () => {
     const c = conta({ chaves: [{ id: 'k0', status: 'ACTIVE' }] })

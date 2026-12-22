@@ -368,6 +368,44 @@ describe('montarTesteDoCadastro — NR-063', () => {
  * `AGENT_HARNESS` e o porteiro do Studio, de engenharia (FR-001b). Nenhum
  * destes casos derruba o processo.
  */
+/*
+ * O endereco do webhook da mensalidade — NR-266.
+ *
+ * A NR-263 usou `API_URL`, que em producao e `http://api:3333`: o webhook nunca
+ * seria cadastrado, e o lojista que pagasse so voltaria no dia seguinte.
+ */
+describe('buildConferenciaDeps: de onde o Asaas avisa', () => {
+  const LIGADA = {
+    API_URL: 'http://api:3333',
+    ASAAS_API_KEY: '$aact_prod_teste',
+    ASAAS_AMBIENTE: 'producao',
+    ASAAS_WEBHOOK_AUTH_TOKEN: 'token-inventado-para-o-teste-do-aviso',
+    BILLING_TRIAL_DAYS: '16',
+    BILLING_TRIAL_WARNING_DAYS: '6',
+    BILLING_GRACE_DAYS: '8',
+    BILLING_BLOCK_WARNING_DAYS: '6',
+    BILLING_TRIAL_PLAN: 'completo',
+  }
+
+  it('e o endereco publico, e nao o da rede interna', async () => {
+    const { buildConferenciaDeps } = await carregar({
+      ...LIGADA,
+      ASAAS_WEBHOOK_BASE_URL: 'https://api.eibuddy.com.br',
+    })
+    const { mensalidade } = buildConferenciaDeps()
+    expect(mensalidade.ligada && mensalidade.webhook).toEqual({
+      url: 'https://api.eibuddy.com.br/webhooks/asaas/plataforma',
+      authToken: LIGADA.ASAAS_WEBHOOK_AUTH_TOKEN,
+    })
+  })
+
+  it('sem ele nao ha webhook, e a conferencia diz', async () => {
+    const { buildConferenciaDeps } = await carregar(LIGADA)
+    const { mensalidade } = buildConferenciaDeps()
+    expect(mensalidade.ligada && mensalidade.webhook).toBeNull()
+  })
+})
+
 describe('motivoDoAgenteIndisponivel e motivoDoStudioIndisponivel', () => {
   async function comAmbiente(over: Record<string, string>) {
     vi.resetModules()

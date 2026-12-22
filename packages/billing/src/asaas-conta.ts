@@ -60,16 +60,27 @@ export function criarContaAsaas(opcoes: {
     caminho: string,
     init: { readonly method: string; readonly body?: unknown } = { method: 'GET' },
   ): Promise<Record<string, unknown>> {
-    let resposta: Response
-    try {
-      resposta = await buscar(`${URLS_DO_ASAAS[opcoes.ambiente]}${caminho}`, {
+    const pedir = () =>
+      buscar(`${URLS_DO_ASAAS[opcoes.ambiente]}${caminho}`, {
         method: init.method,
         headers: { access_token: opcoes.apiKey, 'content-type': 'application/json' },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         signal: AbortSignal.timeout(opcoes.timeoutMs ?? 15_000),
       })
+    let resposta: Response
+    try {
+      /*
+       * LEITURA que cai na rede tenta mais uma vez — NR-266. A primeira chamada
+       * de um container que acabou de subir estourou o tempo na dev, com as
+       * seguintes normais, e o deploy saiu com um erro que nao existia. Escrita
+       * nao repete: o pedido pode ter chegado, e viraria um segundo webhook.
+       */
+      resposta = await pedir().catch((erro: unknown) => {
+        if (init.method !== 'GET') throw erro
+        return pedir()
+      })
     } catch (erro) {
-      throw new ErroDeIntegracao('O Asaas nao respondeu.', {
+      throw new ErroDeIntegracao(`O Asaas nao respondeu (${operacao}).`, {
         provedor: 'asaas',
         operacao,
         resposta: erro instanceof Error ? erro.message : String(erro),
