@@ -107,17 +107,17 @@ export const auditQueryInputSchema = z
     action: auditActionSchema.optional(),
     from: z.string().optional(),
     to: z.string().optional(),
-    page: z.coerce.number().int().min(1, 'A primeira pagina e a 1.').default(1),
+    page: z.coerce.number().int().min(1, 'A primeira página é a 1.').default(1),
     pageSize: z.coerce
       .number()
       .int()
       .min(1)
-      .max(PAGINA_MAXIMA_DA_TRILHA, `A pagina vai ate ${PAGINA_MAXIMA_DA_TRILHA} registros.`)
+      .max(PAGINA_MAXIMA_DA_TRILHA, `A página vai até ${PAGINA_MAXIMA_DA_TRILHA} registros.`)
       .default(PAGINA_PADRAO_DA_TRILHA),
   })
   .strict()
   .refine((p) => p.from === undefined || p.to === undefined || p.from <= p.to, {
-    message: 'O inicio do periodo nao pode ser depois do fim.',
+    message: 'O início do período não pode ser depois do fim.',
     path: ['from'],
   })
 

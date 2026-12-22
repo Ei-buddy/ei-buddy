@@ -15,7 +15,7 @@ export const createVariableCostInputSchema = z
     ratePercent: z
       .number({ error: 'Informe o percentual.' })
       .min(0.01, 'Informe um percentual maior que zero.')
-      .max(100, 'O percentual nao pode passar de 100%.'),
+      .max(100, 'O percentual não pode passar de 100%.'),
   })
   .strict()
 

@@ -169,7 +169,7 @@ export default function PlanoDeContasView() {
 
     setCustos((c) => c.filter((x) => x.id !== excluindo.id))
     setExcluindo(null)
-    setToast({ msg: 'Custo fixo excluido.', tone: 'success' })
+    setToast({ msg: 'Custo fixo excluído.', tone: 'success' })
   }
 
   /**
@@ -224,7 +224,7 @@ export default function PlanoDeContasView() {
         <Stat
           label="Custos fixos"
           value={String(custos.length)}
-          hint={formatMoney(totalCustosFixos) + ' por mes'}
+          hint={formatMoney(totalCustosFixos) + ' por mês'}
         />
         {/* O gasto por conta mora no DRE, que soma o periodo escolhido. Repetir
             um "gasto no mes" aqui daria dois numeros para a mesma pergunta, e

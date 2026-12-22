@@ -77,7 +77,7 @@ export async function GET(request: Request) {
 
   if (ean.trim() === '') {
     return NextResponse.json(
-      { error: { code: 'VALIDATION_FAILED', message: 'Informe o codigo de barras.' } },
+      { error: { code: 'VALIDATION_FAILED', message: 'Informe o código de barras.' } },
       { status: 400 },
     )
   }

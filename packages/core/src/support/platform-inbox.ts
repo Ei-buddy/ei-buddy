@@ -25,7 +25,7 @@ export type PlatformInboxDeps = {
   readonly inbox: SupportInbox
 }
 
-const MSG_NAO_E_ADMIN = 'Esta conta nao tem acesso de Super Admin.'
+const MSG_NAO_E_ADMIN = 'Esta conta não tem acesso de Super Admin.'
 
 async function exigirSuperAdmin(deps: PlatformInboxDeps, userId: UserId): Promise<void> {
   if (!(await deps.access.isPlatformAdmin(userId))) throw AppError.forbidden(MSG_NAO_E_ADMIN)

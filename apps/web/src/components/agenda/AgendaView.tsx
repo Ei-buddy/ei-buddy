@@ -488,7 +488,7 @@ function FormCompromisso({
 
         <form onSubmit={salvar} noValidate className={styles.formCampos}>
           <label className={styles.campo}>
-            <span>Titulo</span>
+            <span>Título</span>
             <input
               className={styles.input}
               value={titulo}

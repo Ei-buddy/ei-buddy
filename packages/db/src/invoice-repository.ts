@@ -63,7 +63,7 @@ function paraResultado(l: LinhaNota): InvoiceIssueResult {
     ? {
         status: 'contingency',
         ...comum,
-        reason: l.rejection_message ?? 'Emitida em contingencia.',
+        reason: l.rejection_message ?? 'Emitida em contingência.',
       }
     : { status: 'authorized', ...comum, danfeUrl: l.danfe_url ?? '' }
 }

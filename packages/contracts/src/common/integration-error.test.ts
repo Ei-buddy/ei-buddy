@@ -8,7 +8,7 @@ import {
 
 describe('ErroDeIntegracao — RF-129', () => {
   it('guarda provedor, operacao, status e a resposta resumida', () => {
-    const e = new ErroDeIntegracao('O Asaas nao devolveu id da cobranca.', {
+    const e = new ErroDeIntegracao('O Asaas não devolveu id da cobrança.', {
       provedor: 'asaas',
       operacao: 'criar cobranca pix',
       status: 400,

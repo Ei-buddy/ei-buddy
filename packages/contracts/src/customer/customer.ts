@@ -29,7 +29,7 @@ function pjTemFantasia(c: {
 }
 
 const EXIGE_FANTASIA = {
-  message: 'Informe o nome fantasia do cliente pessoa juridica.',
+  message: 'Informe o nome fantasia do cliente pessoa jurídica.',
   path: ['tradeName'],
 }
 
@@ -50,9 +50,9 @@ export const customerAddressSchema = z
     zipCode: z
       .string()
       .trim()
-      .regex(/^\d{8}$/, 'CEP invalido. Use 8 digitos.'),
+      .regex(/^\d{8}$/, 'CEP inválido. Use 8 dígitos.'),
     street: z.string().trim().min(1, 'Informe a rua.').max(160),
-    number: z.string().trim().min(1, 'Informe o numero (ou s/n).').max(20),
+    number: z.string().trim().min(1, 'Informe o número (ou s/n).').max(20),
     complement: z.string().trim().max(80).optional(),
     district: z.string().trim().min(1, 'Informe o bairro.').max(80),
     city: z.string().trim().min(1, 'Informe a cidade.').max(80),
@@ -161,7 +161,7 @@ const camposDoCliente = z
     /** Obrigatorio: e por ele que a loja cobra o fiado e manda o WhatsApp. */
     phone: phoneSchema,
     email: emailSchema.optional(),
-    notes: z.string().trim().max(500, 'Observacao muito longa.').optional(),
+    notes: z.string().trim().max(500, 'Observação muito longa.').optional(),
     /** Teto do fiado. Ausente = sem fiado liberado. */
     walletLimitCents: moneyCentsSchema.optional(),
     /**
@@ -314,8 +314,8 @@ export const createCustomerContactInputSchema = z
     description: z
       .string()
       .trim()
-      .min(3, 'Descreva o contato em pelo menos tres caracteres.')
-      .max(500, 'Descricao muito longa.'),
+      .min(3, 'Descreva o contato em pelo menos três caracteres.')
+      .max(500, 'Descrição muito longa.'),
     /**
      * O dia do FATO, e nao o do registro — o lojista lanca hoje a ligacao de
      * ontem, e a ficha ordena pelo que aconteceu.
@@ -368,7 +368,7 @@ export const importCustomersInputSchema = z
       .min(1, 'Nenhuma linha valida para importar.')
       .max(
         TETO_DA_IMPORTACAO_DE_CLIENTES,
-        `A importacao aceita ate ${TETO_DA_IMPORTACAO_DE_CLIENTES} linhas por vez.`,
+        `A importação aceita até ${TETO_DA_IMPORTACAO_DE_CLIENTES} linhas por vez.`,
       ),
   })
   .strict()
@@ -410,12 +410,12 @@ export const customerListInputSchema = z
     /** Nome, documento ou telefone. */
     q: z.string().trim().max(140).optional(),
     filter: customerFilterSchema.default('todos'),
-    page: z.coerce.number().int().min(1, 'A primeira pagina e a 1.').default(1),
+    page: z.coerce.number().int().min(1, 'A primeira página é a 1.').default(1),
     pageSize: z.coerce
       .number()
       .int()
       .min(1)
-      .max(PAGINA_MAXIMA_DE_CLIENTES, `A pagina vai ate ${PAGINA_MAXIMA_DE_CLIENTES} clientes.`)
+      .max(PAGINA_MAXIMA_DE_CLIENTES, `A página vai até ${PAGINA_MAXIMA_DE_CLIENTES} clientes.`)
       .default(PAGINA_PADRAO_DE_CLIENTES),
   })
   .strict()

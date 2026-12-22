@@ -12,13 +12,13 @@ import { ambienteFiscalSchema } from '../fiscal/ambiente.js'
 
 /** Formas aceitas no fechamento — RF-034. */
 export const paymentMethodSchema = z.enum(['cash', 'pix', 'debit', 'credit', 'wallet'], {
-  error: 'Forma de pagamento invalida.',
+  error: 'Forma de pagamento inválida.',
 })
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>
 
 export const cardBrandSchema = z.enum(
   ['visa', 'mastercard', 'elo', 'amex', 'hipercard', 'unknown'],
-  { error: 'Bandeira de cartao invalida.' },
+  { error: 'Bandeira de cartão inválida.' },
 )
 export type CardBrand = z.infer<typeof cardBrandSchema>
 
@@ -26,7 +26,7 @@ export const saleItemInputSchema = z
   .object({
     productId: idSchema,
     /** Inteiro >= 1. Fracao e do cadastro (`UnitOfMeasure`), nao da venda. */
-    quantity: z.number().int('Quantidade precisa ser inteira.').positive('Quantidade minima e 1.'),
+    quantity: z.number().int('Quantidade precisa ser inteira.').positive('Quantidade mínima é 1.'),
     /**
      * Preco praticado, nao o de tabela: o balcao negocia, e a venda tem de
      * registrar o que foi cobrado de fato.
@@ -46,15 +46,15 @@ export const paymentInputSchema = z
     installments: z
       .number()
       .int()
-      .min(1, 'Numero de parcelas invalido.')
-      .max(21, 'Maximo de 21 parcelas.')
+      .min(1, 'Número de parcelas inválido.')
+      .max(21, 'Máximo de 21 parcelas.')
       .optional(),
     /** Ausente no balcao: a maquininha nem sempre informa. */
     brand: cardBrandSchema.optional(),
   })
   .strict()
   .refine((p) => p.method === 'credit' || p.installments === undefined, {
-    message: 'Parcelamento so vale para credito.',
+    message: 'Parcelamento só vale para crédito.',
     path: ['installments'],
   })
 
@@ -72,7 +72,7 @@ export const createSaleInputSchema = z
     /** Desconto no total, alem dos descontos por item. */
     discountCents: moneyCentsSchema.optional(),
     surchargeRate: rateSchema.optional(),
-    notes: z.string().trim().max(500, 'Observacao muito longa.').optional(),
+    notes: z.string().trim().max(500, 'Observação muito longa.').optional(),
   })
   .strict()
   .refine((s) => s.payments.every((p) => p.method !== 'wallet') || s.customerId !== undefined, {
@@ -118,17 +118,17 @@ export const saleHistoryInputSchema = z
     q: z.string().trim().max(120).optional(),
     /** So as vendas deste cliente — a ficha do cliente (RF-011). */
     customerId: idSchema.optional(),
-    page: z.coerce.number().int().min(1, 'A primeira pagina e a 1.').default(1),
+    page: z.coerce.number().int().min(1, 'A primeira página é a 1.').default(1),
     pageSize: z.coerce
       .number()
       .int()
       .min(1)
-      .max(PAGINA_MAXIMA_DO_HISTORICO, `A pagina vai ate ${PAGINA_MAXIMA_DO_HISTORICO} vendas.`)
+      .max(PAGINA_MAXIMA_DO_HISTORICO, `A página vai até ${PAGINA_MAXIMA_DO_HISTORICO} vendas.`)
       .default(PAGINA_PADRAO_DO_HISTORICO),
   })
   .strict()
   .refine((p) => p.from === undefined || p.to === undefined || p.from <= p.to, {
-    message: 'O inicio do periodo nao pode ser depois do fim.',
+    message: 'O início do período não pode ser depois do fim.',
     path: ['from'],
   })
 

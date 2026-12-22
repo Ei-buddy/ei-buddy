@@ -126,7 +126,7 @@ async function sincronizarComFocus(
   const falta: string[] = []
   const e = dados.endereco
   if ([e.cep, e.logradouro, e.numero, e.bairro, e.municipio, e.uf].some((v) => v.trim() === '')) {
-    falta.push('o endereco completo da empresa (CEP, rua, numero, bairro, cidade e UF)')
+    falta.push('o endereço completo da empresa (CEP, rua, número, bairro, cidade e UF)')
   }
   if (dados.focusId === undefined && dados.certificado === undefined) {
     falta.push('o certificado digital A1 e a senha')
@@ -139,7 +139,7 @@ async function sincronizarComFocus(
     dados.cscProducao === undefined &&
     dados.cscHomologacao === undefined
   ) {
-    falta.push('o CSC da NFC-e (ID e codigo, gerados no site da SEFAZ)')
+    falta.push('o CSC da NFC-e (ID e código, gerados no site da SEFAZ)')
   }
   if (falta.length > 0) {
     await deps.fiscalCredentials.registrarFocus(companyId, {
@@ -167,7 +167,7 @@ async function sincronizarComFocus(
     await deps.fiscalCredentials.registrarFocus(companyId, {
       ok: false,
       mensagem:
-        'Nao deu para falar com a Focus NFe agora. Os dados foram guardados; salve de novo em alguns minutos.',
+        'Não deu para falar com a Focus NFe agora. Os dados foram guardados; salve de novo em alguns minutos.',
     })
   }
 }
@@ -369,7 +369,7 @@ export function registerFiscalRoutes(
         error: {
           code: 'UNAVAILABLE',
           message:
-            'Configuracao de emissao fiscal indisponivel: o servidor esta sem a chave de ' +
+            'Configuração de emissão fiscal indisponível: o servidor está sem a chave de ' +
             'cifragem de segredos. Fale com o suporte.',
         },
       })

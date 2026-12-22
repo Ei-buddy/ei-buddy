@@ -7,7 +7,7 @@ import {
   carregarEmpresa,
   carregarSituacaoFiscal,
   certificadoDaSituacao,
-  RAMOS_ATIVIDADE,
+  opcoesDeRamo,
   salvarEmpresa,
   UFS,
   type Certificado,
@@ -220,7 +220,7 @@ export default function EmpresaForm() {
       ramoAtividade: validateRequired(campos.ramoAtividade, 'o ramo de atividade'),
       cep: validateCEP(campos.cep),
       logradouro: validateRequired(campos.logradouro, 'o logradouro'),
-      numero: validateRequired(campos.numero, 'o numero'),
+      numero: validateRequired(campos.numero, 'o número'),
       bairro: validateRequired(campos.bairro, 'o bairro'),
       cidade: validateRequired(campos.cidade, 'a cidade'),
       uf: validateRequired(campos.uf, 'a UF'),
@@ -371,7 +371,7 @@ export default function EmpresaForm() {
                 aria-invalid={Boolean(erros.ramoAtividade)}
               >
                 <option value="">Selecione</option>
-                {RAMOS_ATIVIDADE.map((r) => (
+                {opcoesDeRamo(campos.ramoAtividade).map((r) => (
                   <option key={r} value={r}>
                     {r}
                   </option>
@@ -607,7 +607,7 @@ export default function EmpresaForm() {
             'Qual foi o faturamento mês a mês dos últimos meses',
             'Ranking dos clientes',
             'Ranking dos produtos',
-            'Gerar DRE do mes',
+            'Gerar DRE do mês',
           ]}
         />
 

@@ -191,7 +191,7 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
     })
 
     falha.mockRejectedValueOnce(
-      new ErroDeIntegracao('O Asaas nao respondeu.', { provedor: 'asaas', operacao: 'POST' }),
+      new ErroDeIntegracao('O Asaas não respondeu.', { provedor: 'asaas', operacao: 'POST' }),
     )
     const caiu = await assinar()
     expect(caiu.statusCode).toBe(502)

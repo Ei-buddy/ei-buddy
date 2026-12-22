@@ -15,8 +15,8 @@ export const createProductInputSchema = z
     description: z
       .string()
       .trim()
-      .min(2, 'Descricao muito curta.')
-      .max(200, 'Descricao muito longa.'),
+      .min(2, 'Descrição muito curta.')
+      .max(200, 'Descrição muito longa.'),
     /** Ausente em produto sem etiqueta — granel, servico, feito na hora. */
     barcode: barcodeSchema.optional(),
     unitOfMeasure: unitOfMeasureSchema,
@@ -59,7 +59,7 @@ export const createProductInputSchema = z
      */
     stock: z.number().int('Estoque precisa ser inteiro.').nonnegative().default(0),
     /** Abaixo disto a tela avisa que precisa repor. */
-    minStock: z.number().int('Estoque minimo precisa ser inteiro.').nonnegative().default(0),
+    minStock: z.number().int('Estoque mínimo precisa ser inteiro.').nonnegative().default(0),
     category: z.string().trim().max(80).optional(),
     /**
      * Texto livre, e nao uma tabela de fornecedores — RF-017.
@@ -77,7 +77,7 @@ export const createProductInputSchema = z
   .refine((p) => p.salePriceCents >= p.costPriceCents, {
     /* Vender abaixo do custo existe (queima de estoque), mas quase sempre e
        erro de digitacao. Recusar aqui e mais barato que descobrir no DRE. */
-    message: 'Preco de venda menor que o custo. Confira os valores.',
+    message: 'Preço de venda menor que o custo. Confira os valores.',
     path: ['salePriceCents'],
   })
 
@@ -186,12 +186,12 @@ export const catalogInputSchema = z
     q: z.string().trim().max(120).optional(),
     stock: stockLevelSchema.default('todos'),
     situacao: productSituationSchema.default('ativos'),
-    page: z.coerce.number().int().min(1, 'A primeira pagina e a 1.').default(1),
+    page: z.coerce.number().int().min(1, 'A primeira página é a 1.').default(1),
     pageSize: z.coerce
       .number()
       .int()
       .min(1)
-      .max(PAGINA_MAXIMA_DO_CATALOGO, `A pagina vai ate ${PAGINA_MAXIMA_DO_CATALOGO} itens.`)
+      .max(PAGINA_MAXIMA_DO_CATALOGO, `A página vai até ${PAGINA_MAXIMA_DO_CATALOGO} itens.`)
       .default(PAGINA_PADRAO_DO_CATALOGO),
   })
   .strict()
@@ -254,7 +254,7 @@ export const importProductsInputSchema = z
     products: z
       .array(createProductInputSchema)
       .min(1, 'Nenhuma linha valida para importar.')
-      .max(TETO_DA_IMPORTACAO, `A importacao aceita ate ${TETO_DA_IMPORTACAO} linhas por vez.`),
+      .max(TETO_DA_IMPORTACAO, `A importação aceita até ${TETO_DA_IMPORTACAO} linhas por vez.`),
   })
   .strict()
 

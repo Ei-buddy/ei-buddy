@@ -26,13 +26,13 @@ import { cardBrandSchema } from '../sale/sale.js'
 /** Estado de uma cobranca. `authorized` e o unico que libera baixa. */
 export const chargeStatusSchema = z.enum(
   ['pending', 'authorized', 'refunded', 'expired', 'cancelled', 'failed'],
-  { error: 'Estado de cobranca invalido.' },
+  { error: 'Estado de cobrança inválido.' },
 )
 export type ChargeStatus = z.infer<typeof chargeStatusSchema>
 
 /** Valor cobravel: centavo inteiro e maior que zero. Cobranca de zero nao existe. */
 const chargeableAmountSchema = moneyCentsSchema.refine((v) => v > 0, {
-  message: 'O valor da cobranca precisa ser maior que zero.',
+  message: 'O valor da cobrança precisa ser maior que zero.',
 })
 
 /**
@@ -45,7 +45,7 @@ export const payerSchema = z
       .string()
       .transform((v) => v.replace(/\D/g, ''))
       .refine((d) => d.length === 11 || d.length === 14, {
-        message: 'Documento invalido. Informe CPF ou CNPJ.',
+        message: 'Documento inválido. Informe CPF ou CNPJ.',
       })
       .optional(),
   })
@@ -71,7 +71,7 @@ export const pixChargeRequestSchema = z
     externalReference: externalReferenceSchema,
     amountCents: chargeableAmountSchema,
     /** Vai na tela do cliente no aplicativo do banco. */
-    description: z.string().trim().min(1, 'Descricao obrigatoria.').max(140, 'Descricao longa.'),
+    description: z.string().trim().min(1, 'Descrição obrigatória.').max(140, 'Descrição longa.'),
     /** Ausente = o provedor decide o prazo. */
     expiresAt: dateTimeSchema.optional(),
     payer: payerSchema.optional(),
@@ -89,7 +89,7 @@ export const pixChargeSchema = z
     status: chargeStatusSchema,
     amountCents: chargeableAmountSchema,
     /** Copia-e-cola do Pix. E o que o cliente cola no banco. */
-    qrCodePayload: z.string().min(1, 'Cobranca Pix sem copia-e-cola nao serve.'),
+    qrCodePayload: z.string().min(1, 'Cobrança Pix sem copia-e-cola não serve.'),
     expiresAt: dateTimeSchema.nullable(),
   })
   .strict()
@@ -110,7 +110,7 @@ export const boletoChargeRequestSchema = z
     externalReference: externalReferenceSchema,
     amountCents: chargeableAmountSchema,
     /** Sai impresso no boleto, no campo de demonstrativo. */
-    description: z.string().trim().min(1, 'Descricao obrigatoria.').max(140, 'Descricao longa.'),
+    description: z.string().trim().min(1, 'Descrição obrigatória.').max(140, 'Descrição longa.'),
     dueDate: dateSchema,
     payer: payerSchema.optional(),
     requestedAt: dateTimeSchema,
@@ -136,7 +136,7 @@ const digitableLineSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => d.length === 47, {
-    message: 'Linha digitavel invalida. Um boleto de cobranca tem 47 digitos.',
+    message: 'Linha digitável inválida. Um boleto de cobrança tem 47 dígitos.',
   })
 
 export const boletoChargeSchema = z
@@ -153,7 +153,7 @@ export const boletoChargeSchema = z
      */
     digitableLine: digitableLineSchema,
     /** PDF do boleto, para imprimir ou anexar. Nem sempre o provedor devolve. */
-    pdfUrl: z.string().url('URL do boleto invalida.').nullable(),
+    pdfUrl: z.string().url('URL do boleto inválida.').nullable(),
   })
   .strict()
 
@@ -183,9 +183,9 @@ const cardNumberSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => d.length >= 13 && d.length <= 19, {
-    message: 'Numero de cartao invalido.',
+    message: 'Número de cartão inválido.',
   })
-  .refine(passaNoLuhn, { message: 'Numero de cartao invalido. Confira os digitos.' })
+  .refine(passaNoLuhn, { message: 'Número de cartão inválido. Confira os dígitos.' })
 
 function passaNoLuhn(digitos: string): boolean {
   let soma = 0
@@ -211,22 +211,22 @@ function passaNoLuhn(digitos: string): boolean {
 export const cardHolderSchema = z
   .object({
     name: z.string().trim().min(2, 'Nome do portador muito curto.').max(120, 'Nome muito longo.'),
-    email: z.string().trim().email('E-mail do portador invalido.'),
+    email: z.string().trim().email('E-mail do portador inválido.'),
     document: z
       .string()
       .transform((v) => v.replace(/\D/g, ''))
       .refine((d) => d.length === 11 || d.length === 14, {
-        message: 'Documento invalido. Informe CPF ou CNPJ.',
+        message: 'Documento inválido. Informe CPF ou CNPJ.',
       }),
     postalCode: z
       .string()
       .transform((v) => v.replace(/\D/g, ''))
-      .refine((d) => d.length === 8, { message: 'CEP invalido.' }),
-    addressNumber: z.string().trim().min(1, 'Numero do endereco obrigatorio.').max(20),
+      .refine((d) => d.length === 8, { message: 'CEP inválido.' }),
+    addressNumber: z.string().trim().min(1, 'Número do endereço obrigatório.').max(20),
     phone: z
       .string()
       .transform((v) => v.replace(/\D/g, ''))
-      .refine((d) => d.length >= 10 && d.length <= 11, { message: 'Telefone invalido.' }),
+      .refine((d) => d.length >= 10 && d.length <= 11, { message: 'Telefone inválido.' }),
   })
   .strict()
 
@@ -240,19 +240,19 @@ export const cardTokenRequestSchema = z
     holderName: z
       .string()
       .trim()
-      .min(2, 'Nome impresso no cartao muito curto.')
+      .min(2, 'Nome impresso no cartão muito curto.')
       .max(120, 'Nome muito longo.'),
     number: cardNumberSchema,
-    expiryMonth: z.string().regex(/^(0[1-9]|1[0-2])$/, 'Mes de validade invalido. Use MM.'),
-    expiryYear: z.string().regex(/^20\d{2}$/, 'Ano de validade invalido. Use AAAA.'),
-    cvv: z.string().regex(/^\d{3,4}$/, 'Codigo de seguranca invalido.'),
+    expiryMonth: z.string().regex(/^(0[1-9]|1[0-2])$/, 'Mês de validade inválido. Use MM.'),
+    expiryYear: z.string().regex(/^20\d{2}$/, 'Ano de validade inválido. Use AAAA.'),
+    cvv: z.string().regex(/^\d{3,4}$/, 'Código de segurança inválido.'),
     holder: cardHolderSchema,
     /**
      * IP de quem digitou o cartao. O antifraude do provedor exige, e mandar o
      * IP do nosso servidor faria toda compra do pais parecer vir do mesmo
      * lugar — que e exatamente o padrao que o antifraude procura.
      */
-    remoteIp: z.string().min(1, 'IP de origem obrigatorio.'),
+    remoteIp: z.string().min(1, 'IP de origem obrigatório.'),
     requestedAt: dateTimeSchema,
   })
   .strict()
@@ -268,9 +268,9 @@ export type CardTokenRequest = z.infer<typeof cardTokenRequestSchema>
  */
 export const cardTokenSchema = z
   .object({
-    token: z.string().min(1, 'Token de cartao vazio nao serve.'),
+    token: z.string().min(1, 'Token de cartão vazio não serve.'),
     brand: cardBrandSchema,
-    last4: z.string().regex(/^\d{4}$/, 'Ultimos digitos invalidos.'),
+    last4: z.string().regex(/^\d{4}$/, 'Últimos dígitos inválidos.'),
   })
   .strict()
 
@@ -281,10 +281,10 @@ export const cardChargeRequestSchema = z
     companyId: idSchema,
     externalReference: externalReferenceSchema,
     amountCents: chargeableAmountSchema,
-    description: z.string().trim().min(1, 'Descricao obrigatoria.').max(140, 'Descricao longa.'),
+    description: z.string().trim().min(1, 'Descrição obrigatória.').max(140, 'Descrição longa.'),
     dueDate: dateSchema,
     /** Token de `tokenizeCard`. O numero do cartao nao passa por aqui. */
-    token: z.string().min(1, 'Token de cartao obrigatorio.'),
+    token: z.string().min(1, 'Token de cartão obrigatório.'),
     /**
      * `amountCents` continua sendo o TOTAL, e nao o valor da parcela.
      *
@@ -292,8 +292,8 @@ export const cardChargeRequestSchema = z
      * vira R$ 1.200 cobrados, ou R$ 8,33 recebidos. O total atravessa a porta;
      * a divisao e do provedor.
      */
-    installments: z.number().int().min(1, 'Parcela minima e 1.').max(21, 'Maximo de 21 parcelas.'),
-    remoteIp: z.string().min(1, 'IP de origem obrigatorio.'),
+    installments: z.number().int().min(1, 'Parcela mínima é 1.').max(21, 'Máximo de 21 parcelas.'),
+    remoteIp: z.string().min(1, 'IP de origem obrigatório.'),
     requestedAt: dateTimeSchema,
   })
   .strict()
@@ -308,7 +308,7 @@ export const cardChargeSchema = z
     amountCents: chargeableAmountSchema,
     installments: z.number().int().min(1).max(21),
     brand: cardBrandSchema,
-    last4: z.string().regex(/^\d{4}$/, 'Ultimos digitos invalidos.'),
+    last4: z.string().regex(/^\d{4}$/, 'Últimos dígitos inválidos.'),
   })
   .strict()
 
@@ -341,7 +341,7 @@ export const paymentLinkRequestSchema = z
     companyId: idSchema,
     externalReference: externalReferenceSchema,
     amountCents: chargeableAmountSchema,
-    description: z.string().trim().min(1, 'Descricao obrigatoria.').max(140, 'Descricao longa.'),
+    description: z.string().trim().min(1, 'Descrição obrigatória.').max(140, 'Descrição longa.'),
     /** Vencimento da divida, que a mensagem de cobranca mostra — RF-068. */
     dueDate: dateSchema.optional(),
     payer: payerSchema.optional(),
@@ -358,7 +358,7 @@ export const paymentLinkSchema = z
     status: chargeStatusSchema,
     amountCents: chargeableAmountSchema,
     /** A URL que vai na mensagem de cobranca. */
-    url: z.string().url('Link de pagamento invalido.'),
+    url: z.string().url('Link de pagamento inválido.'),
     dueDate: dateSchema.nullable(),
   })
   .strict()
@@ -372,7 +372,7 @@ export const refundRequestSchema = z
     /** `chargeId` da cobranca ja autorizada. */
     chargeId: idSchema,
     amountCents: chargeableAmountSchema.optional(),
-    reason: z.string().trim().min(1, 'Motivo obrigatorio.').max(280, 'Motivo muito longo.'),
+    reason: z.string().trim().min(1, 'Motivo obrigatório.').max(280, 'Motivo muito longo.'),
     requestedAt: dateTimeSchema,
   })
   .strict()
@@ -421,7 +421,7 @@ export type RefundResult = z.infer<typeof refundResultSchema>
 export const feeQuoteSchema = z
   .object({
     brand: cardBrandSchema,
-    installments: z.number().int().min(1, 'Parcela minima e 1.').max(21, 'Maximo de 21 parcelas.'),
+    installments: z.number().int().min(1, 'Parcela mínima é 1.').max(21, 'Máximo de 21 parcelas.'),
     /** Pontos por cem: 3.49 = 3,49%. Mesma unidade de `CardFeeRate`. */
     feeRatePercent: rateSchema,
   })
@@ -441,7 +441,7 @@ export const feeQuoteResultSchema = z.discriminatedUnion('status', [
   z
     .object({
       status: z.literal('quoted'),
-      quotes: z.array(feeQuoteSchema).min(1, 'Cotacao vazia nao e cotacao.'),
+      quotes: z.array(feeQuoteSchema).min(1, 'Cotação vazia não é cotação.'),
       /** Dias ate o primeiro repasse, se o provedor informar. */
       settlementDays: z.number().int().positive().optional(),
       quotedAt: dateTimeSchema,

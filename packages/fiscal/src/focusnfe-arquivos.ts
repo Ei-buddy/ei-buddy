@@ -35,10 +35,10 @@ export function criarBaixadorDeXmlFocus(opcoes: {
 
       const url = new URL(path, base)
       /* `//outro.servidor/x` e `https://...` resolvem para fora da Focus. */
-      if (url.origin !== base.origin) throw falha('Endereco do XML fora da Focus NFe.')
+      if (url.origin !== base.origin) throw falha('Endereço do XML fora da Focus NFe.')
 
       const token = await opcoes.credenciais.tokenDe(companyId)
-      if (token === undefined) throw falha('Empresa sem token de emissao para baixar o XML.')
+      if (token === undefined) throw falha('Empresa sem token de emissão para baixar o XML.')
 
       let resposta: Response
       let texto: string
@@ -52,7 +52,7 @@ export function criarBaixadorDeXmlFocus(opcoes: {
         texto = await resposta.text()
       } catch (erro) {
         throw falha(
-          `A Focus NFe nao respondeu ao baixar o XML: ${erro instanceof Error ? erro.message : ''}`,
+          `A Focus NFe não respondeu ao baixar o XML: ${erro instanceof Error ? erro.message : ''}`,
         )
       }
 

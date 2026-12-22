@@ -84,7 +84,7 @@ export async function registerSale(
   if (input.surchargeRate !== undefined && input.surchargeRate > 0) {
     throw AppError.validation(
       'Acréscimo na venda ainda não está disponível. Registre a venda sem acréscimo.',
-      [{ path: 'surchargeRate', message: 'Acrescimo indisponivel nesta versao.' }],
+      [{ path: 'surchargeRate', message: 'Acréscimo indisponível nesta versão.' }],
     )
   }
 
@@ -131,7 +131,7 @@ export async function registerSale(
         ausentes.length === 1
           ? 'Um dos produtos da venda não foi encontrado ou está inativo. Refaça o carrinho.'
           : `${ausentes.length} produtos da venda não foram encontrados ou estão inativos. ` +
-              'Refaca o carrinho.',
+              'Refaça o carrinho.',
       )
     }
 
@@ -324,10 +324,10 @@ const reais = (centavos: number): string => `R$ ${(centavos / 100).toFixed(2).re
 /** A recusa do fiado diz o numero que o operador precisa para resolver no balcao. */
 function mensagemDeLimite(limiteCents: number, saldoCents: number, novaCents: number): string {
   if (limiteCents === 0) {
-    return 'Este cliente nao tem fiado liberado. Defina um limite no cadastro dele ou receba de outra forma.'
+    return 'Este cliente não tem fiado liberado. Defina um limite no cadastro dele ou receba de outra forma.'
   }
   const disponivel = Math.max(limiteCents - saldoCents, 0)
-  return `Fiado acima do limite: o limite e ${reais(limiteCents)}, o cliente ja deve ${reais(saldoCents)} e ainda cabem ${reais(disponivel)}. Esta venda poe ${reais(novaCents)} no fiado.`
+  return `Fiado acima do limite: o limite e ${reais(limiteCents)}, o cliente já deve ${reais(saldoCents)} e ainda cabem ${reais(disponivel)}. Esta venda põe ${reais(novaCents)} no fiado.`
 }
 
 function comErroDeDominio<T>(calcular: () => T): T {

@@ -714,7 +714,7 @@ describe('convidar usuario — RF-005', () => {
 
     const erro = await pegaErro(() => inviteUser(deps, { ...ctx, channel: 'whatsapp' }, convite))
 
-    expect(isAppError(erro) && erro.message).toContain('Convidar usuario')
+    expect(isAppError(erro) && erro.message).toContain('Convidar usuário')
   })
 
   it('aceita convite por api e por job — sao canais fortes', async () => {

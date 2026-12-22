@@ -26,9 +26,9 @@ export const recurrenceInputSchema = z
     frequency: recurrenceFrequencySchema,
     occurrences: z
       .number()
-      .int('O numero de ocorrencias deve ser inteiro.')
-      .min(2, 'Recorrencia de uma ocorrencia so e uma conta comum.')
-      .max(120, 'A recorrencia nao pode passar de 120 ocorrencias.'),
+      .int('O número de ocorrências deve ser inteiro.')
+      .min(2, 'Recorrência de uma ocorrência só é uma conta comum.')
+      .max(120, 'A recorrência não pode passar de 120 ocorrências.'),
   })
   .strict()
 
@@ -42,8 +42,8 @@ export const createPayableInputSchema = z
      * fornecedor no MVP, e exigir um travaria o lancamento da conta de luz.
      */
     supplier: z.string().trim().min(2, 'Informe o fornecedor.').max(140, 'Nome muito longo.'),
-    description: z.string().trim().min(2, 'Descreva a conta.').max(280, 'Descricao muito longa.'),
-    amountCents: moneyCentsSchema.min(1, 'Conta de zero nao e conta.'),
+    description: z.string().trim().min(2, 'Descreva a conta.').max(280, 'Descrição muito longa.'),
+    amountCents: moneyCentsSchema.min(1, 'Conta de zero não é conta.'),
     dueDate: dateSchema,
     /**
      * Anexo — RF-055. Guarda a chave do arquivo no armazenamento, nao o
@@ -69,8 +69,8 @@ export type CreatePayableInput = z.infer<typeof createPayableInputSchema>
 /** Recebivel avulso, que nao vem de venda — RF-065. */
 export const createReceivableInputSchema = z
   .object({
-    description: z.string().trim().min(2, 'Descreva o recebivel.').max(280),
-    amountCents: moneyCentsSchema.min(1, 'Conta de zero nao e conta.'),
+    description: z.string().trim().min(2, 'Descreva o recebível.').max(280),
+    amountCents: moneyCentsSchema.min(1, 'Conta de zero não é conta.'),
     dueDate: dateSchema,
     customerId: idSchema.optional(),
     accountId: idSchema.optional(),
@@ -103,9 +103,9 @@ export const updatePayableInputSchema = z
       .string()
       .trim()
       .min(2, 'Descreva a conta.')
-      .max(280, 'Descricao muito longa.')
+      .max(280, 'Descrição muito longa.')
       .optional(),
-    amountCents: moneyCentsSchema.min(1, 'Conta de zero nao e conta.').optional(),
+    amountCents: moneyCentsSchema.min(1, 'Conta de zero não é conta.').optional(),
     dueDate: dateSchema.optional(),
     /**
      * O plano de conta — achado do QA: "ao corrigir a conta a pagar, ter como
@@ -122,8 +122,8 @@ export type UpdatePayableInput = z.infer<typeof updatePayableInputSchema>
 
 export const updateReceivableInputSchema = z
   .object({
-    description: z.string().trim().min(2, 'Descreva o recebivel.').max(280).optional(),
-    amountCents: moneyCentsSchema.min(1, 'Conta de zero nao e conta.').optional(),
+    description: z.string().trim().min(2, 'Descreva o recebível.').max(280).optional(),
+    amountCents: moneyCentsSchema.min(1, 'Conta de zero não é conta.').optional(),
     dueDate: dateSchema.optional(),
   })
   .strict()
@@ -141,7 +141,7 @@ export const cancelTitleInputSchema = z
     reason: z
       .string()
       .trim()
-      .min(3, 'Diga por que esta cancelando.')
+      .min(3, 'Diga por que está cancelando.')
       .max(280, 'Motivo muito longo.'),
   })
   .strict()

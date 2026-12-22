@@ -18,11 +18,11 @@ import { cardBrandSchema } from '../sale/sale.js'
 
 /** Uma taxa, de 0 a 30%, com ate duas casas. */
 export const feePercentSchema = z
-  .number({ error: 'Informe a taxa em numero.' })
-  .min(0, 'Taxa nao pode ser negativa.')
-  .max(30, 'Taxa acima de 30% — confira o numero.')
+  .number({ error: 'Informe a taxa em número.' })
+  .min(0, 'Taxa não pode ser negativa.')
+  .max(30, 'Taxa acima de 30% — confira o número.')
   .refine((v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6, {
-    message: 'Taxa com no maximo duas casas decimais.',
+    message: 'Taxa com no máximo duas casas decimais.',
   })
 
 /** Quantas parcelas o PDV oferece no credito. */
@@ -31,7 +31,7 @@ export const MAX_PARCELAS_DA_TABELA = 12
 const diasDeRepasseSchema = z
   .number()
   .int('Prazo de repasse em dias inteiros.')
-  .min(0, 'Prazo de repasse nao pode ser negativo.')
+  .min(0, 'Prazo de repasse não pode ser negativo.')
   .max(60, 'Prazo de repasse acima de 60 dias — confira.')
 
 /** Bandeira com taxa diferente da tabela geral. */
@@ -45,7 +45,7 @@ export const brandFeeOverrideSchema = z
   })
   .strict()
   .refine((o) => o.method === 'credit' || o.installments === 1, {
-    message: 'Debito nao tem parcelas.',
+    message: 'Débito não tem parcelas.',
     path: ['installments'],
   })
 
@@ -61,8 +61,8 @@ export const paymentFeeSettingsInputSchema = z
      */
     creditFeePercents: z
       .array(feePercentSchema)
-      .min(1, 'Informe pelo menos a taxa do credito a vista.')
-      .max(MAX_PARCELAS_DA_TABELA, `No maximo ${MAX_PARCELAS_DA_TABELA} parcelas.`),
+      .min(1, 'Informe pelo menos a taxa do crédito à vista.')
+      .max(MAX_PARCELAS_DA_TABELA, `No máximo ${MAX_PARCELAS_DA_TABELA} parcelas.`),
     /** Bandeiras com taxa diferente. Vazio = todas usam a tabela geral. */
     brandOverrides: z.array(brandFeeOverrideSchema).max(120).default([]),
     /** Em quantos dias o debito cai na conta. */

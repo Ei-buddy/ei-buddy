@@ -239,7 +239,7 @@ export default function ConciliacaoView() {
             description={
               fila
                 ? 'Importe um extrato em OFX ou CSV para começar a conferência.'
-                : 'As transacoes que voce conciliar aparecem aqui, e podem ser desfeitas.'
+                : 'As transações que você conciliar aparecem aqui, e podem ser desfeitas.'
             }
           />
         ) : (
@@ -469,7 +469,7 @@ function ConciliarDialog({
                           Repetir o mesmo numero duas vezes seria ruido. */}
                       {s.expectedAmountCents === s.entry.amountCents ? null : (
                         <span>
-                          {formatMoney(emReais(s.entry.amountCents))} bruto, liquido previsto{' '}
+                          {formatMoney(emReais(s.entry.amountCents))} bruto, líquido previsto{' '}
                           {formatMoney(emReais(s.expectedAmountCents))}
                         </span>
                       )}
@@ -498,7 +498,7 @@ function ConciliarDialog({
                   <Input
                     value={contraparte}
                     onChange={(e) => setContraparte(e.target.value)}
-                    placeholder="Quem esta do outro lado"
+                    placeholder="Quem está do outro lado"
                   />
                 </Field>
 
@@ -599,7 +599,7 @@ function DesfazerDialog({
           A transação e o lançamento voltam para a fila. O lançamento NÃO é apagado.
         </p>
 
-        <Field label="Por que esta desfazendo?">
+        <Field label="Por que está desfazendo?">
           <Textarea
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}

@@ -64,7 +64,7 @@ describe('cadastro de produto', () => {
     expect(r.success).toBe(false)
     if (!r.success) {
       expect(r.error.issues[0]?.message).toBe(
-        'Preco de venda menor que o custo. Confira os valores.',
+        'Preço de venda menor que o custo. Confira os valores.',
       )
       expect(r.error.issues[0]?.path).toEqual(['salePriceCents'])
     }

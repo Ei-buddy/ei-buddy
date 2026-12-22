@@ -30,7 +30,7 @@ import { paymentMethodSchema } from '../sale/sale.js'
 export const ncmSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
-  .refine((d) => d.length === 8, { message: 'NCM invalido. Deve ter 8 digitos.' })
+  .refine((d) => d.length === 8, { message: 'NCM inválido. Deve ter 8 dígitos.' })
 
 /**
  * Codigo de Tributacao Nacional da NFS-e — 6 digitos (DEC-031).
@@ -43,7 +43,7 @@ export const nationalServiceCodeSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => d.length === 6, {
-    message: 'Codigo de Tributacao Nacional invalido. Deve ter 6 digitos.',
+    message: 'Código de Tributação Nacional inválido. Deve ter 6 dígitos.',
   })
 
 /**
@@ -55,7 +55,7 @@ export const nationalServiceCodeSchema = z
 export const nbsCodeSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
-  .refine((d) => d.length === 9, { message: 'NBS invalido. Deve ter 9 digitos.' })
+  .refine((d) => d.length === 9, { message: 'NBS inválido. Deve ter 9 dígitos.' })
 
 /**
  * Aliquota do ISS, em pontos percentuais: 2.5 = 2,5% (DEC-031).
@@ -65,11 +65,11 @@ export const nbsCodeSchema = z
  * abaixo — recusar abaixo de 2% barraria justamente o lojista do Simples.
  */
 export const issRatePercentSchema = z
-  .number({ error: 'Informe a aliquota do ISS em numero.' })
-  .min(0, 'Aliquota do ISS nao pode ser negativa.')
-  .max(5, 'Aliquota do ISS vai ate 5%.')
+  .number({ error: 'Informe a alíquota do ISS em número.' })
+  .min(0, 'Alíquota do ISS não pode ser negativa.')
+  .max(5, 'Alíquota do ISS vai até 5%.')
   .refine((v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6, {
-    message: 'Aliquota do ISS com no maximo duas casas decimais.',
+    message: 'Alíquota do ISS com no máximo duas casas decimais.',
   })
 
 /**
@@ -83,9 +83,9 @@ export const issRatePercentSchema = z
 export const cfopSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
-  .refine((d) => d.length === 4, { message: 'CFOP invalido. Deve ter 4 digitos.' })
+  .refine((d) => d.length === 4, { message: 'CFOP inválido. Deve ter 4 dígitos.' })
   .refine((d) => /^[123567][1-9]\d{2}$/.test(d), {
-    message: 'CFOP invalido. Use um CFOP de saida como 5102 (venda dentro do estado).',
+    message: 'CFOP inválido. Use um CFOP de saída como 5102 (venda dentro do estado).',
   })
 
 /**
@@ -100,7 +100,7 @@ export const taxSituationCodeSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => d.length >= 2 && d.length <= 4, {
-    message: 'CST/CSOSN invalido. Deve ter 2 digitos (CST), 3 (CSOSN) ou 4 (origem + CSOSN).',
+    message: 'CST/CSOSN inválido. Deve ter 2 dígitos (CST), 3 (CSOSN) ou 4 (origem + CSOSN).',
   })
 
 /**
@@ -121,13 +121,13 @@ export const csosnSchema = z
    * assim que o contador passa. Com 3, a origem e 0 (nacional), como era.
    */
   .refine((d) => d.length === 3 || d.length === 4, {
-    message: 'CSOSN invalido. Use 4 digitos (origem + CSOSN, ex.: 0102) ou 3 (ex.: 102).',
+    message: 'CSOSN inválido. Use 4 dígitos (origem + CSOSN, ex.: 0102) ou 3 (ex.: 102).',
   })
   .refine((d) => d.length === 3 || ORIGENS_VALIDAS.includes(d[0]!), {
-    message: 'Origem invalida. O primeiro digito vai de 0 (nacional) a 8.',
+    message: 'Origem inválida. O primeiro dígito vai de 0 (nacional) a 8.',
   })
   .refine((d) => CSOSN_VALIDOS.includes(d.slice(-3)), {
-    message: 'CSOSN inexistente. Os validos sao 101, 102, 103, 201, 202, 203, 300, 400, 500 e 900.',
+    message: 'CSOSN inexistente. Os válidos são 101, 102, 103, 201, 202, 203, 300, 400, 500 e 900.',
   })
 
 /** A origem da mercadoria (tabela A do ICMS): 0 nacional ... 8 nacional com importacao > 70%. */
@@ -165,11 +165,11 @@ const CSOSN_VALIDOS: readonly string[] = [
  */
 export const accessKeySchema = z
   .string()
-  .regex(/^\d{44}$/, 'Chave de acesso invalida. Deve ter 44 digitos.')
+  .regex(/^\d{44}$/, 'Chave de acesso inválida. Deve ter 44 dígitos.')
 
 /** Estado fiscal da venda, explicito — RF-054. */
 export const invoiceStatusSchema = z.enum(['authorized', 'contingency', 'rejected', 'cancelled'], {
-  error: 'Estado fiscal invalido.',
+  error: 'Estado fiscal inválido.',
 })
 export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>
 
@@ -177,8 +177,8 @@ export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>
 export const invoiceItemSchema = z
   .object({
     productId: idSchema,
-    description: z.string().trim().min(1, 'Descricao obrigatoria.').max(120, 'Descricao longa.'),
-    quantity: z.number().int('Quantidade precisa ser inteira.').positive('Quantidade minima e 1.'),
+    description: z.string().trim().min(1, 'Descrição obrigatória.').max(120, 'Descrição longa.'),
+    quantity: z.number().int('Quantidade precisa ser inteira.').positive('Quantidade mínima é 1.'),
     unitPriceCents: moneyCentsSchema,
     unitOfMeasure: unitOfMeasureSchema,
     ncm: ncmSchema,
@@ -211,7 +211,7 @@ export const invoiceRecipientSchema = z
       .string()
       .transform((v) => v.replace(/\D/g, ''))
       .refine((d) => d.length === 11 || d.length === 14, {
-        message: 'Documento invalido. Informe CPF ou CNPJ.',
+        message: 'Documento inválido. Informe CPF ou CNPJ.',
       })
       .optional(),
   })
@@ -230,7 +230,7 @@ export const issueInvoiceRequestSchema = z
      * — RNF-043.
      */
     saleId: idSchema,
-    series: z.number().int().min(1, 'Serie invalida.').max(999, 'Serie invalida.'),
+    series: z.number().int().min(1, 'Série inválida.').max(999, 'Série inválida.'),
     items: z
       .array(invoiceItemSchema)
       .min(1, 'A nota precisa de ao menos um item.')
@@ -325,7 +325,7 @@ export const invoiceIssueResultSchema = z.discriminatedUnion('status', [
       number: z.number().int().positive(),
       series: z.number().int().positive(),
       /** Link do DANFE, para enviar ao cliente — RF-048, RF-049. */
-      danfeUrl: z.string().url('Link do DANFE invalido.'),
+      danfeUrl: z.string().url('Link do DANFE inválido.'),
       /** XML autorizado. Guardar por >= 5 anos e de quem persiste — RNF-037. */
       xml: z.string().min(1),
       issuedAt: dateTimeSchema,

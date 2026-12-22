@@ -129,7 +129,7 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
         ],
         linhas: itens,
         rodape: ['', '', 'Total (sem estornadas)', reais(total), '', '', ''],
-        vazio: 'Nenhuma venda neste periodo.',
+        vazio: 'Nenhuma venda neste período.',
       },
       ctx.now,
     )

@@ -33,7 +33,7 @@ export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Res
        "Confira os campos indicados", num formulario que nao indica campo
        nenhum, deixava o lojista sem saber o que corrigir. */
     const doCampo = corpo.error?.fields?.find((f) => f.message)?.message
-    return { ok: false, erro: doCampo ?? corpo.error?.message ?? 'Nao foi possivel carregar.' }
+    return { ok: false, erro: doCampo ?? corpo.error?.message ?? 'Não foi possível carregar.' }
   }
 
   return { ok: true, dados: corpo as unknown as T }

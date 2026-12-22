@@ -37,21 +37,21 @@ function mensagemEmPortugues(issue: z.core.$ZodIssue): string {
   switch (issue.code) {
     case 'invalid_type':
       return issue.message.endsWith('received undefined')
-        ? 'Campo obrigatorio.'
-        : 'Valor em formato invalido.'
+        ? 'Campo obrigatório.'
+        : 'Valor em formato inválido.'
     case 'unrecognized_keys':
-      return `Campo nao reconhecido: ${issue.keys.join(', ')}.`
+      return `Campo não reconhecido: ${issue.keys.join(', ')}.`
     case 'too_small':
       return issue.origin === 'number' || issue.origin === 'int' || issue.origin === 'bigint'
-        ? `O valor minimo e ${String(issue.minimum)}.`
+        ? `O valor mínimo é ${String(issue.minimum)}.`
         : 'Valor curto demais.'
     case 'too_big':
       return issue.origin === 'number' || issue.origin === 'int' || issue.origin === 'bigint'
-        ? `O valor maximo e ${String(issue.maximum)}.`
+        ? `O valor máximo é ${String(issue.maximum)}.`
         : 'Valor longo demais.'
     case 'invalid_value':
-      return 'Opcao invalida.'
+      return 'Opção inválida.'
     default:
-      return 'Valor invalido.'
+      return 'Valor inválido.'
   }
 }

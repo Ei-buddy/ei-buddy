@@ -175,7 +175,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     <>
       <PageHeader
         title={`Venda #${venda.numero}`}
-        subtitle={`${venda.clienteNome ?? 'Venda de balcao'} · ${formatDateTime(venda.data)}`}
+        subtitle={`${venda.clienteNome ?? 'Venda de balcão'} · ${formatDateTime(venda.data)}`}
         actions={
           <>
             <ButtonLink href="/app/vendas" variant="secondary">
@@ -202,7 +202,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
       {estornada ? (
         <div className={styles.estornadaAviso} role="status">
           <strong>Esta venda foi estornada.</strong>
-          <span>Os itens voltaram ao estoque e o titulo em contas a receber foi revertido.</span>
+          <span>Os itens voltaram ao estoque e o título em contas a receber foi revertido.</span>
         </div>
       ) : devolvidoValor > 0 ? (
         <div className={styles.estornadaAviso} role="status">
@@ -344,7 +344,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
                 Venda #{venda.numero} · {formatMoney(venda.total)}
               </strong>
               <span>
-                {venda.clienteNome ?? 'Venda de balcao'} · {totalItens} item(ns)
+                {venda.clienteNome ?? 'Venda de balcão'} · {totalItens} item(ns)
               </span>
               <label className={styles.estornoMotivo}>
                 Motivo do estorno

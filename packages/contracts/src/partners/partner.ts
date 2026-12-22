@@ -12,7 +12,7 @@ import { dateTimeSchema, idSchema } from '../common/primitives.js'
  */
 
 export const pixKeyTypeSchema = z.enum(['CPF', 'CNPJ', 'EMAIL', 'PHONE', 'EVP'], {
-  error: 'Tipo de chave PIX invalido.',
+  error: 'Tipo de chave PIX inválido.',
 })
 
 export type PixKeyType = z.infer<typeof pixKeyTypeSchema>
@@ -50,11 +50,11 @@ export function pixKeyMatchesType(key: string, type: PixKeyType): boolean {
 }
 
 const MENSAGEM_PIX: Record<PixKeyType, string> = {
-  CPF: 'Chave PIX invalida: informe um CPF valido.',
-  CNPJ: 'Chave PIX invalida: informe um CNPJ valido.',
-  EMAIL: 'Chave PIX invalida: informe um e-mail valido.',
-  PHONE: 'Chave PIX invalida: informe o telefone com DDD.',
-  EVP: 'Chave PIX invalida: a chave aleatoria tem o formato 1234abcd-12ab-34cd-56ef-1234567890ab.',
+  CPF: 'Chave PIX inválida: informe um CPF válido.',
+  CNPJ: 'Chave PIX inválida: informe um CNPJ válido.',
+  EMAIL: 'Chave PIX inválida: informe um e-mail válido.',
+  PHONE: 'Chave PIX inválida: informe o telefone com DDD.',
+  EVP: 'Chave PIX inválida: a chave aleatória tem o formato 1234abcd-12ab-34cd-56ef-1234567890ab.',
 }
 
 export function pixKeyError(key: string, type: PixKeyType): string | null {
@@ -89,8 +89,8 @@ export const partnerAccountFieldsSchema = z
       .string()
       .trim()
       .min(3, 'O nome do cupom precisa de ao menos 3 caracteres.')
-      .max(20, 'O nome do cupom pode ter no maximo 20 caracteres.')
-      .regex(/^[a-zA-Z0-9]+$/, 'Use so letras e numeros, sem espaco.')
+      .max(20, 'O nome do cupom pode ter no máximo 20 caracteres.')
+      .regex(/^[a-zA-Z0-9]+$/, 'Use só letras e números, sem espaço.')
       .optional(),
   })
   .strict()

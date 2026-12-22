@@ -49,15 +49,15 @@ export class AppError extends Error {
     this.fields = fields
   }
 
-  static notFound(message = 'Nao encontramos o que voce procura.'): AppError {
+  static notFound(message = 'Não encontramos o que você procura.'): AppError {
     return new AppError('NOT_FOUND', message)
   }
 
-  static forbidden(message = 'Seu perfil nao permite esta acao.'): AppError {
+  static forbidden(message = 'Seu perfil não permite esta ação.'): AppError {
     return new AppError('FORBIDDEN', message)
   }
 
-  static unauthorized(message = 'Sessao expirada. Entre de novo para continuar.'): AppError {
+  static unauthorized(message = 'Sessão expirada. Entre de novo para continuar.'): AppError {
     return new AppError('UNAUTHORIZED', message)
   }
 

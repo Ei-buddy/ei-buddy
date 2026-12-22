@@ -149,7 +149,7 @@ function criarAuth(pool: Pool, config: IdentidadeBetterAuthConfig) {
         sendOTP: async () => {
           throw new Error(
             'Envio de OTP por telefone depende da NR-046 (adapter WhatsApp / Meta Cloud API). ' +
-              'O login por telefone usa senha, nao codigo.',
+              'O login por telefone usa senha, não código.',
           )
         },
       }),

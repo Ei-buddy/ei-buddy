@@ -32,7 +32,7 @@ export const agentMessageInputSchema = z
     if (!temTexto && !temImagem) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'A mensagem nao pode ser vazia.',
+        message: 'A mensagem não pode ser vazia.',
       })
     }
   })

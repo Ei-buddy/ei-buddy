@@ -25,7 +25,7 @@ export type AgentRouteDeps = {
 }
 
 const MENSAGEM_ASSISTENTE_DESLIGADO =
-  'Assistente indisponivel: o modelo nao esta configurado nesta instalacao.'
+  'Assistente indisponível: o modelo não está configurado nesta instalação.'
 
 export function registerAgentRoutes(
   app: FastifyInstance,

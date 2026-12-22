@@ -25,7 +25,7 @@ function resolveDiscountAmount(base: Money, discount: Discount): Money {
   if (!Number.isFinite(discount.rate) || discount.rate < 0 || discount.rate > 100) {
     throw new DomainError(
       'INVALID_DISCOUNT',
-      `Percentual de desconto invalido: ${discount.rate}. Use um valor entre 0 e 100`,
+      `Percentual de desconto inválido: ${discount.rate}. Use um valor entre 0 e 100`,
     )
   }
 
@@ -53,13 +53,13 @@ export function applyDiscount(
   policy: DiscountPolicy,
 ): DiscountResult {
   if (base.isNegative()) {
-    throw new DomainError('INVALID_DISCOUNT', 'A base do desconto nao pode ser negativa')
+    throw new DomainError('INVALID_DISCOUNT', 'A base do desconto não pode ser negativa')
   }
 
   const discountAmount = resolveDiscountAmount(base, discount)
 
   if (discountAmount.isNegative()) {
-    throw new DomainError('INVALID_DISCOUNT', 'O desconto nao pode ser negativo')
+    throw new DomainError('INVALID_DISCOUNT', 'O desconto não pode ser negativo')
   }
 
   if (discountAmount.compare(base) === 1) {
@@ -74,7 +74,7 @@ export function applyDiscount(
   if (!Number.isFinite(policy.maxDiscountRate) || policy.maxDiscountRate < 0) {
     throw new DomainError(
       'INVALID_DISCOUNT',
-      `Limite de desconto invalido: ${policy.maxDiscountRate}`,
+      `Limite de desconto inválido: ${policy.maxDiscountRate}`,
     )
   }
 

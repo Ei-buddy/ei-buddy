@@ -77,7 +77,7 @@ export const dreInputSchema = z
   .object({ from: dateSchema, to: dateSchema })
   .strict()
   .refine((p) => p.from <= p.to, {
-    message: 'O inicio do periodo nao pode ser depois do fim.',
+    message: 'O início do período não pode ser depois do fim.',
     path: ['from'],
   })
 

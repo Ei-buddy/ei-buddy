@@ -123,7 +123,7 @@ export const anonymizeCustomerInputSchema = z
      * pessoa apagada da base sem nada que explique por quem foi pedido — e e
      * exatamente isso que a fiscalizacao pergunta depois.
      */
-    reason: z.string().trim().min(10, 'Descreva o pedido de exclusao.').max(500),
+    reason: z.string().trim().min(10, 'Descreva o pedido de exclusão.').max(500),
   })
   .strict()
 

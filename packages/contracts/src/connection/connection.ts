@@ -82,7 +82,7 @@ export type RequestConnectionInput = z.infer<typeof requestConnectionInputSchema
 export const CONNECTION_STATUSES = ['pending', 'accepted', 'rejected', 'expired'] as const
 
 export const connectionStatusSchema = z.enum(CONNECTION_STATUSES, {
-  error: 'Estado de conexao invalido.',
+  error: 'Estado de conexão inválido.',
 })
 
 export type ConnectionStatus = z.infer<typeof connectionStatusSchema>

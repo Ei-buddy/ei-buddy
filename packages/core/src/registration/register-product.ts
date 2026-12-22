@@ -136,7 +136,7 @@ export async function registerProduct(
     const consulta = await deps.ncmLookup.consultar(input.ncm)
     if (consulta.status === 'inexistente') {
       throw AppError.validation('NCM não encontrado na tabela oficial.', [
-        { path: 'ncm', message: 'Este NCM nao existe na tabela oficial. Confira os numeros.' },
+        { path: 'ncm', message: 'Este NCM não existe na tabela oficial. Confira os números.' },
       ])
     }
   }
@@ -271,14 +271,14 @@ export async function updateProduct(
 
   const atual = await deps.products.findById(ctx.companyId, productId)
   if (atual === undefined) {
-    throw AppError.notFound('Produto nao encontrado.')
+    throw AppError.notFound('Produto não encontrado.')
   }
 
   if (input.barcode != null && input.barcode !== atual.barcode) {
     const existente = await deps.products.findByBarcode(ctx.companyId, input.barcode)
     if (existente !== undefined && existente.id !== productId) {
       throw AppError.conflict(
-        `Este codigo de barras ja esta em "${existente.description}". ` +
+        `Este código de barras já está em "${existente.description}". ` +
           'Edite o produto existente em vez de criar outro.',
       )
     }
@@ -288,14 +288,14 @@ export async function updateProduct(
   const costPriceCents = input.costPriceCents ?? atual.costPriceCents
 
   if (salePriceCents < costPriceCents) {
-    throw AppError.validation('Preco de venda menor que o custo. Confira os valores.', [
-      { path: 'salePriceCents', message: 'Preco de venda menor que o custo. Confira os valores.' },
+    throw AppError.validation('Preço de venda menor que o custo. Confira os valores.', [
+      { path: 'salePriceCents', message: 'Preço de venda menor que o custo. Confira os valores.' },
     ])
   }
 
   const atualizado = await deps.products.update(ctx.companyId, productId, input, ctx.userId)
   if (atualizado === undefined) {
-    throw AppError.notFound('Produto nao encontrado.')
+    throw AppError.notFound('Produto não encontrado.')
   }
 
   await indexarProduto(deps, ctx.companyId, atualizado, ctx.now)
@@ -337,7 +337,7 @@ export async function deleteProduct(
 
   const qualquer = await deps.products.findByIdIncludingDeleted(ctx.companyId, productId)
   if (qualquer === undefined) {
-    throw AppError.notFound('Produto nao encontrado.')
+    throw AppError.notFound('Produto não encontrado.')
   }
 
   const vigente = await deps.products.findById(ctx.companyId, productId)
@@ -595,7 +595,7 @@ export async function importProducts(
 
   for (const [index, linha] of input.products.entries()) {
     try {
-      await registerProductWithStock(deps, ctx, linha, 'Saldo inicial da importacao de planilha')
+      await registerProductWithStock(deps, ctx, linha, 'Saldo inicial da importação de planilha')
 
       imported += 1
     } catch (erro) {

@@ -18,7 +18,7 @@ export type AiUsageCounter = {
 
 export const TEXTO_TETO_IA =
   'O teto mensal de IA desta empresa foi atingido. Nada foi gravado. ' +
-  'Consultas e acoes que usam o modelo ficam pausadas ate o proximo mes.'
+  'Consultas e ações que usam o modelo ficam pausadas até o próximo mês.'
 
 export type InMemoryAiUsageOptions = {
   readonly budgetCents?: number

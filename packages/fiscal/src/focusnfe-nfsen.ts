@@ -225,7 +225,7 @@ export function paraResultadoDaNfsen(corpo: RespostaDaNfsen): ServiceInvoiceResu
       return { status: 'processing' }
 
     case 'erro_autorizacao':
-      return rejeicaoDe(corpo, 'O Ambiente Nacional recusou a NFS-e e nao explicou o motivo.')
+      return rejeicaoDe(corpo, 'O Ambiente Nacional recusou a NFS-e e não explicou o motivo.')
 
     case 'negado':
       return rejeicaoDe(corpo, 'O Ambiente Nacional negou a NFS-e.')
@@ -288,7 +288,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
   async function tokenDe(companyId: string): Promise<string> {
     const token = await opcoes.credenciais.tokenDe(companyId)
     if (token === undefined) {
-      throw new Error(`Empresa ${companyId} nao tem emissao fiscal habilitada (token ausente).`)
+      throw new Error(`Empresa ${companyId} não tem emissão fiscal habilitada (token ausente).`)
     }
     return token
   }
@@ -311,7 +311,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.validation,
-            message: `${primeiro?.message ?? 'Dados da NFS-e invalidos.'} (${onde})`,
+            message: `${primeiro?.message ?? 'Dados da NFS-e inválidos.'} (${onde})`,
           },
         }
       }
@@ -358,7 +358,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.validation,
-            message: validado.error.issues[0]?.message ?? 'Pedido de cancelamento invalido.',
+            message: validado.error.issues[0]?.message ?? 'Pedido de cancelamento inválido.',
           },
         }
       }
@@ -377,7 +377,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.notFound,
-            message: 'A Focus NFe nao conhece esta NFS-e.',
+            message: 'A Focus NFe não conhece esta NFS-e.',
           },
         }
       }

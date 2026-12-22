@@ -76,7 +76,7 @@ export function Pendente({ children }: { children: ReactNode }) {
   return (
     <div className={styles.pendente} role="note">
       <p>
-        <strong>Pendente de revisao juridica.</strong> {children}
+        <strong>Pendente de revisão jurídica.</strong> {children}
       </p>
     </div>
   )

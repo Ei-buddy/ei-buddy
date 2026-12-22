@@ -26,7 +26,7 @@ async function pedir(caminho: string, init: RequestInit): Promise<ResultadoDaSes
       credentials: 'same-origin',
     })
   } catch {
-    return { ok: false, code: 'OFFLINE', message: 'Sem conexao. Verifique sua internet.' }
+    return { ok: false, code: 'OFFLINE', message: 'Sem conexão. Verifique sua internet.' }
   }
 
   const corpo = (await resposta.json().catch(() => ({}))) as Record<string, never>
@@ -36,7 +36,7 @@ async function pedir(caminho: string, init: RequestInit): Promise<ResultadoDaSes
     return {
       ok: false,
       code: erro?.code ?? 'UNKNOWN',
-      message: erro?.message ?? 'Nao foi possivel completar. Tente de novo.',
+      message: erro?.message ?? 'Não foi possível completar. Tente de novo.',
     }
   }
 

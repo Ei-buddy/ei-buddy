@@ -40,9 +40,9 @@ export const adjustStockInputSchema = z
     /** Quantas unidades existem de fato, agora, na prateleira. */
     countedQuantity: z
       .number()
-      .int('A contagem deve ser um numero inteiro de unidades.')
-      .min(0, 'A contagem nao pode ser negativa.')
-      .max(1_000_000, 'Contagem alta demais. Confira o numero.'),
+      .int('A contagem deve ser um número inteiro de unidades.')
+      .min(0, 'A contagem não pode ser negativa.')
+      .max(1_000_000, 'Contagem alta demais. Confira o número.'),
     /**
      * Obrigatorio, e nao opcional: RF-023 pede motivo. Ajuste sem motivo vira
      * um numero que mudou sozinho, e daqui a tres meses ninguem reconstroi por
