@@ -23,6 +23,7 @@ import {
   buildWhatsAppWebhookDeps,
   buildEmissaoDeps,
   buildErrorReporting,
+  buildTeamAlerts,
   buildNfseDeps,
   buildFocusWebhookDeps,
   buildFiscalDeps,
@@ -51,7 +52,8 @@ import {
   modoDoEmail,
 } from './composition.js'
 import { registerErrorHandler } from './plugins/error-handler.js'
-import { registerErrorReporting } from './plugins/error-reporting.js'
+import { registerErrorRate } from './plugins/error-rate.js'
+import { registerErrorReporting, reportToolFailure } from './plugins/error-reporting.js'
 import { buildLoggerOptions, generateRequestId, registerLogging } from './plugins/logging.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
 import { registerSession } from './plugins/session.js'
@@ -94,7 +96,7 @@ import { registerSaleRoutes } from './routes/sales.js'
 import { registerAgentRoutes } from './routes/agent.js'
 import { montarStudio } from './studio.js'
 import { motivoDoErro } from '@na-regua/contracts'
-import { FLUSH_TIMEOUT_MS, reportCrashes } from '@na-regua/observability/node'
+import { FLUSH_TIMEOUT_MS, reportCrashes, withTeamAlerts } from '@na-regua/observability/node'
 
 import { criarTaxaDeErros } from './sinais.js'
 
@@ -109,13 +111,21 @@ const app = Fastify({
 registerLogging(app)
 
 /* Spec 014. Antes das rotas, para nenhuma nascer sem ter a quem relatar. */
-const errorReporting = await buildErrorReporting()
+const sentry = await buildErrorReporting()
+const teamAlerts = buildTeamAlerts(sentry, (level, message, fields) =>
+  app.log[level](fields, message),
+)
+const errorReporting = withTeamAlerts(sentry, teamAlerts)
 registerErrorReporting(app, errorReporting.reporter)
 reportCrashes(errorReporting, (erro) => app.log.fatal({ err: erro }, 'a api caiu'))
-if (errorReporting.offReason !== undefined) {
+if (sentry.offReason !== undefined) {
   /* Sem chave e o esperado fora do servidor; chave que nao liga e aviso. */
   const nivel = env.SENTRY_DSN === undefined ? 'info' : 'warn'
-  app.log[nivel]({ motivo: errorReporting.offReason }, 'envio de erros desligado')
+  app.log[nivel]({ motivo: sentry.offReason }, 'envio de erros desligado')
+}
+if (teamAlerts.offReason !== undefined) {
+  const nivel = env.DISCORD_ALERTS_WEBHOOK_URL === undefined ? 'info' : 'warn'
+  app.log[nivel]({ motivo: teamAlerts.offReason }, 'alertas no Discord desligados')
 }
 
 /* Antes de qualquer rota: erro de rota nao registrada tambem passa por aqui. */
@@ -127,7 +137,7 @@ registerErrorHandler(app)
  * responde 200 nao serve para nada.
  */
 const taxaDeErros = criarTaxaDeErros()
-app.addHook('onResponse', async (_request, reply) => taxaDeErros.contar(reply.statusCode))
+registerErrorRate(app, taxaDeErros, teamAlerts.highErrorRate)
 
 app.get('/health', async (_request, reply) => {
   const [database, redis] = await Promise.all([checkDatabase(), checkRedis()])
@@ -227,7 +237,7 @@ async function registrarRotas(): Promise<void> {
   if (motivoDoAgente !== undefined) {
     app.log.warn({ motivo: motivoDoAgente }, `assistente desligado — ${motivoDoAgente}`)
   }
-  const agentDeps = await buildAgentDeps()
+  const agentDeps = await buildAgentDeps(undefined, (failure) => reportToolFailure(app, failure))
   registerAgentRoutes(app, agentDeps, motivoDoAgente)
   const whatsappDeps = buildWhatsAppWebhookDeps(agentDeps)
   registerWhatsAppWebhookRoutes(app, whatsappDeps)

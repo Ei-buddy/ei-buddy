@@ -545,6 +545,15 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
     expect(deps?.studioDirectory).toBeUndefined()
   })
 
+  it('a ferramenta que quebra chega a quem montou — NR-305', async () => {
+    const { buildAgentDeps } = await carregar({ OPENAI_API_KEY: 'sk-de-teste' })
+    const onToolFailure = () => undefined
+    await buildAgentDeps(undefined, onToolFailure)
+    expect(agente.createAgentRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({ onToolFailure }),
+    )
+  })
+
   it('sem a variavel do teto, ninguem tem teto — NR-309', async () => {
     const { buildAgentDeps } = await carregar({ OPENAI_API_KEY: 'sk-de-teste' })
     expect((await buildAgentDeps())?.runtime.aiBudget).toBeUndefined()

@@ -22,6 +22,7 @@ import {
   type GetSubscriptionDeps,
 } from '@na-regua/core'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { reportRequestError } from '../plugins/error-reporting.js'
 import { requireContext } from '../plugins/execution-context.js'
 import { validate } from '../plugins/validate.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -172,6 +173,8 @@ async function comProvedor(
         },
       })
     }
+    /* A loja tentou pagar e nao conseguiu: o time precisa saber — NR-305. */
+    reportRequestError(request, erro)
     return reply.code(502).send({
       error: {
         code: 'PROVIDER_UNAVAILABLE',

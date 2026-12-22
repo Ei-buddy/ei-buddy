@@ -53,6 +53,7 @@ import {
   type AgentRuntime,
   type AgentUseCases,
   type CreateBuddyBrainOptions,
+  type OnToolFailure,
 } from '@na-regua/agent'
 import type { AgendaDeps } from './routes/agenda.js'
 import type { OrcamentosDeps } from './routes/orcamentos.js'
@@ -225,7 +226,13 @@ import { criarConsultaDoModelo, criarConsultaDoNumero } from './conferir-buddy.j
 import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv, sentryEnvironment } from '@na-regua/env'
-import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
+import {
+  createErrorReporter,
+  createTeamAlerts,
+  type ErrorReporting,
+  type TeamAlerts,
+  type TeamAlertsConfig,
+} from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
 
@@ -243,6 +250,25 @@ export function buildErrorReporting(): Promise<ErrorReporting> {
     dsn: env.SENTRY_DSN,
     environment: sentryEnvironment(env),
     release: env.DEPLOY_TAG,
+  })
+}
+
+/** Os alertas imediatos no Discord — NR-305. Sem webhook, nenhum. */
+export function buildTeamAlerts(
+  sentry: ErrorReporting,
+  log: TeamAlertsConfig['log'],
+  channel?: TeamAlertsConfig['channel'],
+): TeamAlerts {
+  return createTeamAlerts({
+    service: 'api',
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    webhookUrl: env.DISCORD_ALERTS_WEBHOOK_URL,
+    webUrl: env.WEB_URL,
+    sentryOrgSlug: sentry.offReason === undefined ? env.SENTRY_ORG_SLUG : undefined,
+    store: getRedis(),
+    log,
+    ...(channel === undefined ? {} : { channel }),
   })
 }
 
@@ -1998,6 +2024,7 @@ function avisarTetoAposentado(): void {
  */
 export async function buildAgentDeps(
   model?: CreateBuddyBrainOptions['model'],
+  onToolFailure?: OnToolFailure,
 ): Promise<AgentComposition | null> {
   if (model === undefined && motivoDoAgenteIndisponivel() !== undefined) return null
 
@@ -2016,6 +2043,7 @@ export async function buildAgentDeps(
     runtime: createAgentRuntime({
       useCases,
       model: model ?? modeloDoAgente(),
+      ...(onToolFailure === undefined ? {} : { onToolFailure }),
       timeZone: env.TZ,
       confirmations: createConfirmationStore(sql),
       aiTurns,
