@@ -49,4 +49,13 @@ test('cadastra a loja pela tela e fecha a primeira venda', async ({ page }) => {
   /* A venda existe de verdade: esta no historico, com o valor cobrado. */
   await page.goto('/app/vendas')
   await expect(page.getByText('R$ 28,90').first()).toBeVisible()
+
+  /* E a barra de hoje no painel tem altura: ela ja ficou zerada com a venda
+     feita, e o texto da tela estava todo certo (NR-299). */
+  await page.goto('/app')
+  const hoje = page
+    .getByRole('img', { name: /28,90 em 1 venda$/ })
+    .locator('span')
+    .first()
+  await expect.poll(async () => (await hoje.boundingBox())?.height ?? 0).toBeGreaterThan(60)
 })

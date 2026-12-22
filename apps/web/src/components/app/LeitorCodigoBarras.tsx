@@ -6,6 +6,7 @@ import { Spinner } from '@/components/auth/Fields'
 import { IconBarcode, IconClose } from '@/components/Icons'
 import { tocarBipe } from '@/lib/som'
 import styles from './leitor.module.css'
+import { useDialogo } from '@/components/app/useDialogo'
 
 /**
  * Leitor de codigo de barras pela camera.
@@ -35,6 +36,8 @@ export default function LeitorCodigoBarras({
   onDetectar: (codigo: string) => void
   onClose: () => void
 }) {
+  const painel = useRef<HTMLDivElement>(null)
+  useDialogo(painel, onClose)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
 
@@ -135,6 +138,8 @@ export default function LeitorCodigoBarras({
       <button type="button" className={styles.backdrop} onClick={onClose} aria-label="Fechar" />
 
       <div
+        ref={painel}
+        tabIndex={-1}
         className={styles.painel}
         role="dialog"
         aria-modal="true"

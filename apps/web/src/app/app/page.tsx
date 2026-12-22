@@ -261,19 +261,22 @@ export default async function VisaoGeralPage() {
  * Semana sem venda nenhuma nao divide por zero — todas as barras ficam no
  * chao, o que e a leitura correta.
  */
+const valorDoDia = (d: DiaDoGrafico) =>
+  `${d.rotulo}: ${formatMoney(emReais(d.grossCents))} em ${d.salesCount} ${d.salesCount === 1 ? 'venda' : 'vendas'}`
+
 function Grafico({ dias }: { dias: readonly DiaDoGrafico[] }) {
   const maior = Math.max(...dias.map((d) => d.grossCents), 0)
 
   return (
     <div className={styles.chart}>
       {dias.map((d) => (
-        <div key={d.dia} className={styles.chartCol}>
+        /* O valor tambem em texto: barra sozinha nao e leitura acessivel, e o
+           rotulo diz o numero para quem usa leitor de tela. */
+        <div key={d.dia} className={styles.chartCol} role="img" aria-label={valorDoDia(d)}>
           <span
             className={styles.bar}
             style={{ height: maior === 0 ? '0%' : `${(d.grossCents / maior) * 100}%` }}
-            /* O valor tambem em texto: barra sozinha nao e leitura acessivel,
-               e o rotulo diz o numero para quem usa leitor de tela. */
-            title={`${d.rotulo}: ${formatMoney(emReais(d.grossCents))} em ${d.salesCount} vendas`}
+            title={valorDoDia(d)}
           />
           <span className={styles.chartDay}>{d.rotulo}</span>
         </div>

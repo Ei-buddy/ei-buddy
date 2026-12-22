@@ -31,6 +31,7 @@ import EtapaCatalogo from './EtapaCatalogo'
 import EtapaPagamento from './EtapaPagamento'
 import EtapaFiscal from './EtapaFiscal'
 import styles from './vendas.module.css'
+import { useDialogo } from '@/components/app/useDialogo'
 
 type Etapa = 1 | 2 | 3 | 4
 
@@ -486,6 +487,8 @@ function CadastroRapido({
   const [uf, setUf] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
+  const painel = useRef<HTMLDivElement>(null)
+  useDialogo(painel, onCancelar, salvando)
 
   /**
    * Clientes parecidos, quando a api acha telefone ou documento repetido.
@@ -618,6 +621,8 @@ function CadastroRapido({
       />
 
       <div
+        ref={painel}
+        tabIndex={-1}
         className={styles.dialogPainel}
         role="dialog"
         aria-modal="true"

@@ -95,8 +95,11 @@
     padding: 56px 56px 56px 60px;
   }
 
+  /* Largura em pixels: a coluna e `auto`, e a imagem com `fill` nao ocupa espaco.
+     Com 100% a coluna dava zero e o Buddy sumia no computador (NR-299). */
   .mascote {
     height: 340px;
-    max-width: 340px;
+    width: 340px;
+    max-width: none;
   }
 }

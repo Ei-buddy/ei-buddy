@@ -1,16 +1,4 @@
-/* --- Cabecalho da pagina --- */
-
-.intro {
-  display: grid;
-  gap: 4px;
-}
-
-.introTitle {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--app-text);
-}
+/* --- Enquanto carrega --- */
 
 .introSubtitle {
   font-size: 13.5px;
@@ -22,6 +10,7 @@
 .busca {
   width: 100%;
   max-width: 320px;
+  margin-bottom: 16px;
 }
 
 /* --- Lista de empresas / admins --- */
@@ -63,6 +52,16 @@
   color: var(--app-muted);
 }
 
+.mais {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 16px;
+  font-size: 13px;
+  color: var(--app-muted);
+}
+
 /* No celular, a situacao e o botao descem: ao lado do nome, passavam da tela. */
 @media (max-width: 520px) {
   .linha {
@@ -81,6 +80,7 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
+  margin-bottom: 16px;
 }
 
 .conviteCampo {

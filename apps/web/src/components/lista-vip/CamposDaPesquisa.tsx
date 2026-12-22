@@ -139,6 +139,7 @@ export function RadioGroupField({
   onChange,
   outraValue,
   onChangeOutra,
+  error,
 }: {
   legend: string
   options: readonly Opcao[]
@@ -147,12 +148,19 @@ export function RadioGroupField({
   /** Presente so quando as opcoes incluem uma de valor `'other'`. */
   outraValue?: string
   onChangeOutra?: (v: string) => void
+  error?: string | null
 }) {
   const name = useId()
+  const errorId = `${name}-error`
   const outraSelecionada = value === 'other'
 
   return (
-    <fieldset className={styles.fieldset}>
+    <fieldset
+      className={styles.fieldset}
+      role="radiogroup"
+      aria-invalid={Boolean(error)}
+      aria-describedby={error ? errorId : undefined}
+    >
       <legend className={styles.legend}>{legend}</legend>
       <div className={styles.opcoes}>
         {options.map((opcao) => (
@@ -167,6 +175,11 @@ export function RadioGroupField({
           </label>
         ))}
       </div>
+      {error ? (
+        <span id={errorId} className={styles.error} role="alert">
+          {error}
+        </span>
+      ) : null}
       {outraSelecionada && onChangeOutra ? (
         <CampoOutro rotulo="Qual?" valor={outraValue ?? ''} onChange={onChangeOutra} />
       ) : null}

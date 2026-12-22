@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Alert, FormHeader, SubmitButton, TextField } from '@/components/auth/Fields'
 import {
   CheckboxGroupField,
@@ -30,11 +30,15 @@ export default function ListaVipForm() {
   const [usesSystem, setUsesSystem] = useState<string | undefined>(undefined)
   const [usesSystemOther, setUsesSystemOther] = useState('')
   const [fairPrice, setFairPrice] = useState<string | undefined>(undefined)
-  const [wantsUpdates, setWantsUpdates] = useState(true)
+  /* Comeca SEM resposta: consentimento e um ato da pessoa (LGPD, art. 5, XII),
+     e o "sim" ja marcado nao e escolha dela — NR-300. */
+  const [wantsUpdates, setWantsUpdates] = useState<boolean | undefined>(undefined)
 
   const [errosNome, setErroNome] = useState<FieldError>(null)
   const [erroTelefone, setErroTelefone] = useState<FieldError>(null)
   const [erroExpectativa, setErroExpectativa] = useState<FieldError>(null)
+  const [erroNovidades, setErroNovidades] = useState<FieldError>(null)
+  const formulario = useRef<HTMLFormElement>(null)
 
   const [enviando, setEnviando] = useState(false)
   const [erroGeral, setErroGeral] = useState<string | null>(null)
@@ -60,7 +64,18 @@ export default function ListaVipForm() {
     setErroNome(erroDeNome)
     setErroTelefone(erroDeTelefone)
     setErroExpectativa(erroDeExpectativa)
-    if (erroDeNome || erroDeTelefone || erroDeExpectativa) return
+    setErroNovidades(wantsUpdates === undefined ? 'Escolha uma das opções.' : null)
+    if (erroDeNome || erroDeTelefone || erroDeExpectativa || wantsUpdates === undefined) {
+      /* O formulario e comprido e o botao fica no fim: sem levar a pessoa ao
+         campo que falta, o toque parecia nao fazer nada. */
+      requestAnimationFrame(() => {
+        const campo = formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        const alvo = campo?.querySelector<HTMLElement>('input') ?? campo
+        alvo?.focus({ preventScroll: true })
+        campo?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      })
+      return
+    }
 
     setEnviando(true)
     setErroGeral(null)
@@ -129,7 +144,7 @@ export default function ListaVipForm() {
 
       {erroGeral ? <Alert tone="error">{erroGeral}</Alert> : null}
 
-      <form onSubmit={handleSubmit} noValidate>
+      <form ref={formulario} onSubmit={handleSubmit} noValidate>
         <TextField
           label="Qual é o seu nome?"
           value={name}
@@ -213,8 +228,12 @@ export default function ListaVipForm() {
             { value: 'sim', label: 'Sim, quero receber informações sobre o EiBuddy.' },
             { value: 'nao', label: 'Não, prefiro não receber.' },
           ]}
-          value={wantsUpdates ? 'sim' : 'nao'}
-          onChange={(v) => setWantsUpdates(v === 'sim')}
+          value={wantsUpdates === undefined ? undefined : wantsUpdates ? 'sim' : 'nao'}
+          onChange={(v) => {
+            setWantsUpdates(v === 'sim')
+            setErroNovidades(null)
+          }}
+          error={erroNovidades}
         />
 
         <SubmitButton loading={enviando} loadingLabel="Salvando...">
