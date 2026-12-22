@@ -281,6 +281,14 @@ export const lancarContaAPagar = (entrada: {
 }): Promise<ResultadoContas<{ payables: ContaAPagar[]; count: number }>> =>
   pedir('/api/contas-a-pagar', { method: 'POST', body: JSON.stringify(entrada) })
 
+/** Encerra a serie — RF-058. As pagas e as que ja venceram ficam. */
+export const encerrarRecorrencia = (
+  recurrenceId: string,
+): Promise<ResultadoContas<{ cancelled: number; kept: number }>> =>
+  pedir(`/api/contas-a-pagar/recorrencias/${encodeURIComponent(recurrenceId)}/encerrar`, {
+    method: 'POST',
+  })
+
 /* -------------------------------------------------------------------------- */
 /* Contas a receber contra a api — NR-081                                     */
 /* -------------------------------------------------------------------------- */

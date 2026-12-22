@@ -10,6 +10,14 @@ import { IconClose } from '@/components/Icons'
 import CampoTag from '@/components/app/CampoTag'
 import CampoFornecedor from '@/components/fornecedores/CampoFornecedor'
 import styles from './financeiro.module.css'
+import {
+  MAXIMO_DE_VEZES,
+  MINIMO_DE_VEZES,
+  OPCOES_DE_REPETICAO,
+  vezesDoTexto,
+  type Frequencia,
+} from '@/lib/recorrencia'
+import { useSugestaoDeConta } from '@/lib/use-sugestao-de-conta'
 import { reaisDoTexto } from '@/lib/valor'
 import { useDialogo } from '@/components/app/useDialogo'
 
@@ -37,13 +45,17 @@ export default function FormularioTitulo({
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
-  const [plano, setPlano] = useState('')
+  /** `null`: a pessoa ainda nao mexeu, e vale a sugestao do historico. */
+  const [planoEscolhido, setPlano] = useState<string | null>(null)
   /** Fornecedor: nome, buscado no cadastro (o texto livre vale). Cliente: id. */
   const [fornecedor, setFornecedor] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [vencimento, setVencimento] = useState('')
   const [valor, setValor] = useState('')
   const [descricao, setDescricao] = useState('')
+  /* So a pagar — RF-057. */
+  const [repete, setRepete] = useState<'' | Frequencia>('')
+  const [vezes, setVezes] = useState('12')
 
   const [clientes, setClientes] = useState<{ id: string; nome: string }[]>([])
 
@@ -73,6 +85,11 @@ export default function FormularioTitulo({
       if (r.ok) setClientes(r.dados.clientes.map((c) => ({ id: c.id, nome: c.nome })))
     })()
   }, [tipo])
+
+  /* O historico do fornecedor sugere o plano (RF-084); o que a pessoa escolhe
+     manda, inclusive apagar. */
+  const sugestao = useSugestaoDeConta(fornecedor, tipo === 'pagar')
+  const plano = planoEscolhido ?? sugestao?.name ?? ''
 
   const [erros, setErros] = useState<Record<string, string>>({})
   const [salvando, setSalvando] = useState(false)
@@ -105,6 +122,11 @@ export default function FormularioTitulo({
       novos.descricao = tipo === 'pagar' ? 'Descreva o que é.' : 'Informe a que se refere.'
     }
 
+    const ocorrencias = vezesDoTexto(vezes)
+    if (tipo === 'pagar' && repete !== '' && ocorrencias === null) {
+      novos.vezes = `De ${MINIMO_DE_VEZES} a ${MAXIMO_DE_VEZES} vezes.`
+    }
+
     setErros(novos)
     if (Object.keys(novos).length > 0) return
 
@@ -124,6 +146,9 @@ export default function FormularioTitulo({
         amountCents: Math.round(reaisDoTexto(valor) * 100),
         dueDate: vencimento,
         accountId: conta.id,
+        ...(repete === '' || ocorrencias === null
+          ? {}
+          : { recurrence: { frequency: repete, occurrences: ocorrencias } }),
       })
       setSalvando(false)
 
@@ -132,7 +157,9 @@ export default function FormularioTitulo({
         return
       }
 
-      onSalvo('Conta a pagar lançada.')
+      onSalvo(
+        r.dados.count > 1 ? `${r.dados.count} contas a pagar lançadas.` : 'Conta a pagar lançada.',
+      )
       return
     }
 
@@ -218,7 +245,12 @@ export default function FormularioTitulo({
                   ariaLabel="Plano de conta"
                   invalido={Boolean(erros.plano)}
                 />
-                {erroDe('plano')}
+                {erroDe('plano') ??
+                  (planoEscolhido === null && sugestao !== null ? (
+                    <span className={styles.campoDica}>
+                      Como da última vez com este fornecedor.
+                    </span>
+                  ) : null)}
               </label>
             </div>
           ) : (
@@ -268,7 +300,7 @@ export default function FormularioTitulo({
           </div>
 
           <label className={styles.campo}>
-            <span>{tipo === 'pagar' ? 'O que e' : 'Referente a'}</span>
+            <span>{tipo === 'pagar' ? 'O que é' : 'Referente a'}</span>
             <input
               className={styles.input}
               value={descricao}
@@ -280,6 +312,44 @@ export default function FormularioTitulo({
             />
             {erroDe('descricao')}
           </label>
+
+          {tipo === 'pagar' ? (
+            <div className={styles.formLinha}>
+              <label className={styles.campo}>
+                <span>Repete</span>
+                <select
+                  className={styles.input}
+                  value={repete}
+                  onChange={(e) => setRepete(e.target.value as '' | Frequencia)}
+                >
+                  {OPCOES_DE_REPETICAO.map((o) => (
+                    <option key={o.valor} value={o.valor}>
+                      {o.rotulo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {repete !== '' ? (
+                <label className={styles.campo}>
+                  <span>Quantas vezes</span>
+                  <input
+                    className={styles.input}
+                    value={vezes}
+                    onChange={(e) => setVezes(e.target.value)}
+                    inputMode="numeric"
+                    aria-invalid={Boolean(erros.vezes)}
+                  />
+                  {erroDe('vezes') ?? (
+                    <span className={styles.campoDica}>
+                      Contando esta. Todas com o mesmo valor
+                      {repete === 'monthly' ? ' e o mesmo dia do mês' : ''}.
+                    </span>
+                  )}
+                </label>
+              ) : null}
+            </div>
+          ) : null}
 
           {erros.geral ? (
             <p className={styles.baixaErro} role="alert">

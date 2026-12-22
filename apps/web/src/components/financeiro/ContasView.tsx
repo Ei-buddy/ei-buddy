@@ -15,6 +15,7 @@ import {
   type SituacaoVisual,
 } from '@/lib/financeiro-api'
 import { daParaCobrar, descreverUltimaCobranca } from '@/lib/cobranca-api'
+import { ocorrenciaDe, type OcorrenciaDaSerie } from '@/lib/recorrencia'
 import type { StatusTitulo } from '@/lib/types'
 import { daysUntil, describeDueDate, formatCentavos, formatDate, formatMoney } from '@/lib/format'
 import { Badge, Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
@@ -63,6 +64,7 @@ function paraLinhaAPagar(c: ContaAPagar, nomeDaConta: (accountId: string | null)
        com a lista, exatamente para resolver o nome aqui. */
     classificacao: nomeDaConta(c.accountId),
     accountId: c.accountId,
+    serie: ocorrenciaDe(c),
     emissao: c.createdAt,
     mutavel: c.settledAmountCents === 0,
     cobrarDe: null,
@@ -98,6 +100,7 @@ function paraLinhaAReceber(c: ContaAReceber): Linha {
     status: statusDaApi(c.status, c.dueDate),
     classificacao: c.installmentCount > 1 ? `${c.installmentNumber}/${c.installmentCount}` : '',
     accountId: null,
+    serie: null,
     emissao: c.createdAt,
     /* O que veio de venda se resolve na venda (cancelar ou devolver). */
     mutavel: c.saleId === null && c.settledAmountCents === 0,
@@ -127,6 +130,8 @@ type Linha = {
   classificacao: string
   /** O id do plano de conta — so a pagar. */
   accountId: string | null
+  /** A posicao na recorrencia — so a pagar, e so a que se repete. */
+  serie: OcorrenciaDaSerie | null
   /** Quando o titulo foi lancado (ISO). Achado do QA: faltava a coluna de emissao. */
   emissao: string
   /** Pode corrigir e cancelar — NR-150. Sem baixa e, no a receber, avulso. */
@@ -539,6 +544,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                     <strong>{l.contraparte}</strong>
                     <span>
                       {l.descricao} · {l.classificacao || (pagar ? 'Sem plano de conta' : '—')}
+                      {l.serie !== null ? ` · ${l.serie.numero} de ${l.serie.total}` : ''}
                     </span>
                     <span className={styles.tituloEmissao}>Emissão {formatDate(l.emissao)}</span>
                     {l.ultimaCobranca !== null && !quitado ? (
@@ -706,6 +712,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
             vencimento: mudando.linha.vencimento,
             valorCents: mudando.linha.valorCents,
             accountId: mudando.linha.accountId,
+            serie: mudando.linha.serie,
           }}
           onFeito={(msg) => {
             setMudando(null)

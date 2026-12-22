@@ -1,7 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { cancelarTitulo, corrigirTitulo, type CorrecaoDeTitulo } from '@/lib/financeiro-api'
+import {
+  cancelarTitulo,
+  corrigirTitulo,
+  encerrarRecorrencia,
+  type CorrecaoDeTitulo,
+} from '@/lib/financeiro-api'
+import { resumoDoEncerramento, type OcorrenciaDaSerie } from '@/lib/recorrencia'
+import { useSugestaoDeConta } from '@/lib/use-sugestao-de-conta'
 import { carregarPlano, type ContaContabil } from '@/lib/contabilidade-api'
 import { centavosDoTexto } from '@/lib/valor'
 import { Button } from '@/components/ui/Button'
@@ -22,6 +29,8 @@ export type TituloCorrigivel = {
   valorCents: number
   /** O plano de conta atual — so a pagar tem. */
   accountId?: string | null
+  /** Presente na conta que se repete: cancelar pode ser so esta, ou as proximas. */
+  serie: OcorrenciaDaSerie | null
 }
 
 const paraTexto = (cents: number) => (cents / 100).toFixed(2).replace('.', ',')
@@ -58,7 +67,9 @@ export default function CorrecaoTitulo({
   const [valor, setValor] = useState(paraTexto(titulo.valorCents))
   const [vencimento, setVencimento] = useState(titulo.vencimento)
   const [motivo, setMotivo] = useState('')
-  const [plano, setPlano] = useState(titulo.accountId ?? '')
+  /** `null`: a pessoa ainda nao mexeu. */
+  const [planoEscolhido, setPlano] = useState<string | null>(null)
+  const [aSerie, setASerie] = useState(false)
   const [planos, setPlanos] = useState<ContaContabil[] | null>(null)
 
   /* O plano de conta na correcao — achado do QA: "quando for corrigir o contas
@@ -68,6 +79,14 @@ export default function CorrecaoTitulo({
     void carregarPlano().then((r) => setPlanos(r.ok ? r.dados.accounts : []))
   }, [pagar, modo])
 
+  /* Sem classificacao, e so para classificar: a sugestao do historico ja vem
+     escolhida. Na correcao nao — quem veio mudar a data classificaria sem ver. */
+  const sugestao = useSugestaoDeConta(
+    titulo.contraparte,
+    pagar && modo === 'classificar' && titulo.accountId == null,
+  )
+  const plano = planoEscolhido ?? titulo.accountId ?? sugestao?.id ?? ''
+
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
@@ -76,6 +95,18 @@ export default function CorrecaoTitulo({
   async function confirmar(event: React.FormEvent) {
     event.preventDefault()
     setErro(null)
+
+    if (modo === 'cancelar' && aSerie && titulo.serie) {
+      setSalvando(true)
+      const r = await encerrarRecorrencia(titulo.serie.recurrenceId)
+      setSalvando(false)
+      if (!r.ok) {
+        setErro(r.erro)
+        return
+      }
+      onFeito(resumoDoEncerramento(r.dados))
+      return
+    }
 
     if (modo === 'cancelar') {
       if (motivo.trim().length < MOTIVO_MINIMO) {
@@ -192,25 +223,56 @@ export default function CorrecaoTitulo({
         <form onSubmit={confirmar} noValidate className={styles.formCampos}>
           {cancelar ? (
             <>
+              {titulo.serie ? (
+                <fieldset className={styles.escolhaDaSerie}>
+                  <legend>
+                    Esta conta se repete ({titulo.serie.numero} de {titulo.serie.total}). O que
+                    cancelar?
+                  </legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="alcance"
+                      checked={!aSerie}
+                      onChange={() => setASerie(false)}
+                      disabled={salvando}
+                    />
+                    Só esta
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="alcance"
+                      checked={aSerie}
+                      onChange={() => setASerie(true)}
+                      disabled={salvando}
+                    />
+                    Todas as próximas: encerrar a recorrência
+                  </label>
+                </fieldset>
+              ) : null}
               <p className={styles.baixaRestante}>
-                {titulo.contraparte} · {titulo.descricao}. O lançamento sai das contas em aberto,
-                mas continua no histórico com o motivo.
+                {aSerie
+                  ? 'Saem as que vencem de amanhã em diante e não têm pagamento. As pagas, as vencidas e a de hoje continuam.'
+                  : `${titulo.contraparte} · ${titulo.descricao}. O lançamento sai das contas em aberto, mas continua no histórico com o motivo.`}
               </p>
-              <label className={styles.estornoMotivo}>
-                <span>
-                  Motivo do cancelamento
-                  <MarcaObrigatorio />
-                </span>
-                <textarea
-                  aria-required
-                  className={styles.estornoMotivoInput}
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  placeholder="Ex.: lançado em dobro"
-                  maxLength={280}
-                  disabled={salvando}
-                />
-              </label>
+              {aSerie ? null : (
+                <label className={styles.estornoMotivo}>
+                  <span>
+                    Motivo do cancelamento
+                    <MarcaObrigatorio />
+                  </span>
+                  <textarea
+                    aria-required
+                    className={styles.estornoMotivoInput}
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value)}
+                    placeholder="Ex.: lançado em dobro"
+                    maxLength={280}
+                    disabled={salvando}
+                  />
+                </label>
+              )}
             </>
           ) : modo === 'classificar' ? (
             <p className={styles.baixaRestante}>
@@ -299,6 +361,9 @@ export default function CorrecaoTitulo({
                   </option>
                 ))}
               </select>
+              {planoEscolhido === null && sugestao !== null ? (
+                <span className={styles.campoDica}>Como da última vez com este fornecedor.</span>
+              ) : null}
             </label>
           ) : null}
 
@@ -318,6 +383,8 @@ export default function CorrecaoTitulo({
                   <Spinner size={15} />
                   Salvando...
                 </>
+              ) : aSerie ? (
+                'Encerrar recorrência'
               ) : cancelar ? (
                 'Cancelar lançamento'
               ) : modo === 'classificar' ? (

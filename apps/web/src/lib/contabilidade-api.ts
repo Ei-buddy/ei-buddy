@@ -35,6 +35,18 @@ export const ROTULO_DO_TIPO: Record<TipoDeConta, string> = {
 export const carregarPlano = (): Promise<Resultado<{ accounts: ContaContabil[] }>> =>
   pedir('/api/contas-contabeis')
 
+/**
+ * O plano de conta que a loja costuma usar com este fornecedor — RF-084. `null`
+ * quando nunca classificou nada dele, e tambem quando a consulta falha: a
+ * sugestao e ajuda, e nao pode virar erro no formulario.
+ */
+export async function sugerirConta(fornecedor: string): Promise<ContaContabil | null> {
+  const r = await pedir<{ suggestions?: { account: ContaContabil } | null }>(
+    `/api/contas-a-pagar/sugestao-de-conta?fornecedor=${encodeURIComponent(fornecedor)}`,
+  )
+  return r.ok ? (r.dados.suggestions?.account ?? null) : null
+}
+
 export const criarConta = (entrada: {
   name: string
   type: TipoDeConta

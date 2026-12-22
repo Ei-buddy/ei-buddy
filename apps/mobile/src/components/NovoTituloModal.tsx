@@ -3,6 +3,14 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { carregarPlano, criarConta, type ContaContabil } from '@/lib/contabilidade-api'
 import { lancarContaAPagar, lancarContaAReceber } from '@/lib/financeiro-api'
 import { dataDoTexto, formatDate, hoje, mascaraData } from '@/lib/format'
+import {
+  MAXIMO_DE_VEZES,
+  MINIMO_DE_VEZES,
+  OPCOES_DE_REPETICAO,
+  vezesDoTexto,
+  type Frequencia,
+} from '@/lib/recorrencia'
+import { useSugestaoDeConta } from '@/lib/use-sugestao-de-conta'
 import { centavosDoTexto } from '@/lib/valor'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
@@ -29,13 +37,16 @@ export default function NovoTituloModal({
 }) {
   const pagar = tipo === 'pagar'
   const [fornecedor, setFornecedor] = useState('')
-  const [plano, setPlano] = useState('')
+  /** `null`: a pessoa ainda nao mexeu, e vale a sugestao do historico. */
+  const [planoEscolhido, setPlano] = useState<string | null>(null)
   const [contas, setContas] = useState<ContaContabil[]>([])
   const [cliente, setCliente] = useState<{ id: string; nome: string } | null>(null)
   const [escolhendoCliente, setEscolhendoCliente] = useState(false)
   const [vencimento, setVencimento] = useState(formatDate(hoje()))
   const [valor, setValor] = useState('')
   const [descricao, setDescricao] = useState('')
+  const [repete, setRepete] = useState<'' | Frequencia>('')
+  const [vezes, setVezes] = useState('12')
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
@@ -53,6 +64,11 @@ export default function NovoTituloModal({
     }
   }, [pagar])
 
+  /* O historico do fornecedor sugere o plano (RF-084), como no web. */
+  const sugestao = useSugestaoDeConta(fornecedor, pagar)
+  const plano = planoEscolhido ?? sugestao?.name ?? ''
+  const ocorrencias = vezesDoTexto(vezes)
+
   const centavos = centavosDoTexto(valor)
   const data = dataDoTexto(vencimento)
 
@@ -62,6 +78,9 @@ export default function NovoTituloModal({
     if (data === null) return 'Data de vencimento inválida.'
     if (centavos === null || centavos <= 0) return 'Informe um valor maior que zero.'
     if (descricao.trim() === '') return pagar ? 'Descreva o que é.' : 'Informe a que se refere.'
+    if (pagar && repete !== '' && ocorrencias === null) {
+      return `Repita de ${MINIMO_DE_VEZES} a ${MAXIMO_DE_VEZES} vezes.`
+    }
     return null
   }
 
@@ -94,13 +113,18 @@ export default function NovoTituloModal({
         amountCents: centavos,
         dueDate: data,
         accountId: contaId,
+        ...(repete === '' || ocorrencias === null
+          ? {}
+          : { recurrence: { frequency: repete, occurrences: ocorrencias } }),
       })
       setSalvando(false)
       if (!r.ok) {
         setErro(r.message)
         return
       }
-      onSalvo('Conta a pagar lançada.')
+      onSalvo(
+        r.dados.count > 1 ? `${r.dados.count} contas a pagar lançadas.` : 'Conta a pagar lançada.',
+      )
       return
     }
 
@@ -143,7 +167,11 @@ export default function NovoTituloModal({
                   rotulo="Plano de conta"
                   valor={plano}
                   onChange={setPlano}
-                  dica="Escolha uma das contas ou digite o nome de uma nova."
+                  dica={
+                    planoEscolhido === null && sugestao !== null
+                      ? 'Como da última vez com este fornecedor.'
+                      : 'Escolha uma das contas ou digite o nome de uma nova.'
+                  }
                 />
                 <Chips
                   opcoes={contas
@@ -192,6 +220,38 @@ export default function NovoTituloModal({
               onChange={setDescricao}
               placeholder={pagar ? 'Ex.: aluguel de outubro' : 'Ex.: conserto do freezer'}
             />
+
+            {pagar ? (
+              <>
+                <Text style={estilos.rotulo}>Repete</Text>
+                <View style={estilos.chips}>
+                  {OPCOES_DE_REPETICAO.map((o) => (
+                    <Pressable
+                      key={o.valor}
+                      onPress={() => setRepete(o.valor)}
+                      style={[estilos.chip, repete === o.valor && estilos.chipAtivo]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: repete === o.valor }}
+                    >
+                      <Text
+                        style={[estilos.chipTexto, repete === o.valor && estilos.chipTextoAtivo]}
+                      >
+                        {o.rotulo}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {repete !== '' ? (
+                  <Campo
+                    rotulo="Quantas vezes"
+                    valor={vezes}
+                    onChange={setVezes}
+                    tipoTeclado="numeric"
+                    dica={`Contando esta. Todas com o mesmo valor${repete === 'monthly' ? ' e o mesmo dia do mês' : ''}.`}
+                  />
+                ) : null}
+              </>
+            ) : null}
 
             {erro !== null ? (
               <Text style={estilos.erro} accessibilityRole="alert">
