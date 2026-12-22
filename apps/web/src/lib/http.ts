@@ -9,7 +9,10 @@ import { noteFailedRequest } from './error-capture'
  * diria "Sem conexao" e a outra metade "Erro ao carregar", para a mesma coisa.
  */
 
-export type Resultado<T> = { ok: true; dados: T } | { ok: false; erro: string }
+export type Resultado<T> =
+  | { ok: true; dados: T }
+  /** `status` falta quando nem houve resposta. */
+  | { ok: false; erro: string; status?: number }
 
 export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Resultado<T>> {
   let resposta: Response
@@ -37,7 +40,11 @@ export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Res
        "Confira os campos indicados", num formulario que nao indica campo
        nenhum, deixava o lojista sem saber o que corrigir. */
     const doCampo = corpo.error?.fields?.find((f) => f.message)?.message
-    return { ok: false, erro: doCampo ?? corpo.error?.message ?? 'Não foi possível carregar.' }
+    return {
+      ok: false,
+      erro: doCampo ?? corpo.error?.message ?? 'Não foi possível carregar.',
+      status: resposta.status,
+    }
   }
 
   return { ok: true, dados: corpo as unknown as T }

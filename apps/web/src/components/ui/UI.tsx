@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useId, type ReactNode } from 'react'
+import { Children, cloneElement, isValidElement, useId, type ReactNode, type Ref } from 'react'
 import Image from 'next/image'
 import styles from './UI.module.css'
 
@@ -10,15 +10,20 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  titleRef,
 }: {
   title: string
   subtitle?: string
   actions?: ReactNode
+  /** Para levar o foco ao titulo quando a tela aparece no lugar de outra. */
+  titleRef?: Ref<HTMLHeadingElement>
 }) {
   return (
     <header className={styles.pageHeader}>
       <div>
-        <h1 className={styles.pageTitle}>{title}</h1>
+        <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className={styles.pageTitle}>
+          {title}
+        </h1>
         {subtitle ? <p className={styles.pageSubtitle}>{subtitle}</p> : null}
       </div>
       {actions ? <div className={styles.pageActions}>{actions}</div> : null}
