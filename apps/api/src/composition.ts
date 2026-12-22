@@ -132,6 +132,7 @@ import {
   createUserContacts,
   createFiscalCredentials,
   createInvoiceStore,
+  createInvoiceXmlArchive,
   createSaleFiscalReader,
   createServiceInvoiceRepository,
   createPayableQueries,
@@ -158,6 +159,7 @@ import {
 import { createFileStatementReader } from '@na-regua/banking'
 import {
   createFakeInvoiceIssuer,
+  criarBaixadorDeXmlFocus,
   criarEmissorFalsoComGuarda,
   criarCadastroDeEmpresasFocus,
   criarEmissorFocusNfe,
@@ -174,7 +176,7 @@ import {
   criarProvedorDeAssinaturaAsaas,
 } from '@na-regua/billing'
 import { criarGatewayAsaas } from '@na-regua/payments'
-import type { InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
+import type { GetInvoiceXmlDeps, InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
 import type { CadastroDeps } from './routes/cadastro.js'
 import type { ConnectionsRouteDeps } from './routes/connections.js'
 import type { ConciliacaoDeps } from './routes/conciliacao.js'
@@ -1323,6 +1325,25 @@ export function buildEmissaoDeps(): EmissaoDeps {
     /* O cancelamento da nota (RF-050) entra na trilha. */
     audit: createAuditTrail(sql),
     ...montarProntidaoFiscal(sql),
+    xml: montarXmlDaNota(sql),
+  }
+}
+
+/**
+ * De onde sai o XML que o lojista baixa — NR-267. O guardado no banco e, se o job
+ * ainda nao passou, o da Focus na hora.
+ */
+function montarXmlDaNota(sql: ReturnType<typeof getClient>): GetInvoiceXmlDeps {
+  const archive = createInvoiceXmlArchive(sql, env.FISCAL_AMBIENTE)
+  if (env.FISCAL_PROVIDER === 'fake' || env.SECRETS_KEY === undefined) return { archive }
+  return {
+    archive,
+    downloader: criarBaixadorDeXmlFocus({
+      ambiente: env.FISCAL_AMBIENTE,
+      credenciais: createFiscalCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY), {
+        ambiente: env.FISCAL_AMBIENTE,
+      }),
+    }),
   }
 }
 

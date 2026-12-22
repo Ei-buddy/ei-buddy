@@ -82,6 +82,13 @@ test('nota recusada: ve o motivo, corrige o produto, pede de novo e cancela', as
   await expect(page.getByText(/^Número \d+$/)).toBeVisible()
   await expect(page.getByText('Homologação: nota de teste, sem valor fiscal.')).toBeVisible()
 
+  /* O XML e o documento fiscal, e sai do nosso banco — RNF-037, NR-267. */
+  const [arquivo] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Baixar XML' }).click(),
+  ])
+  expect(arquivo.suggestedFilename()).toMatch(/^nfce-\d{44}\.xml$/)
+
   /* Com a nota de pe, o estorno e recusado; cancelada, a venda volta a poder. */
   await page.getByRole('button', { name: 'Cancelar nota' }).click()
   await page.getByPlaceholder('Venda registrada com o valor errado').fill('Venda de teste do E2E')

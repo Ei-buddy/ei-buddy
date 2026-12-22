@@ -36,12 +36,44 @@ export async function exportarLista(
   const query = new URLSearchParams({ formato })
   for (const [k, v] of Object.entries(filtros)) if (v !== undefined && v !== '') query.set(k, v)
 
+  return baixarECompartilhar({
+    caminho: `${CAMINHOS[lista]}?${query.toString()}`,
+    nome: `${lista}.${formato}`,
+    mimeType: formato === 'csv' ? 'text/csv' : 'application/pdf',
+    titulo: 'Exportar',
+    erro: 'Não foi possível exportar. Confira a conexão e tente de novo.',
+  })
+}
+
+/**
+ * O XML da nota da venda, para mandar ao contador — RNF-037, NR-267. `nota` e a
+ * NFC-e, `nfse` a de servico.
+ */
+export function compartilharXmlDaNota(
+  vendaId: string,
+  qual: 'nota' | 'nfse',
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  return baixarECompartilhar({
+    caminho: `/vendas/${encodeURIComponent(vendaId)}/${qual}/xml`,
+    nome: `${qual === 'nota' ? 'nfce' : 'nfse'}-${vendaId}.xml`,
+    mimeType: 'application/xml',
+    titulo: 'XML da nota',
+    erro: 'O XML desta nota ainda não está disponível. Tente de novo em alguns minutos.',
+  })
+}
+
+async function baixarECompartilhar(o: {
+  caminho: string
+  nome: string
+  mimeType: string
+  titulo: string
+  erro: string
+}): Promise<{ ok: true } | { ok: false; erro: string }> {
   const token = await lerToken()
-  const destino = new File(Paths.cache, `${lista}.${formato}`)
   try {
     const arquivo = await File.downloadFileAsync(
-      `${API_URL}${CAMINHOS[lista]}?${query.toString()}`,
-      destino,
+      `${API_URL}${o.caminho}`,
+      new File(Paths.cache, o.nome),
       {
         idempotent: true,
         ...(token === null ? {} : { headers: { authorization: `Bearer ${token}` } }),
@@ -50,12 +82,9 @@ export async function exportarLista(
     if (!(await isAvailableAsync())) {
       return { ok: false, erro: 'Este aparelho não permite compartilhar arquivos.' }
     }
-    await shareAsync(arquivo.uri, {
-      mimeType: formato === 'csv' ? 'text/csv' : 'application/pdf',
-      dialogTitle: 'Exportar',
-    })
+    await shareAsync(arquivo.uri, { mimeType: o.mimeType, dialogTitle: o.titulo })
     return { ok: true }
   } catch {
-    return { ok: false, erro: 'Não foi possível exportar. Confira a conexão e tente de novo.' }
+    return { ok: false, erro: o.erro }
   }
 }

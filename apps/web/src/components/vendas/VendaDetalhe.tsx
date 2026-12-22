@@ -6,6 +6,7 @@ import { useState } from 'react'
 import {
   cancelarNota,
   devolverItens,
+  baixarXmlDaNota,
   estadoDaNota,
   estornarVenda,
   FORMAS,
@@ -38,6 +39,11 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
       return
     }
     setToast({ msg: 'O PDF desta nota ainda não está disponível.', tone: 'error' })
+  }
+
+  async function baixarXml() {
+    const r = await baixarXmlDaNota(venda.id, 'nota')
+    if (!r.ok) setToast({ msg: r.erro, tone: 'error' })
   }
   const [itens, setItens] = useState(venda.itens)
   const [devolvidoValor, setDevolvidoValor] = useState(venda.devolvidoValor)
@@ -295,6 +301,10 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
               {nota.chave !== '' ? <span className={styles.notaChave}>{nota.chave}</span> : null}
               <Button variant="secondary" size="sm" onClick={() => void abrirPdfDaNota()}>
                 Baixar PDF
+              </Button>
+              {/* O XML e o documento fiscal: e o que o contador pede — NR-267. */}
+              <Button variant="ghost" size="sm" onClick={() => void baixarXml()}>
+                Baixar XML
               </Button>
               {!estornada ? (
                 <Button variant="secondary" size="sm" onClick={() => setCancelandoNota(true)}>

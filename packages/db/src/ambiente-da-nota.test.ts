@@ -3,6 +3,8 @@ import type { AmbienteFiscal } from '@na-regua/contracts'
 import postgres, { type Sql } from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createChartOfAccountsRepository } from './chart-of-accounts-repository.js'
+import { createInvoiceStore } from './invoice-repository.js'
+import { createInvoiceXmlArchive } from './invoice-xml-repository.js'
 import { migrate } from './migrate.js'
 import { createReportRepository } from './report-repository.js'
 import {
@@ -10,6 +12,7 @@ import {
   createSaleReturnUnitOfWork,
 } from './sale-cancellation.js'
 import { createSaleHistoryRepository } from './sale-history-repository.js'
+import { createServiceInvoiceRepository } from './service-invoice-repository.js'
 import { cnpjDeTeste, conectarComoAplicacao, type ConexaoDeAplicacao } from './test-support.js'
 import { withTenant } from './tenant.js'
 
@@ -198,6 +201,105 @@ describe.skipIf(!DATABASE_URL)('ambiente da nota — NR-264', () => {
       { tipo: 'nfse', ambiente: 'producao', status: 'authorized' },
     ])
     expect(await impostoNoDre('producao', '2027-05')).toBe(600)
+  })
+
+  /*
+   * A guarda do XML — RNF-037, NR-267. O emissor devolve o endereco do arquivo, e
+   * o documento tem de terminar AQUI.
+   */
+  describe('o XML da nota', () => {
+    const c = chave()
+    const guarda = () => createInvoiceXmlArchive(sql, 'producao')
+
+    it('o endereco fica pendente ate o documento chegar, e documento nao se troca', async () => {
+      const id = await venda('2027-08')
+      const store = createInvoiceStore(sql, 'producao')
+      await store.save({
+        companyId: empresa,
+        saleId: id,
+        resultado: {
+          status: 'authorized',
+          accessKey: c,
+          number: 900,
+          series: 1,
+          danfeUrl: 'https://focus.invalid/1.html',
+          xml: '/arquivos/900.xml',
+          issuedAt: '2027-08-10T15:00:00.000Z',
+        },
+      })
+
+      expect(await guarda().findBySale(empresa, id, 'nfce')).toMatchObject({
+        accessKey: c,
+        xml: null,
+        pending: { path: '/arquivos/900.xml', event: 'authorization' },
+      })
+      /* O outro ambiente nao baixa: o arquivo mora em outro servidor. */
+      expect(await createInvoiceXmlArchive(sql, 'homologacao').listPending(empresa, 50)).toEqual([])
+
+      const [pendente] = await guarda().listPending(empresa, 50)
+      expect(pendente).toMatchObject({ kind: 'nfce', path: '/arquivos/900.xml', accessKey: c })
+      await guarda().store(empresa, pendente!, '<nfeProc>original</nfeProc>')
+      await guarda().store(empresa, pendente!, '<nfeProc>outro</nfeProc>')
+
+      expect(await guarda().listPending(empresa, 50)).toEqual([])
+      expect(await guarda().findBySale(empresa, id, 'nfce')).toEqual({
+        accessKey: c,
+        xml: '<nfeProc>original</nfeProc>',
+        pending: null,
+      })
+
+      /* O cancelamento e outro documento, e o da autorizacao continua la. */
+      await store.markCancelled(empresa, c, {
+        protocol: 'P',
+        xml: '/arquivos/900-can.xml',
+        cancelledAt: '2027-08-10T15:10:00.000Z',
+      })
+      const [evento] = await guarda().listPending(empresa, 50)
+      expect(evento).toMatchObject({ event: 'cancellation', path: '/arquivos/900-can.xml' })
+      await guarda().store(empresa, evento!, '<procEventoNFe/>')
+      expect(await guarda().listPending(empresa, 50)).toEqual([])
+      expect((await guarda().findBySale(empresa, id, 'nfce'))?.xml).toContain('original')
+    })
+
+    it('a NFS-e tambem, com o cancelamento dela', async () => {
+      const id = await venda('2027-09')
+      const nfse = createServiceInvoiceRepository(sql, 'producao')
+      const em = new Date('2027-09-10T15:00:00Z')
+      await nfse.open(empresa, id, {
+        amountCents: 10000,
+        discountCents: 0,
+        description: '1x Corte',
+        requestedAt: em,
+      })
+      await nfse.record(
+        empresa,
+        id,
+        {
+          status: 'authorized',
+          number: '7',
+          danfseUrl: 'https://nfse.invalid/x.pdf',
+          xmlPath: '/arquivos/7-nfse.xml',
+          issuedAt: '2027-09-10T12:00:00-03:00',
+        },
+        em,
+      )
+      await nfse.markCancelled(empresa, id, 'Servico nao prestado', em, '/arquivos/7-can.xml')
+
+      const pendentes = await guarda().listPending(empresa, 50)
+      expect(pendentes.map((p) => [p.kind, p.event, p.path])).toEqual([
+        ['nfse', 'authorization', '/arquivos/7-nfse.xml'],
+        ['nfse', 'cancellation', '/arquivos/7-can.xml'],
+      ])
+      for (const p of pendentes) await guarda().store(empresa, p, `<${p.event}/>`)
+      expect((await guarda().findBySale(empresa, id, 'nfse'))?.xml).toBe('<authorization/>')
+    })
+
+    it('nota recusada nao tem documento', async () => {
+      const id = await venda('2027-10', [
+        { tipo: 'nfce', ambiente: 'producao', status: 'rejected' },
+      ])
+      expect(await guarda().findBySale(empresa, id, 'nfce')).toBeUndefined()
+    })
   })
 
   describe('o que trava o cancelamento e a devolucao da venda', () => {

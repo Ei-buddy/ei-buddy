@@ -579,6 +579,21 @@ export type {
   ResultadoDaReconciliacao,
 } from './fiscal/reconcile-contingency.js'
 
+/* O XML da nota guardado conosco — RNF-037, NR-267. */
+export { archiveInvoiceXml, getInvoiceXml } from './fiscal/invoice-xml.js'
+export type {
+  ArchiveInvoiceXmlDeps,
+  GetInvoiceXmlDeps,
+  ResultadoDaGuarda,
+} from './fiscal/invoice-xml.js'
+export type {
+  InvoiceXmlArchive,
+  InvoiceXmlDownloader,
+  TipoDeNota,
+  XmlDaVenda,
+  XmlPendente,
+} from './ports/invoice-xml.js'
+
 /* NFS-e nacional da venda — DEC-031, NR-241. */
 export {
   cancelSaleServiceInvoice,

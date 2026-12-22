@@ -393,7 +393,9 @@ O que a virada faz sozinha:
 - pedido de teste que tenha sobrado na fila **não** sai como nota real: o worker
   descarta, e a venda continua sem nota até alguém pedir;
 - o aviso (webhook) da NFS-e em produção é cadastrado na Focus no primeiro pedido
-  de cada loja.
+  de cada loja;
+- o XML de cada nota é baixado da Focus e guardado no banco, de hora em hora
+  (NR-267). O lojista baixa em **Vendas**, no detalhe da venda.
 
 Para voltar, é a mesma variable com `homologacao`. As notas reais continuam
 válidas: seguem travando o estorno da venda e contando no imposto. Mas somem das
@@ -510,15 +512,15 @@ não serve a nenhum backup retido, mas vale olhar o disco depois do primeiro mê
 
 O que a NR-015 ainda precisa atender na VM:
 
-| Requisito                                                   | O que exige                                                                   |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [RNF-009](../docs/produto/requisitos-nao-funcionais.md)     | disponibilidade ≥ 99,5%                                                       |
-| [RNF-013](../docs/produto/requisitos-nao-funcionais.md)     | ⚠️ WAL e basebackup prontos; falta `BACKUP_REMOTO` — no mesmo disco não conta |
-| ~~[RNF-014](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ backup diário por cron e ensaio mensal registrado no workflow              |
-| [RNF-020](../docs/produto/requisitos-nao-funcionais.md)     | TLS 1.2+ (Caddy); banco e Redis sem exposição pública                         |
-| [RNF-037](../docs/produto/requisitos-nao-funcionais.md)     | object storage com retenção de 5 anos para XML fiscal                         |
-| ~~[RNF-064](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ deploy rastreável ao commit e reversível sem rebuild — ver "Deploy" acima  |
-| [RNF-074](../docs/produto/requisitos-nao-funcionais.md)     | custo ≤ 8% da mensalidade por empresa ativa                                   |
+| Requisito                                                   | O que exige                                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [RNF-009](../docs/produto/requisitos-nao-funcionais.md)     | disponibilidade ≥ 99,5%                                                                                      |
+| [RNF-013](../docs/produto/requisitos-nao-funcionais.md)     | ⚠️ WAL e basebackup prontos; falta `BACKUP_REMOTO` — no mesmo disco não conta                                |
+| ~~[RNF-014](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ backup diário por cron e ensaio mensal registrado no workflow                                             |
+| [RNF-020](../docs/produto/requisitos-nao-funcionais.md)     | TLS 1.2+ (Caddy); banco e Redis sem exposição pública                                                        |
+| [RNF-037](../docs/produto/requisitos-nao-funcionais.md)     | ⚠️ o XML das notas fica no banco (NR-267) e vai junto no backup; falta o backup sair da VM (`BACKUP_REMOTO`) |
+| ~~[RNF-064](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ deploy rastreável ao commit e reversível sem rebuild — ver "Deploy" acima                                 |
+| [RNF-074](../docs/produto/requisitos-nao-funcionais.md)     | custo ≤ 8% da mensalidade por empresa ativa                                                                  |
 
 PaaS com Postgres gerenciado foi abdicado neste recorte. Backup não testado
 não é backup: o teste mensal é requisito, não boa prática.

@@ -12,6 +12,7 @@ import {
 } from '@/lib/vendas-api'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import { compartilharComprovante } from '@/lib/comprovante-da-venda'
+import { compartilharXmlDaNota } from '@/lib/exportar-api'
 import { hojeLocal } from '@/lib/periodo'
 import ComandosWhatsApp from '@/components/ComandosWhatsApp'
 import { COMANDOS_VENDAS } from '@/lib/comandos'
@@ -310,7 +311,18 @@ export default function Vendas() {
                     />
                     {/* O PDF da nota (DANFE), como o "Baixar PDF" do web — NR-169. */}
                     {v.nota !== null ? (
-                      <Acao rotulo="PDF da nota" onPress={() => void abrirPdfDaNota(v.id)} />
+                      <>
+                        <Acao rotulo="PDF da nota" onPress={() => void abrirPdfDaNota(v.id)} />
+                        {/* O XML e o que o contador pede — NR-267. */}
+                        <Acao
+                          rotulo="XML da nota"
+                          onPress={() =>
+                            void compartilharXmlDaNota(v.id, 'nota').then((r) => {
+                              if (!r.ok) Alert.alert('Nota fiscal', r.erro)
+                            })
+                          }
+                        />
+                      </>
                     ) : null}
                   </View>
 

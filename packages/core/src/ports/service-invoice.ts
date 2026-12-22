@@ -98,7 +98,14 @@ export type ServiceInvoiceRepository = {
     resultado: ServiceInvoiceResult,
     em: Date,
   ): Promise<void>
-  markCancelled(companyId: CompanyId, saleId: string, reason: string, em: Date): Promise<void>
+  markCancelled(
+    companyId: CompanyId,
+    saleId: string,
+    reason: string,
+    em: Date,
+    /** Onde o provedor guarda o XML do cancelamento — NR-267. */
+    xmlPath?: string,
+  ): Promise<void>
 }
 
 /** O emissor — implementado em `fiscal` (`criarEmissorNfsenFocus` e o falso). */

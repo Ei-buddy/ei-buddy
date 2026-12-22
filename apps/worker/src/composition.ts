@@ -2,6 +2,7 @@ import { ambienteDoAsaas, criarProvedorDeAssinaturaAsaas } from '@na-regua/billi
 import { criarEnvioDeEmail } from '@na-regua/email'
 import {
   createFakeInvoiceIssuer,
+  criarBaixadorDeXmlFocus,
   criarEmissorFalsoComGuarda,
   criarEmissorFocusNfe,
   criarEmissorNfsenFalso,
@@ -13,6 +14,7 @@ import {
   createSubscriptionRepository,
   createFiscalCredentials,
   createInvoiceStore,
+  createInvoiceXmlArchive,
   createServiceInvoiceRepository,
   getClient,
   lerChaveDeSegredo,
@@ -234,6 +236,30 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
   }
 }
 
+/**
+ * A guarda do XML das notas — RNF-037, NR-267. So com o provedor de verdade: o
+ * emissor falso ja entrega o documento inteiro.
+ */
+function montarGuardaDoXml(): ConsumerDeps['xml'] {
+  if (
+    env.FISCAL_PROVIDER === 'fake' ||
+    env.DATABASE_URL === undefined ||
+    env.SECRETS_KEY === undefined
+  ) {
+    return undefined
+  }
+  const sql = getClient(env.DATABASE_URL)
+  return {
+    archive: createInvoiceXmlArchive(sql, env.FISCAL_AMBIENTE),
+    downloader: criarBaixadorDeXmlFocus({
+      ambiente: env.FISCAL_AMBIENTE,
+      credenciais: createFiscalCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY), {
+        ambiente: env.FISCAL_AMBIENTE,
+      }),
+    }),
+  }
+}
+
 export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
   const expurgo = montarExpurgo()
   return {
@@ -257,5 +283,6 @@ export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
     listTenantIds: expurgo.listTenantIds,
     assinatura: montarVarreduraDeAssinatura(),
     nfse: montarNfse(queues),
+    xml: montarGuardaDoXml(),
   }
 }
