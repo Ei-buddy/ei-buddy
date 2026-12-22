@@ -6,7 +6,7 @@ name: Vigia da producao
 # erro a execucao falha, e o GitHub manda e-mail a quem cuida do workflow.
 #
 # Com o secret DISCORD_ALERTS_WEBHOOK_URL no REPOSITORIO, avisa tambem no Discord,
-# uma vez na queda e uma na volta (NR-305). Nao pode ser so do Environment
+# uma vez na queda e uma na volta (NR-405). Nao pode ser so do Environment
 # `production`: usar o Environment aqui pediria aprovacao a cada volta. O que ja
 # foi avisado fica no cache do Actions, que e legivel por qualquer PR: so tem
 # titulo de problema e hora.

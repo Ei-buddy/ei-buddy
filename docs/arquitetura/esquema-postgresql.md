@@ -617,7 +617,7 @@ Ação sensível do agente, com expiração.
 
 ### `ai_turns`
 
-Consumo e custo de cada turno do Buddy (0065, NR-308). Uma linha por turno que
+Consumo e custo de cada turno do Buddy (0065, NR-408). Uma linha por turno que
 chamou o modelo, sem nenhum texto da conversa. Só inserção.
 
 | Coluna                 | Tipo                   | Notas                                                                       |
@@ -648,7 +648,7 @@ chamou o modelo, sem nenhum texto da conversa. Só inserção.
 Vale o primeiro da lista que se aplicar. Correção de uma resposta que não era
 proposta ("não foi isso que perguntei") não é detectada: conta como `answered`.
 
-Índice: `(company_id, occurred_at DESC)`. É por ele que o teto de IA soma o mês (NR-309).
+Índice: `(company_id, occurred_at DESC)`. É por ele que o teto de IA soma o mês (NR-409).
 
 ---
 
@@ -741,7 +741,7 @@ Cada ciclo da mensalidade SaaS (1:N com `subscriptions`). Não é a nota fiscal
 
 ### `subscription_status_changes`
 
-Cada situação por que a assinatura passou, com a data (0066, NR-310). Escrita só
+Cada situação por que a assinatura passou, com a data (0066, NR-410). Escrita só
 pelo gatilho de `subscriptions`: a linha de lá guarda apenas a situação de hoje,
 e regularizar apaga `restricted_at`.
 
@@ -791,7 +791,7 @@ cita é apagado depois de um dia.
 
 ### `platform_test_companies` e `platform_admin_reads`
 
-As duas da 0066 (NR-310), com RLS sem política: só as funções
+As duas da 0066 (NR-410), com RLS sem política: só as funções
 `platform_company_mark_test` e `platform_metrics_facts` as alcançam, e as duas
 conferem o Super Admin.
 

@@ -385,7 +385,7 @@ proteção que ninguém se comprometeu a dar.
 Cada lacuna aparece marcada no ponto exato do documento, e não num aviso geral
 no topo, que se aprende a ignorar na segunda visita.
 
-**Sentry e PostHog — 22/12/2026 (NR-302).** A política passou a declarar o envio
+**Sentry e PostHog — 22/12/2026 (NR-402).** A política passou a declarar o envio
 de erros e a medição de uso ([spec 014](../../specs/014-observabilidade-analytics/spec.md)).
 O texto foi publicado antes da revisão jurídica: a coleta não espera por ela e,
 se o jurídico pedir, o texto muda depois. Falta validar:
@@ -399,11 +399,11 @@ se o jurídico pedir, o texto muda depois. Falta validar:
   32/2026, que o texto publicado não cita);
 - os contratos de tratamento de dados com Sentry e PostHog;
 - os prazos de até 90 dias (erros) e até 12 meses (cliques);
-- o canal interno do time no Discord (NR-305), que recebe alertas com ids internos de
+- o canal interno do time no Discord (NR-405), que recebe alertas com ids internos de
   loja e de usuário, sem nome, contato nem valor. A política não o cita: falta dizer
   se id interno basta para tratá-lo como operador;
 - se o aceite de novo, pedido por causa da nova versão, basta enquanto o aviso
-  prévio de mudança (NR-315) não existe.
+  prévio de mudança (NR-415) não existe.
 
 **O que esta decisão exige.** Um profissional revisar o que está escrito e
 preencher o que está marcado. O material factual já está pronto — a revisão
