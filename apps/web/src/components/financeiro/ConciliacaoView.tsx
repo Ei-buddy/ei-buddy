@@ -159,6 +159,7 @@ export default function ConciliacaoView() {
               accept=".ofx,.csv,text/csv"
               onChange={aoEscolherArquivo}
               className={styles.arquivoOculto}
+              aria-label="Arquivo do extrato, OFX ou CSV"
             />
             <Button onClick={() => arquivoRef.current?.click()} disabled={importando}>
               <IconUpload size={16} />

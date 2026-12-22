@@ -62,7 +62,7 @@ export default function PoliticaDeCookies() {
 
       <h2>Cookies</h2>
 
-      <div className={styles.tabelaWrap}>
+      <div className={styles.tabelaWrap} role="region" aria-label="Tabela de cookies" tabIndex={0}>
         <table className={styles.tabela}>
           <thead>
             <tr>
@@ -105,7 +105,12 @@ export default function PoliticaDeCookies() {
         aparelho. Por isso entram aqui.
       </p>
 
-      <div className={styles.tabelaWrap}>
+      <div
+        className={styles.tabelaWrap}
+        role="region"
+        aria-label="Tabela do que fica no navegador"
+        tabIndex={0}
+      >
         <table className={styles.tabela}>
           <thead>
             <tr>
