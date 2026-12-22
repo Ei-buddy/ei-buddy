@@ -217,25 +217,21 @@ describe('ASAAS_AMBIENTE — NR-182', () => {
   })
 })
 
-describe('FOCUS_WEBHOOK_BASE_URL — NR-245', () => {
-  it('ausente ou vazia fica indefinida: sem gatilho, so a consulta do worker', () => {
-    expect(loadApiEnv(base).FOCUS_WEBHOOK_BASE_URL).toBeUndefined()
-    expect(
-      loadApiEnv({ ...base, FOCUS_WEBHOOK_BASE_URL: '' }).FOCUS_WEBHOOK_BASE_URL,
-    ).toBeUndefined()
+/* De onde a Focus (NR-245) e o Asaas (NR-266) alcancam a api. */
+describe.each(['FOCUS_WEBHOOK_BASE_URL', 'ASAAS_WEBHOOK_BASE_URL'] as const)('%s', (nome) => {
+  it('ausente ou vazia fica indefinida: o provedor nao avisa, e ha o plano B', () => {
+    expect(loadApiEnv(base)[nome]).toBeUndefined()
+    expect(loadApiEnv({ ...base, [nome]: '' })[nome]).toBeUndefined()
   })
 
   it('aceita https e tira a barra do fim', () => {
-    expect(
-      loadApiEnv({ ...base, FOCUS_WEBHOOK_BASE_URL: 'https://api.eibuddy.com.br/' })
-        .FOCUS_WEBHOOK_BASE_URL,
-    ).toBe('https://api.eibuddy.com.br')
+    expect(loadApiEnv({ ...base, [nome]: 'https://api.eibuddy.com.br/' })[nome]).toBe(
+      'https://api.eibuddy.com.br',
+    )
   })
 
   it('recusa http: o aviso leva o segredo no cabecalho', () => {
-    expect(() =>
-      loadApiEnv({ ...base, FOCUS_WEBHOOK_BASE_URL: 'http://api.eibuddy.com.br' }),
-    ).toThrow(/https/)
+    expect(() => loadApiEnv({ ...base, [nome]: 'http://api.eibuddy.com.br' })).toThrow(/https/)
   })
 })
 

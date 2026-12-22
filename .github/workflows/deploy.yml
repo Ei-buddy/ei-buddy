@@ -318,6 +318,10 @@ jobs:
           BILLING_GRACE_DAYS: ${{ vars.BILLING_GRACE_DAYS || '8' }}
           BILLING_BLOCK_WARNING_DAYS: ${{ vars.BILLING_BLOCK_WARNING_DAYS || '6' }}
           BILLING_TRIAL_PLAN: ${{ vars.BILLING_TRIAL_PLAN || 'completo' }}
+          # NR-266: de onde o Asaas alcanca a api. Em producao, o endereco
+          # publico dela (o SITE_API do Caddy); nos outros, so se a variable do
+          # Environment disser — mesmo criterio do FOCUS_WEBHOOK_BASE_URL.
+          ASAAS_WEBHOOK_BASE_URL: ${{ vars.ASAAS_WEBHOOK_BASE_URL }}
           AMBIENTE_DO_DEPLOY: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
         run: |
           if [ -z "$ASAAS_API_KEY" ]; then
@@ -373,6 +377,16 @@ jobs:
             exit 1
           fi
 
+          if [ -z "$ASAAS_WEBHOOK_BASE_URL" ] && [ "$AMBIENTE_DO_DEPLOY" = production ]; then
+            ASAAS_WEBHOOK_BASE_URL='https://api.eibuddy.com.br'
+          fi
+          case "$ASAAS_WEBHOOK_BASE_URL" in
+            '') echo "::notice::Sem ASAAS_WEBHOOK_BASE_URL — o pagamento da mensalidade so e visto pela tela ou na varredura do dia seguinte." ;;
+            https://*[!A-Za-z0-9./:-]*) echo "::error::ASAAS_WEBHOOK_BASE_URL com caractere inesperado."; exit 1 ;;
+            https://*) ;;
+            *) echo "::error::ASAAS_WEBHOOK_BASE_URL precisa comecar com https:// (veio '$ASAAS_WEBHOOK_BASE_URL')."; exit 1 ;;
+          esac
+
           # Aspas simples pelo mesmo motivo do e-mail — aqui e onde ele morde:
           # a chave do Asaas comeca com `$`.
           linha() { printf "%s='%s'\n" "$1" "$(printf '%s' "$2" | tr -d '\r\n')"; }
@@ -387,6 +401,7 @@ jobs:
             echo "cat > .asaas.env.novo <<'FIM_DO_ASAAS'"
             linha ASAAS_API_KEY "$ASAAS_API_KEY"
             linha ASAAS_AMBIENTE "$ASAAS_AMBIENTE"
+            linha ASAAS_WEBHOOK_BASE_URL "$ASAAS_WEBHOOK_BASE_URL"
             if [ -n "$ASAAS_WEBHOOK_AUTH_TOKEN" ]; then
               linha ASAAS_WEBHOOK_AUTH_TOKEN "$ASAAS_WEBHOOK_AUTH_TOKEN"
             fi

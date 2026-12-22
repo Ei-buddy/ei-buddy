@@ -7,6 +7,20 @@ import { parseEnv } from './parse.js'
 export const DEFAULT_AGENT_STUDIO_PRESETS = 'packages/agent/studio/presets.json'
 
 /**
+ * O endereco PUBLICO da api para um provedor avisar — so HTTPS, porque o aviso
+ * leva um segredo no cabecalho, e sem a barra do fim.
+ */
+const enderecoPublico = (nome: string) =>
+  opcionalNaoVazia.pipe(
+    z
+      .string()
+      .url(`${nome} precisa ser uma URL, ex.: https://api.eibuddy.com.br`)
+      .refine((v) => v.startsWith('https://'), `${nome} precisa ser https://.`)
+      .transform((v) => v.replace(/\/+$/, ''))
+      .optional(),
+  )
+
+/**
  * Variaveis que `apps/api` precisa para subir — ambientes.md#matriz.
  *
  * So entram aqui variaveis que o processo realmente le hoje, mais as
@@ -223,14 +237,17 @@ export const apiEnvSchema = baseEnvSchema.extend({
    *
    * So HTTPS: o aviso leva no cabecalho o segredo do gatilho.
    */
-  FOCUS_WEBHOOK_BASE_URL: opcionalNaoVazia.pipe(
-    z
-      .string()
-      .url('FOCUS_WEBHOOK_BASE_URL precisa ser uma URL, ex.: https://api.eibuddy.com.br')
-      .refine((v) => v.startsWith('https://'), 'FOCUS_WEBHOOK_BASE_URL precisa ser https://.')
-      .transform((v) => v.replace(/\/+$/, ''))
-      .optional(),
-  ),
+  FOCUS_WEBHOOK_BASE_URL: enderecoPublico('FOCUS_WEBHOOK_BASE_URL'),
+
+  /**
+   * O mesmo endereco PUBLICO, de onde o Asaas avisa do pagamento da mensalidade
+   * — NR-266. Tambem nao e o `API_URL`: a NR-263 usou ele, e em producao o
+   * webhook nunca seria cadastrado.
+   *
+   * Opcional: sem ele o pagamento so e visto pela tela aberta ou na varredura
+   * do dia seguinte, e a conferencia do deploy diz isso.
+   */
+  ASAAS_WEBHOOK_BASE_URL: enderecoPublico('ASAAS_WEBHOOK_BASE_URL'),
 
   /**
    * Segredo do webhook do Asaas — RNF-028, NR-044.
