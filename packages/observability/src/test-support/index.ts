@@ -1,5 +1,7 @@
 import { createTransport, type NodeOptions } from '@sentry/node'
 
+export { ANY_PERSONAL, PERSONAL, SENTENCE } from './personal-data.ts'
+
 /**
  * O Sentry de mentira: guarda os BYTES que iriam pela rede.
  *
@@ -45,13 +47,14 @@ export function createCapturingTransport(): CapturingTransport {
         envelopes.push(typeof body === 'string' ? body : new TextDecoder().decode(body))
         return { statusCode: 200 }
       }),
-    /* Envelope: cabecalho, depois pares de cabecalho do item e conteudo. */
-    events: () =>
-      envelopes.flatMap((envelope) => {
-        const [, ...items] = envelope.split('\n').map((line) => JSON.parse(line) as unknown)
-        return items.filter((_, index) => index % 2 === 1) as SentEvent[]
-      }),
+    events: () => envelopes.flatMap(eventsInEnvelope),
   }
+}
+
+/** Envelope: cabecalho, depois pares de cabecalho do item e conteudo. */
+export function eventsInEnvelope(envelope: string): SentEvent[] {
+  const [, ...items] = envelope.split('\n').map((line) => JSON.parse(line) as unknown)
+  return items.filter((_, index) => index % 2 === 1) as SentEvent[]
 }
 
 /** O Sentry fora do ar: recusa a conexao, ou aceita e nunca responde. */

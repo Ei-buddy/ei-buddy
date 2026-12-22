@@ -1,6 +1,6 @@
-import type { ErrorEvent, EventHint, Exception, StackFrame } from '@sentry/node'
-import { causeChain, describeFailure, failureType } from './describe-failure.js'
-import { allowedFrames, stackWithoutMessage } from './stack-frames.js'
+import type { ErrorEvent, EventHint, Exception, StackFrame } from '@sentry/core'
+import { causeChain, describeFailure, failureType, isOurDescription } from './describe-failure.ts'
+import { allowedFrames, stackWithoutMessage } from './stack-frames.ts'
 
 /**
  * A LISTA DO QUE PODE SAIR para o Sentry — FR-003, RNF-034.
@@ -19,6 +19,11 @@ const HTTP_METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/
 const ROUTE = /^(?!.*\d{5})\/[\w\-/:*.]{0,150}$/
 const QUEUE = /^[a-z]+(-[a-z]+)*$/
 const SMALL_NUMBER = /^\d{1,3}$/
+/**
+ * O codigo que o Next da ao erro do servidor. A tela recebe so ele, no lugar da
+ * mensagem: e o que junta o erro visto no navegador ao que quebrou no servidor.
+ */
+const NEXT_DIGEST = /^\d{1,10}(@E\d{1,4})?$/
 
 const ALLOWED_TAGS: Readonly<Record<string, RegExp>> = {
   service: /^(api|worker|web|mobile)$/,
@@ -30,6 +35,7 @@ const ALLOWED_TAGS: Readonly<Record<string, RegExp>> = {
   jobRef: UUID,
   requestId: UUID,
   companyId: UUID,
+  digest: NEXT_DIGEST,
 }
 
 const EVENT_ID = /^[0-9a-f]{32}$/
@@ -68,18 +74,16 @@ function transactionOf(tags: Record<string, string>): string | undefined {
   return tags.queue
 }
 
-function buildAllowedEvent(
-  event: ErrorEvent,
-  originalError: unknown,
-  parseStack: ParseStack,
-): ErrorEvent {
+const levelOf = (event: ErrorEvent): 'fatal' | 'error' =>
+  event.level === 'fatal' ? 'fatal' : 'error'
+
+function eventWith(event: ErrorEvent, exceptions: Exception[]): ErrorEvent {
   const tags = allowedTags(event.tags)
   const transaction = transactionOf(tags)
   const eventId = matching(event.event_id, EVENT_ID)
   const release = matching(event.release, RELEASE)
   const environment = matching(event.environment, ENVIRONMENT)
   const userId = matching(event.user?.id, UUID)
-  const level = event.level === 'fatal' ? 'fatal' : 'error'
 
   return {
     type: undefined,
@@ -88,19 +92,27 @@ function buildAllowedEvent(
     ...(event.platform === 'node' || event.platform === 'javascript'
       ? { platform: event.platform }
       : {}),
-    level,
+    level: levelOf(event),
     ...(release === undefined ? {} : { release }),
     ...(environment === undefined ? {} : { environment }),
     ...(transaction === undefined ? {} : { transaction }),
     ...(userId === undefined ? {} : { user: { id: userId } }),
     tags,
-    exception: {
-      /* O Sentry le da causa mais funda para o erro lancado. */
-      values: causeChain(originalError)
-        .map((error) => allowedException(error, parseStack, level !== 'fatal'))
-        .reverse(),
-    },
+    exception: { values: exceptions },
   }
+}
+
+export function buildAllowedEvent(
+  event: ErrorEvent,
+  originalError: unknown,
+  parseStack: ParseStack,
+): ErrorEvent {
+  const isHandled = levelOf(event) !== 'fatal'
+  /* O Sentry le da causa mais funda para o erro lancado. */
+  const exceptions = causeChain(originalError)
+    .map((error) => allowedException(error, parseStack, isHandled))
+    .reverse()
+  return eventWith(event, exceptions)
 }
 
 /**
@@ -121,4 +133,54 @@ export function createBeforeSend(
       return null
     }
   }
+}
+
+const CLASS_NAME = /^[A-Za-z_$][\w$]{0,60}$/
+const MAX_EXCEPTIONS = 5
+const MAX_FRAMES = 50
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+function reviewException(input: unknown, isHandled: boolean): Exception | undefined {
+  if (!isRecord(input)) return undefined
+  const type = matching(input.type, CLASS_NAME)
+  if (type === undefined || typeof input.value !== 'string') return undefined
+  if (!isOurDescription(input.value)) return undefined
+
+  const sent = isRecord(input.stacktrace) ? input.stacktrace.frames : undefined
+  const frames = Array.isArray(sent)
+    ? allowedFrames(sent.slice(-MAX_FRAMES).filter(isRecord) as StackFrame[])
+    : []
+  return {
+    type,
+    value: input.value,
+    mechanism: { type: 'generic', handled: isHandled },
+    ...(frames.length === 0 ? {} : { stacktrace: { frames } }),
+  }
+}
+
+/**
+ * A mesma lista, aplicada a um evento que veio de FORA — o do navegador e o do
+ * app, que chegam por uma rota publica. Quem o montou passou pela lista, mas nada
+ * obriga quem chama a rota a ter passado.
+ *
+ * `undefined` = nao e um evento nosso, e nao segue.
+ */
+export function reviewEvent(input: unknown): ErrorEvent | undefined {
+  if (!isRecord(input)) return undefined
+  const { tags, user, exception } = input
+  if (!isRecord(tags) || !isRecord(exception) || !Array.isArray(exception.values)) return undefined
+
+  const event = {
+    ...input,
+    tags,
+    user: isRecord(user) ? user : {},
+  } as unknown as ErrorEvent
+  const isHandled = levelOf(event) !== 'fatal'
+  const exceptions = exception.values
+    .slice(-MAX_EXCEPTIONS)
+    .map((sent) => reviewException(sent, isHandled))
+    .filter((reviewed) => reviewed !== undefined)
+  return exceptions.length === 0 ? undefined : eventWith(event, exceptions)
 }
