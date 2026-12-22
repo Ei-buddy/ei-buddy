@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import { InMemoryAuditTrail } from '../audit/fakes.js'
 import type { ExecutionContext } from '../context.js'
+import { cancelPayable } from './change-payable.js'
 import { createPayable } from './create-payable.js'
 import { endRecurrence } from './end-recurrence.js'
 import { InMemoryPayables } from './fakes.js'
@@ -180,6 +181,17 @@ describe('encerrar a recorrencia — RF-058', () => {
     /* Vencimentos 10/07 e 10/08 ficaram para tras de 02/09. */
     expect(r.kept).toBe(2)
     expect(r.cancelled).toBe(10)
+  })
+
+  /* NR-280: a tela diz "4 mantidas", e a que a pessoa ja tinha cancelado sozinha
+     nao foi mantida por ninguem. */
+  it('a ocorrencia cancelada antes nao conta entre as mantidas', async () => {
+    const d = await serieDe12()
+    const agosto = d.pag.todas('empresa-1').find((c) => c.dueDate === '2026-08-10')!
+    await cancelPayable(d, contexto(), agosto.id, { reason: 'Lançada em dobro' })
+
+    const r = await endRecurrence(d, contexto(), { recurrenceId: 'rec-1' })
+    expect([r.kept, r.cancelled]).toEqual([1, 10])
   })
 
   it('as preservadas continuam em aberto', async () => {

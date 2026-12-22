@@ -466,6 +466,7 @@ function LinhaTitulo({
           </Text>
           <Text style={estilos.tituloApoio} numberOfLines={1}>
             {linha.descricao}
+            {linha.serie !== null ? ` · ${linha.serie.numero} de ${linha.serie.total}` : ''}
           </Text>
           <Text style={estilos.tituloApoio} numberOfLines={1}>
             Emissão {formatDate(linha.emissao)}

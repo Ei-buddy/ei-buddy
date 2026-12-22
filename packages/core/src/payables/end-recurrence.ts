@@ -84,7 +84,8 @@ export async function endRecurrence(
     return {
       recurrenceId: input.recurrenceId,
       cancelled,
-      kept: daSerie.length - cancelled,
+      /* A que ja tinha sido cancelada sozinha nao "ficou" — NR-280. */
+      kept: daSerie.filter((c) => c.status !== 'cancelled').length - cancelled,
     }
   })
 }
