@@ -9,6 +9,7 @@ overrides:
   '@react-native/metro-config': 0.86.3
   js-yaml: '>=4.3.2 <5'
   ws@>=7 <7.5.14: '>=7.5.14 <8'
+  plist@<5.0.1: '>=5.0.1 <6'
 
 importers:
 
@@ -95,6 +96,9 @@ importers:
       '@na-regua/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@na-regua/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@na-regua/env':
         specifier: workspace:*
         version: link:../../packages/env
@@ -122,9 +126,6 @@ importers:
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
-      nodemailer:
-        specifier: ^10.6.7
-        version: 10.6.7
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
@@ -138,9 +139,6 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
-      '@types/nodemailer':
-        specifier: ^8.0.2
-        version: 8.0.2
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
@@ -323,6 +321,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@na-regua/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@na-regua/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -332,6 +333,9 @@ importers:
       '@na-regua/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@na-regua/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@na-regua/env':
         specifier: workspace:*
         version: link:../../packages/env
@@ -514,6 +518,28 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@26.6.12)(@vitest/coverage-v8@4.1.12)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/email:
+    dependencies:
+      '@na-regua/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      nodemailer:
+        specifier: ^10.6.7
+        version: 10.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -5302,6 +5328,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
@@ -6793,9 +6820,9 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  plist@3.1.1:
-    resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
-    engines: {node: '>=10.4.0'}
+  plist@5.2.2:
+    resolution: {integrity: sha512-RbXXDtOw7DlOUi2yDP0b9TBF67AV1LHDp6uR6hCLxJ08WI4TKCt7PqcFNKtOWNG9t3la1CEZ6cn0GMcnYXFBaA==}
+    engines: {node: '>=18'}
 
   pngjs@3.4.0:
     resolution: {integrity: sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w==}
@@ -16695,10 +16722,9 @@ snapshots:
     dependencies:
       playwright-core: 1.66.0
 
-  plist@3.1.1:
+  plist@5.2.2:
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
   pngjs@3.4.0: {}
@@ -17582,7 +17608,7 @@ snapshots:
     dependencies:
       bplist-creator: 0.1.0
       bplist-parser: 0.3.1
-      plist: 3.1.1
+      plist: 5.2.2
 
   simple-swizzle@0.2.4:
     dependencies:

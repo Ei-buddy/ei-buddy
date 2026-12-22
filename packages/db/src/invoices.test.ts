@@ -84,7 +84,7 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     empresaA = await criarEmpresa(cnpjDeTeste('2'), 'Loja Fiscal A')
     empresaB = await criarEmpresa(cnpjDeTeste('3'), 'Loja Fiscal B')
 
-    store = createInvoiceStore(sql)
+    store = createInvoiceStore(sql, 'homologacao')
   }, 60_000)
 
   afterAll(async () => {
@@ -255,5 +255,115 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     /* Inexistente e nao proibida: 403 confirmaria que a chave existe, e chave
        de acesso e dado fiscal de terceiro. */
     expect(await store.findByAccessKey(empresaA, chave)).toBeUndefined()
+  })
+
+  /* Pedir de novo depois da recusa — NR-265. */
+  it('a recusada sai do caminho e a venda recebe a nota de verdade', async () => {
+    const venda = await criarVenda(empresaA)
+    await store.save({
+      companyId: empresaA,
+      saleId: venda,
+      resultado: { status: 'rejected', rejection: { code: '462', message: 'CSC invalido' } },
+    })
+    expect(await store.situationOf(empresaA, venda)).toEqual({
+      status: 'rejected',
+      rejection: { code: '462', message: 'CSC invalido' },
+    })
+
+    /* Outra empresa nao descarta a recusa desta. */
+    await store.discardRejected(empresaB, venda)
+    expect((await store.situationOf(empresaA, venda))?.status).toBe('rejected')
+
+    await store.discardRejected(empresaA, venda)
+    expect(await store.situationOf(empresaA, venda)).toBeUndefined()
+
+    const gravada = await store.save({
+      companyId: empresaA,
+      saleId: venda,
+      resultado: autorizada(chaveDe(13), 80),
+    })
+    expect(gravada.resultado.status).toBe('authorized')
+  })
+
+  it('descartar so vale para a recusada, e a cancelada aparece como cancelada', async () => {
+    const venda = await criarVenda(empresaA)
+    const chave = chaveDe(14)
+    await store.save({ companyId: empresaA, saleId: venda, resultado: autorizada(chave, 81) })
+
+    await store.discardRejected(empresaA, venda)
+    expect(await store.situationOf(empresaA, venda)).toEqual({ status: 'authorized' })
+
+    await store.markCancelled(empresaA, chave, {
+      protocol: 'PROT-3',
+      xml: '<x/>',
+      cancelledAt: '2026-09-02T13:30:00.000Z',
+    })
+    await store.discardRejected(empresaA, venda)
+    expect(await store.situationOf(empresaA, venda)).toEqual({ status: 'cancelled' })
+  })
+
+  /*
+   * A virada para producao — NR-264. A nota de homologacao e um teste: ela nao
+   * pode ocupar o lugar da de verdade, nem ser cancelada em producao.
+   */
+  it('a nota de teste nao impede a de producao da mesma venda', async () => {
+    const producao = createInvoiceStore(sql, 'producao')
+    const venda = await criarVenda(empresaA)
+    const teste = chaveDe(9)
+    const deVerdade = chaveDe(10)
+
+    await store.save({ companyId: empresaA, saleId: venda, resultado: autorizada(teste, 60) })
+    expect(await producao.findBySale(empresaA, venda)).toBeUndefined()
+    expect(await producao.findByAccessKey(empresaA, teste)).toBeUndefined()
+
+    const gravada = await producao.save({
+      companyId: empresaA,
+      saleId: venda,
+      resultado: autorizada(deVerdade, 1),
+    })
+    expect(gravada.resultado).toMatchObject({ accessKey: deVerdade })
+
+    /* Cancelar em producao nao toca a de teste, e vice-versa. */
+    await producao.markCancelled(empresaA, teste, {
+      protocol: 'PROT-X',
+      xml: '<x/>',
+      cancelledAt: '2026-09-02T13:30:00.000Z',
+    })
+    expect((await store.findBySale(empresaA, venda))?.resultado).toMatchObject({ accessKey: teste })
+    expect((await producao.findBySale(empresaA, venda))?.resultado).toMatchObject({
+      accessKey: deVerdade,
+    })
+  })
+
+  it('a contingencia de um ambiente nao entra na reconciliacao do outro', async () => {
+    const producao = createInvoiceStore(sql, 'producao')
+    const venda = await criarVenda(empresaB)
+    const contingencia = {
+      status: 'contingency' as const,
+      accessKey: chaveDe(11),
+      number: 70,
+      series: 1,
+      xml: '<nfeProc/>',
+      issuedAt: '2026-09-02T13:00:00.000Z',
+      reason: 'SEFAZ indisponivel',
+    }
+    await store.save({ companyId: empresaB, saleId: venda, resultado: contingencia })
+
+    expect((await store.listContingency(empresaB)).map((n) => n.saleId)).toContain(venda)
+    expect((await producao.listContingency(empresaB)).map((n) => n.saleId)).not.toContain(venda)
+  })
+
+  it('gravar sem dizer o ambiente e recusado pelo banco', async () => {
+    const venda = await criarVenda(empresaA)
+    await expect(
+      withTenant(
+        sql,
+        empresaA,
+        (tx) => tx`
+          INSERT INTO invoices (company_id, sale_id, access_key, number, series, status)
+          VALUES (${empresaA}, ${venda}, ${chaveDe(12)}, 1, 1, 'authorized')
+        `,
+      ),
+    ).rejects.toThrow(/environment/)
   })
 })

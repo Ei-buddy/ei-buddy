@@ -1,5 +1,5 @@
 import type { CepAddress, CepLookup } from '@na-regua/core'
-import { motivoDoErro } from './motivo-do-erro.js'
+import { motivoDoErro } from '@na-regua/contracts'
 import { USER_AGENT } from './identificacao-do-cliente-http.js'
 
 /**

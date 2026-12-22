@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
-import type { ItemFiscalDaVenda, VendaParaNota } from '../ports/sale-fiscal.js'
+import type { ItemFiscalDaVenda, SituacaoDaNfce, VendaParaNota } from '../ports/sale-fiscal.js'
 import { requestInvoice } from './request-invoice.js'
 
 /**
@@ -39,13 +39,25 @@ const item = (over: Partial<ItemFiscalDaVenda> = {}): ItemFiscalDaVenda => ({
   ...over,
 })
 
-function cenario(venda: VendaParaNota | undefined) {
+function cenario(venda: VendaParaNota | undefined, situacao?: SituacaoDaNfce) {
   const enfileirados: unknown[] = []
+  /** Em ordem: a recusa tem de sair ANTES de o pedido novo entrar. */
+  const passos: string[] = []
   return {
     enfileirados,
+    passos,
     deps: {
       sales: { forInvoice: async () => venda },
-      queue: { enqueue: async (r: unknown) => void enfileirados.push(r) },
+      queue: {
+        enqueue: async (r: unknown) => {
+          enfileirados.push(r)
+          passos.push('enfileirou')
+        },
+      },
+      store: {
+        situationOf: async () => situacao,
+        discardRejected: async () => void passos.push('descartou a recusa'),
+      },
     },
   }
 }
@@ -65,6 +77,68 @@ async function pegaErro(fn: () => Promise<unknown>) {
     return e
   }
 }
+
+/*
+ * A nota recusada nao podia ser pedida de novo — NR-265. Um CSC errado no
+ * primeiro teste deixava a venda sem nota para sempre.
+ */
+describe('pedir de novo', () => {
+  const recusada = (code: string, message = 'CSC invalido.'): SituacaoDaNfce => ({
+    status: 'rejected',
+    rejection: { code, message },
+  })
+
+  it('recusada: descarta a recusa e enfileira, nessa ordem', async () => {
+    const c = cenario(vendaValida, recusada('462'))
+    const r = await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
+    expect(r.status).toBe('queued')
+    expect(c.passos).toEqual(['descartou a recusa', 'enfileirou'])
+  })
+
+  it('recusada e ainda sem classificacao: a recusa antiga fica, e nada e enfileirado', async () => {
+    const c = cenario({ ...vendaValida, items: [item({ ncm: null })] }, recusada('462'))
+    const erro = await pegaErro(() => requestInvoice(c.deps, contexto(), { saleId: 'venda-1' }))
+    expect(isAppError(erro) && erro.code).toBe('VALIDATION_FAILED')
+    expect(c.passos).toEqual([])
+  })
+
+  it.each(['301', '302', 'SEFAZ-DENEGADA'])(
+    'denegada (%s) nao pode: reenviar nao resolve, e a mensagem dela e a que fica',
+    async (code) => {
+      const c = cenario(vendaValida, recusada(code, 'Regularize a situacao fiscal.'))
+      const erro = await pegaErro(() => requestInvoice(c.deps, contexto(), { saleId: 'venda-1' }))
+      expect(isAppError(erro) && erro.message).toBe('Regularize a situacao fiscal.')
+      expect(c.passos).toEqual([])
+    },
+  )
+
+  it.each(['authorized', 'contingency'] as const)(
+    'ja %s: responde que esta tudo certo, sem mandar outra',
+    async (status) => {
+      const c = cenario(vendaValida, { status })
+      const r = await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
+      expect(r).toEqual({ status: 'queued', saleId: 'venda-1' })
+      expect(c.passos).toEqual([])
+    },
+  )
+
+  it('cancelada: diz que a venda nao tem segunda nota', async () => {
+    const c = cenario(vendaValida, { status: 'cancelled' })
+    const erro = await pegaErro(() => requestInvoice(c.deps, contexto(), { saleId: 'venda-1' }))
+    expect(isAppError(erro) && erro.message).toMatch(/foi cancelada/)
+    expect(c.passos).toEqual([])
+  })
+
+  it('loja sem emissao liberada le o motivo na hora, e nada vai para a fila', async () => {
+    const c = cenario(vendaValida)
+    const readiness = { blockedBecause: async () => 'Falta o certificado digital.' }
+    const erro = await pegaErro(() =>
+      requestInvoice({ ...c.deps, readiness }, contexto(), { saleId: 'venda-1' }),
+    )
+    expect(isAppError(erro) && erro.message).toBe('Falta o certificado digital.')
+    expect(c.passos).toEqual([])
+  })
+})
 
 describe('pedir a nota', () => {
   it('enfileira e responde "na fila", nao "emitida"', async () => {

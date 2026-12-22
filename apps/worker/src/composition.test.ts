@@ -32,6 +32,7 @@ vi.mock('@na-regua/db', () => ({
 
 vi.mock('@na-regua/fiscal', () => ({
   createFakeInvoiceIssuer: () => ({ emit: async () => ({}) }),
+  criarEmissorFalsoComGuarda: vi.fn(() => ({})),
   criarEmissorFocusNfe: vi.fn(),
   criarEmissorNfsenFalso: () => ({}),
   criarEmissorNfsenFocus: vi.fn(),

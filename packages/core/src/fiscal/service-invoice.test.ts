@@ -83,6 +83,7 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
       const atual = notas.get(saleId)
       if (atual !== undefined && atual.status !== 'rejected') return false
       notas.set(saleId, {
+        environment: 'homologacao',
         status: 'processing',
         amountCents: p.amountCents,
         discountCents: p.discountCents,
@@ -383,6 +384,63 @@ describe('worker: enviar e consultar de novo — NR-241', () => {
     expect(g.notas.get('venda-1')?.checks).toBe(1)
   })
 
+  /*
+   * O pedido que nao vale mais — NR-264. Enviar qualquer um dos tres criaria
+   * uma nota que ninguem pediu.
+   */
+  describe('nao envia o pedido que nao esta mais de pe', () => {
+    async function enviarDepoisDe(
+      mudar: (g: ReturnType<typeof guarda>, pedido: ServiceInvoiceRequest) => void,
+    ) {
+      const { g, f, pedido } = await pedida()
+      mudar(g, pedido)
+      let enviou = 0
+      const r = await issueServiceInvoiceJob(
+        {
+          nfse: g.repo,
+          issuer: {
+            issue: async () => {
+              enviou += 1
+              return AUTORIZADA
+            },
+            consult: async () => undefined,
+          },
+          queue: f.queue,
+          now: () => AGORA,
+        },
+        pedido,
+      )
+      return { r, enviou, nota: g.notas.get('venda-1') }
+    }
+
+    it('de homologacao, na fila quando o ambiente virou: a guarda nao o ve', async () => {
+      const { r, enviou, nota } = await enviarDepoisDe((g) => g.notas.delete('venda-1'))
+      expect(r).toBe('nada-a-fazer')
+      expect(enviou).toBe(0)
+      expect(nota).toBeUndefined()
+    })
+
+    it('de antes da correcao: ja ha outro pedido, com outro instante', async () => {
+      const { r, enviou } = await enviarDepoisDe((g) => {
+        g.notas.set('venda-1', {
+          ...g.notas.get('venda-1')!,
+          requestedAt: '2026-11-20T23:45:00.000Z',
+        })
+      })
+      expect(r).toBe('nada-a-fazer')
+      expect(enviou).toBe(0)
+    })
+
+    it('ja resolvido: o job repetido nao envia de novo', async () => {
+      const { r, enviou, nota } = await enviarDepoisDe((g) => {
+        g.notas.set('venda-1', { ...g.notas.get('venda-1')!, status: 'authorized' })
+      })
+      expect(r).toBe('nada-a-fazer')
+      expect(enviou).toBe(0)
+      expect(nota?.status).toBe('authorized')
+    })
+  })
+
   it('consulta que autoriza grava a nota e para de consultar', async () => {
     const { g, f } = await pedida()
     const r = await checkServiceInvoiceJob(
@@ -531,6 +589,79 @@ describe('a tela e o cancelamento — NR-241', () => {
       { saleId: 'venda-1' },
     )
     expect(r?.status).toBe('processing')
+  })
+
+  /*
+   * O envio que nunca chegou — NR-265. A Focus ficou fora do ar durante as cinco
+   * tentativas, e a nota ficava "processando" para sempre: nao dava para pedir
+   * outra, nem para estornar a venda.
+   */
+  it('a Focus nao conhece a nota: espera dez minutos e so entao libera o pedido novo', async () => {
+    const g = await processando()
+    const f = fila()
+    const issuer = { consult: async () => undefined }
+    const em = (min: number) => contexto({ now: new Date(AGORA.getTime() + min * 60_000) })
+
+    const cedo = await getSaleServiceInvoice({ nfse: g.repo, issuer }, em(9), {
+      saleId: 'venda-1',
+    })
+    expect(cedo?.status).toBe('processing')
+
+    const tarde = await getSaleServiceInvoice({ nfse: g.repo, issuer }, em(11), {
+      saleId: 'venda-1',
+    })
+    expect(tarde).toMatchObject({ status: 'rejected' })
+    expect(tarde?.rejection?.message).toMatch(/Nada foi emitido/)
+
+    const nova = await requestServiceInvoice(
+      { nfse: g.repo, queue: f.queue, cities: cidades() },
+      em(12),
+      { saleId: 'venda-1' },
+    )
+    expect(nova.status).toBe('processing')
+    expect(f.envios).toHaveLength(1)
+  })
+
+  it('loja sem emissao liberada le o motivo, e nenhuma NFS-e e aberta — NR-265', async () => {
+    const g = guarda()
+    const f = fila()
+    const erro = await pegaErro(() =>
+      requestServiceInvoice(
+        {
+          nfse: g.repo,
+          queue: f.queue,
+          cities: cidades(),
+          readiness: { blockedBecause: async () => 'Falta o certificado digital.' },
+        },
+        contexto(),
+        { saleId: 'venda-1' },
+      ),
+    )
+    expect(isAppError(erro) && erro.message).toBe('Falta o certificado digital.')
+    expect(g.notas.size).toBe(0)
+    expect(f.envios).toHaveLength(0)
+  })
+
+  it('cancelar com o emissor fora do ar vira uma frase, e a nota segue autorizada', async () => {
+    const g = await processando()
+    await g.repo.record(EMPRESA, 'venda-1', AUTORIZADA, AGORA)
+    const erro = await pegaErro(() =>
+      cancelSaleServiceInvoice(
+        {
+          nfse: g.repo,
+          issuer: {
+            cancel: async () => {
+              throw new ErroDeIntegracao('fora', { provedor: 'focusnfe', operacao: 'DELETE' })
+            },
+          },
+          audit: { record: async () => ({}) as never },
+        },
+        contexto(),
+        { saleId: 'venda-1', reason: 'Servico lancado em duplicidade' },
+      ),
+    )
+    expect(isAppError(erro) && erro.message).toMatch(/não respondeu agora/)
+    expect(g.notas.get('venda-1')?.status).toBe('authorized')
   })
 
   it('venda sem NFS-e responde nulo', async () => {

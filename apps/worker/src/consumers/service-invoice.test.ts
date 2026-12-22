@@ -29,7 +29,11 @@ const PEDIDO = {
 function nfse(resposta: ServiceInvoiceResult) {
   const consultas: { check: ServiceInvoiceCheck; delayMs: number }[] = []
   const gravados: ServiceInvoiceResult[] = []
-  const nota = { status: 'processing', checks: 0 } as NfseGuardada
+  const nota = {
+    status: 'processing',
+    checks: 0,
+    requestedAt: AGORA.toISOString(),
+  } as NfseGuardada
   const deps: ServiceInvoiceJobDeps = {
     nfse: {
       find: async () => nota,
@@ -44,6 +48,7 @@ function nfse(resposta: ServiceInvoiceResult) {
 
 function deps(over: Partial<ConsumerDeps> = {}): ConsumerDeps {
   return {
+    ambienteFiscal: 'homologacao',
     invoices: createFakeInvoiceIssuer(),
     messages: createFakeMessageSender(),
     overdue: { listOverdue: async () => [] },

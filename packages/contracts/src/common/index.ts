@@ -29,3 +29,4 @@ export {
 } from './primitives.js'
 export type { Role, UnitOfMeasure } from './primitives.js'
 export * from './integration-error.js'
+export * from './motivo-do-erro.js'

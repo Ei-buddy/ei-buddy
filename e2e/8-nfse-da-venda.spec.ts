@@ -96,6 +96,9 @@ test('servico vendido: pede a NFS-e na tela, ve processando e depois autorizada'
   /* O worker consulta 15 s depois do envio; a tela pergunta a cada 4 s. */
   await expect(page.getByText(/^Número \d+$/)).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('button', { name: 'Cancelar NFS-e' })).toBeVisible()
+  /* Autorizada em homologacao nao e nota de verdade, e a tela diz — NR-264. */
+  await expect(page.getByText('NFS-e de teste')).toBeVisible()
+  await expect(page.getByText('Homologação: nota de teste, sem valor fiscal.')).toBeVisible()
 
   /* Recarregar nao pede de novo: a nota esta guardada, e e ela que aparece. */
   await page.reload()

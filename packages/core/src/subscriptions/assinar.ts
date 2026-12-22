@@ -12,8 +12,10 @@ import type { CouponRepository } from '../ports/coupon-repository.js'
 import type { CompanyRepository } from '../ports/registration-repositories.js'
 import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
-import { avancar, type PoliticaDeAssinatura } from './estado.js'
+import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
+import { hojeDaLoja } from './hoje.js'
 import { previewCoupon } from './preview-coupon.js'
+import { vencimentoDepoisDePagar } from './vencimento.js'
 
 /**
  * Assinar um plano e pagar a mensalidade — RF-112, RF-114, NR-063.
@@ -104,7 +106,7 @@ export async function assinar(
   const empresa = await deps.companies.findById(ctx.companyId)
   if (empresa === undefined) throw AppError.notFound('Empresa não encontrada.')
 
-  const hoje = ctx.now.toISOString().slice(0, 10)
+  const hoje = hojeDaLoja(ctx.now)
   const fimDoTeste = atual?.status === 'trial' ? (atual.trialEndsAt?.slice(0, 10) ?? null) : null
   const primeiroVencimento = fimDoTeste !== null && fimDoTeste >= hoje ? fimDoTeste : hoje
 
@@ -198,20 +200,12 @@ export async function situacaoDaFatura(
   const vinculo = await deps.subscriptions.providerSubscriptionIdOf(ctx.companyId)
   if (vinculo === null) return 'cancelled'
 
-  const situacao = await deps.provider.invoiceStatus(vinculo, invoiceId)
-  if (situacao !== 'paid') return situacao
+  const fatura = await deps.provider.invoiceStatus(vinculo, invoiceId)
+  if (fatura.status !== 'paid') return fatura.status
 
   const atual = await deps.subscriptions.findByCompany(ctx.companyId)
-  if (atual === undefined) return situacao
-  const transicao = avancar(
-    {
-      status: atual.status,
-      fimDoTeste: atual.trialEndsAt === null ? null : atual.trialEndsAt.slice(0, 10),
-      proximoVencimento: atual.nextDueDate,
-    },
-    { tipo: 'pago' },
-    deps.politica,
-  )
+  if (atual === undefined) return fatura.status
+  const transicao = avancar(paraDecidir(atual), { tipo: 'pago' }, deps.politica)
   if (transicao.mudou) {
     await deps.subscriptions.updateStatus({
       companyId: ctx.companyId,
@@ -221,16 +215,17 @@ export async function situacaoDaFatura(
       updatedAt: ctx.now,
     })
   }
-  return situacao
-}
-
-/**
- * Um mes depois de `data` (AAAA-MM-DD), no mesmo dia ou no ultimo do mes:
- * 31/01 vira 28/02 (ou 29), e nao 03/03.
- */
-export function umMesDepois(data: string): string {
-  const [ano, mes, dia] = data.split('-').map(Number) as [number, number, number]
-  const ultimoDoMesSeguinte = new Date(Date.UTC(ano, mes + 1, 0)).getUTCDate()
-  const alvo = new Date(Date.UTC(ano, mes, Math.min(dia, ultimoDoMesSeguinte)))
-  return alvo.toISOString().slice(0, 10)
+  /* O vencimento anda junto: sem isto, a tela diria "em dia" com o vencimento
+     de um mes que ja foi pago, ate o aviso do provedor chegar — NR-261. */
+  if (fatura.dueDate !== null && transicao.status === 'active') {
+    const proximo = vencimentoDepoisDePagar(atual.nextDueDate, fatura.dueDate)
+    if (proximo !== atual.nextDueDate) {
+      await deps.subscriptions.setNextDueDate({
+        companyId: ctx.companyId,
+        nextDueDate: proximo,
+        updatedAt: ctx.now,
+      })
+    }
+  }
+  return fatura.status
 }

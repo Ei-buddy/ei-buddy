@@ -14,9 +14,11 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@na-regua/billing": "workspace:*",
     "@na-regua/contracts": "workspace:*",
     "@na-regua/core": "workspace:*",
     "@na-regua/db": "workspace:*",
+    "@na-regua/email": "workspace:*",
     "@na-regua/env": "workspace:*",
     "@na-regua/fiscal": "workspace:*",
     "@na-regua/money": "workspace:*",

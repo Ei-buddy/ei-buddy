@@ -167,7 +167,10 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
     'Resgate de cupom no cadastro (ADR-0013) — cross-tenant como company_connections, exportacao ainda nao ligada, fast-follow.',
   lojista_free_month_credits:
     'Credito de mes gratis por indicacao (ADR-0013) — tenant normal, exportacao ainda nao ligada porque o caso de uso de leitura (NR-116) nao existe.',
-  subscriptions: 'Billing SaaS ainda sem caso de uso ligado — tabela vazia no baseline.',
+  subscriptions:
+    'Plano e vencimento da mensalidade da loja com a EiBuddy (NR-063) — a loja le na tela de Assinatura; exportacao ainda nao ligada, fast-follow.',
+  subscription_notices:
+    'Registro de que um aviso da mensalidade ja saiu (NR-262), para nao repetir. Nao tem texto nem destinatario.',
   subscription_cycles: 'Billing SaaS ainda sem caso de uso ligado — tabela vazia no baseline.',
   attachments: 'Anexo de arquivo; object storage de producao e NR-015 (ADR-0015).',
   idempotency_keys: 'Controle de reenvio, nao dado do titular.',

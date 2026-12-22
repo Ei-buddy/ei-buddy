@@ -24,6 +24,7 @@
  * inventario que ninguem consegue explicar depois.
  */
 
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { pedir } from './http'
 import type { PixCharge, PixChargeStatus } from './auth-api'
@@ -393,6 +394,18 @@ export type NotaEmitida = {
 export type SituacaoCertificado = 'ausente' | 'valido' | 'expirado'
 
 export async function situacaoCertificado(): Promise<SituacaoCertificado> {
+  return (await prontidaoFiscal()).certificado
+}
+
+/** O que a etapa fiscal precisa saber antes de oferecer a emissao. */
+export type ProntidaoFiscal = {
+  certificado: SituacaoCertificado
+  /** Onde o servidor emite — NR-264. `null` quando nao deu para saber. */
+  ambiente: AmbienteFiscal | null
+}
+
+export async function prontidaoFiscal(): Promise<ProntidaoFiscal> {
+  const semResposta: ProntidaoFiscal = { certificado: 'ausente', ambiente: null }
   let resposta: Response
   try {
     resposta = await fetch('/api/empresa/credenciais-fiscais', {
@@ -404,17 +417,19 @@ export async function situacaoCertificado(): Promise<SituacaoCertificado> {
        certificado que ja existe. Mas deixar emitir tambem nao serve — a
        emissao falharia adiante. Ausente e o menos ruim, e a tela de Empresa
        mostra a verdade. */
-    return 'ausente'
+    return semResposta
   }
 
-  if (!resposta.ok) return 'ausente'
+  if (!resposta.ok) return semResposta
 
   const c = (await resposta.json().catch(() => ({}))) as {
+    environment?: AmbienteFiscal
     hasCertificate?: boolean
     certificateExpiresAt?: string | null
   }
 
-  if (c.hasCertificate !== true) return 'ausente'
+  const ambiente = c.environment ?? null
+  if (c.hasCertificate !== true) return { certificado: 'ausente', ambiente }
 
   /*
    * Comparacao em AAAA-MM-DD, e nao com `Date`: os dois lados sao data pura, e
@@ -425,7 +440,10 @@ export async function situacaoCertificado(): Promise<SituacaoCertificado> {
   const dois = (n: number) => String(n).padStart(2, '0')
   const hojeIso = `${hoje.getFullYear()}-${dois(hoje.getMonth() + 1)}-${dois(hoje.getDate())}`
 
-  return (c.certificateExpiresAt ?? '') < hojeIso ? 'expirado' : 'valido'
+  return {
+    certificado: (c.certificateExpiresAt ?? '') < hojeIso ? 'expirado' : 'valido',
+    ambiente,
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -501,6 +519,8 @@ export type VendaDoHistorico = {
   pagamentos: PagamentoDaVenda[]
   notaNumero: number | null
   notaChave: string | null
+  /** Onde a nota saiu — NR-264. `null` sem nota. */
+  notaAmbiente: AmbienteFiscal | null
 }
 
 export type ResumoDoHistorico = {
@@ -550,6 +570,7 @@ type VendaDaApi = {
   payments: { method: FormaPagamento; amountCents: number; installments: number | null }[]
   invoiceNumber: number | null
   invoiceAccessKey: string | null
+  invoiceEnvironment?: AmbienteFiscal | null
 }
 
 const reais = (centavos: number) => centavos / 100
@@ -586,6 +607,7 @@ const vendaParaTela = (v: VendaDaApi): VendaDoHistorico => ({
   })),
   notaNumero: v.invoiceNumber,
   notaChave: v.invoiceAccessKey,
+  notaAmbiente: v.invoiceEnvironment ?? null,
 })
 
 export type FiltroDoHistorico = {
@@ -827,11 +849,17 @@ export async function carregarCatalogo(
 /* Emissao da nota — NR-042, RF-045, RF-054                                    */
 /* -------------------------------------------------------------------------- */
 
-export type EstadoDaNota =
+export type EstadoDaNota = (
   | { status: 'pending' }
   | { status: 'authorized'; accessKey: string; number: number; danfeUrl: string }
   | { status: 'contingency'; accessKey: string; number: number; reason: string }
   | { status: 'rejected'; rejection: { code: string; message: string } }
+  /** Emitida e desfeita: a venda nao tem uma segunda NFC-e — NR-265. */
+  | { status: 'cancelled' }
+) & {
+  /** Onde o servidor emite — NR-264. */
+  environment?: AmbienteFiscal
+}
 
 /**
  * Pede a nota da venda — RF-045.
@@ -877,6 +905,64 @@ export async function estadoDaNota(vendaId: string): Promise<EstadoDaNota | null
   }
 }
 
+/** A NFC-e que acabou de sair (autorizada ou em contingencia). */
+export type NfceEmitida = {
+  numero: number
+  chave: string
+  /** Vazio em contingencia: o PDF so existe depois da SEFAZ. */
+  url: string
+  ambiente: AmbienteFiscal | null
+}
+
+const TENTATIVAS_DA_NOTA = 12
+
+/**
+ * Pede a NFC-e e acompanha ate a SEFAZ responder — RF-045, NR-265.
+ *
+ * NFC-e e sincrona no provedor, entao a resposta costuma vir na primeira ou
+ * segunda tentativa: o que se espera aqui e o worker tirar o job da fila. Doze
+ * tentativas de um segundo cobrem uma fila ocupada sem prender a tela.
+ *
+ * Desistir NAO e erro de emissao: a nota pode sair depois, e a venda ja esta
+ * registrada. A mensagem diz "ainda processando" e onde conferir — dizer
+ * "falhou" mandaria o lojista procurar um defeito que nao existe.
+ *
+ * Usada pelo PDV e pelo detalhe da venda, para os dois mostrarem o mesmo.
+ */
+export async function emitirNfce(
+  vendaId: string,
+  esperaMs = 1_000,
+): Promise<{ ok: true; nota: NfceEmitida } | { ok: false; error: string }> {
+  const pedido = await pedirNota(vendaId)
+  /* A recusa por classificacao (RF-046) chega com o NOME dos produtos que
+     faltam: a mensagem vai inteira. */
+  if (!pedido.ok) return pedido
+
+  for (let tentativa = 0; tentativa < TENTATIVAS_DA_NOTA; tentativa += 1) {
+    const atual = await estadoDaNota(vendaId)
+    if (atual?.status === 'rejected') return { ok: false, error: atual.rejection.message }
+    if (atual?.status === 'authorized' || atual?.status === 'contingency') {
+      return { ok: true, nota: paraNfceEmitida(atual) }
+    }
+    await new Promise((r) => setTimeout(r, esperaMs))
+  }
+
+  return {
+    ok: false,
+    error:
+      'A nota ainda está sendo processada. A venda está registrada — confira o estado dela em Vendas daqui a pouco.',
+  }
+}
+
+export const paraNfceEmitida = (
+  e: Extract<EstadoDaNota, { status: 'authorized' | 'contingency' }>,
+): NfceEmitida => ({
+  numero: e.number,
+  chave: e.accessKey,
+  url: e.status === 'authorized' ? e.danfeUrl : '',
+  ambiente: e.environment ?? null,
+})
+
 /**
  * Pede ao servidor que confira as notas em contingencia — RF-053.
  *
@@ -900,6 +986,8 @@ export async function reconciliarContingencia(): Promise<void> {
  * Nacional responder.
  */
 export type NfseDaVenda = {
+  /** Onde a nota saiu — NR-264. */
+  environment: AmbienteFiscal
   status: 'processing' | 'authorized' | 'rejected' | 'cancelled'
   amountCents: number
   discountCents: number

@@ -73,6 +73,7 @@ function guardaEmMemoria(endereco: Endereco = ENDERECO, emiteNfse = false) {
   const gravado: Record<string, string | undefined> = {}
 
   const deps: CredenciaisFiscaisDeps = {
+    ambiente: 'homologacao',
     fiscalCredentials: {
       salvar: async (e) => {
         /* Imita o `COALESCE` do repositorio: o que nao veio nao e apagado. */
@@ -156,6 +157,7 @@ describe('ler a configuracao', () => {
     /* "Nunca configurou" e uma resposta. 404 diria que a tela nao existe. */
     expect(r.statusCode).toBe(200)
     expect(r.json()).toEqual({
+      environment: 'homologacao',
       hasToken: false,
       hasCertificate: false,
       certificateExpiresAt: null,
@@ -208,6 +210,7 @@ describe('gravar', () => {
     /* Um formulario que envia so o campo alterado nao pode apagar o resto.
        E a validade guardada e a do ARQUIVO (NR-214), nao a digitada. */
     expect(r.json()).toEqual({
+      environment: 'homologacao',
       hasToken: true,
       hasCertificate: true,
       certificateExpiresAt: '2099-12-31',

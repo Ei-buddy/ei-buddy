@@ -1,4 +1,4 @@
-import type { InvoiceIssueResult } from '@na-regua/contracts'
+import { ErroDeIntegracao, type InvoiceIssueResult } from '@na-regua/contracts'
 import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
@@ -55,6 +55,7 @@ export async function cancelSaleInvoice(
     )
   }
 
+  const chave = nota.resultado.accessKey
   const autorizadaHa = ctx.now.getTime() - new Date(nota.resultado.issuedAt).getTime()
   if (autorizadaHa > PRAZO_DE_CANCELAMENTO_MINUTOS * 60_000) {
     throw AppError.conflict(
@@ -64,12 +65,14 @@ export async function cancelSaleInvoice(
     )
   }
 
-  const r = await deps.invoices.cancel({
-    companyId: ctx.companyId,
-    accessKey: nota.resultado.accessKey,
-    reason: input.reason,
-    requestedAt: ctx.now.toISOString(),
-  })
+  const r = await comProvedor(() =>
+    deps.invoices.cancel({
+      companyId: ctx.companyId,
+      accessKey: chave,
+      reason: input.reason,
+      requestedAt: ctx.now.toISOString(),
+    }),
+  )
 
   if (r.status === 'rejected') {
     throw AppError.validation(r.rejection.message, [
@@ -90,4 +93,22 @@ export async function cancelSaleInvoice(
   })
 
   return { cancelledAt: r.cancelledAt, protocol: r.protocol }
+}
+
+/**
+ * Provedor fora do ar, com alguem esperando na tela — NR-265.
+ *
+ * Na fila a falha sobe e o job tenta de novo; aqui quem tenta de novo e a
+ * pessoa, e "erro interno" nao diz isso a ela. Nao afirma que nada mudou: o
+ * pedido pode ter chegado e so a resposta ter se perdido.
+ */
+export async function comProvedor<T>(chamada: () => Promise<T>): Promise<T> {
+  try {
+    return await chamada()
+  } catch (erro) {
+    if (!(erro instanceof ErroDeIntegracao)) throw erro
+    throw AppError.conflict(
+      'O emissor de notas não respondeu agora. Espere um minuto, atualize a venda e tente de novo.',
+    )
+  }
 }

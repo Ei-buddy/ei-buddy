@@ -4,6 +4,7 @@ import { cancelarNfse, estadoDaNfse, pedirNfse, type NfseDaVenda } from './venda
 /** NFS-e da venda pela tela — NR-242. */
 
 const NFSE: NfseDaVenda = {
+  environment: 'homologacao',
   status: 'processing',
   amountCents: 6000,
   discountCents: 0,

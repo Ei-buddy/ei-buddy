@@ -19,7 +19,9 @@ import {
   type Saudacao,
   type VendaRecente,
 } from '@/lib/inicio-api'
+import AvisoDaMensalidade from '@/components/AvisoDaMensalidade'
 import Cabecalho from '@/components/Cabecalho'
+import { carregarAssinatura, type SituacaoDaAssinatura } from '@/lib/assinatura-api'
 import Sanfona from '@/components/ui/Sanfona'
 import Botao from '@/components/ui/Botao'
 import { Cartao, Etiqueta } from '@/components/ui/Cartao'
@@ -70,6 +72,8 @@ type Estado = {
   semana: Awaited<ReturnType<typeof carregarSemana>>
   aReceberCents: number | null
   totais: { produtos: number | null; clientes: number | null }
+  /* O aviso da mensalidade — NR-262. Nulo: nao carregou, e a tela so nao avisa. */
+  assinatura: SituacaoDaAssinatura | null
 }
 
 const VAZIO: Estado = {
@@ -83,6 +87,7 @@ const VAZIO: Estado = {
   semana: null,
   aReceberCents: null,
   totais: { produtos: null, clientes: null },
+  assinatura: null,
 }
 
 export default function Inicio() {
@@ -93,9 +98,9 @@ export default function Inicio() {
   const [atualizando, setAtualizando] = useState(false)
 
   const buscar = useCallback(async () => {
-    /* Tudo em paralelo: sao cinco perguntas independentes, e encadea-las
+    /* Tudo em paralelo: sao perguntas independentes, e encadea-las
        multiplicaria a espera numa rede de celular por nada. */
-    const [saudacao, resumo, aPagar, repor, vendas, semana, aReceberCents, totais] =
+    const [saudacao, resumo, aPagar, repor, vendas, semana, aReceberCents, totais, assinatura] =
       await Promise.all([
         carregarSaudacao(),
         carregarResumoDoDia(),
@@ -105,6 +110,7 @@ export default function Inicio() {
         carregarSemana(),
         carregarAReceber(),
         carregarTotaisDoCadastro(),
+        carregarAssinatura(),
       ])
 
     setEstado({
@@ -118,6 +124,7 @@ export default function Inicio() {
       semana,
       aReceberCents,
       totais,
+      assinatura: assinatura.ok ? assinatura.dados : null,
     })
     setCarregando(false)
     setAtualizando(false)
@@ -165,6 +172,8 @@ export default function Inicio() {
           />
         }
       >
+        <AvisoDaMensalidade situacao={estado.assinatura} />
+
         {/* Numeros do dia: sempre visiveis, os mesmos quatro do painel do web. */}
         <View style={estilos.indicadores}>
           <View style={estilos.indicadoresLinha}>

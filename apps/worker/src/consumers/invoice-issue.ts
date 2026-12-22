@@ -27,6 +27,22 @@ export async function consumirEmissao(
 ): Promise<ResultadoDoJob> {
   const pedido = validar(payload)
 
+  /*
+   * Pedido de TESTE que sobrou na fila quando o ambiente virou — NR-264.
+   *
+   * Emiti-lo daqui criaria uma nota de verdade, com imposto, para uma venda de
+   * teste. Conclui sem emitir: a venda continua sem nota neste ambiente, e quem
+   * quiser a de verdade pede de novo. O contrario (de producao para teste)
+   * tambem nao sai, e pelo mesmo motivo: ninguem pediu aquilo.
+   */
+  const pedidoEm = pedido.environment ?? 'homologacao'
+  if (pedidoEm !== deps.ambienteFiscal) {
+    return {
+      outcome: 'outro-ambiente',
+      detalhes: { saleId: pedido.saleId, pedidoEm, emitindoEm: deps.ambienteFiscal },
+    }
+  }
+
   /* Nao ha try/catch: falha de infraestrutura DEVE subir, para o BullMQ
      retentar com espera crescente. Engolir aqui transformaria uma SEFAZ fora
      do ar em nota que nunca sai e ninguem procura. */

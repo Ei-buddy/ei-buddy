@@ -46,6 +46,7 @@ export default {
         'whatsapp',
         'banking',
         'billing',
+        'email',
         'payments',
         // interface
         'ui',

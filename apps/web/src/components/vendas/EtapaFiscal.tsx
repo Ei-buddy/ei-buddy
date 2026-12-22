@@ -1,11 +1,11 @@
 'use client'
 
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import { useEffect, useState } from 'react'
 import {
-  estadoDaNota,
-  pedirNota,
+  emitirNfce,
+  prontidaoFiscal,
   reconciliarContingencia,
-  situacaoCertificado,
   type EstadoEmissao,
   type NotaEmitida,
   type SituacaoCertificado,
@@ -16,6 +16,7 @@ import { Card } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Spinner } from '@/components/auth/Fields'
 import { IconCheck, IconReceipt, IconShield } from '@/components/Icons'
+import AvisoDeHomologacao from './AvisoDeHomologacao'
 import NfseDaVenda from './NfseDaVenda'
 import styles from './vendas.module.css'
 
@@ -31,6 +32,7 @@ export default function EtapaFiscal({
   onConcluir: () => void
 }) {
   const [certificado, setCertificado] = useState<SituacaoCertificado | null>(null)
+  const [ambiente, setAmbiente] = useState<AmbienteFiscal | null>(null)
   const [estado, setEstado] = useState<EstadoEmissao>('ocioso')
   const [nota, setNota] = useState<NotaEmitida | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -73,8 +75,10 @@ export default function EtapaFiscal({
        */
       await reconciliarContingencia()
 
-      const s = await situacaoCertificado()
-      if (!cancelado) setCertificado(s)
+      const s = await prontidaoFiscal()
+      if (cancelado) return
+      setCertificado(s.certificado)
+      setAmbiente(s.ambiente)
     }
     void carregar()
     return () => {
@@ -82,69 +86,26 @@ export default function EtapaFiscal({
     }
   }, [])
 
-  /**
-   * Pede a nota — RF-045.
-   *
-   * O servidor ENFILEIRA e responde 202: a venda nao espera a SEFAZ (RNF-004).
-   * Por isso a tela nao diz "emitida" ao voltar — ela passa a acompanhar o
-   * estado, que e o que a RF-054 pede que seja explicito.
-   */
+  /** Pede a nota e espera a SEFAZ — ver `emitirNfce`. */
   async function emitir() {
     setEstado('processando')
     setErro(null)
 
-    const pedido = await pedirNota(vendaId)
-
-    if (!pedido.ok) {
-      /* A recusa por classificacao (RF-046) chega com o NOME dos produtos que
-         faltam. Mostrar a mensagem inteira e o que manda o lojista ao lugar
-         certo — resumi-la aqui desfaria o trabalho do servidor. */
-      setErro(pedido.error)
+    const r = await emitirNfce(vendaId)
+    if (!r.ok) {
+      setErro(r.error)
       setEstado('erro')
       return
     }
 
-    /*
-     * Acompanha ate a SEFAZ responder.
-     *
-     * NFC-e e sincrona no provedor, entao a resposta costuma vir na primeira ou
-     * segunda tentativa — o que se espera aqui e o worker tirar o job da fila.
-     * Doze tentativas de um segundo cobrem uma fila ocupada sem prender a tela
-     * indefinidamente.
-     *
-     * Desistir NAO e erro: a nota pode sair depois, e a venda ja esta
-     * registrada. O que a tela diz e "ainda processando", com o caminho para
-     * conferir mais tarde — dizer "falhou" mandaria o lojista pedir de novo e
-     * arriscar uma segunda.
-     */
-    for (let tentativa = 0; tentativa < 12; tentativa += 1) {
-      const atual = await estadoDaNota(vendaId)
-
-      if (atual !== null && atual.status !== 'pending') {
-        if (atual.status === 'rejected') {
-          setErro(atual.rejection.message)
-          setEstado('erro')
-          return
-        }
-
-        setNota({
-          tipo: 'nfce',
-          numero: String(atual.number),
-          chave: atual.accessKey,
-          url: atual.status === 'authorized' ? atual.danfeUrl : '',
-          impostos: [],
-        })
-        setEstado('emitida')
-        return
-      }
-
-      await new Promise((r) => setTimeout(r, 1000))
-    }
-
-    setErro(
-      'A nota ainda está sendo processada. A venda está registrada — confira o estado dela em Vendas daqui a pouco.',
-    )
-    setEstado('erro')
+    setNota({
+      tipo: 'nfce',
+      numero: String(r.nota.numero),
+      chave: r.nota.chave,
+      url: r.nota.url,
+      impostos: [],
+    })
+    setEstado('emitida')
   }
 
   const podeEmitir = certificado === 'valido'
@@ -166,6 +127,10 @@ export default function EtapaFiscal({
 
       {/* ============ Documentos fiscais ============ */}
       <Card title="Documentos fiscais">
+        {/* Antes de emitir, e nao depois: quem entrega a nota ao cliente
+            precisa saber na hora que ela nao vale — NR-264. */}
+        {podeEmitir ? <AvisoDeHomologacao ambiente={ambiente} /> : null}
+
         {certificado === null ? (
           <p className={styles.carregando}>
             <Spinner size={15} />
@@ -215,20 +180,25 @@ export default function EtapaFiscal({
             </strong>
             <p className={styles.notaChave}>{nota.chave}</p>
 
-            <h3 className={styles.impostosTitulo}>Impostos apurados</h3>
-            <ul className={styles.impostos}>
-              {nota.impostos.map((i) => (
-                <li key={i.nome}>
-                  <span>{i.nome}</span>
-                  <strong>{formatMoney(i.valor)}</strong>
-                </li>
-              ))}
-              <li className={styles.impostoTotal}>
-                <span>Total</span>
-                <strong>{formatMoney(nota.impostos.reduce((a, i) => a + i.valor, 0))}</strong>
-              </li>
-            </ul>
-            <p className={styles.impostosNota}>Guardados na venda para consulta e relatório.</p>
+            {/* Sem a lista, a tela dizia "Total R$ 0,00" numa nota com imposto. */}
+            {nota.impostos.length > 0 ? (
+              <>
+                <h3 className={styles.impostosTitulo}>Impostos apurados</h3>
+                <ul className={styles.impostos}>
+                  {nota.impostos.map((i) => (
+                    <li key={i.nome}>
+                      <span>{i.nome}</span>
+                      <strong>{formatMoney(i.valor)}</strong>
+                    </li>
+                  ))}
+                  <li className={styles.impostoTotal}>
+                    <span>Total</span>
+                    <strong>{formatMoney(nota.impostos.reduce((a, i) => a + i.valor, 0))}</strong>
+                  </li>
+                </ul>
+                <p className={styles.impostosNota}>Guardados na venda para consulta e relatório.</p>
+              </>
+            ) : null}
 
             <div className={styles.notaAcoes}>
               {/* O PDF e o DANFE que o provedor devolve na autorizacao. O botao
@@ -278,7 +248,7 @@ export default function EtapaFiscal({
               </button>
             </div>
 
-            <NfseDaVenda vendaId={vendaId} />
+            <NfseDaVenda vendaId={vendaId} avisarHomologacao={false} />
 
             <ButtonLink href={`/app/vendas/${vendaId}/comprovante`} variant="secondary" block>
               Comprovante não fiscal

@@ -122,7 +122,7 @@ describe.skipIf(!DATABASE_URL)('relatorios de venda — NR-077', () => {
     empresaA = await criarEmpresa(cnpjDeTeste('7'), 'Loja Relatorio A')
     empresaB = await criarEmpresa(cnpjDeTeste('6'), 'Loja Relatorio B')
 
-    repo = createReportRepository(sql, SP)
+    repo = createReportRepository(sql, SP, 'homologacao')
   }, 60_000)
 
   afterAll(async () => {
@@ -158,7 +158,7 @@ describe.skipIf(!DATABASE_URL)('relatorios de venda — NR-077', () => {
 
       /* O MESMO dado com outro fuso cai em outro mes: prova que o parametro
          manda de verdade, e nao que o teste passou por sorte do relogio. */
-      const emUtc = await createReportRepository(sql, 'UTC').revenueByMonth(
+      const emUtc = await createReportRepository(sql, 'UTC', 'homologacao').revenueByMonth(
         empresaA,
         '2026-01-01',
         '2026-02-28',

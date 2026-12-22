@@ -92,6 +92,7 @@ externo. O que ainda não foi escolhido continua atrás de `DEC`.
 | `packages/banking`  | `BankStatementProvider`                             | Open Finance                                                                      | [DEC-005](../decisoes/README.md#dec-005)                 | 🟠 2   | [README](../../packages/banking/README.md)  |
 | `packages/billing`  | `SubscriptionProvider`                              | Cobrança SaaS (Asaas `/v3/subscriptions` na conta-pai)                            | [ADR-0004](../decisoes/adr/0004-asaas.md)                | 🟠 2   | [README](../../packages/billing/README.md)  |
 | `packages/payments` | `PaymentGateway`                                    | PSP — Pix, boleto, link, cartão ([Asaas](integracoes/asaas.md))                   | [ADR-0004](../decisoes/adr/0004-asaas.md)                | 🟠 2   | [README](../../packages/payments/README.md) |
+| `packages/email`    | `EmailSender`, `EmailTester`                        | SMTP (hoje, Gmail)                                                                | —                                                        | 🟠 2   | [README](../../packages/email/README.md)    |
 
 ### Interface
 

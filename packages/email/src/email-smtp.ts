@@ -1,7 +1,6 @@
-import type { EmailSender } from '@na-regua/core'
+import { motivoDoErro } from '@na-regua/contracts'
 import type { EnvioDeEmail } from './envio-de-email.js'
 import nodemailer from 'nodemailer'
-import { motivoDoErro } from './motivo-do-erro.js'
 
 /**
  * E-mail por SMTP — NR-014.
@@ -63,7 +62,7 @@ export function criarEmailSmtp(config: ConfiguracaoSmtp): EnvioDeEmail {
       : { auth: { user: config.user, pass: config.password ?? '' } }),
   })
 
-  const enviar: EmailSender['send'] = async (mensagem) => {
+  const enviar: EnvioDeEmail['send'] = async (mensagem) => {
     const envio = await transporte.sendMail({
       from: config.from,
       to: mensagem.to,
@@ -126,6 +125,20 @@ export function criarEmailSmtp(config: ConfiguracaoSmtp): EnvioDeEmail {
             'Se ele chegou, a redefinição de senha e os avisos de Parceiro também chegam.',
           ].join('\n'),
         })
+        return { ok: true }
+      } catch (erro) {
+        return { ok: false, reason: motivoDoErro(erro) }
+      }
+    },
+
+    /*
+     * So abre a conexao e entra: e o que o deploy pergunta depois de gravar a
+     * senha. A de producao foi revogada pelo Google e ninguem soube por
+     * semanas, porque so se descobria tentando mandar um e-mail.
+     */
+    conferir: async () => {
+      try {
+        await transporte.verify()
         return { ok: true }
       } catch (erro) {
         return { ok: false, reason: motivoDoErro(erro) }

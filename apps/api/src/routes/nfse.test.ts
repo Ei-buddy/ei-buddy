@@ -50,6 +50,7 @@ function memoria() {
     open: async (_c, saleId, p) => {
       if (notas.has(saleId)) return false
       notas.set(saleId, {
+        environment: 'homologacao',
         status: 'processing',
         amountCents: p.amountCents,
         discountCents: p.discountCents,
@@ -117,6 +118,33 @@ describe('rotas da NFS-e — NR-241', () => {
     expect(m.envios[0]?.companyId).toBe('empresa-1')
   })
 
+  /* Depois da virada, nenhuma loja tem gatilho em producao ate salvar Empresa
+     de novo — NR-264. Pedir a nota e o que o cadastra. */
+  it('pedir garante o gatilho da loja, e a falha dele nao derruba o pedido', async () => {
+    const m = memoria()
+    const garantidos: string[] = []
+    await montar({
+      ...m.deps,
+      garantirGatilho: async (companyId) => {
+        garantidos.push(companyId)
+        throw new Error('Focus fora do ar')
+      },
+    })
+
+    const r = await app.inject({ method: 'POST', url: '/vendas/venda-1/nfse' })
+
+    expect(r.statusCode).toBe(202)
+    expect(garantidos).toEqual(['empresa-1'])
+    expect(m.envios).toHaveLength(1)
+  })
+
+  it('pedido recusado nao cadastra gatilho', async () => {
+    const garantidos: string[] = []
+    await montar({ ...memoria().deps, garantirGatilho: async (id) => void garantidos.push(id) })
+    await app.inject({ method: 'POST', url: '/vendas/venda-de-outra/nfse' })
+    expect(garantidos).toEqual([])
+  })
+
   it('estado: nulo antes de pedir, e a nota depois', async () => {
     const m = memoria()
     await montar(m.deps)
@@ -126,7 +154,10 @@ describe('rotas da NFS-e — NR-241', () => {
 
     await app.inject({ method: 'POST', url: '/vendas/venda-1/nfse' })
     const depois = await app.inject({ method: 'GET', url: '/vendas/venda-1/nfse' })
-    expect(depois.json().serviceInvoice.status).toBe('processing')
+    expect(depois.json().serviceInvoice).toMatchObject({
+      status: 'processing',
+      environment: 'homologacao',
+    })
   })
 
   it('venda que nao e da empresa responde 404', async () => {

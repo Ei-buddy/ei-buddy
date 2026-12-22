@@ -5,6 +5,7 @@ import {
   moneyCentsSchema,
   unitOfMeasureSchema,
 } from '../common/primitives.js'
+import { ambienteFiscalSchema } from '../fiscal/ambiente.js'
 import { paymentMethodSchema } from '../sale/sale.js'
 
 /**
@@ -239,6 +240,13 @@ export const issueInvoiceRequestSchema = z
       .min(1, 'Informe ao menos uma forma de pagamento.'),
     recipient: invoiceRecipientSchema.optional(),
     requestedAt: dateTimeSchema,
+    /**
+     * Em que ambiente o pedido foi feito — NR-264. Quem enfileira preenche, e o
+     * worker descarta o que veio do outro: um pedido de teste que sobrou na
+     * fila nao pode sair como nota de verdade depois da virada. Ausente vale
+     * como `homologacao`, que era o unico ambiente antes deste campo.
+     */
+    environment: ambienteFiscalSchema.optional(),
   })
   .strict()
 
@@ -275,9 +283,27 @@ export const LOCAL_REJECTION_CODES = {
   validation: 'LOCAL-VALIDACAO',
   /** Chave desconhecida, ou de outra empresa. Nunca "proibido" — RF-122. */
   notFound: 'LOCAL-NOTA-NAO-ENCONTRADA',
+  /** O pedido nao chegou ao provedor, e ja passou da hora — NR-265. */
+  notSent: 'LOCAL-NAO-ENVIADA',
 } as const
 
 export type LocalRejectionCode = (typeof LOCAL_REJECTION_CODES)[keyof typeof LOCAL_REJECTION_CODES]
+
+/**
+ * Denegacao: a SEFAZ recusou por irregularidade cadastral do emitente ou do
+ * destinatario, e CONSUMIU o numero. Ao contrario da rejeicao comum, reenviar
+ * nao resolve — por isso ela nao pode ser pedida de novo (NR-265).
+ */
+const CODIGOS_DE_DENEGACAO: ReadonlySet<string> = new Set([
+  '110',
+  '205',
+  '301',
+  '302',
+  '303',
+  'SEFAZ-DENEGADA',
+])
+
+export const foiDenegada = (r: InvoiceRejection): boolean => CODIGOS_DE_DENEGACAO.has(r.code)
 
 /**
  * Resultado da emissao.

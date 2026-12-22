@@ -245,6 +245,40 @@ export const subscriptionSchema = z
 export type Subscription = z.infer<typeof subscriptionSchema>
 
 /**
+ * O aviso da mensalidade que vale HOJE — RF-111, RF-116, NR-262.
+ *
+ * Vem do servidor porque depende dos prazos (QST-002), que so ele conhece: a
+ * faixa do painel, o app e o e-mail precisam dizer o mesmo dia.
+ */
+export const subscriptionNoticeKindSchema = z.enum([
+  /** O teste esta acabando e nenhum plano foi escolhido. */
+  'trial_ending',
+  /** A fatura vence nos proximos dias. */
+  'invoice_due',
+  /** Venceu, dentro da tolerancia. */
+  'overdue',
+  /** A tolerancia acabou: os ultimos dias antes do bloqueio. */
+  'block_soon',
+  /** Bloqueada. */
+  'restricted',
+])
+export type SubscriptionNoticeKind = z.infer<typeof subscriptionNoticeKindSchema>
+
+export const subscriptionNoticeSchema = z
+  .object({
+    kind: subscriptionNoticeKindSchema,
+    /**
+     * O ultimo dia do que o aviso trata: do teste, para pagar, ou de acesso
+     * antes do bloqueio. Nulo para quem ja esta bloqueado.
+     */
+    date: dateSchema.nullable(),
+    /** Dias ate `date`; zero e "hoje". */
+    daysLeft: z.number().int().min(0),
+  })
+  .strict()
+export type SubscriptionNotice = z.infer<typeof subscriptionNoticeSchema>
+
+/**
  * A situacao da assinatura como a TELA da loja a recebe — NR-216, RF-117.
  *
  * Antes a web lia o estado do armazenamento do navegador (um valor que so o
@@ -260,6 +294,8 @@ export const subscriptionViewOutputSchema = z
     subscription: subscriptionSchema.nullable(),
     status: subscriptionStatusSchema.nullable(),
     canWrite: z.boolean(),
+    /** O que a loja precisa saber hoje, ou nulo. Calculado pelo servidor. */
+    notice: subscriptionNoticeSchema.nullable(),
   })
   .strict()
 
@@ -478,6 +514,18 @@ export type EnsureCustomerRequest = z.infer<typeof ensureCustomerRequestSchema>
 /** A fatura como o provedor a descreve, ja no nosso vocabulario. */
 export const providerInvoiceSchema = subscriptionInvoiceSchema
 export type ProviderInvoice = SubscriptionInvoice
+
+/**
+ * A situacao de UMA fatura, com o vencimento dela — NR-261.
+ *
+ * O vencimento vem junto porque quem confirma o pagamento precisa mover o
+ * proximo vencimento da loja, e so a propria fatura sabe de que mes ela e.
+ * Nulo quando a fatura nao existe (ou nao e desta assinatura).
+ */
+export const providerInvoiceStatusSchema = z
+  .object({ status: subscriptionInvoiceStatusSchema, dueDate: dateSchema.nullable() })
+  .strict()
+export type ProviderInvoiceStatus = z.infer<typeof providerInvoiceStatusSchema>
 
 /**
  * O que o provedor avisa sobre a mensalidade.

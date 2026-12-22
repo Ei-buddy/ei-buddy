@@ -27,6 +27,7 @@
  * so mostra o resultado.
  */
 
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import { pedir, type Resultado } from './http'
 
 /* -------------------------------------------------------------------------- */
@@ -190,6 +191,8 @@ export type Certificado = {
  * "Certificado A1" e a validade que o servidor confirmou.
  */
 export type SituacaoFiscal = {
+  /** Onde o servidor emite hoje — NR-264. */
+  environment: AmbienteFiscal
   hasToken: boolean
   hasCertificate: boolean
   certificateExpiresAt: string | null

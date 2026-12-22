@@ -150,6 +150,14 @@ jobs:
           cp .env.example .env
           sed -i "s|^SECRETS_KEY=.*|SECRETS_KEY=$(openssl rand -base64 32)|" .env
           grep -q '^SECRETS_KEY=.\{40,\}' .env
+          # Os prazos da mensalidade (QST-002), como em producao: o fluxo 9
+          # escolhe o plano e chega ao Pix, pelo provedor falso.
+          sed -i -e 's|^BILLING_TRIAL_DAYS=.*|BILLING_TRIAL_DAYS=16|' \
+                 -e 's|^BILLING_TRIAL_WARNING_DAYS=.*|BILLING_TRIAL_WARNING_DAYS=6|' \
+                 -e 's|^BILLING_GRACE_DAYS=.*|BILLING_GRACE_DAYS=8|' \
+                 -e 's|^BILLING_BLOCK_WARNING_DAYS=.*|BILLING_BLOCK_WARNING_DAYS=6|' \
+                 -e 's|^BILLING_TRIAL_PLAN=.*|BILLING_TRIAL_PLAN=completo|' .env
+          test "$(grep -cE '^BILLING_(TRIAL|GRACE|BLOCK)[A-Z_]*=.+' .env)" -eq 5
           PGPASSWORD=naregua psql -h localhost -U naregua -d naregua -v ON_ERROR_STOP=1 \
             -f infra/postgres/init/01-extensions.sql
           pnpm db:migrate

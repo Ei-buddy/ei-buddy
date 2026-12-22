@@ -23,6 +23,7 @@
  * alterar preco por fora.
  */
 
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { chamarApi } from './api'
 import type { FormaPagamento, Produto } from './types'
@@ -177,14 +178,29 @@ export type NotaEmitida = {
 export type SituacaoCertificado = 'ausente' | 'valido' | 'expirado'
 
 export async function situacaoCertificado(): Promise<SituacaoCertificado> {
-  const r = await chamarApi<{ hasCertificate: boolean; certificateExpiresAt: string | null }>(
-    '/empresa/credenciais-fiscais',
-  )
+  return (await prontidaoFiscal()).certificado
+}
+
+/** O que a etapa fiscal precisa saber antes de oferecer a emissao. */
+export type ProntidaoFiscal = {
+  certificado: SituacaoCertificado
+  /** Onde o servidor emite — NR-264. `null` quando nao deu para saber. */
+  ambiente: AmbienteFiscal | null
+}
+
+export async function prontidaoFiscal(): Promise<ProntidaoFiscal> {
+  const r = await chamarApi<{
+    environment?: AmbienteFiscal
+    hasCertificate: boolean
+    certificateExpiresAt: string | null
+  }>('/empresa/credenciais-fiscais')
 
   /* Sem conexao ou 4xx: tratar como ausente leva o lojista a tentar cadastrar
      de novo um certificado que ja existe, o que e chato mas seguro. Deixar
      emitir tambem nao serve — a emissao falharia adiante do mesmo jeito. */
-  if (!r.ok || r.dados.hasCertificate !== true) return 'ausente'
+  if (!r.ok) return { certificado: 'ausente', ambiente: null }
+  const ambiente = r.dados.environment ?? null
+  if (r.dados.hasCertificate !== true) return { certificado: 'ausente', ambiente }
 
   /*
    * Comparacao em AAAA-MM-DD, e nao com `Date`: os dois lados sao data pura, e
@@ -195,7 +211,10 @@ export async function situacaoCertificado(): Promise<SituacaoCertificado> {
   const dois = (n: number) => String(n).padStart(2, '0')
   const hojeIso = `${hoje.getFullYear()}-${dois(hoje.getMonth() + 1)}-${dois(hoje.getDate())}`
 
-  return (r.dados.certificateExpiresAt ?? '') < hojeIso ? 'expirado' : 'valido'
+  return {
+    certificado: (r.dados.certificateExpiresAt ?? '') < hojeIso ? 'expirado' : 'valido',
+    ambiente,
+  }
 }
 
 /**
@@ -215,17 +234,73 @@ export async function pedirNota(
   return r.ok ? { ok: true } : { ok: false, erro: r.message }
 }
 
-export type EstadoDaNota =
+export type EstadoDaNota = (
   | { status: 'pending' }
   | { status: 'authorized'; accessKey: string; number: number; danfeUrl: string }
   | { status: 'contingency'; accessKey: string; number: number; reason: string }
   | { status: 'rejected'; rejection: { code: string; message: string } }
+  /** Emitida e desfeita: a venda nao tem uma segunda NFC-e — NR-265. */
+  | { status: 'cancelled' }
+) & {
+  /** Onde o servidor emite — NR-264. */
+  environment?: AmbienteFiscal
+}
 
 /** O estado fiscal da venda — RF-054. `null` quando a consulta falha. */
 export async function estadoDaNota(vendaId: string): Promise<EstadoDaNota | null> {
   const r = await chamarApi<EstadoDaNota>(`/vendas/${vendaId}/nota`)
   return r.ok ? r.dados : null
 }
+
+/** A NFC-e que acabou de sair (autorizada ou em contingencia). */
+export type NfceEmitida = {
+  numero: number
+  chave: string
+  /** Vazio em contingencia: o PDF so existe depois da SEFAZ. */
+  url: string
+  ambiente: AmbienteFiscal | null
+}
+
+const TENTATIVAS_DA_NOTA = 12
+
+/**
+ * Pede a NFC-e e acompanha ate a SEFAZ responder — RF-045, NR-265. A mesma do
+ * web.
+ *
+ * NFC-e e sincrona no provedor: doze tentativas de um segundo cobrem uma fila
+ * ocupada sem prender a tela. Desistir nao e erro de emissao — a nota pode sair
+ * depois, e a venda ja esta registrada —, e a mensagem diz onde conferir.
+ */
+export async function emitirNfce(
+  vendaId: string,
+  esperaMs = 1_000,
+): Promise<{ ok: true; nota: NfceEmitida } | { ok: false; erro: string }> {
+  const pedido = await pedirNota(vendaId)
+  if (!pedido.ok) return pedido
+
+  for (let tentativa = 0; tentativa < TENTATIVAS_DA_NOTA; tentativa += 1) {
+    const atual = await estadoDaNota(vendaId)
+    if (atual?.status === 'rejected') return { ok: false, erro: atual.rejection.message }
+    if (atual?.status === 'authorized' || atual?.status === 'contingency') {
+      return { ok: true, nota: paraNfceEmitida(atual) }
+    }
+    await new Promise((r) => setTimeout(r, esperaMs))
+  }
+
+  return {
+    ok: false,
+    erro: 'A nota ainda está sendo processada. Confira o estado dela em Vendas daqui a pouco.',
+  }
+}
+
+export const paraNfceEmitida = (
+  e: Extract<EstadoDaNota, { status: 'authorized' | 'contingency' }>,
+): NfceEmitida => ({
+  numero: e.number,
+  chave: e.accessKey,
+  url: e.status === 'authorized' ? e.danfeUrl : '',
+  ambiente: e.environment ?? null,
+})
 
 /**
  * Pede ao servidor que confira as notas em contingencia — RF-053.
@@ -262,7 +337,7 @@ export type VendaHistorico = {
   pagamentos: { forma: FormaPagamento; valor: number }[]
   valorLiquido: number
   imposto: number
-  nota: { tipo: TipoNotaFiscal; numero: string } | null
+  nota: { tipo: TipoNotaFiscal; numero: string; ambiente: AmbienteFiscal | null } | null
   status: 'concluida' | 'estornada'
   /** Quanto ja foi devolvido em devolucoes parciais, em reais. */
   devolvidoValor: number
@@ -301,6 +376,7 @@ type VendaDaApi = {
   payments: { method: string; amountCents: number }[]
   invoiceNumber: number | null
   invoiceAccessKey: string | null
+  invoiceEnvironment?: AmbienteFiscal | null
 }
 
 export type FiltroDoHistorico = {
@@ -407,7 +483,14 @@ export async function listarHistoricoDeVendas(
       valorLiquido: v.netAmountCents / 100,
       imposto: v.taxAmountCents / 100,
       /* `nfse` nunca aparece aqui: o emissor da loja so faz NFC-e (DEC-004). */
-      nota: v.invoiceNumber === null ? null : { tipo: 'nfce', numero: String(v.invoiceNumber) },
+      nota:
+        v.invoiceNumber === null
+          ? null
+          : {
+              tipo: 'nfce',
+              numero: String(v.invoiceNumber),
+              ambiente: v.invoiceEnvironment ?? null,
+            },
       /* Devolvida por inteiro conta como estornada: nada dela ficou vendido. */
       status: v.status === 'returned' || v.status === 'cancelled' ? 'estornada' : 'concluida',
       devolvidoValor: v.returnedAmountCents / 100,
@@ -656,6 +739,8 @@ export function novaChaveDeVenda(): string {
  * `processing` e o estado normal logo depois do pedido.
  */
 export type NfseDaVenda = {
+  /** Onde a nota saiu — NR-264. */
+  environment: AmbienteFiscal
   status: 'processing' | 'authorized' | 'rejected' | 'cancelled'
   amountCents: number
   discountCents: number

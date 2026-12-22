@@ -179,3 +179,47 @@ describe('o vencimento anda com o aviso — NR-063', () => {
     expect((await d.subscriptions.findByCompany(EMPRESA))?.nextDueDate).toBe('2026-11-05')
   })
 })
+
+describe('so a recorrencia atual move a assinatura — NR-261', () => {
+  const vincular = async (d: ReturnType<typeof deps>, id: string) =>
+    d.subscriptions.linkToProvider({
+      companyId: EMPRESA,
+      planCode: 'completo',
+      providerSubscriptionId: id,
+      providerStatus: 'ACTIVE',
+      nextDueDate: '2026-11-05',
+      couponId: null,
+      updatedAt: new Date(QUANDO),
+    })
+
+  it('cancelar a recorrencia ANTIGA nao encerra a loja que assinou de novo', async () => {
+    const d = deps(assinatura({ status: 'active' }))
+    await vincular(d, 'sub_nova')
+    const r = await handleSubscriptionEvent(
+      d,
+      evento({ type: 'subscription.cancelled', providerSubscriptionId: 'sub_velha' }),
+    )
+    expect(r.mudou).toBe(false)
+    expect((await d.subscriptions.findByCompany(EMPRESA))?.status).toBe('active')
+  })
+
+  it('o aviso da recorrencia vinculada vale normalmente', async () => {
+    const d = deps(assinatura({ status: 'restricted' }))
+    await vincular(d, 'sub_nova')
+    await handleSubscriptionEvent(
+      d,
+      evento({ providerSubscriptionId: 'sub_nova', dueDate: '2026-11-05' }),
+    )
+    const gravada = await d.subscriptions.findByCompany(EMPRESA)
+    expect([gravada?.status, gravada?.nextDueDate]).toEqual(['active', '2026-12-05'])
+  })
+
+  it('a segunda mensalidade vencida nao recomeca a tolerancia', async () => {
+    const d = deps(assinatura({ status: 'overdue', nextDueDate: '2026-11-05' }))
+    await handleSubscriptionEvent(
+      d,
+      evento({ type: 'subscription.payment_failed', dueDate: '2026-12-05' }),
+    )
+    expect((await d.subscriptions.findByCompany(EMPRESA))?.nextDueDate).toBe('2026-11-05')
+  })
+})

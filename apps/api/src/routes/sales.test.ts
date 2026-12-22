@@ -375,6 +375,7 @@ describe('historico de vendas — NR-027, US-021', () => {
     payments: [{ method: 'cash', amountCents: 1990, installments: null }],
     invoiceNumber: null,
     invoiceAccessKey: null,
+    invoiceEnvironment: null,
     ...over,
   })
 

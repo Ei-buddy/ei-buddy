@@ -73,8 +73,6 @@ import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-op
 import type { PrivacidadeDeps } from './routes/privacidade.js'
 import { ExportacaoEmArquivo } from './exportacao-em-arquivo.js'
 import { IdentidadeBetterAuth } from './identidade-better-auth.js'
-import { criarEmailEmLog } from './email-em-log.js'
-import { criarEmailSmtp } from './email-smtp.js'
 import { IdentidadeEmArquivo } from './identidade-em-arquivo.js'
 import { createReminderScheduler } from './reminder-scheduler.js'
 import {
@@ -160,6 +158,7 @@ import {
 import { createFileStatementReader } from '@na-regua/banking'
 import {
   createFakeInvoiceIssuer,
+  criarEmissorFalsoComGuarda,
   criarCadastroDeEmpresasFocus,
   criarEmissorFocusNfe,
   criarEmissorNfsenFocus,
@@ -167,7 +166,13 @@ import {
 } from '@na-regua/fiscal'
 import { garantirGatilhoNfsen } from './gatilho-da-nfse.js'
 import type { FocusWebhookDeps } from './routes/focus-webhook.js'
-import { createFakeSubscriptionProvider, criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
+import {
+  ambienteDaChave,
+  ambienteDoAsaas,
+  createFakeSubscriptionProvider,
+  criarContaAsaas,
+  criarProvedorDeAssinaturaAsaas,
+} from '@na-regua/billing'
 import { criarGatewayAsaas } from '@na-regua/payments'
 import type { InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
 import type { CadastroDeps } from './routes/cadastro.js'
@@ -181,7 +186,6 @@ import type { CustosVariaveisDeps } from './routes/custos-variaveis.js'
 import type { ContasBancariasDeps } from './routes/contas-bancarias.js'
 import type { WaitlistRouteDeps } from './routes/waitlist.js'
 import type { WebhookRouteDeps } from './routes/webhooks.js'
-import type { EnvioDeEmail } from './envio-de-email.js'
 import type { WhatsAppWebhookRouteDeps } from './routes/whatsapp-webhook.js'
 import type { CadastroDeFornecedoresDeps } from './routes/cadastro-fornecedores.js'
 import type { TaxasDeRecebimentoDeps } from './routes/taxas-de-recebimento.js'
@@ -205,9 +209,11 @@ import type { CredenciaisFiscaisDeps, EmissaoDeps } from './routes/fiscal.js'
 import type { NfseDeps } from './routes/nfse.js'
 import { createBrasilApiIbgeLookup } from './ibge-lookup.js'
 import { createServiceInvoiceQueue } from './service-invoice-queue.js'
+import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
+import type { ConferenciaDeps } from './conferir-integracoes.js'
 import { loadApiEnv } from '@na-regua/env'
 import { Redis } from 'ioredis'
-import { motivoDoErro } from './motivo-do-erro.js'
+import { motivoDoErro } from '@na-regua/contracts'
 
 /**
  * Validado aqui, na raiz de composicao, antes de qualquer I/O — NR-006. Se
@@ -352,16 +358,16 @@ export function buildSaleDeps(): SaleRouteDeps {
     unitOfWork: createSaleUnitOfWork(sql),
     /* Cancelamento tem escopo transacional proprio — ver
        ports/sale-cancellation.ts, em core. */
-    uow: createSaleCancellationUnitOfWork(sql),
+    uow: createSaleCancellationUnitOfWork(sql, env.FISCAL_AMBIENTE),
     /* Devolucao parcial — RF-044. Mesma transacao por empresa, porta propria. */
-    returns: createSaleReturnUnitOfWork(sql),
+    returns: createSaleReturnUnitOfWork(sql, env.FISCAL_AMBIENTE),
     /* Taxas de recebimento da loja (DEC-027, NR-223): a tabela gravada pela
        loja; sem ela, a padrao de `core` — a mesma de antes. */
     settings: comTaxasDaLoja(createDefaultSaleSettings(), createPaymentFeeSettingsRepository(sql)),
     /* O fuso vem da `TZ` pelo mesmo motivo dos relatorios: "vendas de 15 de
        marco" e uma pergunta com fuso embutido, e a venda das 21h30 em Sao
        Paulo e 16 de marco em UTC. */
-    history: createSaleHistoryRepository(sql, env.TZ),
+    history: createSaleHistoryRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
   }
 }
 
@@ -388,7 +394,7 @@ export function buildAuthDeps(): AuthRouteDeps {
     provider: identidade,
     registrar: identidade,
     companies: createCompanyRepository(sql),
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     users: createUserDirectory(sql),
     /*
      * Sessao e desaceleracao no POSTGRES — NR-083.
@@ -601,7 +607,7 @@ export function buildCadastroDeps(): CadastroDeps {
     /* NCM que nao existe na tabela oficial e recusado no cadastro. */
     ncmLookup: createBrasilApiNcmLookup(),
     /* O onboarding semeia o plano de contas padrao — RF-081, NR-077. */
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     /*
      * A importacao de planilha grava o saldo inicial, e saldo so muda por
      * MOVIMENTO (RF-124). Por isso o cadastro precisa do estoque: sem ele, o
@@ -617,22 +623,12 @@ export function buildCadastroDeps(): CadastroDeps {
        lojas vizinhas apareciam a 0 km). */
     geocoder: createNominatimGeocoder(),
     /* Periodo de teste junto com a empresa — RF-110. `undefined` sem os
-       prazos configurados, e o cadastro segue funcionando. */
-    assinatura: montarInicioDoTeste(),
+       prazos configurados, e o cadastro segue funcionando. A mesma regra do
+       cadastro de conta: so quando a mensalidade pode ser paga — NR-262. */
+    assinatura: montarTesteDoCadastro(),
   }
 }
 
-/**
- * Como o e-mail sai — NR-014.
- *
- * SMTP so quando `EMAIL_PROVIDER=smtp` E ha host e remetente. Meia
- * configuracao cai no adapter de log em vez de estourar na subida: o e-mail
- * hoje serve a UM fluxo (redefinir senha), e derrubar a api inteira por causa
- * dele tiraria do ar cadastro, venda e financeiro.
- *
- * Mas nao cai em silencio — o aviso diz o que faltou, e o adapter de log em
- * producao repete a cada tentativa que nada foi enviado.
- */
 /**
  * Aviso de nova candidatura de Parceiro — NR-114.
  *
@@ -682,7 +678,7 @@ export function modoDoEmail(): 'smtp' | 'log' {
 }
 
 function montarEnvioDeEmail(): EnvioDeEmail {
-  envioDeEmail ??= criarEnvioDeEmail()
+  envioDeEmail ??= criarEnvioDeEmail(env)
   return envioDeEmail
 }
 
@@ -745,32 +741,6 @@ function montarAvisosAoCandidato(): PartnerApplicantNotice {
   }
 }
 
-function criarEnvioDeEmail(): EnvioDeEmail {
-  const producao = env.NODE_ENV === 'production'
-
-  if (env.EMAIL_PROVIDER !== 'smtp') return criarEmailEmLog(producao)
-
-  if (env.SMTP_HOST === undefined || env.SMTP_FROM === undefined) {
-    console.warn(
-      JSON.stringify({
-        level: 40,
-        msg: 'EMAIL_PROVIDER=smtp sem SMTP_HOST ou SMTP_FROM — nenhum e-mail sera enviado',
-      }),
-    )
-    return criarEmailEmLog(producao)
-  }
-
-  return criarEmailSmtp({
-    host: env.SMTP_HOST,
-    /* 587 e a porta de submissao com STARTTLS, que e o caso comum. */
-    port: env.SMTP_PORT ?? 587,
-    secure: env.SMTP_SECURE,
-    from: env.SMTP_FROM,
-    user: env.SMTP_USER,
-    password: env.SMTP_PASSWORD,
-  })
-}
-
 /**
  * As dependencias do periodo de teste — RF-110, NR-063.
  *
@@ -802,6 +772,7 @@ export function montarInicioDoTeste() {
       diasDeTeste: BILLING_TRIAL_DAYS,
       diasDeAvisoDoFimDoTeste: BILLING_TRIAL_WARNING_DAYS,
       diasDeTolerancia: BILLING_GRACE_DAYS,
+      diasDeAvisoDoBloqueio: env.BILLING_BLOCK_WARNING_DAYS ?? 0,
     },
     planoDoTeste: BILLING_TRIAL_PLAN,
   }
@@ -909,7 +880,7 @@ export function buildConciliacaoDeps(): ConciliacaoDeps {
  */
 export function buildRelatoriosDeps(): RelatoriosDeps {
   const sql = getClient(env.DATABASE_URL)
-  return { reports: createReportRepository(sql, env.TZ) }
+  return { reports: createReportRepository(sql, env.TZ, env.FISCAL_AMBIENTE) }
 }
 
 /** Leitura da trilha de auditoria — US-061. Sob RLS, pela conexao comum. */
@@ -959,6 +930,8 @@ export function buildAssinaturaDeps(): AssinaturaDeps {
     ? { subscriptions }
     : {
         subscriptions,
+        /* Com os prazos, a situacao traz o aviso que vale hoje — RF-111. */
+        politica: cobranca.politica,
         cobranca: {
           subscriptions,
           provider: cobranca.provider,
@@ -1001,7 +974,7 @@ function montarCobrancaDaAssinatura() {
     return {
       politica: inicio.politica,
       provider: criarProvedorDeAssinaturaAsaas({
-        ambiente: ambienteDoAsaas(),
+        ambiente: ambienteDoAsaas(env),
         apiKey: env.ASAAS_API_KEY,
         ...(env.ASAAS_WEBHOOK_AUTH_TOKEN === undefined
           ? {}
@@ -1014,6 +987,51 @@ function montarCobrancaDaAssinatura() {
      pedido esqueceria a assinatura entre "Assinar" e "Pagar". */
   provedorFalsoDaAssinatura ??= createFakeSubscriptionProvider()
   return { politica: inicio.politica, provider: provedorFalsoDaAssinatura }
+}
+
+/**
+ * O que o deploy confere depois de subir — NR-263: e-mail e mensalidade.
+ *
+ * O endereco do webhook e o PUBLICO da api (`ASAAS_WEBHOOK_BASE_URL`), e nao o
+ * `API_URL`, que em producao aponta para a rede interna do compose — NR-266. Sem
+ * https (desenvolvimento) nao ha webhook a cadastrar: o Asaas nao alcancaria.
+ */
+export function buildConferenciaDeps(): ConferenciaDeps {
+  const inicio = montarInicioDoTeste()
+  const base = { producao: env.NODE_ENV === 'production', email: montarEnvioDeEmail() }
+  if (env.ASAAS_API_KEY === undefined || inicio === undefined) {
+    return {
+      ...base,
+      mensalidade: {
+        ligada: false,
+        falta:
+          env.ASAAS_API_KEY === undefined
+            ? 'o secret ASAAS_API_KEY no Environment (a chave da nossa conta no Asaas)'
+            : 'definir os prazos (BILLING_*)',
+      },
+    }
+  }
+
+  const ambiente = ambienteDoAsaas(env)
+  const { politica } = inicio
+  const token = env.ASAAS_WEBHOOK_AUTH_TOKEN
+  return {
+    ...base,
+    mensalidade: {
+      ligada: true,
+      ambiente,
+      ambienteDaChave: ambienteDaChave(env.ASAAS_API_KEY),
+      conta: criarContaAsaas({ ambiente, apiKey: env.ASAAS_API_KEY }),
+      webhook:
+        token === undefined || env.ASAAS_WEBHOOK_BASE_URL === undefined
+          ? null
+          : { url: `${env.ASAAS_WEBHOOK_BASE_URL}/webhooks/asaas/plataforma`, authToken: token },
+      emailDeAlerta: env.AVISO_PARCEIRO_EMAIL ?? 'eibuddyerp@gmail.com',
+      prazos:
+        `${politica.diasDeTeste} dias de teste, aviso ${politica.diasDeAvisoDoFimDoTeste} antes, ` +
+        `bloqueio ${politica.diasDeTolerancia + politica.diasDeAvisoDoBloqueio} dias depois do vencimento`,
+    },
+  }
 }
 
 /**
@@ -1091,7 +1109,7 @@ export function buildPrivacidadeDeps(): PrivacidadeDeps {
 export function buildContabilidadeDeps(): ContabilidadeDeps {
   const sql = getClient(env.DATABASE_URL)
   return {
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     /* Mesma pendencia das outras: `db` nao expoe repositorio de auditoria. */
     audit: createAuditTrail(sql),
   }
@@ -1236,6 +1254,7 @@ export function buildFiscalDeps(): CredenciaisFiscaisDeps {
   const fiscalCredentials = createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE })
   const baseUrl = env.FOCUS_WEBHOOK_BASE_URL
   return {
+    ambiente: env.FISCAL_AMBIENTE,
     fiscalCredentials,
     /* Sem o token da revenda, nada vai para a Focus — e a tela diz isso. */
     ...(env.FOCUS_REVENDA_TOKEN === undefined
@@ -1288,11 +1307,12 @@ export function buildFocusWebhookDeps(): FocusWebhookDeps | undefined {
  */
 export function buildEmissaoDeps(): EmissaoDeps {
   const sql = getClient(env.DATABASE_URL)
-  const store = createInvoiceStore(sql)
+  const store = createInvoiceStore(sql, env.FISCAL_AMBIENTE)
 
   return {
+    ambiente: env.FISCAL_AMBIENTE,
     sales: createSaleFiscalReader(sql),
-    queue: createInvoiceQueue(getRedis()),
+    queue: createInvoiceQueue(getRedis(), env.FISCAL_AMBIENTE),
     store,
     /*
      * A reconciliacao usa o emissor REAL quando ha chave e credenciais, e o
@@ -1302,7 +1322,39 @@ export function buildEmissaoDeps(): EmissaoDeps {
     invoices: montarEmissorDaApi(sql, store),
     /* O cancelamento da nota (RF-050) entra na trilha. */
     audit: createAuditTrail(sql),
+    ...montarProntidaoFiscal(sql),
   }
+}
+
+/**
+ * A loja pode emitir? — NR-265. So existe quando o servidor fala com a Focus.
+ *
+ * O token de emissao nasce do cadastro aceito na Focus. Sem ele o worker
+ * LANCAVA, tentava cinco vezes e desistia, com a tela dizendo "a nota ainda esta
+ * sendo processada". Aqui o lojista le na hora o que a Focus disse, que ja estava
+ * guardado e so aparecia em Empresa.
+ */
+function montarProntidaoFiscal(sql: ReturnType<typeof getClient>): Pick<EmissaoDeps, 'readiness'> {
+  if (env.FISCAL_PROVIDER === 'fake' || env.SECRETS_KEY === undefined) return {}
+  const credenciais = createFiscalCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY), {
+    ambiente: env.FISCAL_AMBIENTE,
+  })
+  return {
+    readiness: {
+      blockedBecause: async (companyId) => {
+        const s = await credenciais.situacao(companyId)
+        return s.temToken ? undefined : motivoDeNaoEmitir(s.focusErro)
+      },
+    },
+  }
+}
+
+export function motivoDeNaoEmitir(focusErro: string | null): string {
+  const oQueFazer =
+    focusErro ??
+    'O cadastro fiscal da loja ainda não foi feito: envie o certificado digital A1 e confira o ' +
+      'endereço (para NFC-e, também o CSC).'
+  return `A emissão de notas ainda não está liberada. ${oQueFazer} Resolva em Empresa e peça a nota de novo.`
 }
 
 /**
@@ -1320,6 +1372,10 @@ function montarEmissorDaApi(
   sql: ReturnType<typeof getClient>,
   store: ReturnType<typeof createInvoiceStore>,
 ): InvoiceIssuer {
+  /* `fake`: a nota que o worker emitiu esta no banco, e e la que se consulta e
+     cancela. Ir a Focus por ela era um erro 500 na tela — o mesmo que a NR-246
+     corrigiu na NFS-e. */
+  if (env.FISCAL_PROVIDER === 'fake') return criarEmissorFalsoComGuarda(store)
   if (env.SECRETS_KEY === undefined) return createFakeInvoiceIssuer()
 
   return criarEmissorFocusNfe({
@@ -1342,11 +1398,56 @@ function montarEmissorDaApi(
 export function buildNfseDeps(): NfseDeps {
   const sql = getClient(env.DATABASE_URL)
   return {
-    nfse: createServiceInvoiceRepository(sql),
+    nfse: createServiceInvoiceRepository(sql, env.FISCAL_AMBIENTE),
     queue: createServiceInvoiceQueue(getRedis()),
     cities: createBrasilApiIbgeLookup(),
     issuer: montarEmissorNfsenDaApi(sql),
     audit: createAuditTrail(sql),
+    ...montarProntidaoFiscal(sql),
+    ...montarGatilhoDaNfse(sql),
+  }
+}
+
+/**
+ * O gatilho da NFS-e garantido a cada PEDIDO de nota — NR-264.
+ *
+ * Salvar Empresa ja o cadastra (NR-245), mas so no ambiente daquele momento.
+ * Depois da virada para producao, nenhuma loja teria gatilho la ate salvar
+ * Empresa de novo, e ninguem saberia que precisa. Pedir a nota e o momento em
+ * que ele passa a fazer falta — e, com o gatilho ja cadastrado, isto e uma
+ * leitura no banco e mais nada.
+ *
+ * Vazio quando a api nao fala com a Focus ou nao tem endereco publico: a nota
+ * segue pela consulta do worker, como sempre.
+ */
+function montarGatilhoDaNfse(sql: ReturnType<typeof getClient>): Pick<NfseDeps, 'garantirGatilho'> {
+  const baseUrl = env.FOCUS_WEBHOOK_BASE_URL
+  if (env.SECRETS_KEY === undefined || env.FISCAL_PROVIDER === 'fake' || baseUrl === undefined) {
+    return {}
+  }
+
+  const chave = lerChaveDeSegredo(env.SECRETS_KEY)
+  const credenciais = createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE })
+  const gatilhos = criarGatilhosFocus({ ambiente: env.FISCAL_AMBIENTE })
+  /* Dois pedidos seguidos da mesma loja nao criam dois gatilhos na Focus. */
+  const emAndamento = new Set<string>()
+
+  return {
+    garantirGatilho: async (companyId) => {
+      if (emAndamento.has(companyId)) return
+      emAndamento.add(companyId)
+      try {
+        const cnpj = await credenciais.cnpjDe(companyId)
+        if (cnpj === undefined) return
+        await garantirGatilhoNfsen(
+          { credenciais, gatilhos, baseUrl, chave },
+          /* Quem esta pedindo NFS-e emite NFS-e. */
+          { companyId, cnpj, emiteNfse: true },
+        )
+      } finally {
+        emAndamento.delete(companyId)
+      }
+    },
   }
 }
 
@@ -1385,7 +1486,7 @@ export function buildContasDeps(): ContasDeps {
     queries: createPayableQueries(sql),
     receivables: createReceivableRepository(sql),
     receivablesUow: createManualReceivableUnitOfWork(sql),
-    accounts: createChartOfAccountsRepository(sql, env.TZ),
+    accounts: createChartOfAccountsRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
     settlementTotals: createSettlementTotals(sql, env.TZ),
     timeZone: env.TZ,
     ids: { next: () => randomUUID() },
@@ -1509,17 +1610,12 @@ function tentarDiretorioStudio(): FixturePeerDirectory | undefined {
  * verificado antes de saber de qual empresa ele fala, entao nao da para
  * resolver uma chave por empresa nesse ponto.
  */
-/** Sandbox ou producao do Asaas — `ASAAS_AMBIENTE` manda; sem ela, o `NODE_ENV`. */
-function ambienteDoAsaas(): 'sandbox' | 'producao' {
-  return env.ASAAS_AMBIENTE ?? (env.NODE_ENV === 'production' ? 'producao' : 'sandbox')
-}
-
 export function montarGatewayDePagamento() {
   if (env.SECRETS_KEY === undefined) return undefined
 
   const sql = getClient(env.DATABASE_URL)
   return criarGatewayAsaas({
-    ambiente: ambienteDoAsaas(),
+    ambiente: ambienteDoAsaas(env),
     credenciais: createPaymentCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY)),
     ...(env.ASAAS_WEBHOOK_AUTH_TOKEN === undefined
       ? {}
@@ -1634,7 +1730,7 @@ export function buildWebhookDeps(): WebhookRouteDeps {
   }
 
   const provedor = criarProvedorDeAssinaturaAsaas({
-    ambiente: ambienteDoAsaas(),
+    ambiente: ambienteDoAsaas(env),
     apiKey: env.ASAAS_API_KEY,
     webhookAuthToken: env.ASAAS_WEBHOOK_AUTH_TOKEN,
   })
@@ -1644,6 +1740,7 @@ export function buildWebhookDeps(): WebhookRouteDeps {
       subscriptions: inicio.subscriptions,
       politica: inicio.politica,
       readWebhook: provedor.readWebhook,
+      referenceOf: provedor.referenceOf,
       inbox: createWebhookInbox(getClient(env.DATABASE_URL)),
     },
     ...(cobranca === undefined ? {} : { cobranca }),

@@ -4,6 +4,7 @@ import {
   type CreateSubscriptionRequest,
   type EnsureCustomerRequest,
   type ProviderInvoice,
+  type ProviderInvoiceStatus,
   type ProviderSubscription,
   type SubscriptionEventType,
   type SubscriptionInvoiceStatus,
@@ -89,7 +90,13 @@ export class FakeSubscriptionProvider {
      * sao ele pagando em dobro todo mes — e descobrindo no extrato, nao aqui.
      */
     const existente = this.porReferencia.get(validado.externalReference)
-    if (existente) return paraContrato(existente)
+    if (existente) {
+      /* Como no real: quem voltou com outro plano nao fica com o preco antigo. */
+      if (existente.amountCents !== validado.amountCents) {
+        await this.changePlan(existente.providerSubscriptionId, validado)
+      }
+      return paraContrato(existente)
+    }
 
     this.sequencia += 1
     const recorrencia: Recorrencia = {
@@ -153,14 +160,19 @@ export class FakeSubscriptionProvider {
   async invoiceStatus(
     providerSubscriptionId: string,
     invoiceId: string,
-  ): Promise<SubscriptionInvoiceStatus> {
+  ): Promise<ProviderInvoiceStatus> {
     this.talvezFalhar()
     const fatura = this.faturas.get(invoiceId)
     /* Fatura de outra assinatura e "nao existe" para esta — como no real. */
     if (fatura === undefined || fatura.providerSubscriptionId !== providerSubscriptionId) {
-      return 'cancelled'
+      return { status: 'cancelled', dueDate: null }
     }
-    return fatura.status
+    return { status: fatura.status, dueDate: fatura.dueDate }
+  }
+
+  async referenceOf(providerSubscriptionId: string): Promise<string | null> {
+    this.talvezFalhar()
+    return this.porProvedor.get(providerSubscriptionId)?.externalReference ?? null
   }
 
   async discountFirstInvoice(providerSubscriptionId: string, finalCents: number): Promise<void> {

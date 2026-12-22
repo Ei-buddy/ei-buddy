@@ -198,19 +198,12 @@ jobs:
 
           # NR-258. O que o sistema registrou, em NUMEROS: nenhuma linha com nome,
           # e-mail, documento ou valor. Responde "a nota de homologacao saiu?",
-          # "quantos Super Admin recebem o aviso de chamado?" e "em que ambiente
-          # a emissao esta?" sem ninguem abrir o banco. So le (SELECT).
-          titulo 'Emissao fiscal, chamados e assinaturas (30 dias, so contagens)'
-          grep -E '^FISCAL_(AMBIENTE|PROVIDER)=' "$CAMINHO/.env.production" 2>/dev/null | tr -d "'\"" \
-            || echo 'FISCAL_AMBIENTE nao encontrado no .env.production'
+          # "alguma loja esta pronta para emitir?", "quantos Super Admin recebem o
+          # aviso de chamado?" e "em que ambiente a emissao esta?" sem ninguem
+          # abrir o banco. So le (SELECT).
+          titulo 'Chamados e assinaturas (so contagens)'
           docker exec -i naregua-postgres sh -c 'psql -X -q -A -F " | " -P footer=off -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' 2>&1 | head -40 || echo 'sem acesso ao banco'
-          SELECT 'notas (NFC-e/NF-e)' AS o_que, kind || ' · ' || status AS situacao, count(*) AS quantas
-            FROM invoices WHERE created_at > now() - interval '30 days' GROUP BY kind, status
-          UNION ALL
-          SELECT 'NFS-e', status, count(*)
-            FROM service_invoices WHERE created_at > now() - interval '30 days' GROUP BY status
-          UNION ALL
-          SELECT 'chamados abertos', '30 dias', count(*)
+          SELECT 'chamados abertos' AS o_que, '30 dias' AS situacao, count(*) AS quantas
             FROM support_tickets WHERE created_at > now() - interval '30 days'
           UNION ALL
           SELECT 'Super Admin que recebem o aviso', 'ativos', count(*)
@@ -218,6 +211,33 @@ jobs:
           UNION ALL
           SELECT 'assinaturas', status, count(*) FROM subscriptions GROUP BY status
           ORDER BY 1, 2;
+          SQL
+
+          # NR-264. Consulta separada: ela usa colunas da migration 0058, e num
+          # servidor que ainda nao a recebeu so esta secao falha.
+          titulo 'Emissao fiscal (so contagens)'
+          grep -E '^FISCAL_(AMBIENTE|PROVIDER)=' "$CAMINHO/.env.production" 2>/dev/null | tr -d "'\"" \
+            || echo 'FISCAL_AMBIENTE nao encontrado no .env.production'
+          docker exec -i naregua-postgres sh -c 'psql -X -q -A -F " | " -P footer=off -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL' 2>&1 | head -40 || echo 'sem acesso ao banco'
+          SELECT 'notas (NFC-e)' AS o_que, environment || ' · ' || status AS situacao,
+                 count(*) AS quantas
+            FROM invoices WHERE created_at > now() - interval '30 days' GROUP BY environment, status
+          UNION ALL
+          SELECT 'NFS-e', environment || ' · ' || status, count(*)
+            FROM service_invoices WHERE created_at > now() - interval '30 days'
+            GROUP BY environment, status
+          ORDER BY 1, 2;
+
+          SELECT count(*) FILTER (WHERE certificate IS NOT NULL) AS lojas_com_certificado,
+                 count(*) FILTER (WHERE certificate IS NOT NULL
+                                    AND certificate_expires_at < current_date) AS vencidos,
+                 count(*) FILTER (WHERE focus_token IS NOT NULL) AS cadastradas_na_focus,
+                 count(*) FILTER (WHERE focus_sync_error IS NOT NULL) AS com_erro_no_cadastro,
+                 count(*) FILTER (WHERE csc_homologacao IS NOT NULL) AS csc_homologacao,
+                 count(*) FILTER (WHERE csc_producao IS NOT NULL) AS csc_producao,
+                 (SELECT count(*) FROM companies WHERE national_service_code IS NOT NULL)
+                   AS prontas_para_nfse
+            FROM company_fiscal_credentials;
           SQL
 
           titulo 'Repositorio no servidor'

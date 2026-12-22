@@ -10,6 +10,7 @@ const { cancelarNfse, estadoDaNfse, pedirNfse } = await import('./vendas-api')
 /** NFS-e da venda no app — NR-242, a mesma do web. */
 
 const NFSE: NfseDaVenda = {
+  environment: 'homologacao',
   status: 'processing',
   amountCents: 6000,
   discountCents: 0,

@@ -1,3 +1,4 @@
+import { rotuloDaNota, type AmbienteFiscal } from '@na-regua/contracts'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -13,15 +14,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
 import {
-  estadoDaNota,
+  emitirNfce,
   faltaPagarCentavos,
   fecharVenda,
   listarHistoricoDeVendas,
   margemEmPontos,
   novaChaveDeVenda,
-  pedirNota,
   reconciliarContingencia,
-  situacaoCertificado,
+  prontidaoFiscal,
   type Desconto,
   type EstadoEmissao,
   type NotaEmitida,
@@ -58,6 +58,7 @@ import ConfirmarModal from '@/components/ConfirmarModal'
 import { DescontoModal, SeletorCliente, SeletorProduto } from '@/components/SeletoresDoPdv'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import AvisoDeHomologacao from '@/components/AvisoDeHomologacao'
 import NfseDaVenda from '@/components/NfseDaVenda'
 
 /** Uma forma de pagamento quando a venda e dividida: o valor fica como digitado. */
@@ -1065,6 +1066,7 @@ async function compartilharComprovanteDaVenda(numero: number) {
  */
 function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: () => void }) {
   const [certificado, setCertificado] = useState<SituacaoCertificado | null>(null)
+  const [ambiente, setAmbiente] = useState<AmbienteFiscal | null>(null)
   const [estado, setEstado] = useState<EstadoEmissao>('ocioso')
   const [nota, setNota] = useState<NotaEmitida | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -1076,8 +1078,10 @@ function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: (
          quando nao ha contingencia: o caso de uso volta sem consultar o
          provedor. */
       await reconciliarContingencia()
-      const s = await situacaoCertificado()
-      if (!cancelado) setCertificado(s)
+      const s = await prontidaoFiscal()
+      if (cancelado) return
+      setCertificado(s.certificado)
+      setAmbiente(s.ambiente)
     }
     void carregar()
     return () => {
@@ -1085,46 +1089,25 @@ function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: (
     }
   }, [])
 
+  /** Pede a nota e espera a SEFAZ — ver `emitirNfce`. */
   async function emitir() {
     setEstado('processando')
     setErro(null)
 
-    const pedido = await pedirNota(vendaId)
-    if (!pedido.ok) {
-      setErro(pedido.erro)
+    const r = await emitirNfce(vendaId)
+    if (!r.ok) {
+      setErro(r.erro)
       setEstado('erro')
       return
     }
 
-    /* NFC-e e sincrona no provedor, entao a resposta costuma vir logo — doze
-       tentativas de um segundo cobrem uma fila ocupada sem prender a tela.
-       Desistir nao e erro: a nota pode sair depois, e a venda ja esta
-       registrada. */
-    for (let tentativa = 0; tentativa < 12; tentativa += 1) {
-      const atual = await estadoDaNota(vendaId)
-
-      if (atual !== null && atual.status !== 'pending') {
-        if (atual.status === 'rejected') {
-          setErro(atual.rejection.message)
-          setEstado('erro')
-          return
-        }
-
-        setNota({
-          tipo: 'nfce',
-          numero: String(atual.number),
-          chave: atual.accessKey,
-          url: atual.status === 'authorized' ? atual.danfeUrl : '',
-        })
-        setEstado('emitida')
-        return
-      }
-
-      await new Promise((r) => setTimeout(r, 1000))
-    }
-
-    setErro('A nota ainda está sendo processada. Confira o estado dela em Vendas daqui a pouco.')
-    setEstado('erro')
+    setNota({
+      tipo: 'nfce',
+      numero: String(r.nota.numero),
+      chave: r.nota.chave,
+      url: r.nota.url,
+    })
+    setEstado('emitida')
   }
 
   const podeEmitir = certificado === 'valido'
@@ -1154,7 +1137,10 @@ function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: (
   if (estado === 'emitida' && nota) {
     return (
       <View style={estilos.fiscalBloco}>
-        <Text style={estilos.fiscalOk}>NFC-e {nota.numero} emitida</Text>
+        <Text style={estilos.fiscalOk}>
+          {rotuloDaNota('NFC-e', ambiente)} {nota.numero} emitida
+        </Text>
+        <AvisoDeHomologacao ambiente={ambiente} />
         <Text style={estilos.fiscalChave}>{nota.chave}</Text>
         {/* O PDF da nota (DANFE), como o "Baixar PDF" do web — NR-169. */}
         {nota.url ? (
@@ -1171,7 +1157,7 @@ function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: (
           </Botao>
         ) : null}
         {/* Os servicos da venda saem na NFS-e — NR-242. */}
-        <NfseDaVenda vendaId={vendaId} />
+        <NfseDaVenda vendaId={vendaId} avisarHomologacao={false} />
         <Botao onPress={onConcluir} largura>
           Nova venda
         </Botao>
@@ -1181,6 +1167,9 @@ function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: (
 
   return (
     <View style={estilos.fiscalBloco}>
+      {/* Antes de emitir: quem entrega a nota ao cliente precisa saber na hora
+          que ela nao vale — NR-264. */}
+      <AvisoDeHomologacao ambiente={ambiente} />
       {estado === 'erro' ? (
         <Text style={estilos.fiscalErro}>{erro ?? 'Não foi possível emitir a nota.'}</Text>
       ) : null}
@@ -1190,7 +1179,7 @@ function EmissaoFiscal({ vendaId, onConcluir }: { vendaId: string; onConcluir: (
       </Botao>
       {/* NFC-e para a mercadoria; os servicos (itens com NBS) saem na NFS-e
           nacional — DEC-031, NR-242. */}
-      <NfseDaVenda vendaId={vendaId} />
+      <NfseDaVenda vendaId={vendaId} avisarHomologacao={false} />
       <Botao variante="secundario" onPress={onConcluir} largura>
         Concluir sem nota
       </Botao>

@@ -295,55 +295,97 @@ jobs:
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 
       # Mesmo desenho do e-mail: so as linhas do Asaas sao trocadas, o resto do
-      # `.env.production` e do servidor. Secrets por Environment do GitHub — o
-      # `dev` leva a chave de SANDBOX, o `production` a de producao — e o
-      # `ASAAS_AMBIENTE` vem da variable do Environment, com sandbox como
-      # padrao: chave de producao so entra quando alguem disser que e producao.
+      # `.env.production` e do servidor. A cobranca da mensalidade liga com UM
+      # secret — `ASAAS_API_KEY` — e o resto sai daqui (NR-263):
+      #
+      # - o ambiente (sandbox | producao) sai da propria chave, que o declara no
+      #   comeco (`$aact_prod_` | `$aact_hmlg_`). A trava continua: chave de
+      #   producao fora do `production`, ou de teste dentro dele, para o deploy;
+      # - o token dos avisos e gerado NO servidor quando nao ha secret, e nunca
+      #   passa por aqui. Quem o cadastra no Asaas e a conferencia do fim;
+      # - os prazos sao os da QST-002, e a variable do Environment os troca.
+      #
+      # `COBRANCA_DA_MENSALIDADE=desligada` apaga os prazos: loja nova volta a
+      # nascer liberada, sem teste e sem cobranca.
       - name: Configurar o Asaas
         env:
           ASAAS_API_KEY: ${{ secrets.ASAAS_API_KEY }}
           ASAAS_WEBHOOK_AUTH_TOKEN: ${{ secrets.ASAAS_WEBHOOK_AUTH_TOKEN }}
-          ASAAS_AMBIENTE: ${{ vars.ASAAS_AMBIENTE || 'sandbox' }}
-          # Prazos da mensalidade (QST-002, NR-063). So entram JUNTO com a
-          # chave: prazo sem Asaas abriria um teste que acaba em acesso
-          # restrito sem fatura para pagar. Os quatro andam juntos — meio
-          # conjunto e recusado aqui, antes de chegar ao servidor.
-          BILLING_TRIAL_DAYS: ${{ vars.BILLING_TRIAL_DAYS }}
-          BILLING_TRIAL_WARNING_DAYS: ${{ vars.BILLING_TRIAL_WARNING_DAYS }}
-          BILLING_GRACE_DAYS: ${{ vars.BILLING_GRACE_DAYS }}
-          BILLING_TRIAL_PLAN: ${{ vars.BILLING_TRIAL_PLAN }}
+          ASAAS_AMBIENTE: ${{ vars.ASAAS_AMBIENTE }}
+          COBRANCA: ${{ vars.COBRANCA_DA_MENSALIDADE || 'ligada' }}
+          BILLING_TRIAL_DAYS: ${{ vars.BILLING_TRIAL_DAYS || '16' }}
+          BILLING_TRIAL_WARNING_DAYS: ${{ vars.BILLING_TRIAL_WARNING_DAYS || '6' }}
+          BILLING_GRACE_DAYS: ${{ vars.BILLING_GRACE_DAYS || '8' }}
+          BILLING_BLOCK_WARNING_DAYS: ${{ vars.BILLING_BLOCK_WARNING_DAYS || '6' }}
+          BILLING_TRIAL_PLAN: ${{ vars.BILLING_TRIAL_PLAN || 'completo' }}
+          # NR-266: de onde o Asaas alcanca a api. Em producao, o endereco
+          # publico dela (o SITE_API do Caddy); nos outros, so se a variable do
+          # Environment disser — mesmo criterio do FOCUS_WEBHOOK_BASE_URL.
+          ASAAS_WEBHOOK_BASE_URL: ${{ vars.ASAAS_WEBHOOK_BASE_URL }}
+          AMBIENTE_DO_DEPLOY: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
         run: |
           if [ -z "$ASAAS_API_KEY" ]; then
             echo "::notice::Secret ASAAS_API_KEY ausente — Asaas do servidor nao foi alterado."
             exit 0
           fi
+
+          case "$ASAAS_API_KEY" in
+            '$aact_prod_'*) da_chave=producao ;;
+            '$aact_hmlg_'*) da_chave=sandbox ;;
+            *) da_chave='' ;;
+          esac
+          if [ -z "$ASAAS_AMBIENTE" ]; then
+            if [ "$da_chave" = producao ] && [ "$AMBIENTE_DO_DEPLOY" != production ]; then
+              echo "::error title=Chave do Asaas no lugar errado::A chave e de PRODUCAO e este e o ambiente $AMBIENTE_DO_DEPLOY: um teste cobraria dinheiro de verdade. Use aqui a chave de sandbox."
+              exit 1
+            fi
+            if [ "$da_chave" = sandbox ] && [ "$AMBIENTE_DO_DEPLOY" = production ]; then
+              echo "::error title=Chave do Asaas de teste em producao::Com ela nenhuma loja consegue pagar, e todas acabariam bloqueadas. Troque o secret ASAAS_API_KEY pela chave de producao (ou defina a variable ASAAS_AMBIENTE=sandbox, se for de proposito)."
+              exit 1
+            fi
+            ASAAS_AMBIENTE="${da_chave:-sandbox}"
+          fi
           case "$ASAAS_AMBIENTE" in
             sandbox|producao) ;;
             *) echo "::error::ASAAS_AMBIENTE deve ser sandbox ou producao (veio '$ASAAS_AMBIENTE')."; exit 1 ;;
           esac
-
-          prazos=0
-          for v in "$BILLING_TRIAL_DAYS" "$BILLING_TRIAL_WARNING_DAYS" "$BILLING_GRACE_DAYS" "$BILLING_TRIAL_PLAN"; do
-            [ -n "$v" ] && prazos=$((prazos + 1))
-          done
-          if [ "$prazos" -ne 0 ] && [ "$prazos" -ne 4 ]; then
-            echo "::error::As variables BILLING_TRIAL_DAYS, BILLING_TRIAL_WARNING_DAYS, BILLING_GRACE_DAYS e BILLING_TRIAL_PLAN andam juntas: defina as quatro ou nenhuma."
+          if [ -n "$da_chave" ] && [ "$da_chave" != "$ASAAS_AMBIENTE" ]; then
+            echo "::error title=Chave do Asaas de outro ambiente::A chave e de $da_chave e a variable ASAAS_AMBIENTE diz $ASAAS_AMBIENTE: toda chamada voltaria recusada."
             exit 1
           fi
-          if [ "$prazos" -eq 4 ]; then
-            for v in "$BILLING_TRIAL_DAYS" "$BILLING_TRIAL_WARNING_DAYS" "$BILLING_GRACE_DAYS"; do
-              case "$v" in ''|*[!0-9]*) echo "::error::Prazo da mensalidade deve ser um numero de dias (veio '$v')."; exit 1 ;; esac
-            done
-            case "$BILLING_TRIAL_PLAN" in
-              completo|uma-nota|sem-nota) ;;
-              *) echo "::error::BILLING_TRIAL_PLAN deve ser completo, uma-nota ou sem-nota (veio '$BILLING_TRIAL_PLAN')."; exit 1 ;;
-            esac
-          else
-            echo "::notice::Variables BILLING_* ausentes — os prazos da mensalidade do servidor nao foram alterados."
+
+          case "$COBRANCA" in
+            ligada)
+              for v in "$BILLING_TRIAL_DAYS" "$BILLING_TRIAL_WARNING_DAYS" "$BILLING_GRACE_DAYS" "$BILLING_BLOCK_WARNING_DAYS"; do
+                case "$v" in ''|*[!0-9]*) echo "::error::Prazo da mensalidade deve ser um numero de dias (veio '$v')."; exit 1 ;; esac
+              done
+              case "$BILLING_TRIAL_PLAN" in
+                completo|uma-nota|sem-nota) ;;
+                *) echo "::error::BILLING_TRIAL_PLAN deve ser completo, uma-nota ou sem-nota (veio '$BILLING_TRIAL_PLAN')."; exit 1 ;;
+              esac
+              ;;
+            desligada)
+              BILLING_TRIAL_DAYS='' BILLING_TRIAL_WARNING_DAYS='' BILLING_GRACE_DAYS='' BILLING_BLOCK_WARNING_DAYS='' BILLING_TRIAL_PLAN=''
+              echo "::warning title=Cobranca da mensalidade desligada::A variable COBRANCA_DA_MENSALIDADE esta 'desligada': loja nova nao entra em teste e ninguem e cobrado."
+              ;;
+            *) echo "::error::COBRANCA_DA_MENSALIDADE deve ser ligada ou desligada (veio '$COBRANCA')."; exit 1 ;;
+          esac
+
+          # O Asaas recusa token curto; melhor dizer aqui do que na conferencia.
+          if [ -n "$ASAAS_WEBHOOK_AUTH_TOKEN" ] && { [ "${#ASAAS_WEBHOOK_AUTH_TOKEN}" -lt 32 ] || [ "${#ASAAS_WEBHOOK_AUTH_TOKEN}" -gt 255 ]; }; then
+            echo "::error::ASAAS_WEBHOOK_AUTH_TOKEN precisa ter de 32 a 255 caracteres. Apague o secret para o servidor gerar um sozinho."
+            exit 1
           fi
-          if [ -z "$ASAAS_WEBHOOK_AUTH_TOKEN" ]; then
-            echo "::warning::ASAAS_WEBHOOK_AUTH_TOKEN ausente — sem ele a api recusa os avisos do Asaas, e o pagamento da mensalidade nao move o proximo vencimento. Ver infra/README.md, Cobranca da mensalidade."
+
+          if [ -z "$ASAAS_WEBHOOK_BASE_URL" ] && [ "$AMBIENTE_DO_DEPLOY" = production ]; then
+            ASAAS_WEBHOOK_BASE_URL='https://api.eibuddy.com.br'
           fi
+          case "$ASAAS_WEBHOOK_BASE_URL" in
+            '') echo "::notice::Sem ASAAS_WEBHOOK_BASE_URL — o pagamento da mensalidade so e visto pela tela ou na varredura do dia seguinte." ;;
+            https://*[!A-Za-z0-9./:-]*) echo "::error::ASAAS_WEBHOOK_BASE_URL com caractere inesperado."; exit 1 ;;
+            https://*) ;;
+            *) echo "::error::ASAAS_WEBHOOK_BASE_URL precisa comecar com https:// (veio '$ASAAS_WEBHOOK_BASE_URL')."; exit 1 ;;
+          esac
 
           # Aspas simples pelo mesmo motivo do e-mail — aqui e onde ele morde:
           # a chave do Asaas comeca com `$`.
@@ -359,15 +401,15 @@ jobs:
             echo "cat > .asaas.env.novo <<'FIM_DO_ASAAS'"
             linha ASAAS_API_KEY "$ASAAS_API_KEY"
             linha ASAAS_AMBIENTE "$ASAAS_AMBIENTE"
+            linha ASAAS_WEBHOOK_BASE_URL "$ASAAS_WEBHOOK_BASE_URL"
             if [ -n "$ASAAS_WEBHOOK_AUTH_TOKEN" ]; then
               linha ASAAS_WEBHOOK_AUTH_TOKEN "$ASAAS_WEBHOOK_AUTH_TOKEN"
             fi
-            if [ "$prazos" -eq 4 ]; then
-              linha BILLING_TRIAL_DAYS "$BILLING_TRIAL_DAYS"
-              linha BILLING_TRIAL_WARNING_DAYS "$BILLING_TRIAL_WARNING_DAYS"
-              linha BILLING_GRACE_DAYS "$BILLING_GRACE_DAYS"
-              linha BILLING_TRIAL_PLAN "$BILLING_TRIAL_PLAN"
-            fi
+            linha BILLING_TRIAL_DAYS "$BILLING_TRIAL_DAYS"
+            linha BILLING_TRIAL_WARNING_DAYS "$BILLING_TRIAL_WARNING_DAYS"
+            linha BILLING_GRACE_DAYS "$BILLING_GRACE_DAYS"
+            linha BILLING_BLOCK_WARNING_DAYS "$BILLING_BLOCK_WARNING_DAYS"
+            linha BILLING_TRIAL_PLAN "$BILLING_TRIAL_PLAN"
             echo "FIM_DO_ASAAS"
             cat <<'TROCA'
           touch .env.production
@@ -387,9 +429,33 @@ jobs:
             { print }
           ' .env.production > .env.production.novo
           cat .asaas.env.novo >> .env.production.novo
+          rm -f .asaas.env.novo
+
+          # Sem token no Environment e sem token no servidor: gera um aqui. O
+          # que ja existe FICA — trocar a cada deploy recusaria todo aviso entre
+          # subir a api e regravar o webhook. Sem tres caracteres repetidos nem
+          # sequencia de numeros, que o Asaas recusa.
+          if ! grep -qE "^ASAAS_WEBHOOK_AUTH_TOKEN=['\"]?[^'\"]" .env.production.novo; then
+            token=''
+            for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+              candidato=$(head -c 96 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-48)
+              if [ "${#candidato}" -eq 48 ] && ! printf '%s' "$candidato" | grep -qE '(.)\1\1|012|123|234|345|456|567|678|789'; then
+                token=$candidato
+                break
+              fi
+            done
+            if [ -z "$token" ]; then
+              echo "::error::Nao deu para gerar o token dos avisos do Asaas."
+              rm -f .env.production.novo
+              exit 1
+            fi
+            { grep -v '^ASAAS_WEBHOOK_AUTH_TOKEN=' .env.production.novo || true; } > .env.production.novo2
+            printf "ASAAS_WEBHOOK_AUTH_TOKEN='%s'\n" "$token" >> .env.production.novo2
+            mv .env.production.novo2 .env.production.novo
+            echo "token dos avisos do Asaas gerado no servidor"
+          fi
           mv .env.production.novo .env.production
           chmod 600 .env.production
-          rm -f .asaas.env.novo
           echo "asaas configurado: $(echo "$chaves" | tr '|' ' ')"
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
@@ -411,18 +477,35 @@ jobs:
           FOCUS_WEBHOOK_BASE_URL: ${{ vars.FOCUS_WEBHOOK_BASE_URL }}
           AMBIENTE_DO_DEPLOY: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
         run: |
-          if [ -z "$FOCUS_REVENDA_TOKEN" ]; then
-            echo "::notice::Secret FOCUS_REVENDA_TOKEN ausente — emissao fiscal do servidor nao foi alterada."
-            exit 0
-          fi
           case "$FISCAL_AMBIENTE" in
             homologacao|producao) ;;
             *) echo "::error::FISCAL_AMBIENTE deve ser homologacao ou producao (veio '$FISCAL_AMBIENTE')."; exit 1 ;;
           esac
+          # NR-264. Nota de producao e documento de verdade, com imposto. Fora do
+          # Environment production, um teste viraria nota real de um lojista.
+          if [ "$FISCAL_AMBIENTE" = producao ] && [ "$AMBIENTE_DO_DEPLOY" != production ]; then
+            echo "::error title=Emissao fiscal no lugar errado::FISCAL_AMBIENTE=producao no ambiente $AMBIENTE_DO_DEPLOY: um teste sairia como nota de verdade. Use homologacao aqui."
+            exit 1
+          fi
+          if [ -z "$FOCUS_REVENDA_TOKEN" ]; then
+            if [ "$FISCAL_AMBIENTE" = producao ]; then
+              # Senao, a variable diria "producao" e o servidor seguiria em teste.
+              echo "::error title=Falta o token da Focus::FISCAL_AMBIENTE=producao sem o secret FOCUS_REVENDA_TOKEN: o servidor continuaria em homologacao. Cadastre o secret e rode de novo."
+              exit 1
+            fi
+            echo "::notice::Secret FOCUS_REVENDA_TOKEN ausente — emissao fiscal do servidor nao foi alterada."
+            exit 0
+          fi
           case "$FISCAL_PROVIDER" in
             fake|focusnfe) ;;
             *) echo "::error::FISCAL_PROVIDER deve ser fake ou focusnfe (veio '$FISCAL_PROVIDER')."; exit 1 ;;
           esac
+          # NR-265: o emissor falso guarda as notas dele no banco. Em producao elas
+          # apareceriam como nota de verdade.
+          if [ "$FISCAL_AMBIENTE" = producao ] && [ "$FISCAL_PROVIDER" = fake ]; then
+            echo "::error title=Emissor falso em producao::FISCAL_AMBIENTE=producao com FISCAL_PROVIDER=fake: as notas pareceriam reais sem existir na SEFAZ."
+            exit 1
+          fi
           case "$FOCUS_REVENDA_TOKEN" in *"'"*) echo "::error::O token da Focus contem aspa simples, que o env_file nao aceita literal."; exit 1 ;; esac
           if [ -z "$FOCUS_WEBHOOK_BASE_URL" ] && [ "$AMBIENTE_DO_DEPLOY" = production ]; then
             FOCUS_WEBHOOK_BASE_URL='https://api.eibuddy.com.br'
@@ -542,6 +625,33 @@ jobs:
             echo "::error title=Deploy parou antes de trocar nada::O motivo esta no log acima (espaco em disco, Redis, imagem base ou build). A versao no ar nao foi tocada. Espaco: workflow Diagnostico — VPS. Redis: workflow Recuperar Redis — VPS. Imagem base ou rede: rodar o deploy de novo."
           fi
           exit "$codigo"
+
+      # NR-263. A versao nova esta no ar e saudavel: falta saber se o que depende
+      # de TERCEIROS responde. A senha do Gmail ficou recusada por semanas sem
+      # ninguem ver, porque nada perguntava. Aqui tambem o webhook da mensalidade
+      # e cadastrado no Asaas, e a chave Pix, criada se faltar.
+      #
+      # Nunca reprova o deploy: um `exit 1` aqui nao consertaria senha nenhuma, e
+      # deixaria vermelho um deploy que subiu bem. O erro aparece em vermelho no
+      # resumo, e o workflow "Conferir integracoes — VPS" repete isto e reprova.
+      - name: Conferir e-mail e cobranca
+        run: |
+          set +e
+          ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" \
+            "docker exec naregua-api ./node_modules/.bin/tsx src/bin/conferir-integracoes.ts" > conferencia.txt 2>&1
+          if ! grep -q '^conferencia' conferencia.txt; then
+            echo "::warning title=Integracoes nao conferidas::A conferencia nao rodou. Ultimas linhas:"
+            tail -n 5 conferencia.txt
+            exit 0
+          fi
+          grep '^conferencia' conferencia.txt | sed 's/%/%25/g' | while IFS="$(printf '\t')" read -r _ nivel titulo detalhe; do
+            case "$nivel" in
+              ok) echo "::notice title=$titulo::$detalhe" ;;
+              aviso) echo "::warning title=$titulo::$detalhe" ;;
+              *) echo "::error title=$titulo::$detalhe" ;;
+            esac
+          done
+          exit 0
 
       # Nada foi tocado: so devolve o `git` do servidor ao commit que esta no ar.
       # Sem isto, a proxima rodada leria o commit NOVO como "o que esta no ar" e

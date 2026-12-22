@@ -34,7 +34,10 @@ export async function consumirEmissaoDeServico(
   }
 
   const resultado = await issueServiceInvoiceJob(deps.nfse, r.data)
-  return { outcome: resultado.status, detalhes: { saleId: r.data.saleId } }
+  return {
+    outcome: resultado === 'nada-a-fazer' ? resultado : resultado.status,
+    detalhes: { saleId: r.data.saleId },
+  }
 }
 
 export async function consumirConsultaDeServico(
@@ -50,7 +53,7 @@ export async function consumirConsultaDeServico(
 
   const resultado = await checkServiceInvoiceJob(deps.nfse, r.data)
   return {
-    outcome: resultado === 'nada-a-fazer' ? 'nada-a-fazer' : resultado.status,
+    outcome: resultado === 'nada-a-fazer' ? resultado : resultado.status,
     detalhes: { saleId: r.data.saleId, consulta: r.data.checks + 1 },
   }
 }

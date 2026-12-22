@@ -1,4 +1,5 @@
-import type { InvoiceIssueResult } from '@na-regua/contracts'
+import type { AmbienteFiscal, InvoiceIssueResult } from '@na-regua/contracts'
+import type { SaleInvoiceState } from '@na-regua/core'
 import type { InvoiceStore, NotaGuardada } from '@na-regua/fiscal'
 import type { Sql } from 'postgres'
 import { withTenant } from './tenant.js'
@@ -9,6 +10,13 @@ import { withTenant } from './tenant.js'
  * Implementa `InvoiceStore`, declarada em `fiscal`. O XML fica AQUI e nao no
  * provedor: ele e o documento fiscal, tem guarda legal de cinco anos, e
  * depender da conta do provedor continuar ativa nao e guardar.
+ *
+ * ## Um ambiente por vez — NR-264
+ *
+ * A guarda e de UM ambiente, e as notas do outro nao existem para ela: depois
+ * da virada para producao, a venda que teve nota de teste pode ter a de
+ * verdade, e ninguem cancela em producao uma nota que so existe em
+ * homologacao. As de teste continuam no banco, marcadas.
  */
 
 type LinhaNota = {
@@ -66,14 +74,55 @@ const paraNota = (companyId: string, l: LinhaNota): NotaGuardada => ({
   resultado: paraResultado(l),
 })
 
-export function createInvoiceStore(sql: Sql): InvoiceStore {
+export function createInvoiceStore(
+  sql: Sql,
+  ambiente: AmbienteFiscal,
+): InvoiceStore & SaleInvoiceState {
   return {
+    /**
+     * O que existe para a venda, a CANCELADA inclusive — NR-265. E o unico
+     * lugar que a mostra: quem pede a nota precisa saber que ela ja saiu e foi
+     * desfeita, e as outras buscas so falam de nota valendo.
+     */
+    situationOf: async (companyId, saleId) => {
+      const [linha] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<LinhaNota[]>`
+          SELECT * FROM invoices WHERE sale_id = ${saleId} AND environment = ${ambiente}
+        `,
+      )
+      if (linha === undefined) return undefined
+      if (linha.status === 'cancelled') return { status: 'cancelled' }
+      const r = paraResultado(linha)
+      return r.status === 'rejected'
+        ? { status: 'rejected', rejection: r.rejection }
+        : { status: r.status }
+    },
+
+    /*
+     * Apaga, e nao marca: a rejeitada nao e documento fiscal (nao tem chave nem
+     * numero), e a linha precisa sair para o indice `invoices_uma_por_venda`
+     * aceitar a nota de verdade.
+     */
+    discardRejected: async (companyId, saleId) => {
+      await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          DELETE FROM invoices
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'rejected'
+        `,
+      )
+    },
+
     findBySale: async (companyId, saleId) => {
       const [linha] = await withTenant(
         sql,
         companyId,
         (tx) => tx<LinhaNota[]>`
-          SELECT * FROM invoices WHERE sale_id = ${saleId} AND status <> 'cancelled'
+          SELECT * FROM invoices
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status <> 'cancelled'
         `,
       )
       return linha === undefined ? undefined : paraNota(companyId, linha)
@@ -84,7 +133,8 @@ export function createInvoiceStore(sql: Sql): InvoiceStore {
         sql,
         companyId,
         (tx) => tx<LinhaNota[]>`
-          SELECT * FROM invoices WHERE access_key = ${accessKey} AND status <> 'cancelled'
+          SELECT * FROM invoices
+          WHERE access_key = ${accessKey} AND environment = ${ambiente} AND status <> 'cancelled'
         `,
       )
       return linha === undefined ? undefined : paraNota(companyId, linha)
@@ -111,11 +161,11 @@ export function createInvoiceStore(sql: Sql): InvoiceStore {
         nota.companyId,
         (tx) => tx`
           INSERT INTO invoices (
-            company_id, sale_id, access_key, number, series, status,
+            company_id, sale_id, environment, access_key, number, series, status,
             xml, danfe_url, rejection_code, rejection_message, issued_at
           )
           VALUES (
-            ${nota.companyId}, ${nota.saleId},
+            ${nota.companyId}, ${nota.saleId}, ${ambiente},
             ${emitida ? r.accessKey : null},
             ${emitida ? r.number : null},
             ${emitida ? r.series : 1},
@@ -132,14 +182,16 @@ export function createInvoiceStore(sql: Sql): InvoiceStore {
             },
             ${emitida ? r.issuedAt : null}
           )
-          ON CONFLICT (company_id, sale_id) DO NOTHING
+          ON CONFLICT (company_id, sale_id, environment) DO NOTHING
         `,
       )
 
       const [linha] = await withTenant(
         sql,
         nota.companyId,
-        (tx) => tx<LinhaNota[]>`SELECT * FROM invoices WHERE sale_id = ${nota.saleId}`,
+        (tx) => tx<LinhaNota[]>`
+          SELECT * FROM invoices WHERE sale_id = ${nota.saleId} AND environment = ${ambiente}
+        `,
       )
 
       return linha === undefined ? nota : paraNota(nota.companyId, linha)
@@ -158,7 +210,7 @@ export function createInvoiceStore(sql: Sql): InvoiceStore {
         companyId,
         (tx) => tx<LinhaNota[]>`
           SELECT * FROM invoices
-          WHERE company_id = ${companyId} AND status = 'contingency'
+          WHERE company_id = ${companyId} AND environment = ${ambiente} AND status = 'contingency'
           ORDER BY issued_at, sale_id
         `,
       )
@@ -184,7 +236,7 @@ export function createInvoiceStore(sql: Sql): InvoiceStore {
               danfe_url = ${resultado.status === 'authorized' ? resultado.danfeUrl : null},
               xml = ${resultado.xml},
               updated_at = now()
-          WHERE company_id = ${companyId} AND sale_id = ${saleId}
+          WHERE company_id = ${companyId} AND sale_id = ${saleId} AND environment = ${ambiente}
         `,
       )
     },
@@ -200,7 +252,7 @@ export function createInvoiceStore(sql: Sql): InvoiceStore {
               cancellation_xml = ${cancelamento.xml},
               cancelled_at = ${cancelamento.cancelledAt},
               updated_at = now()
-          WHERE access_key = ${accessKey}
+          WHERE access_key = ${accessKey} AND environment = ${ambiente}
         `,
       )
     },

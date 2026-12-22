@@ -1,3 +1,4 @@
+import { rotuloDaNota } from '@na-regua/contracts'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -20,6 +21,8 @@ import Botao from '@/components/ui/Botao'
 import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import CancelarVendaModal from '@/components/CancelarVendaModal'
 import CancelarNotaModal from '@/components/CancelarNotaModal'
+import AvisoDeHomologacao from '@/components/AvisoDeHomologacao'
+import EmitirNfce from '@/components/EmitirNfce'
 import NfseDaVenda from '@/components/NfseDaVenda'
 import DevolverItensModal from '@/components/DevolverItensModal'
 import BotoesExportar from '@/components/BotoesExportar'
@@ -287,10 +290,12 @@ export default function Vendas() {
                     rotulo="Nota fiscal"
                     valor={
                       v.nota
-                        ? `${v.nota.tipo === 'nfce' ? 'NFC-e' : 'NFS-e'} ${v.nota.numero}`
+                        ? `${rotuloDaNota(v.nota.tipo === 'nfce' ? 'NFC-e' : 'NFS-e', v.nota.ambiente)} ${v.nota.numero}`
                         : 'sem nota'
                     }
                   />
+
+                  <AvisoDeHomologacao ambiente={v.nota?.ambiente} />
 
                   {/* Recibo nao fiscal, para a venda estornada tambem (sai
                       marcado) — NR-154. */}
@@ -321,6 +326,12 @@ export default function Vendas() {
                       ) : null}
                       <Acao rotulo="Estornar venda" perigo onPress={() => setEstornando(v)} />
                     </View>
+                  ) : null}
+
+                  {/* A nota que nao saiu no PDV, ou que a SEFAZ recusou, e pedida
+                      daqui — NR-265. */}
+                  {v.nota === null && !estornada ? (
+                    <EmitirNfce vendaId={v.id} onEmitida={recarregar} />
                   ) : null}
 
                   {/* Os servicos da venda saem na NFS-e nacional — NR-242. So

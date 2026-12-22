@@ -2,18 +2,21 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { resumoDaAssinatura } from '@/lib/assinatura-api'
+import { textoDoAviso } from '@/lib/assinatura-api'
 import { IconClose } from '../Icons'
 import { useSubscription } from './SubscriptionProvider'
 import styles from './billing.module.css'
 
 /**
- * Banner fixo da assinatura que pede atencao — atrasada, restrita ou
- * cancelada (NR-216).
+ * A faixa da mensalidade — NR-216, NR-262.
  *
- * O texto vem da situacao do servidor. Antes dizia "14 dias em atraso" para
- * qualquer loja, um numero fixo no codigo, e so aparecia num estado que o
- * servidor nunca mandava.
+ * Aparece quando ha o que fazer: o teste acabando, a fatura chegando, atraso,
+ * bloqueio proximo, restrita ou encerrada. Antes so aparecia DEPOIS do atraso,
+ * e o lojista descobria o fim do teste pela tela bloqueada — o RF-111 pede o
+ * contrario.
+ *
+ * Qual aviso vale hoje, e ate que dia, e o servidor quem diz; o texto e o
+ * mesmo do app.
  *
  * Fica no topo do painel em tom de alerta (ambar) — nunca vermelho, que
  * fica reservado para erro critico. Pode ser recolhido, mas volta a cada
@@ -23,16 +26,14 @@ export default function PaymentOverdueBanner() {
   const { situacao } = useSubscription()
   const [recolhido, setRecolhido] = useState(false)
 
-  const status = situacao.status
-  if (status !== 'overdue' && status !== 'restricted' && status !== 'cancelled') return null
-
-  const resumo = resumoDaAssinatura(situacao)
+  const aviso = textoDoAviso(situacao)
+  if (aviso === null) return null
 
   if (recolhido) {
     return (
       <button type="button" className={styles.bannerCollapsed} onClick={() => setRecolhido(false)}>
         <span className={styles.bannerDot} aria-hidden="true" />
-        {resumo.rotulo}
+        {aviso.titulo}
       </button>
     )
   }
@@ -44,11 +45,11 @@ export default function PaymentOverdueBanner() {
       </span>
 
       <p className={styles.bannerText}>
-        <strong>{resumo.rotulo}.</strong> {primeiraMaiuscula(resumo.detalhe)}.
+        <strong>{aviso.titulo}.</strong> {aviso.detalhe}
       </p>
 
       <Link href="/app/assinatura" className={styles.bannerCta}>
-        {status === 'cancelled' ? 'Ver assinatura' : 'Regularizar pagamento'}
+        {aviso.acao}
       </Link>
 
       <button
@@ -61,8 +62,4 @@ export default function PaymentOverdueBanner() {
       </button>
     </div>
   )
-}
-
-function primeiraMaiuscula(texto: string): string {
-  return texto.charAt(0).toUpperCase() + texto.slice(1)
 }

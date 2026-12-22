@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { dateSchema, idSchema, moneyCentsSchema, rateSchema } from '../common/primitives.js'
+import { ambienteFiscalSchema } from '../fiscal/ambiente.js'
 
 /**
  * Venda — glossario `Sale`. Documento fechado; nunca `Order` no MVP.
@@ -171,6 +172,8 @@ export const saleHistoryEntrySchema = z.object({
   payments: z.array(saleHistoryPaymentSchema),
   invoiceNumber: z.number().int().nullable(),
   invoiceAccessKey: z.string().nullable(),
+  /** Onde a nota saiu — NR-264. `homologacao` nao tem valor fiscal. */
+  invoiceEnvironment: ambienteFiscalSchema.nullable(),
 })
 
 export type SaleHistoryEntry = z.infer<typeof saleHistoryEntrySchema>

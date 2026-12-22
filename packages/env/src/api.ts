@@ -1,9 +1,24 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia, providerSchema } from './base.js'
+import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
 import { parseEnv } from './parse.js'
 
 /** Caminho default relativo a raiz do repo. Ausente/vazio no .env cai aqui. */
 export const DEFAULT_AGENT_STUDIO_PRESETS = 'packages/agent/studio/presets.json'
+
+/**
+ * O endereco PUBLICO da api para um provedor avisar — so HTTPS, porque o aviso
+ * leva um segredo no cabecalho, e sem a barra do fim.
+ */
+const enderecoPublico = (nome: string) =>
+  opcionalNaoVazia.pipe(
+    z
+      .string()
+      .url(`${nome} precisa ser uma URL, ex.: https://api.eibuddy.com.br`)
+      .refine((v) => v.startsWith('https://'), `${nome} precisa ser https://.`)
+      .transform((v) => v.replace(/\/+$/, ''))
+      .optional(),
+  )
 
 /**
  * Variaveis que `apps/api` precisa para subir — ambientes.md#matriz.
@@ -15,19 +30,6 @@ export const DEFAULT_AGENT_STUDIO_PRESETS = 'packages/agent/studio/presets.json'
  * obrigatorios que nada consome ainda so far barrar o boot local sem
  * necessidade.
  */
-/**
- * Numero inteiro positivo, ou ausente.
- *
- * O `preprocess` existe por causa da STRING VAZIA: `.env` escreve
- * `SMTP_PORT=` para dizer "nao configurado", e `z.coerce.number()` converte
- * `''` em `0` — que reprova em `.positive()` e derruba a api na subida, com
- * uma mensagem sobre um numero que ninguem escreveu.
- */
-const numeroPositivoOpcional = z.preprocess((v) => {
-  if (v === undefined || v === '') return undefined
-  return v
-}, z.coerce.number().int().positive().optional())
-
 /** Dias inteiros e positivos, ou ausente — o mesmo formato. */
 const diasOpcionais = numeroPositivoOpcional
 
@@ -41,17 +43,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
 
   API_URL: z.string().url('API_URL precisa ser uma URL valida, ex.: http://localhost:3333'),
 
-  /**
-   * Onde a web mora — vai no link do e-mail de redefinir senha (NR-014).
-   *
-   * Da configuracao, e nunca do `Host` da requisicao: com o cabecalho de quem
-   * pediu, um atacante faria a vitima receber um e-mail legitimo com link para
-   * o dominio dele, e o token iria junto no clique.
-   */
-  WEB_URL: z
-    .string()
-    .url('WEB_URL precisa ser uma URL valida, ex.: http://localhost:3000')
-    .default('http://localhost:3000'),
+  WEB_URL: webUrlSchema,
 
   DATABASE_URL: z
     .string()
@@ -169,10 +161,15 @@ export const apiEnvSchema = baseEnvSchema.extend({
   BILLING_TRIAL_DAYS: diasOpcionais,
   BILLING_TRIAL_WARNING_DAYS: diasOpcionais,
   /** Zero e valido: significa bloquear no vencimento, sem tolerancia. */
-  BILLING_GRACE_DAYS: z.preprocess((v) => {
-    if (v === undefined || v === '') return undefined
-    return v
-  }, z.coerce.number().int().min(0).optional()),
+  BILLING_GRACE_DAYS: diasOuZeroOpcional,
+  /**
+   * Os dias de aviso reforcado DEPOIS da tolerancia e antes do bloqueio.
+   *
+   * A QST-002 pede "tolerancia de 8 dias e, depois dela, mais 6 dias de aviso
+   * antes do bloqueio": o bloqueio vem na soma dos dois. Ausente vale zero —
+   * bloqueia no fim da tolerancia.
+   */
+  BILLING_BLOCK_WARNING_DAYS: diasOuZeroOpcional,
   /** Plano em que o teste roda. Texto, como `subscriptions.plan_code`. */
   BILLING_TRIAL_PLAN: opcionalNaoVazia,
 
@@ -240,14 +237,17 @@ export const apiEnvSchema = baseEnvSchema.extend({
    *
    * So HTTPS: o aviso leva no cabecalho o segredo do gatilho.
    */
-  FOCUS_WEBHOOK_BASE_URL: opcionalNaoVazia.pipe(
-    z
-      .string()
-      .url('FOCUS_WEBHOOK_BASE_URL precisa ser uma URL, ex.: https://api.eibuddy.com.br')
-      .refine((v) => v.startsWith('https://'), 'FOCUS_WEBHOOK_BASE_URL precisa ser https://.')
-      .transform((v) => v.replace(/\/+$/, ''))
-      .optional(),
-  ),
+  FOCUS_WEBHOOK_BASE_URL: enderecoPublico('FOCUS_WEBHOOK_BASE_URL'),
+
+  /**
+   * O mesmo endereco PUBLICO, de onde o Asaas avisa do pagamento da mensalidade
+   * — NR-266. Tambem nao e o `API_URL`: a NR-263 usou ele, e em producao o
+   * webhook nunca seria cadastrado.
+   *
+   * Opcional: sem ele o pagamento so e visto pela tela aberta ou na varredura
+   * do dia seguinte, e a conferencia do deploy diz isso.
+   */
+  ASAAS_WEBHOOK_BASE_URL: enderecoPublico('ASAAS_WEBHOOK_BASE_URL'),
 
   /**
    * Segredo do webhook do Asaas — RNF-028, NR-044.
@@ -269,40 +269,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
    * nao o Bearer de envio (`WHATSAPP_API_TOKEN`). O id da conta WhatsApp
    * Business nao e variavel de ambiente: o adapter usa o Phone Number ID.
    */
-  /**
-   * Como o e-mail sai — NR-014.
-   *
-   * `log` escreve no console (e em producao nem isso: o corpo carrega o link
-   * de redefinir senha, e link em log e senha trocavel por quem le log).
-   * `smtp` envia de verdade.
-   *
-   * SMTP e nao um SDK de provedor de proposito: SES, Resend, Mailgun, Postmark
-   * e ate o Gmail falam SMTP. Escolher um SDK amarraria a escolha do provedor
-   * ao codigo, e essa escolha ainda nao foi feita — com SMTP ela vira cinco
-   * variaveis, e trocar de provedor depois nao mexe em nada aqui.
-   */
-  EMAIL_PROVIDER: z.enum(['log', 'smtp']).default('log'),
-  SMTP_HOST: opcionalNaoVazia,
-  SMTP_PORT: numeroPositivoOpcional,
-  SMTP_USER: opcionalNaoVazia,
-  SMTP_PASSWORD: opcionalNaoVazia,
-  /**
-   * O remetente, no formato que o servidor aceita — `EiBuddy <nao-responda@...>`
-   * ou so o endereco.
-   *
-   * Obrigatorio junto com o resto: servidor nenhum aceita mensagem sem
-   * remetente, e descobrir isso em producao seria descobrir pelo e-mail que
-   * nao chegou.
-   */
-  SMTP_FROM: opcionalNaoVazia,
-  /**
-   * TLS na conexao (porta 465). Na 587 o padrao e STARTTLS, que o cliente
-   * negocia sozinho — por isso o default e falso.
-   */
-  SMTP_SECURE: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
+  ...emailEnvShape,
 
   /**
    * Quem recebe o aviso de nova candidatura de Parceiro — NR-114.

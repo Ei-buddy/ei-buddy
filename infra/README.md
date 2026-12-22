@@ -254,10 +254,11 @@ not accepted`. A senha de app em `SMTP_PASSWORD` foi revogada ou trocada.
 Até a NR-259, o envio engolia o erro e o aviso contava "0 falhas" com os três
 envios recusados. Foi assim que o teste de 21/12 em produção passou verde.
 
-**Contagens sem dado pessoal (NR-258).** O **Diagnostico — VPS** mostra também o
-`FISCAL_AMBIENTE` em uso e, dos últimos 30 dias, as notas por situação (NFC-e/NF-e
-e NFS-e), os chamados abertos, quantos Super Admin recebem o aviso e as
-assinaturas por situação. São só números: nenhuma linha leva nome, e-mail,
+**Contagens sem dado pessoal (NR-258, NR-264).** O **Diagnostico — VPS** mostra
+também o `FISCAL_AMBIENTE` em uso, as notas dos últimos 30 dias por ambiente e
+situação (NFC-e e NFS-e), quantas lojas têm certificado, cadastro na Focus e CSC,
+os chamados abertos, quantos Super Admin recebem o aviso e as assinaturas por
+situação. São só números: nenhuma linha leva nome, e-mail,
 documento ou valor.
 
 **"Abriram um chamado e o e-mail não chegou" (NR-252).** Mesma seção: o aviso
@@ -315,43 +316,89 @@ repositório, ou credencial já configurada na máquina.
 
 ### Cobrança da mensalidade (Asaas)
 
-A mensalidade da EiBuddy (NR-063, NR-075) é cobrada pela **conta-pai** do
-Asaas. Ela liga sozinha no deploy quando o Environment `production` tem, nesta
-ordem:
+A mensalidade da EiBuddy (NR-063, NR-075) é cobrada pela **nossa** conta no
+Asaas. Para ligar em produção é **uma coisa só** (NR-263):
 
-1. **Secrets:** `ASAAS_API_KEY` (a chave de **produção** da conta-pai) e
-   `ASAAS_WEBHOOK_AUTH_TOKEN` (um texto longo e aleatório inventado por vocês —
-   é ele que o Asaas repete em cada aviso).
-2. **Variables:** `ASAAS_AMBIENTE=producao` e os prazos da QST-002 —
-   `BILLING_TRIAL_DAYS=16`, `BILLING_TRIAL_WARNING_DAYS=6`,
-   `BILLING_GRACE_DAYS=8`, `BILLING_TRIAL_PLAN=completo`. Os quatro andam
-   juntos: meio conjunto, ou plano fora de `completo | uma-nota | sem-nota`,
-   para o deploy com erro.
-3. **No painel do Asaas** (conta-pai): uma chave Pix cadastrada (sem ela a
-   fatura sai sem QR Code) e o webhook `https://api.eibuddy.com.br/webhooks/asaas/plataforma`,
-   com o mesmo token do item 1 e os eventos `PAYMENT_CONFIRMED`,
-   `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE` e `SUBSCRIPTION_DELETED`.
+1. Secret `ASAAS_API_KEY` no Environment `production`, com a chave de
+   **produção** da conta (começa com `$aact_prod_`).
+2. Rodar o deploy.
 
-O passo **Configurar o Asaas** do deploy grava só essas linhas no
-`.env.production`. Os prazos **só entram junto com a chave**: prazo sem Asaas
-abriria um teste grátis que acaba em acesso restrito sem fatura para pagar — e,
-pelo mesmo motivo, a api também não abre o teste no cadastro enquanto a
-cobrança não puder ser paga (`montarTesteDoCadastro`).
+O resto o deploy faz, e o resumo dele diz como ficou:
 
-**O webhook é obrigatório.** A tela confirma o Pix pago na hora, mas é o aviso
-do Asaas que move o próximo vencimento e marca atraso. Sem o token, o deploy
-avisa (`ASAAS_WEBHOOK_AUTH_TOKEN ausente`).
+| O quê             | Como                                                                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ambiente          | sai da própria chave. Chave de produção fora do `production`, ou de teste dentro dele, **para o deploy**                                                                                                                                          |
+| Token dos avisos  | gerado no servidor na primeira vez e mantido depois. Nunca passa pelo GitHub nem pelo log                                                                                                                                                         |
+| Webhook           | cadastrado (ou acertado) no Asaas a cada deploy: `/webhooks/asaas/plataforma`, com os quatro eventos. Se a fila tinha parado, é religada. O endereço é `https://api.eibuddy.com.br`; fora de produção, só com a variable `ASAAS_WEBHOOK_BASE_URL` |
+| Chave Pix         | se a conta não tem nenhuma ativa, uma aleatória é criada                                                                                                                                                                                          |
+| Prazos da QST-002 | 16 dias de teste, aviso 6 antes, tolerância de 8 e mais 6 de aviso: o bloqueio vem 14 dias depois do vencimento                                                                                                                                   |
+
+O último passo, **Conferir e-mail e cobrança**, fala com o Asaas e com o Gmail de
+verdade. Tudo certo aparece como "Cobranca da mensalidade ligada". Para repetir
+sem subir versão nova (depois de mexer no painel do Asaas, por exemplo), use o
+workflow **Conferir integracoes — VPS**.
+
+**Para mudar um prazo**, crie a **variable** no Environment e rode o deploy:
+`BILLING_TRIAL_DAYS`, `BILLING_TRIAL_WARNING_DAYS`, `BILLING_GRACE_DAYS`,
+`BILLING_BLOCK_WARNING_DAYS`, `BILLING_TRIAL_PLAN`. Se os 6 dias finais **não**
+somarem aos 8 (a QST-002 deixou a confirmar), é `BILLING_BLOCK_WARNING_DAYS=0`.
+
+**Para desligar**: variable `COBRANCA_DA_MENSALIDADE=desligada` e deploy. Loja nova
+volta a nascer liberada. Quem já estava bloqueado continua assim até pagar ou até a
+equipe mexer: desligar não perdoa dívida.
 
 Depois de ligado:
 
-- quem se cadastra começa um teste de 16 dias; o dono escolhe o plano em
-  **Assinatura** (web), a primeira fatura sai no Asaas com vencimento no fim do
-  teste, e o Pix dela é pago ali mesmo. O app mostra planos e fatura, e o
-  pagamento fica no site.
+- quem se cadastra começa o teste grátis; o dono escolhe o plano em
+  **Assinatura** (web), a primeira fatura vence no fim do teste, e o Pix dela é
+  pago ali mesmo. O app mostra planos e fatura, e o pagamento fica no site.
+- todo dia às 7h17 o worker confere cada loja com o Asaas, move o estado e avisa
+  os donos por e-mail: teste acabando, fatura vencendo, atraso, bloqueio próximo
+  e bloqueada. O mesmo aviso fica na faixa do painel e na tela principal do app.
 - as lojas que já existiam continuam **sem assinatura** ("Liberado") até
   escolherem um plano.
 - **Plataforma → Assinaturas** mostra quem está em teste, em dia, atrasado ou
   restrito; o **Diagnostico — VPS** conta as assinaturas por situação.
+
+### Nota fiscal valendo (homologação → produção)
+
+O servidor inteiro emite em **um** ambiente, o da variable `FISCAL_AMBIENTE`.
+Sem ela, é `homologacao`: a SEFAZ autoriza, devolve chave e PDF, e a nota é só
+um teste. As telas dizem isso em cada nota e em **Empresa** (NR-264).
+
+Antes de virar, teste em homologação com uma loja de verdade:
+
+1. Em **Empresa**: endereço completo, certificado A1 e, para NFC-e, o CSC de
+   homologação (gerado no site da SEFAZ do estado). Para NFS-e, o Código de
+   Tributação Nacional. A tela mostra se a Focus aceitou o cadastro.
+2. Uma venda com mercadoria (NFC-e) e uma com serviço (NFS-e). Emita, abra o PDF
+   e cancele uma de cada.
+3. O **Diagnostico — VPS** mostra as notas por ambiente e situação, e quantas
+   lojas têm certificado, cadastro na Focus e CSC. Só números.
+
+Para virar:
+
+1. **Variable** `FISCAL_AMBIENTE=producao` no Environment `production`.
+2. Rodar o deploy. Ele para se o Environment não for o `production`, ou se
+   faltar o secret `FOCUS_REVENDA_TOKEN`.
+3. Em **Empresa**, o CSC de **produção** (só para NFC-e: o de homologação não
+   serve).
+4. Emitir uma nota de valor baixo e conferir no site da SEFAZ ou no portal da
+   NFS-e.
+
+O que a virada faz sozinha:
+
+- as notas de teste saem das telas, do cancelamento e do imposto do DRE. Ficam no
+  banco, marcadas, e a mesma venda pode ter a nota de verdade;
+- pedido de teste que tenha sobrado na fila **não** sai como nota real: o worker
+  descarta, e a venda continua sem nota até alguém pedir;
+- o aviso (webhook) da NFS-e em produção é cadastrado na Focus no primeiro pedido
+  de cada loja.
+
+Para voltar, é a mesma variable com `homologacao`. As notas reais continuam
+válidas: seguem travando o estorno da venda e contando no imposto. Mas somem das
+telas enquanto o servidor estiver em teste, e só dá para cancelá-las com ele de
+volta em produção.
 
 ### O ambiente de teste (`dev`)
 

@@ -1,5 +1,7 @@
 'use client'
 
+import { rotuloDaNota } from '@/lib/ambiente-fiscal'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import {
   cancelarNota,
@@ -14,10 +16,13 @@ import { Badge, Card, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import ConfirmarDialog from '@/components/app/ConfirmarDialog'
+import AvisoDeHomologacao from './AvisoDeHomologacao'
+import EmitirNfce from './EmitirNfce'
 import NfseDaVenda from './NfseDaVenda'
 import styles from './vendas.module.css'
 
 export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
+  const router = useRouter()
   const [status, setStatus] = useState(venda.status)
   const [estornando, setEstornando] = useState(false)
   const [processando, setProcessando] = useState(false)
@@ -42,7 +47,12 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
   const [motivoDevolucao, setMotivoDevolucao] = useState('')
   /* A nota valida trava estorno e devolucao (RF-050): cancelar a nota e o
      passo antes, e quando ele acontece a tela libera os dois. */
-  const [notaNumero, setNotaNumero] = useState(venda.notaNumero)
+  const [nota, setNota] = useState(
+    venda.notaNumero === null
+      ? null
+      : { numero: venda.notaNumero, chave: venda.notaChave ?? '', ambiente: venda.notaAmbiente },
+  )
+  const [notaCancelada, setNotaCancelada] = useState(false)
   const [cancelandoNota, setCancelandoNota] = useState(false)
   const [justificativa, setJustificativa] = useState('')
 
@@ -147,7 +157,8 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     }
     setCancelandoNota(false)
     setJustificativa('')
-    setNotaNumero(null)
+    setNota(null)
+    setNotaCancelada(true)
     setToast({
       msg: 'Nota cancelada na SEFAZ. Agora a venda pode ser estornada ou devolvida.',
       tone: 'success',
@@ -273,15 +284,15 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
 
         {/* --- Documentos fiscais --- */}
         <Card title="Documentos fiscais">
-          {notaNumero !== null ? (
+          {nota !== null ? (
             <div className={styles.notaDetalhe}>
               {/* A NFC-e e da mercadoria; os servicos saem na NFS-e, logo
                   abaixo (NR-242). */}
-              <Badge tone="info">NFC-e</Badge>
-              <strong>Número {notaNumero}</strong>
-              {venda.notaChave !== null ? (
-                <span className={styles.notaChave}>{venda.notaChave}</span>
-              ) : null}
+              <Badge tone={nota.ambiente === 'homologacao' ? 'warning' : 'info'}>
+                {rotuloDaNota('NFC-e', nota.ambiente)}
+              </Badge>
+              <strong>Número {nota.numero}</strong>
+              {nota.chave !== '' ? <span className={styles.notaChave}>{nota.chave}</span> : null}
               <Button variant="secondary" size="sm" onClick={() => void abrirPdfDaNota()}>
                 Baixar PDF
               </Button>
@@ -290,11 +301,21 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
                   Cancelar nota
                 </Button>
               ) : null}
+              <AvisoDeHomologacao ambiente={nota.ambiente} />
             </div>
-          ) : venda.notaNumero !== null ? (
-            <p className={styles.semNota}>Nota cancelada.</p>
-          ) : (
+          ) : notaCancelada ? (
+            <p className={styles.semNota}>NFC-e cancelada.</p>
+          ) : estornada ? (
             <p className={styles.semNota}>Nenhuma NFC-e emitida para esta venda.</p>
+          ) : (
+            <EmitirNfce
+              vendaId={venda.id}
+              onEmitida={(n) => {
+                setNota(n)
+                /* O imposto da venda nasce com a nota: o topo recarrega. */
+                router.refresh()
+              }}
+            />
           )}
           <NfseDaVenda vendaId={venda.id} podeCancelar={!estornada} />
         </Card>
@@ -383,7 +404,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
           processando={processando}
           detalhe={
             <div className={styles.estornoDetalhe}>
-              <strong>NFC-e número {notaNumero}</strong>
+              <strong>NFC-e número {nota?.numero}</strong>
               <label className={styles.estornoMotivo}>
                 Justificativa (mínimo 15 caracteres)
                 <input

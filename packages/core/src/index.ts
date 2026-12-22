@@ -156,6 +156,10 @@ export {
   fimDaTolerancia,
   fimDoTeste,
 } from './subscriptions/estado.js'
+export { avisoDoDia } from './subscriptions/aviso-do-dia.js'
+export { hojeDaLoja } from './subscriptions/hoje.js'
+export type { AvisarLojistaDeps, DesfechoDoAviso } from './subscriptions/avisar-lojista.js'
+export type { SubscriptionNotices } from './ports/subscription-notices.js'
 export type {
   AssinaturaParaDecidir,
   EventoDaAssinatura,
@@ -188,7 +192,8 @@ export type {
   CustomerChargeRepository,
 } from './ports/customer-charge-repository.js'
 export { checkCoupon, previewCoupon } from './subscriptions/preview-coupon.js'
-export { assinar, faturaEmAberto, situacaoDaFatura, umMesDepois } from './subscriptions/assinar.js'
+export { assinar, faturaEmAberto, situacaoDaFatura } from './subscriptions/assinar.js'
+export { umMesDepois } from './subscriptions/vencimento.js'
 export type { AssinarDeps, FaturaDeps } from './subscriptions/assinar.js'
 export type { PreviewCouponDeps } from './subscriptions/preview-coupon.js'
 export { handleSubscriptionEvent } from './subscriptions/handle-subscription-event.js'
@@ -562,6 +567,9 @@ export type {
   ItemFiscalDaVenda,
   SaleFiscalReader,
   VendaParaNota,
+  FiscalReadiness,
+  SaleInvoiceState,
+  SituacaoDaNfce,
 } from './ports/sale-fiscal.js'
 export { reconcileContingency } from './fiscal/reconcile-contingency.js'
 export { cancelSaleInvoice, PRAZO_DE_CANCELAMENTO_MINUTOS } from './fiscal/cancel-invoice.js'
