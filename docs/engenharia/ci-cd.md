@@ -181,11 +181,11 @@ Não há registry obrigatório neste recorte — o build é na VM.
 
 Backup e ensaio de restauração estão em
 [`infra/README.md`](../../infra/README.md#backup-e-recuperação). Falta ainda,
-na mesma NR-015: o destino remoto do backup (sem ele a
-[RNF-013](../produto/requisitos-nao-funcionais.md) segue furada) e o object
-storage do XML fiscal de 5 anos
-([RNF-037](../produto/requisitos-nao-funcionais.md)) — os dois dependem de
-escolher um provedor.
+na mesma NR-015: o destino remoto do backup, que depende de escolher um provedor.
+Sem ele a [RNF-013](../produto/requisitos-nao-funcionais.md) segue furada, e a
+guarda de 5 anos do XML fiscal
+([RNF-037](../produto/requisitos-nao-funcionais.md)) também depende desse disco: o
+XML fica no banco (NR-267) e vai junto em cada backup.
 
 E os requisitos que o deploy precisa atender:
 

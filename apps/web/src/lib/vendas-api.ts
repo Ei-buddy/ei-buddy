@@ -26,6 +26,7 @@
 
 import type { AmbienteFiscal } from '@na-regua/contracts'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
+import { baixarArquivo } from './exportar-api'
 import { pedir } from './http'
 import type { PixCharge, PixChargeStatus } from './auth-api'
 import type { FormaPagamento } from './types'
@@ -976,6 +977,22 @@ export async function reconciliarContingencia(): Promise<void> {
     headers: { 'content-type': 'application/json' },
     credentials: 'same-origin',
   }).catch(() => undefined)
+}
+
+/**
+ * Baixa o XML da nota da venda — RNF-037, NR-267. `nota` e a NFC-e, `nfse` a de
+ * servico. O arquivo sai do nosso banco, e nao do provedor: e a copia que a lei
+ * manda guardar.
+ */
+export async function baixarXmlDaNota(
+  vendaId: string,
+  qual: 'nota' | 'nfse',
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  return baixarArquivo(
+    `/api/vendas/${encodeURIComponent(vendaId)}/${qual}/xml`,
+    `${qual === 'nota' ? 'nfce' : 'nfse'}.xml`,
+    'Não foi possível baixar o XML.',
+  )
 }
 
 /* ===================== NFS-e nacional — NR-242 ===================== */

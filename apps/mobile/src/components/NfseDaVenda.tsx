@@ -10,6 +10,7 @@ import {
   type NfseDaVenda as Nfse,
   type SituacaoCertificado,
 } from '@/lib/vendas-api'
+import { compartilharXmlDaNota } from '@/lib/exportar-api'
 import { formatMoney } from '@/lib/format'
 import AvisoDeHomologacao from '@/components/AvisoDeHomologacao'
 import Botao from '@/components/ui/Botao'
@@ -182,6 +183,16 @@ export default function NfseDaVenda({
               Ver no portal
             </Botao>
           ) : null}
+          {/* O XML e o que o contador pede — NR-267. */}
+          <Botao
+            variante="fantasma"
+            onPress={() =>
+              void compartilharXmlDaNota(vendaId, 'nfse').then((r) => setErro(r.ok ? null : r.erro))
+            }
+            largura
+          >
+            Compartilhar XML
+          </Botao>
           {podeCancelar && !cancelando ? (
             <Botao variante="secundario" onPress={() => setCancelando(true)} largura>
               Cancelar NFS-e

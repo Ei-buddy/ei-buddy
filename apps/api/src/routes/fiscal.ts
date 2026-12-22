@@ -7,6 +7,8 @@ import {
 import {
   cancelSaleInvoice,
   type CancelInvoiceDeps,
+  getInvoiceXml,
+  type GetInvoiceXmlDeps,
   reconcileContingency,
   type ReconcileContingencyDeps,
   requestInvoice,
@@ -33,6 +35,8 @@ export type EmissaoDeps = RequestInvoiceDeps &
   Pick<CancelInvoiceDeps, 'audit'> & {
     /** Onde este servidor emite — NR-264. A tela avisa quando nao vale. */
     readonly ambiente: AmbienteFiscal
+    /** O XML guardado das notas — RNF-037, NR-267. */
+    readonly xml: GetInvoiceXmlDeps
     /** A nota ja emitida desta venda, para a tela mostrar o estado — RF-054. */
     readonly store: {
       findBySale(
@@ -309,6 +313,28 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
       return reply.code(200).send(r)
     },
   )
+
+  /**
+   * O XML da nota, para o contador — RNF-037, NR-267. O mesmo caminho para as
+   * duas notas da venda: `/nota/xml` e a NFC-e, `/nfse/xml` a NFS-e.
+   */
+  for (const [caminho, kind] of [
+    ['/vendas/:id/nota/xml', 'nfce'],
+    ['/vendas/:id/nfse/xml', 'nfse'],
+  ] as const) {
+    app.get(caminho, async (request, reply) => {
+      const ctx = requireContext(request)
+      const { id } = request.params as { id: string }
+
+      const { fileName, xml } = await getInvoiceXml(deps.xml, ctx, { saleId: id, kind })
+
+      return reply
+        .code(200)
+        .header('content-type', 'application/xml; charset=utf-8')
+        .header('content-disposition', `attachment; filename="${fileName}"`)
+        .send(xml)
+    })
+  }
 
   app.get('/vendas/:id/nota', async (request, reply) => {
     const ctx = requireContext(request)

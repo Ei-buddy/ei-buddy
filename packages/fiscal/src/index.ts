@@ -32,6 +32,8 @@ export {
 } from './focusnfe-nfsen.js'
 export type { CredenciaisNfsen, EmissorNfsen, EmissorNfsenOptions } from './focusnfe-nfsen.js'
 export { criarEmissorNfsenFalso } from './fake-nfsen.js'
+/* Baixar o XML da nota, para guardar conosco — RNF-037, NR-267. */
+export { criarBaixadorDeXmlFocus } from './focusnfe-arquivos.js'
 /* Gatilho (webhook) da NFS-e nacional — NR-245. */
 export { criarGatilhosFocus, criarGatilhosFocusFalso } from './focusnfe-gatilhos.js'
 export type { GatilhosFocus, GatilhosFocusOptions } from './focusnfe-gatilhos.js'

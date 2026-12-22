@@ -29,6 +29,8 @@ export const QUEUES = {
   serviceInvoiceIssue: 'service-invoice-issue',
   /** NFS-e nacional: consulta de novo a nota que segue processando — NR-241. */
   serviceInvoiceCheck: 'service-invoice-check',
+  /** Baixa e guarda o XML das notas autorizadas — RNF-037, NR-267. */
+  invoiceXmlArchive: 'invoice-xml-archive',
   /** Processamento de webhook recebido, apos resposta 200 imediata. */
   webhookProcess: 'webhook-process',
 } as const

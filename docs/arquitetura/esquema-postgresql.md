@@ -386,7 +386,8 @@ colunas de NF-e modelo 55.
 | `provider_message`     | `text`                 |                                                                                   |
 | `provider_payload`     | `jsonb`                |                                                                                   |
 | `number`               | `text`                 | NFS-e; NFC-e também pode preencher                                                |
-| `xml_path`             | `text`                 | object storage                                                                    |
+| `xml`                  | `text`                 | o documento (RNF-037), baixado pelo worker (NR-267)                               |
+| `xml_path`             | `text`                 | endereço no provedor, de onde baixar                                              |
 | `danfe_url`            | `text`                 |                                                                                   |
 | `access_key`           | `text`                 | NFC-e                                                                             |
 | `series`               | `text`                 | NFC-e                                                                             |

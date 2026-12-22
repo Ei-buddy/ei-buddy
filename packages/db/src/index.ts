@@ -51,6 +51,7 @@ export { createCashRegister } from './cash-register-repository.js'
 export { createDelinquencyQueries } from './delinquency-queries.js'
 export { createWaitlistRepository } from './waitlist-repository.js'
 export { createInvoiceStore } from './invoice-repository.js'
+export { createInvoiceXmlArchive } from './invoice-xml-repository.js'
 export {
   createBankTransactionWriter,
   createReconciliationQueries,

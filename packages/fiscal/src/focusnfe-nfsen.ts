@@ -180,6 +180,7 @@ type RespostaDaNfsen = {
   url?: string
   url_danfse?: string
   caminho_xml_nota_fiscal?: string
+  caminho_xml_cancelamento?: string
   erros?: { codigo?: string; mensagem?: string; correcao?: string }[]
   codigo?: string
   mensagem?: string
@@ -383,7 +384,10 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
       if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `DELETE ${caminho}`, corpo)
 
       const resposta = corpo as RespostaDaNfsen
-      if (resposta.status === 'cancelado') return { status: 'cancelled' }
+      if (resposta.status === 'cancelado') {
+        const xml = resposta.caminho_xml_cancelamento
+        return { status: 'cancelled', ...(xml === undefined ? {} : { xmlPath: xml }) }
+      }
 
       return rejeicaoDe(resposta, 'O Ambiente Nacional recusou o cancelamento.')
     },

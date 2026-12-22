@@ -23,6 +23,7 @@ vi.mock('@na-regua/db', () => ({
   createConversationPurgeRepository,
   createFiscalCredentials: vi.fn(),
   createInvoiceStore: vi.fn(),
+  createInvoiceXmlArchive: vi.fn(),
   createServiceInvoiceRepository: vi.fn(() => ({})),
   lerChaveDeSegredo: vi.fn(),
   withPlatformScope: vi.fn(async () => {
@@ -33,6 +34,7 @@ vi.mock('@na-regua/db', () => ({
 vi.mock('@na-regua/fiscal', () => ({
   createFakeInvoiceIssuer: () => ({ emit: async () => ({}) }),
   criarEmissorFalsoComGuarda: vi.fn(() => ({})),
+  criarBaixadorDeXmlFocus: vi.fn(),
   criarEmissorFocusNfe: vi.fn(),
   criarEmissorNfsenFalso: () => ({}),
   criarEmissorNfsenFocus: vi.fn(),

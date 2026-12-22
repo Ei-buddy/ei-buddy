@@ -188,7 +188,13 @@ export const cancelServiceInvoiceRequestSchema = z
 export type CancelServiceInvoiceRequest = z.input<typeof cancelServiceInvoiceRequestSchema>
 
 export const serviceInvoiceCancellationSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('cancelled') }).strict(),
+  z
+    .object({
+      status: z.literal('cancelled'),
+      /** Onde o provedor guarda o XML do evento — NR-267. */
+      xmlPath: z.string().min(1).optional(),
+    })
+    .strict(),
   z.object({ status: z.literal('rejected'), rejection: invoiceRejectionSchema }).strict(),
 ])
 
