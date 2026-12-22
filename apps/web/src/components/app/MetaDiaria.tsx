@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { assinarMeta, definirMeta, lerMeta, lerMetaNoServidor } from '@/lib/meta'
 import { formatMoney } from '@/lib/format'
+import { centavosDoTexto } from '@/lib/valor'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/UI'
 import styles from './meta.module.css'
@@ -24,14 +25,14 @@ export default function MetaDiaria({
   const [valor, setValor] = useState('')
 
   function iniciarEdicao() {
-    setValor(meta === null ? '' : String(meta / 100).replace('.', ','))
+    setValor(meta === null ? '' : (meta / 100).toFixed(2).replace('.', ','))
     setEditando(true)
   }
 
   function salvar(evento: React.FormEvent) {
     evento.preventDefault()
-    const reais = Number.parseFloat(valor.replace(',', '.'))
-    definirMeta(Number.isFinite(reais) && reais > 0 ? Math.round(reais * 100) : null)
+    const centavos = centavosDoTexto(valor)
+    definirMeta(centavos !== null && centavos > 0 ? centavos : null)
     setEditando(false)
   }
 

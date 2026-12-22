@@ -13,7 +13,7 @@ import {
 import { type FornecedorCadastrado, listarFornecedores } from '@/lib/fornecedores-cadastro-api'
 import { enterVaiParaOProximoCampo } from '@/lib/teclado'
 import { formatCentavos, formatDate, formatDateTime, hoje } from '@/lib/format'
-import { centavosDoTexto } from '@/lib/valor'
+import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
 import {
   Badge,
   Card,
@@ -280,9 +280,9 @@ function NovaCompra({
     setLinhas((atual) => atual.map((l) => (l.produto.id === id ? { ...l, [campo]: valor } : l)))
 
   const total = linhas.reduce((soma, l) => {
-    const q = Number.parseInt(l.quantidade, 10)
+    const q = inteiroDoTexto(l.quantidade) ?? 0
     const c = centavosDoTexto(l.custo)
-    return soma + (Number.isFinite(q) && q > 0 && c !== null ? q * c : 0)
+    return soma + (q > 0 && c !== null ? q * c : 0)
   }, 0)
 
   /*
@@ -322,9 +322,9 @@ function NovaCompra({
 
     const itens = []
     for (const l of linhas) {
-      const quantity = Number.parseInt(l.quantidade, 10)
+      const quantity = inteiroDoTexto(l.quantidade)
       const unitCostCents = centavosDoTexto(l.custo)
-      if (!Number.isFinite(quantity) || quantity < 1) {
+      if (quantity === null || quantity < 1) {
         return aoErrar(`Quantidade inválida em "${l.produto.descricao}".`)
       }
       if (unitCostCents === null || unitCostCents < 0) {

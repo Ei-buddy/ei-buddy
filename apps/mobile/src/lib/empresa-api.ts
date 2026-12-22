@@ -188,7 +188,7 @@ export async function carregarEmpresa(): Promise<Resultado<DadosEmpresa>> {
 export function aliquotaParaApi(texto: string): { issRatePercent?: number | string } {
   const limpo = texto.trim().replace('%', '').trim()
   if (limpo === '') return {}
-  const numero = Number(limpo.replace(/\./g, '').replace(',', '.'))
+  const numero = Number(limpo.replace(',', '.'))
   return { issRatePercent: Number.isNaN(numero) ? limpo : numero }
 }
 
