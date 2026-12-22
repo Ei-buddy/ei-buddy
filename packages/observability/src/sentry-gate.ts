@@ -38,7 +38,7 @@ export function sentryOffReason(
   if (!EU_HOST.test(hostname)) return 'SENTRY_DSN fora da regiao da Uniao Europeia'
 
   if (environment === 'production' && !declaredProcessors.includes('Sentry')) {
-    return 'a politica de privacidade no ar ainda nao cita o Sentry (NR-302)'
+    return 'a politica de privacidade no ar ainda nao cita o Sentry (NR-402)'
   }
   return undefined
 }

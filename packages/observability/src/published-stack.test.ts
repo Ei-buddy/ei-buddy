@@ -3,7 +3,7 @@ import { isForeignError, parsePublishedStack } from './published-stack.ts'
 import { allowedFrames, stackWithoutMessage } from './stack-frames.ts'
 import { ANY_PERSONAL, PERSONAL } from './test-support/index.ts'
 
-/** O stack como cada motor o escreve, com os nomes que os builds geram — NR-303. */
+/** O stack como cada motor o escreve, com os nomes que os builds geram — NR-403. */
 
 const SITE = 'https://exemplo.test'
 const CHUNK = '/_next/static/chunks/098-1vptpqs8-.js'

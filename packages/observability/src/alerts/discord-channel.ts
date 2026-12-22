@@ -1,5 +1,5 @@
 /**
- * O canal do time no Discord — spec 014, NR-305. O resumo semanal (NR-306) usa
+ * O canal do time no Discord — spec 014, NR-405. O resumo semanal (NR-406) usa
  * o mesmo `send`.
  */
 

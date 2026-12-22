@@ -1,4 +1,4 @@
--- Fatos para as metricas do produto e o funil por loja — NR-310, FR-021 a FR-025.
+-- Fatos para as metricas do produto e o funil por loja — NR-410, FR-021 a FR-025.
 --
 -- As metas M1 a M7 existiam so no papel. A conta e de `core`; aqui ficam os
 -- fatos que faltavam e a leitura entre lojas, com a checagem de Super Admin e o
@@ -45,7 +45,7 @@
 ALTER TABLE companies ADD COLUMN data_completed_at timestamptz;
 
 COMMENT ON COLUMN companies.data_completed_at IS
-  'Quando os dados da empresa ficaram completos pela primeira vez (NR-310). A regra e isCompanyDataComplete, em core.';
+  'Quando os dados da empresa ficaram completos pela primeira vez (NR-410). A regra e isCompanyDataComplete, em core.';
 
 /* So para as lojas que ja existem, e aproximado: a trilha diz que o endereco
    mudou, e nao se faltava algo antes. Sem mudanca na trilha, ele veio no cadastro. */
@@ -83,7 +83,7 @@ CREATE INDEX subscription_status_changes_por_loja
 SELECT enable_tenant_isolation('subscription_status_changes');
 
 COMMENT ON TABLE subscription_status_changes IS
-  'Cada situacao por que a assinatura passou, com a data (NR-310, M6). Escrita so pelo gatilho de subscriptions.';
+  'Cada situacao por que a assinatura passou, com a data (NR-410, M6). Escrita so pelo gatilho de subscriptions.';
 
 /* Por gatilho, e nao em cada caso de uso: a situacao muda em quatro lugares
    (cadastro, aviso do provedor, varredura e fatura paga na tela). */
@@ -133,7 +133,7 @@ SELECT s.company_id, s.id, s.status,
 ALTER TABLE ai_turns ADD COLUMN is_by_platform_admin boolean NOT NULL DEFAULT false;
 
 COMMENT ON COLUMN ai_turns.is_by_platform_admin IS
-  'Turno feito em sessao de Super Admin dentro da loja: custa, mas nao e uso dela (NR-310). Falso nos turnos anteriores a 0066, que nao guardaram quem falou.';
+  'Turno feito em sessao de Super Admin dentro da loja: custa, mas nao e uso dela (NR-410). Falso nos turnos anteriores a 0066, que nao guardaram quem falou.';
 
 /* Quando cada Super Admin esteve dentro da loja. Quem fecha o navegador nao
    "sai": o acesso fica sem fim, e vale ate a sessao ser encerrada ou expirar. A
@@ -159,7 +159,7 @@ CREATE FUNCTION platform_admin_windows(p_company_id uuid)
   $$;
 
 COMMENT ON FUNCTION platform_admin_windows(uuid) IS
-  'De quando a quando cada Super Admin esteve dentro da loja (NR-310). So ids e horas, sem a justificativa.';
+  'De quando a quando cada Super Admin esteve dentro da loja (NR-410). So ids e horas, sem a justificativa.';
 
 -- ---------------------------------------------------------------------------
 -- Loja de teste
@@ -178,7 +178,7 @@ ALTER TABLE platform_test_companies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE platform_test_companies FORCE ROW LEVEL SECURITY;
 
 COMMENT ON TABLE platform_test_companies IS
-  'Lojas do time, separadas das metricas (NR-310). Sem linha = loja real. RLS sem politica: acesso so por funcao.';
+  'Lojas do time, separadas das metricas (NR-410). Sem linha = loja real. RLS sem politica: acesso so por funcao.';
 
 CREATE FUNCTION platform_company_is_test(p_company_id uuid) RETURNS boolean
   LANGUAGE sql
@@ -237,7 +237,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION platform_company_mark_test(uuid, uuid, boolean) IS
-  'Marca ou desmarca loja de teste, com registro na trilha dela. So Super Admin (NR-310).';
+  'Marca ou desmarca loja de teste, com registro na trilha dela. So Super Admin (NR-410).';
 
 -- ---------------------------------------------------------------------------
 -- Quem leu dado de todas as lojas
@@ -257,7 +257,7 @@ ALTER TABLE platform_admin_reads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE platform_admin_reads FORCE ROW LEVEL SECURITY;
 
 COMMENT ON TABLE platform_admin_reads IS
-  'Quem leu dado de todas as lojas, quando e com que filtro (RF-131, NR-310). Escrita so pela funcao que le.';
+  'Quem leu dado de todas as lojas, quando e com que filtro (RF-131, NR-410). Escrita so pela funcao que le.';
 
 -- ---------------------------------------------------------------------------
 -- Os fatos
@@ -355,7 +355,7 @@ CREATE FUNCTION company_metric_facts(
   $$;
 
 COMMENT ON FUNCTION company_metric_facts(uuid, text, date, date) IS
-  'Contagens e datas de que as metricas saem (NR-310). Sem SECURITY DEFINER: fora de platform_metrics_facts, le so a loja do contexto.';
+  'Contagens e datas de que as metricas saem (NR-410). Sem SECURITY DEFINER: fora de platform_metrics_facts, le so a loja do contexto.';
 
 CREATE FUNCTION platform_metrics_facts(
   p_requested_by uuid,
@@ -397,7 +397,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION platform_metrics_facts(uuid, text, date, date, jsonb) IS
-  'Os fatos de todas as lojas, so para Super Admin. A leitura fica em platform_admin_reads (NR-310, RF-131).';
+  'Os fatos de todas as lojas, so para Super Admin. A leitura fica em platform_admin_reads (NR-410, RF-131).';
 
 -- Executaveis por todos, como as da 0008: quem decide e a checagem la dentro.
 GRANT EXECUTE ON FUNCTION platform_admin_windows(uuid) TO PUBLIC;

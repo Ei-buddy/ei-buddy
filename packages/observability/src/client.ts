@@ -3,7 +3,7 @@ import { buildAllowedEvent } from './allowed-event.ts'
 import { parsePublishedStack } from './published-stack.ts'
 
 /**
- * O erro de tela, do navegador e do app — spec 014, NR-303.
+ * O erro de tela, do navegador e do app — spec 014, NR-403.
  *
  * Nao carrega SDK: monta o evento com a lista do que pode sair e o entrega ao
  * NOSSO servidor, que confere de novo e fala com o Sentry (`relay.ts`). Assim o

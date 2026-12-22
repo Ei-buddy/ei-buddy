@@ -4,7 +4,7 @@ import { PROVIDER_FAILURE_LABELS } from './provider-failure.js'
 import type { Execution, RunResult, RunStop } from './run-evals.js'
 
 /**
- * O formato do relatório em JSON — a NR-331 compara duas rodadas por ele.
+ * O formato do relatório em JSON — a NR-431 compara duas rodadas por ele.
  *
  * Mudou o significado de um campo? Suba o número. Não leva texto de conversa: ela
  * fica só na transcrição.

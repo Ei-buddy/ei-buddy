@@ -101,7 +101,7 @@ export type PlatformMetrics = {
 
 /**
  * Os mesmos fatos, uma loja por vez e no contexto dela — para a rotina do
- * sistema (NR-306), que nao tem Super Admin por tras. A RLS vale normalmente.
+ * sistema (NR-406), que nao tem Super Admin por tras. A RLS vale normalmente.
  */
 export type CompanyMetrics = {
   factsOf(companyId: CompanyId, period: MetricPeriod): Promise<CompanyMetricFacts | undefined>

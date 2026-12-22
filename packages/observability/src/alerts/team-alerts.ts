@@ -13,7 +13,7 @@ import { createDiscordChannel, discordOffReason, type TeamChannel } from './disc
 import { fingerprintOf, identifyError } from './error-identity.ts'
 
 /**
- * Os alertas imediatos do time — spec 014, NR-305.
+ * Os alertas imediatos do time — spec 014, NR-405.
  *
  * Saem daqui, e nao de uma regra no Sentry: continuam valendo com o Sentry fora
  * do ar ou sem conta, e o que alerta fica no codigo, com teste. O Sentry guarda e

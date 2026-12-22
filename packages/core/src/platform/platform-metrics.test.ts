@@ -5,7 +5,7 @@ import { aiTurns, company, noon, product, sale, subscription } from './metrics-f
 import { markTestCompany, readPlatformMetrics } from './platform-metrics.js'
 
 /**
- * M1 a M7 e o funil contra a conta feita a mao — NR-310, SC-005.
+ * M1 a M7 e o funil contra a conta feita a mao — NR-410, SC-005.
  *
  * Hoje e terca, 22/12/2026. As semanas fechadas que terminam em dezembro sao
  * 30/11 a 06/12, 07/12 a 13/12 e 14/12 a 20/12.

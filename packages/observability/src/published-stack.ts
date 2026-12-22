@@ -2,7 +2,7 @@ import type { StackFrame } from '@sentry/core'
 import { allowedFrames, stackWithoutMessage } from './stack-frames.ts'
 
 /**
- * Le o stack do codigo empacotado: navegador, app e servidor do Next — NR-303.
+ * Le o stack do codigo empacotado: navegador, app e servidor do Next — NR-403.
  *
  * O SDK tem um leitor completo, que tambem entende extensao, `eval` e navegador
  * antigo. Aqui so sai quadro de arquivo nosso (`stack-frames.ts`), entao isto

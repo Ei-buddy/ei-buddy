@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 
 /**
- * O que a Meta manda ao webhook — NR-318.
+ * O que a Meta manda ao webhook — NR-418.
  *
  * Campos conferidos em 22/12/2026 na referencia oficial:
  * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/text

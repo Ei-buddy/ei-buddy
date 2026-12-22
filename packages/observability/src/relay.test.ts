@@ -137,8 +137,8 @@ describe('desligado', () => {
   it.each<[string, Partial<ErrorRelayConfig>, string]>([
     ['sem chave', { dsn: undefined }, 'SENTRY_DSN ausente'],
     ['fora da Uniao Europeia', { dsn: 'https://abc@o1.ingest.us.sentry.io/1' }, 'Uniao Europeia'],
-    ['politica sem o Sentry', { environment: 'production', declaredProcessors: [] }, 'NR-302'],
-    ['ambiente que nao existe', { environment: 'prd', declaredProcessors: [] }, 'NR-302'],
+    ['politica sem o Sentry', { environment: 'production', declaredProcessors: [] }, 'NR-402'],
+    ['ambiente que nao existe', { environment: 'prd', declaredProcessors: [] }, 'NR-402'],
   ])('%s: nao envia, e diz por que', async (_name, change, reason) => {
     const { relay, sent } = relayWith(change)
     await relay.send(reviewEvent(VALID)!)

@@ -7,7 +7,7 @@ import { createDiscordChannel, discordOffReason } from './discord-channel.ts'
 import { createTeamAlerts, type TeamAlertsConfig } from './team-alerts.ts'
 
 /**
- * Do erro ate os bytes que chegam ao canal do time — spec 014, NR-305.
+ * Do erro ate os bytes que chegam ao canal do time — spec 014, NR-405.
  *
  * O Discord e um servidor HTTP de verdade nesta maquina. O Redis de verdade esta
  * nos testes da api; aqui ele e um relogio e um mapa, para o tempo andar.

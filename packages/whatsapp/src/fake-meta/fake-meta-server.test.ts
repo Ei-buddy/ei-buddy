@@ -6,7 +6,7 @@ import { criarRemetenteMeta, responderVerificacao } from '../meta-sender.js'
 import { graphError, startFakeMeta, type FakeMeta, type InterceptSend } from './index.js'
 
 /**
- * O Fake contra o adapter de verdade, por HTTP — NR-318, spec 015 FR-007.
+ * O Fake contra o adapter de verdade, por HTTP — NR-418, spec 015 FR-007.
  *
  * Fake errado aprova codigo errado: por isso ele passa na mesma suite do
  * remetente, e o corpo que ele entrega e comparado com a referencia da Meta.
@@ -124,7 +124,7 @@ describe('o que chega da nossa ponta', () => {
   })
 })
 
-describe('o que a Meta recusa — NR-319', () => {
+describe('o que a Meta recusa — NR-419', () => {
   it('texto livre so sai ate 24 horas depois da ultima mensagem do numero', async () => {
     fake.advanceTime(23 * HOUR_MS)
     const inside = await sender().sendText(pedidoDeTexto({ idempotencyKey: 'dentro' }))

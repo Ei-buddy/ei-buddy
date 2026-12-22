@@ -2,16 +2,16 @@
 
 Leva o erro inesperado para fora do servidor, sem dado pessoal.
 
-**Estado:** 🟢 em uso por `api`, `worker`, `web` e `mobile` · `NR-301`, `NR-303`,
+**Estado:** 🟢 em uso por `api`, `worker`, `web` e `mobile` · `NR-401`, `NR-403`,
 [ADR-0018](../../docs/decisoes/adr/0018-sentry-e-posthog.md)
 
 ## Responsabilidade
 
 Receber um erro e alguns ids, montar um evento só com o que pode sair e entregar ao
-Sentry. E avisar o time no Discord quando o erro exige ação imediata (NR-305).
+Sentry. E avisar o time no Discord quando o erro exige ação imediata (NR-405).
 
 **O que não faz:** decidir se um erro é inesperado (é do app), gravar log, medir
-tempo (NR-307) ou contar cliques (NR-312).
+tempo (NR-407) ou contar cliques (NR-412).
 
 ## Fronteiras
 
@@ -102,7 +102,7 @@ atrasada são do vigia externo, `scripts/vigia.mjs`.
 
 `sentryOffReason` diz por quê, e o app registra na subida: sem chave, chave ilegível,
 chave fora da União Europeia, ou produção sem o Sentry em `OPERADORES_DECLARADOS`
-(`contracts`), que é o portão da política de privacidade (NR-302).
+(`contracts`), que é o portão da política de privacidade (NR-402).
 
 ## Testes
 

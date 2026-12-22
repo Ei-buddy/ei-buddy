@@ -24,7 +24,7 @@ export const observabilityEnvShape = {
     .catch('production'),
 
   /**
-   * Para onde vao os alertas imediatos do time — NR-305. O endereco E o segredo:
+   * Para onde vao os alertas imediatos do time — NR-405. O endereco E o segredo:
    * quem o tem publica no canal. O formato e conferido por `discordOffReason`,
    * que tambem nao derruba o boot.
    */

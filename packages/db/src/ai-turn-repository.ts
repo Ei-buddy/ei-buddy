@@ -2,7 +2,7 @@ import type { AiTurnRepository } from '@na-regua/core'
 import type { Sql } from 'postgres'
 import { withTenant } from './tenant.js'
 
-/** Os turnos do Buddy no banco — NR-308. So insere e soma (FR-019, FR-020). */
+/** Os turnos do Buddy no banco — NR-408. So insere e soma (FR-019, FR-020). */
 export function createAiTurnRepository(sql: Sql, timeZone: string): AiTurnRepository {
   return {
     record: async (turn) => {

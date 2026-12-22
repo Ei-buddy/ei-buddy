@@ -85,9 +85,9 @@ export {
   createConversationPurgeRepository,
   createConversationStore,
 } from './conversation-repository.js'
-/* Consumo e custo de cada turno do Buddy — NR-308. */
+/* Consumo e custo de cada turno do Buddy — NR-408. */
 export { createAiTurnRepository } from './ai-turn-repository.js'
-/* Fatos de M1 a M7 e do funil: entre lojas (Super Admin) e uma por vez — NR-310. */
+/* Fatos de M1 a M7 e do funil: entre lojas (Super Admin) e uma por vez — NR-410. */
 export { createCompanyMetrics, createPlatformMetrics } from './platform-metrics-repository.js'
 /* Ids de empresa para varredura de plataforma — SECURITY DEFINER, so id. */
 export { listCompanyIds } from './list-company-ids.js'

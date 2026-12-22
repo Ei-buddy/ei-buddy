@@ -134,7 +134,7 @@ export class FakeMessageSender {
       return { status: 'malformed', reason: 'Corpo do webhook sem `entry[].changes[].value`.' }
     }
 
-    /* O provedor junta avisos em qualquer nivel, e cada mensagem conta — NR-319. */
+    /* O provedor junta avisos em qualquer nivel, e cada mensagem conta — NR-419. */
     const brutas = valores.flatMap((valor) =>
       listaDe(valor.messages).map((bruta) => ({ bruta, metadados: valor.metadata })),
     )

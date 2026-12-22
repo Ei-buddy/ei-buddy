@@ -9,7 +9,7 @@ import { AGORA, criarLojaDeTeste } from './test-support/loja-de-teste.js'
 import { roteiroDoModelo, type EtapaRoteirizada } from './test-support/mock-model.js'
 
 /**
- * O teto de IA na conversa — NR-309, FR-020, RNF-073.
+ * O teto de IA na conversa — NR-409, FR-020, RNF-073.
  *
  * O consumo vem de fora do runtime, como em producao: quem soma o mes de
  * verdade e o banco, em `packages/db/src/ai-turns.test.ts`.

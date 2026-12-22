@@ -185,7 +185,7 @@ export type {
 } from './ports/retrieval.js'
 export { normalizarParaBusca } from './agent/normalizar-busca.js'
 
-/* Consumo e custo de cada turno do Buddy, e o teto por loja — NR-308, NR-309. */
+/* Consumo e custo de cada turno do Buddy, e o teto por loja — NR-408, NR-409. */
 export { calculateAiCostUsdMicros, findModelPrice, MODEL_PRICES } from './agent/model-price.js'
 export type { ModelPrice } from './agent/model-price.js'
 export { recordAiTurn } from './agent/record-ai-turn.js'
@@ -796,7 +796,7 @@ export { listFailedJobs, resolveFailedJobs } from './platform/failed-jobs.js'
 export type { FailedJobsDeps } from './platform/failed-jobs.js'
 export type { PlatformQueues } from './ports/platform-queues.js'
 
-/* M1 a M7, funil por loja e custo de IA — spec 014, NR-310. */
+/* M1 a M7, funil por loja e custo de IA — spec 014, NR-410. */
 export { markTestCompany, readPlatformMetrics } from './platform/platform-metrics.js'
 export type { MetricsSettings, PlatformMetricsDeps } from './platform/platform-metrics.js'
 export { readUsageDigest } from './platform/usage-digest.js'

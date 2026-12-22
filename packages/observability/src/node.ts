@@ -5,12 +5,12 @@ import { noopErrorReporter, type ErrorContext, type ErrorReporter } from './erro
 import { sentryOffReason } from './sentry-gate.ts'
 
 /**
- * O Sentry dos processos Node (api e worker) — NR-301.
+ * O Sentry dos processos Node (api e worker) — NR-401.
  *
  * Um `NodeClient` isolado, e nao `Sentry.init`. O `init` le o ambiente
  * (`SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_SPOTLIGHT`...), instala integracoes que
  * copiam a requisicao e vira o cliente global que qualquer biblioteca alcanca.
- * Aqui so sai o que alguem mandou por `report`. Quem ligar o tracing (NR-307)
+ * Aqui so sai o que alguem mandou por `report`. Quem ligar o tracing (NR-407)
  * vai precisar do `init`, e ai rever o que passa a sair.
  */
 
@@ -116,7 +116,7 @@ async function createSentryReporter(config: ErrorReporterConfig): Promise<ErrorR
 }
 
 /**
- * O mesmo erro para os dois destinos: o Sentry guarda, o Discord avisa — NR-305.
+ * O mesmo erro para os dois destinos: o Sentry guarda, o Discord avisa — NR-405.
  * Um desligado nao desliga o outro.
  */
 export function withTeamAlerts(sentry: ErrorReporting, alerts: TeamAlerts): ErrorReporting {

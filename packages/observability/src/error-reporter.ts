@@ -1,8 +1,8 @@
 /**
- * O que o resto do sistema enxerga do envio de erros — spec 014, NR-301.
+ * O que o resto do sistema enxerga do envio de erros — spec 014, NR-401.
  *
  * Nada aqui fala em Sentry: quem reporta um erro diz ONDE ele aconteceu, em ids
- * e nomes que sao nossos, e nunca o que a pessoa digitou. Site e app (NR-303)
+ * e nomes que sao nossos, e nunca o que a pessoa digitou. Site e app (NR-403)
  * usam as mesmas chaves.
  */
 

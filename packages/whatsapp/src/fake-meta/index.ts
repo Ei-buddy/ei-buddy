@@ -1,4 +1,4 @@
-/** Fake WhatsApp para desenvolvimento e teste. Nao vai para producao — NR-318. */
+/** Fake WhatsApp para desenvolvimento e teste. Nao vai para producao — NR-418. */
 export { startFakeMeta } from './fake-meta-server.js'
 export type {
   BatchDelivery,

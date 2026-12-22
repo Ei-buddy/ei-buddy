@@ -18,7 +18,7 @@ import { conectarComoAplicacao, type ConexaoDeAplicacao } from './test-support.j
 import { withTenant } from './tenant.js'
 
 /**
- * Metricas da plataforma contra o Postgres — NR-310.
+ * Metricas da plataforma contra o Postgres — NR-410.
  *
  * O que so o banco prova: quem le entre lojas, o que fica registrado, em que
  * dia cada fato cai e o que foi feito em sessao de Super Admin. A mesma conta a
@@ -39,7 +39,7 @@ let sequence = 0
 const uniqueCnpj = () =>
   `${String(Date.now()).slice(-9)}${String((sequence += 1)).padStart(5, '0')}`
 
-describe.skipIf(!DATABASE_URL)('metricas da plataforma — NR-310', () => {
+describe.skipIf(!DATABASE_URL)('metricas da plataforma — NR-410', () => {
   let admin: Sql
   let sql: Sql
   let app: ConexaoDeAplicacao

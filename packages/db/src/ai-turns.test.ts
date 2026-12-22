@@ -8,7 +8,7 @@ import { cnpjDeTeste, conectarComoAplicacao, type ConexaoDeAplicacao } from './t
 import { withPlatformScope, withTenant } from './tenant.js'
 
 /**
- * Turnos do Buddy no banco — NR-308, FR-017 a FR-019.
+ * Turnos do Buddy no banco — NR-408, FR-017 a FR-019.
  *
  * Pulada sem `DATABASE_URL`. As consultas usam o papel COMUM: superusuario
  * ignora RLS, e o teste de isolamento nao provaria nada.
@@ -31,7 +31,7 @@ type Linha = {
   outcome: string
 }
 
-describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
+describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-408', () => {
   let admin: Sql
   let sql: Sql
   let aplicacao: ConexaoDeAplicacao
@@ -176,7 +176,7 @@ describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
     await expect(turnos.record(turno({ outcome: 'outro' as never }))).rejects.toThrow(/outcome/)
   })
 
-  describe('consumo do mes — NR-309', () => {
+  describe('consumo do mes — NR-409', () => {
     const emSaoPaulo = () => createAiTurnRepository(sql, 'America/Sao_Paulo')
     const gastar = (costUsdMicros: number | null, quando: string, companyId = empresaA) =>
       emSaoPaulo().record(turno({ companyId, costUsdMicros, occurredAt: new Date(quando) }))

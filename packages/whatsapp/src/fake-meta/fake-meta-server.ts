@@ -14,7 +14,7 @@ import {
 } from './webhook-payload.js'
 
 /**
- * Fake WhatsApp — NR-318, spec 015 FR-001.
+ * Fake WhatsApp — NR-418, spec 015 FR-001.
  *
  * Um servidor HTTP no lugar da Meta, nos dois sentidos: recebe o que o NOSSO
  * adapter envia e entrega ao NOSSO webhook a mensagem assinada. Nada do nosso
