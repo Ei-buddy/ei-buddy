@@ -1,0 +1,63 @@
+.bloco {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 100%;
+  margin-top: 8px;
+}
+
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.botoes [aria-disabled='true'] {
+  cursor: default;
+}
+
+.resultado {
+  max-width: 48ch;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.codigo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+
+.valor {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  user-select: all;
+}
+
+.copiar {
+  min-height: 44px;
+  padding: 0 8px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.apoio {
+  max-width: 48ch;
+  font-size: 14px;
+}
+
+.link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* As duas regioes de aviso ficam sempre na pagina, para o leitor de tela as
+   ouvir mudar. Vazias, nao ocupam espaco. */
+.resultado:empty,
+.apoio:empty {
+  margin-top: -12px;
+}

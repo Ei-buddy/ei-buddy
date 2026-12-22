@@ -69,6 +69,10 @@ recebe o código do erro. É o único ponto de captura do navegador. O que ningu
 já é capturado (`src/instrumentation-client.ts`), e o que quebra no servidor do Next
 também (`src/instrumentation.ts`).
 
+As telas de erro (`error.tsx`, `app/error.tsx` e `global-error.tsx`) mostram esse código e
+"Avisar o suporte" (`src/lib/screen-report.ts`), que abre um chamado comum só com o código,
+a rota modelo e a versão. O fluxo está em `e2e/17-tela-de-erro.spec.ts`.
+
 Tela nova entra em `SCREENS`, em `src/lib/route-model.ts`; um teste cobra. O caminho até
 o Sentry e o que sai estão em
 [`packages/observability`](../../packages/observability/README.md).

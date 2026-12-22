@@ -86,6 +86,10 @@ export function routeModelOf(pathname: string): string | undefined {
   return candidates.find((screen) => !screen.includes(':')) ?? candidates[0]
 }
 
+/** O painel, onde so se chega com a conta aberta. */
+export const isPanelPath = (pathname: string | null): boolean =>
+  pathname === '/app' || pathname?.startsWith('/app/') === true
+
 /**
  * O caminho do ARQUIVO da rota, como o Next o informa no servidor:
  * `/app/clientes/[id]/page` ou `/(auth)/login` viram a mesma rota modelo.
