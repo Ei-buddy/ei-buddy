@@ -355,6 +355,23 @@ describe('agrupar por vencimento — RF-061, RF-062', () => {
     expect(r.totalCents).toBe(240_000)
   })
 
+  it('com porGrupo corta os titulos, e nunca a contagem nem o total — NR-298', async () => {
+    const d = await comContas(['2026-08-20', '2026-08-25', '2026-08-28', '2026-09-25'])
+    d.pag.simularQuitacao(d.pag.todas('empresa-1')[3]!.id)
+    const vencidas = (r: Awaited<ReturnType<typeof listPayables>>) =>
+      r.grupos.find((g) => g.faixa === 'overdue')!
+
+    const uma = await listPayables(d.pag, contexto(), { porGrupo: 1 })
+    expect(vencidas(uma)).toMatchObject({ count: 3, totalCents: 144_000 })
+    /* A primeira e a que venceu antes: e a que o painel mostra. */
+    expect(vencidas(uma).payables.map((p) => p.dueDate)).toEqual(['2026-08-20'])
+    expect(uma.quitadas).toEqual([])
+
+    const nenhuma = await listPayables(d.pag, contexto(), { porGrupo: 0 })
+    expect(nenhuma).toMatchObject({ temVencidas: true, totalCents: 144_000 })
+    expect(vencidas(nenhuma)).toMatchObject({ count: 3, payables: [] })
+  })
+
   it('sem contas abertas devolve total zero e cinco grupos vazios — NR-115', async () => {
     const r = await listPayables(deps().pag, contexto())
 

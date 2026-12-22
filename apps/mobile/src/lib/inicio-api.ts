@@ -55,7 +55,7 @@ export type ContaAPagar = {
 type Contas = {
   totalCents: number
   temVencidas: boolean
-  grupos: { faixa: string; payables: ContaAPagar[]; totalCents: number }[]
+  grupos: { faixa: string; payables: ContaAPagar[]; count: number; totalCents: number }[]
 }
 
 /** Uma linha de `GET /estoque/reposicao` — a mesma regra do assistente. */
@@ -93,7 +93,7 @@ export async function carregarResumoDoDia(agora: Date = new Date()): Promise<Res
   const [faturamento, catalogo, contas] = await Promise.all([
     chamarApi<Faturamento>(`/relatorios/faturamento?from=${hoje}&to=${hoje}`),
     chamarApi<ResumoCatalogo>('/produtos/resumo'),
-    chamarApi<Contas>('/contas-a-pagar'),
+    chamarApi<Contas>('/contas-a-pagar?porGrupo=0'),
   ])
 
   /*
@@ -103,7 +103,7 @@ export async function carregarResumoDoDia(agora: Date = new Date()): Promise<Res
   const doDia = faturamento.ok ? faturamento.dados.months[0] : undefined
 
   const vencidas = contas.ok
-    ? (contas.dados.grupos.find((g) => g.faixa === 'overdue')?.payables.length ?? 0)
+    ? (contas.dados.grupos.find((g) => g.faixa === 'overdue')?.count ?? 0)
     : null
 
   return {
@@ -135,7 +135,8 @@ export async function carregarContasAPagar(): Promise<{
   readonly totalCents: number
   readonly vencidas: number
 }> {
-  const r = await chamarApi<Contas>('/contas-a-pagar')
+  /* A tela mostra as quatro primeiras: quatro de cada faixa bastam (NR-298). */
+  const r = await chamarApi<Contas>('/contas-a-pagar?porGrupo=4')
   if (!r.ok) return { contas: null, totalCents: 0, vencidas: 0 }
 
   /* Na ordem dos grupos, que ja vem do servidor por urgencia: vencidas
@@ -145,7 +146,7 @@ export async function carregarContasAPagar(): Promise<{
   return {
     contas,
     totalCents: r.dados.totalCents,
-    vencidas: r.dados.grupos.find((g) => g.faixa === 'overdue')?.payables.length ?? 0,
+    vencidas: r.dados.grupos.find((g) => g.faixa === 'overdue')?.count ?? 0,
   }
 }
 
@@ -153,7 +154,7 @@ export async function carregarParaRepor(): Promise<readonly ProdutoParaRepor[] |
   /* Achado do QA: o minimo sozinho deixava de fora quem nao tinha minimo e o
      estoque negativo. A regra e a media de venda de seis meses. */
   const r = await chamarApi<{ items: ProdutoParaRepor[] }>('/estoque/reposicao')
-  return r.ok ? r.dados.items.slice(0, 10) : null
+  return r.ok ? r.dados.items : null
 }
 
 export async function carregarVendasRecentes(): Promise<readonly VendaRecente[] | null> {
@@ -221,7 +222,7 @@ export async function carregarSemana(
 
 /** Total em aberto a receber — o indicador "A receber" do web. */
 export async function carregarAReceber(): Promise<number | null> {
-  const r = await chamarApi<{ totalCents: number }>('/contas-a-receber')
+  const r = await chamarApi<{ totalCents: number }>('/contas-a-receber?porGrupo=0')
   return r.ok ? r.dados.totalCents : null
 }
 

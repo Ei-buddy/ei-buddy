@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { idSchema } from '../common/primitives.js'
+import { porGrupoSchema } from '../payable/payable.js'
 
 /**
  * Conta a receber — glossario `Receivable`. RF-064, RF-065, RF-066.
@@ -89,6 +90,7 @@ export type ReceivableOutput = z.infer<typeof receivableOutputSchema>
 export const receivablesFilterSchema = z
   .object({
     cliente: idSchema.optional(),
+    porGrupo: porGrupoSchema,
   })
   .strict()
 

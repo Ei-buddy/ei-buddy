@@ -295,7 +295,9 @@ export default function Inicio() {
           resumo={estado.contas === null ? '—' : formatMoney(emReais(estado.totalAPagarCents))}
           etiqueta={
             estado.vencidas > 0 ? (
-              <Etiqueta tom="atencao">{estado.vencidas} vencida</Etiqueta>
+              <Etiqueta tom="atencao">
+                {estado.vencidas} {estado.vencidas === 1 ? 'vencida' : 'vencidas'}
+              </Etiqueta>
             ) : undefined
           }
         >
@@ -341,6 +343,7 @@ export default function Inicio() {
             vazio="Estoque em ordem: cobre a média de venda do mês."
             erro="Não deu para carregar o estoque."
             chave={(p) => p.productId}
+            limite={10}
           >
             {(p) => (
               <View style={estilos.linha}>

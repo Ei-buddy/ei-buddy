@@ -11,6 +11,8 @@ export type ListReceivablesDeps = { readonly receivables: ReceivableQueries }
 export type GrupoDeRecebimento = {
   readonly faixa: FaixaDeVencimento
   readonly receivables: readonly ReceivableOutput[]
+  /** Quantos titulos o grupo tem, mesmo quando so os primeiros vem em `receivables`. */
+  readonly count: number
   /** Soma do que AINDA falta receber, nao do valor original. */
   readonly totalCents: number
 }
@@ -53,17 +55,23 @@ const ORDEM: readonly FaixaDeVencimento[] = ['overdue', 'today', 'week', 'month'
 export async function listReceivables(
   deps: ListReceivablesDeps,
   ctx: ExecutionContext,
-  /** So os do cliente — a ficha do cliente mostra as pendencias dele (RF-072). */
-  filtro: { readonly customerId?: string } = {},
+  filtro: {
+    /** So os do cliente — a ficha do cliente mostra as pendencias dele (RF-072). */
+    readonly customerId?: string
+    /** So os primeiros de cada grupo, e nenhum quitado — como em `listPayables`. */
+    readonly porGrupo?: number
+  } = {},
 ): Promise<ReceivablesAgrupadas> {
   const doCliente = filtro.customerId === undefined ? {} : { customerId: filtro.customerId }
   const [lidos, quitadas] = await Promise.all([
     deps.receivables.list(ctx.companyId, { status: ['open', 'partially_settled'], ...doCliente }),
-    deps.receivables.list(ctx.companyId, {
-      status: ['settled'],
-      ...doCliente,
-      maisRecentes: QUITADAS_NA_LISTA,
-    }),
+    filtro.porGrupo === undefined
+      ? deps.receivables.list(ctx.companyId, {
+          status: ['settled'],
+          ...doCliente,
+          maisRecentes: QUITADAS_NA_LISTA,
+        })
+      : [],
   ])
 
   /* Na visao do CLIENTE, parcela de cartao nao e divida dele: quem paga e a
@@ -85,13 +93,18 @@ export async function listReceivables(
       .get(faixa)!
       /* Dentro do grupo, o que vence antes vem antes. */
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-    return { faixa, receivables, totalCents: somarEmAberto(receivables) }
+    return {
+      faixa,
+      receivables: receivables.slice(0, filtro.porGrupo),
+      count: receivables.length,
+      totalCents: somarEmAberto(receivables),
+    }
   })
 
   return {
     grupos,
     totalCents: grupos.reduce((soma, g) => soma + g.totalCents, 0),
-    temVencidas: grupos.find((g) => g.faixa === 'overdue')!.receivables.length > 0,
+    temVencidas: grupos.find((g) => g.faixa === 'overdue')!.count > 0,
     quitadas:
       filtro.customerId === undefined
         ? quitadas

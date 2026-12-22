@@ -143,6 +143,30 @@ describe('contas a receber — RF-064, RF-066', () => {
   })
 })
 
+describe('a forma curta da lista — ?porGrupo, NR-298', () => {
+  it('traz so a contagem e o total, nas duas listas', async () => {
+    const c = await buildApp()
+    app = c.app
+    c.receivables.adicionar('empresa-1', { dueDate: '2020-01-01', amountCents: 30_000 })
+
+    const r = await app.inject({ method: 'GET', url: '/contas-a-receber?porGrupo=0' })
+    expect(r.json()).toMatchObject({ temVencidas: true, totalCents: 30_000, quitadas: [] })
+    expect(r.json().grupos[0]).toMatchObject({ faixa: 'overdue', count: 1, receivables: [] })
+
+    const pagar = await app.inject({ method: 'GET', url: '/contas-a-pagar?porGrupo=0' })
+    expect(pagar.statusCode).toBe(200)
+  })
+
+  it('recusa um numero que nao cabe', async () => {
+    const c = await buildApp()
+    app = c.app
+
+    for (const url of ['/contas-a-pagar?porGrupo=-1', '/contas-a-receber?porGrupo=5000']) {
+      expect((await app.inject({ method: 'GET', url })).statusCode, url).toBe(400)
+    }
+  })
+})
+
 describe('lancar recebivel avulso — POST /contas-a-receber, RF-065', () => {
   it('cria com 201 e devolve o recebivel', async () => {
     const c = await buildApp()
