@@ -480,6 +480,18 @@ export const providerInvoiceSchema = subscriptionInvoiceSchema
 export type ProviderInvoice = SubscriptionInvoice
 
 /**
+ * A situacao de UMA fatura, com o vencimento dela — NR-261.
+ *
+ * O vencimento vem junto porque quem confirma o pagamento precisa mover o
+ * proximo vencimento da loja, e so a propria fatura sabe de que mes ela e.
+ * Nulo quando a fatura nao existe (ou nao e desta assinatura).
+ */
+export const providerInvoiceStatusSchema = z
+  .object({ status: subscriptionInvoiceStatusSchema, dueDate: dateSchema.nullable() })
+  .strict()
+export type ProviderInvoiceStatus = z.infer<typeof providerInvoiceStatusSchema>
+
+/**
  * O que o provedor avisa sobre a mensalidade.
  *
  * So os tipos que movem o estado da assinatura. `paid` ativa (RF-112 — e

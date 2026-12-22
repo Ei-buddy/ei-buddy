@@ -55,6 +55,7 @@ function montar(
   leitura: SubscriptionWebhookResult,
   inicial: Subscription | undefined = assinatura(),
   inboxOpcoes: { marcar?: boolean } = {},
+  referenceOf: (id: string) => Promise<string | null> = async () => null,
 ) {
   const subscriptions = new InMemorySubscriptionRepository()
   if (inicial) subscriptions.semear(inicial)
@@ -65,6 +66,7 @@ function montar(
       subscriptions,
       politica: { diasDeTeste: 14, diasDeAvisoDoFimDoTeste: 3, diasDeTolerancia: 5 },
       readWebhook: () => leitura,
+      referenceOf,
       inbox,
     },
   }
@@ -198,6 +200,54 @@ describe('avisos sem assinatura nossa', () => {
     expect(processados.size).toBe(0)
   })
 
+  /*
+   * A documentacao do Asaas nao promete que a cobranca herda a referencia da
+   * assinatura. Sem perguntar a recorrencia, a loja pagaria e continuaria
+   * bloqueada — NR-261.
+   */
+  it('cobranca sem referencia: a recorrencia diz de quem e, e a loja e ativada', async () => {
+    const perguntas: string[] = []
+    const { deps, subscriptions, processados } = montar(
+      aceito({ externalReference: null }),
+      assinatura({ status: 'restricted' }),
+      {},
+      async (id) => {
+        perguntas.push(id)
+        return EMPRESA
+      },
+    )
+    app = await buildApp(deps)
+
+    expect((await postar(app)).statusCode).toBe(200)
+    expect(perguntas).toEqual(['sub_1'])
+    expect((await subscriptions.findByCompany(EMPRESA))?.status).toBe('active')
+    expect(processados.has('asaas:evt_1')).toBe(true)
+  })
+
+  it('provedor fora do ar ao perguntar: 5xx, para o aviso voltar', async () => {
+    const { deps, processados } = montar(
+      aceito({ externalReference: null }),
+      assinatura(),
+      {},
+      async () => {
+        throw new Error('Asaas fora do ar')
+      },
+    )
+    app = await buildApp(deps)
+
+    /* 200 aqui seria um pagamento que nunca liberou a loja. */
+    expect((await postar(app)).statusCode).toBeGreaterThanOrEqual(500)
+    expect(processados.size).toBe(0)
+  })
+
+  it('referencia que nao e uma loja nossa: 200, sem parar a fila', async () => {
+    const { deps, processados } = montar(aceito({ externalReference: 'contrato-feito-a-mao' }))
+    app = await buildApp(deps)
+
+    expect((await postar(app)).statusCode).toBe(200)
+    expect(processados.size).toBe(0)
+  })
+
   it('empresa sem assinatura, 200 e nada muda', async () => {
     const { deps } = montar(aceito(), undefined)
     app = await buildApp(deps)
@@ -221,6 +271,7 @@ describe('o corpo chega BRUTO, e nao parseado', () => {
           corpos.push(rawBody)
           return aceito()
         },
+        referenceOf: async () => null,
         inbox,
       },
     })
