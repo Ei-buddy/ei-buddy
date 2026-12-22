@@ -73,7 +73,9 @@ import type {
 import type { AuthRouteDeps } from './routes/auth.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
-import { ExportacaoEmArquivo } from './exportacao-em-arquivo.js'
+import { criarPacoteDeExportacao } from './pacote-de-exportacao.js'
+import { createArquivosEmDisco } from './arquivos-em-disco.js'
+import type { ArquivosDeps } from './routes/arquivos.js'
 import { IdentidadeBetterAuth } from './identidade-better-auth.js'
 import { IdentidadeEmArquivo } from './identidade-em-arquivo.js'
 import { createReminderScheduler } from './reminder-scheduler.js'
@@ -107,6 +109,7 @@ import {
   createAuditTrail,
   createDataSubjectRepository,
   createExportSource,
+  createFileRepository,
   createLoginThrottle,
   createPlatformAdminAccess,
   createSupportAlertDirectory,
@@ -217,6 +220,7 @@ import { createServiceInvoiceQueue } from './service-invoice-queue.js'
 import { criarFilasDaPlataforma } from './filas-da-plataforma.js'
 import { criarSinaisDasFilas, type SinaisDasFilas } from './sinais.js'
 import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
+import { criarConsultaDoModelo, criarConsultaDoNumero } from './conferir-buddy.js'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv } from '@na-regua/env'
@@ -452,6 +456,7 @@ export function buildAuthDeps(): AuthRouteDeps {
     platformAdmin: createPlatformAdminAccess(sql),
     /* Chamados vistos pela plataforma — NR-215. */
     supportInbox: createSupportInboxRepository(sql),
+    storage: buildArquivosEmDisco(),
     /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
     platformAudit: createPlatformAuditQueries(sql),
     /* O que falhou nas filas do worker — RNF-062, NR-275. */
@@ -1025,6 +1030,24 @@ function montarCobrancaDaAssinatura() {
   return { politica: inicio.politica, provider: provedorFalsoDaAssinatura }
 }
 
+/** A mesma exigencia de `buildWhatsAppWebhookDeps`: com um a menos, nada funciona. */
+function consultaDoWhatsapp(): ConferenciaDeps['whatsapp'] {
+  if (env.WHATSAPP_PROVIDER !== 'meta') {
+    return { falta: 'ligar o numero da Meta (docs/arquitetura/integracoes/meta-cloud-api.md)' }
+  }
+  const { WHATSAPP_API_TOKEN: apiToken, WHATSAPP_PHONE_NUMBER_ID: phoneNumberId } = env
+  const faltam = [
+    apiToken === undefined && 'WHATSAPP_API_TOKEN',
+    phoneNumberId === undefined && 'WHATSAPP_PHONE_NUMBER_ID',
+    env.WHATSAPP_WEBHOOK_SECRET === undefined && 'WHATSAPP_WEBHOOK_SECRET',
+    env.WHATSAPP_VERIFY_TOKEN === undefined && 'WHATSAPP_VERIFY_TOKEN',
+  ].filter((v) => v !== false)
+  if (apiToken === undefined || phoneNumberId === undefined || faltam.length > 0) {
+    return { falta: faltam.join(', ') }
+  }
+  return criarConsultaDoNumero({ apiToken, phoneNumberId })
+}
+
 /**
  * O que o deploy confere depois de subir — NR-263: e-mail e mensalidade.
  *
@@ -1034,7 +1057,15 @@ function montarCobrancaDaAssinatura() {
  */
 export function buildConferenciaDeps(): ConferenciaDeps {
   const inicio = montarInicioDoTeste()
-  const base = { producao: env.NODE_ENV === 'production', email: montarEnvioDeEmail() }
+  const base = {
+    producao: env.NODE_ENV === 'production',
+    email: montarEnvioDeEmail(),
+    assistente:
+      env.OPENAI_API_KEY === undefined
+        ? null
+        : criarConsultaDoModelo({ apiKey: env.OPENAI_API_KEY, modelo: env.AGENT_MODEL }),
+    whatsapp: consultaDoWhatsapp(),
+  }
   if (env.ASAAS_API_KEY === undefined || inicio === undefined) {
     return {
       ...base,
@@ -1095,6 +1126,18 @@ export function buildSituacaoDaAssinatura(): SituacaoDaAssinatura {
   return async (companyId) => (await subscriptions.findByCompany(companyId))?.status ?? null
 }
 
+/** A pasta dos arquivos das lojas — NR-285, DEC-030. */
+const buildArquivosEmDisco = () => createArquivosEmDisco(env.ARQUIVOS_DIR)
+
+/** Foto do produto e anexo do chamado — NR-285. */
+export function buildArquivosDeps(): ArquivosDeps {
+  return {
+    files: createFileRepository(getClient(env.DATABASE_URL)),
+    storage: buildArquivosEmDisco(),
+    newId: randomUUID,
+  }
+}
+
 export function buildSuporteDeps(): SuporteDeps {
   const sql = getClient(env.DATABASE_URL)
   const users = createUserDirectory(sql)
@@ -1131,28 +1174,18 @@ export function buildBaixasDeps(): BaixasDeps {
 /**
  * Direitos do titular — NR-086, RF-125, RF-127.
  *
- * `criarDestino` e fabrica e nao instancia: cada exportacao escreve num pacote
- * proprio, nomeado pela empresa e pelo instante. Um destino compartilhado entre
- * requisicoes faria duas exportacoes simultaneas escreverem no mesmo lugar — e
- * o resultado nao seria erro, seria um pacote com dados de duas lojas dentro.
- *
- * O destino e o DISCO por enquanto. Producao pede armazenamento de objetos, e
- * isso depende da DEC-009; a porta existe para essa troca ser uma linha aqui.
+ * `criarPacote` e fabrica e nao instancia: um pacote compartilhado entre
+ * requisicoes juntaria os dados de duas lojas no mesmo arquivo.
  */
 export function buildPrivacidadeDeps(): PrivacidadeDeps {
   const sql = getClient(env.DATABASE_URL)
   return {
     source: createExportSource(sql),
     subjects: createDataSubjectRepository(sql),
-    criarDestino: (companyId, carimbo) => new ExportacaoEmArquivo(companyId, carimbo),
-    /*
-     * A exportacao E auditada, e a trilha ainda nao persiste — `packages/db`
-     * nao expoe repositorio de auditoria. Aqui isso pesa mais que nas outras
-     * deps: "quem baixou a base inteira, quando" e a pergunta que se faz depois
-     * de um vazamento, e hoje a resposta morre com o processo.
-     *
-     * E a lacuna mais grave que sobrou no sistema, e ela tem tarefa propria.
-     */
+    criarPacote: criarPacoteDeExportacao,
+    storage: buildArquivosEmDisco(),
+    /* A exportacao E auditada: "quem baixou a base inteira, e quando" e a
+       pergunta que se faz depois de um vazamento. */
     audit: createAuditTrail(sql),
   }
 }

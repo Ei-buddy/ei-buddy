@@ -22,7 +22,7 @@ import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
 /**
- * O que TODOS os planos incluem — o mesmo do site
+ * O que a assinatura inclui — o mesmo do site
  * (`apps/web/src/content/site.ts`, `planos.features`). Os planos so mudam na
  * nota fiscal; o resto e igual.
  */
@@ -38,14 +38,14 @@ const INCLUI = [
 /**
  * Assinatura — NR-216, NR-063, NR-075.
  *
- * A SITUACAO, os PLANOS e a FATURA em aberto vem do servidor
+ * A SITUACAO, o plano da loja e a FATURA em aberto vem do servidor
  * (`GET /assinatura`, `/assinatura/planos`, `/assinatura/fatura`); a tela nao
- * guarda preco nenhum. O plano da loja aparece marcado.
+ * guarda preco nenhum.
  *
- * Escolher o plano e pagar ficam no site: cobrar assinatura dentro do app na
- * App Store exige o sistema de pagamento da Apple, decisao de produto ainda
- * nao tomada. Por isso aqui nao ha botao de assinar nem Pix — so o que a
- * pessoa precisa saber (quanto, quando vence, em que situacao esta).
+ * O app nao vende: sem lista de planos, sem Pix e sem apontar para outro lugar
+ * de compra. Vender dentro do app exigiria o pagamento da Apple e do Google, e
+ * mandar comprar fora reprova na analise das duas lojas (NR-283). Fica so o que
+ * a pessoa precisa saber: em que situacao esta, quanto e quando vence.
  */
 export default function Assinatura() {
   const [situacao, setSituacao] = useState<SituacaoDaAssinatura | null>(null)
@@ -88,16 +88,10 @@ export default function Assinatura() {
 
   const resumo = situacao === null ? null : resumoDaAssinatura(situacao)
   const plano = pagina === null ? null : planoDaLoja(pagina)
-  const menorPreco =
-    pagina === null || pagina.plans.length === 0
-      ? null
-      : Math.min(...pagina.plans.map((p) => p.monthlyPriceCents))
   const subtitulo =
-    plano !== null
-      ? `${plano.name} · ${reaisDeCentavos(plano.monthlyPriceCents)}/mês`
-      : menorPreco !== null
-        ? `a partir de ${reaisDeCentavos(menorPreco)}/mês`
-        : 'planos e mensalidade'
+    plano === null
+      ? 'situação da sua conta'
+      : `${plano.name} · ${reaisDeCentavos(plano.monthlyPriceCents)}/mês`
   const resumoFatura = fatura === null ? null : resumoDaFatura(fatura)
 
   return (
@@ -119,11 +113,11 @@ export default function Assinatura() {
         <View style={estilos.situacao}>
           <Text style={estilos.situacaoRotulo}>Plano atual</Text>
           <Text style={estilos.situacaoValor}>
-            {plano === null ? 'A escolher' : reaisDeCentavos(plano.monthlyPriceCents)}
+            {plano === null ? 'Nenhum' : reaisDeCentavos(plano.monthlyPriceCents)}
           </Text>
           <Text style={estilos.situacaoApoio}>
             {plano === null
-              ? 'escolha o plano no site, em Assinatura'
+              ? 'a loja ainda não tem um plano'
               : `${plano.name} · ${plano.description}`}
           </Text>
           {pagina?.signupCoupon ? (
@@ -150,48 +144,15 @@ export default function Assinatura() {
             descricao={
               erroDaFatura ??
               (plano === null
-                ? 'A primeira fatura aparece aqui quando o plano for escolhido.'
+                ? 'A primeira fatura aparece aqui quando a loja tiver um plano.'
                 : 'Tudo pago por enquanto.')
             }
           />
         )}
 
-        {pagina !== null && pagina.plans.length > 0 && (
-          <View style={estilos.planos} accessibilityLabel="Planos">
-            <Text style={estilos.secao}>Planos</Text>
-            {pagina.plans.map((p) => {
-              const atual = plano?.code === p.code
-              return (
-                <View
-                  key={p.code}
-                  style={[estilos.plano, atual && estilos.planoAtual]}
-                  accessibilityLabel={`${p.name}, ${reaisDeCentavos(p.monthlyPriceCents)} por mês${atual ? ', seu plano' : ''}`}
-                >
-                  <View style={estilos.planoTopo}>
-                    <Text style={estilos.planoNome}>{p.name}</Text>
-                    {atual && <Text style={estilos.planoMarca}>Seu plano</Text>}
-                  </View>
-                  <Text style={estilos.planoPreco}>
-                    {reaisDeCentavos(p.monthlyPriceCents)}
-                    <Text style={estilos.planoPeriodo}>/mês</Text>
-                  </Text>
-                  <Text style={estilos.situacaoApoio}>{p.description}</Text>
-                </View>
-              )
-            })}
-          </View>
-        )}
+        <Text style={estilos.semVenda}>Não é possível contratar nem trocar de plano pelo app.</Text>
 
-        <View style={estilos.aviso}>
-          <Text style={estilos.avisoTitulo}>Plano e pagamento pelo site</Text>
-          <Text style={estilos.avisoTexto}>
-            A escolha do plano e o pagamento da mensalidade são feitos no site. Cobrar assinatura
-            dentro do app na App Store exige o sistema de pagamento da Apple — é uma decisão de
-            produto que ainda não foi tomada.
-          </Text>
-        </View>
-
-        <Sanfona titulo="O que todos os planos incluem" resumo="todos os módulos">
+        <Sanfona titulo="O que a assinatura inclui" resumo="todos os módulos">
           {INCLUI.map((item) => (
             <View key={item} style={estilos.beneficio}>
               <Text style={estilos.beneficioMarca}>✓</Text>
@@ -239,31 +200,7 @@ const estilos = criarEstilos(() => ({
   situacaoValor: { fontSize: 30, fontWeight: peso.pesado, color: cores.texto },
   situacaoApoio: { fontSize: fonte.micro, color: cores.textoFraco },
 
-  secao: { fontSize: fonte.pequeno, fontWeight: peso.forte, color: cores.texto },
-  planos: { gap: espaco.sm },
-  plano: {
-    ...vidro.peca,
-    padding: espaco.lg,
-    borderRadius: raio.md,
-    gap: espaco.xs,
-  },
-  planoAtual: { borderWidth: 1, borderColor: cores.acento },
-  planoTopo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  planoNome: { fontSize: fonte.pequeno, fontWeight: peso.forte, color: cores.texto },
-  planoMarca: { fontSize: fonte.micro, fontWeight: peso.forte, color: cores.acento },
-  planoPreco: { fontSize: fonte.titulo, fontWeight: peso.pesado, color: cores.texto },
-  planoPeriodo: { fontSize: fonte.micro, fontWeight: peso.normal, color: cores.textoFraco },
-
-  aviso: {
-    padding: espaco.lg,
-    borderWidth: 1,
-    borderColor: cores.atencao,
-    borderRadius: raio.md,
-    backgroundColor: cores.atencaoFundo,
-    gap: espaco.xs,
-  },
-  avisoTitulo: { fontSize: fonte.pequeno, fontWeight: peso.forte, color: cores.atencao },
-  avisoTexto: { fontSize: fonte.micro, lineHeight: 19, color: cores.textoFraco },
+  semVenda: { fontSize: fonte.micro, lineHeight: 19, color: cores.textoFraco },
 
   beneficio: { flexDirection: 'row', gap: espaco.sm, alignItems: 'flex-start' },
   beneficioMarca: { fontSize: fonte.pequeno, color: cores.acento, fontWeight: peso.pesado },

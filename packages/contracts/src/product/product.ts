@@ -72,6 +72,8 @@ export const createProductInputSchema = z
      * lado de contas a pagar, e e um dado diferente.
      */
     supplier: z.string().trim().max(120).optional(),
+    /** Foto ja enviada por `POST /arquivos`, com a finalidade `product` — NR-285. */
+    photoId: idSchema.optional(),
   })
   .strict()
   .refine((p) => p.salePriceCents >= p.costPriceCents, {
@@ -113,6 +115,8 @@ export const updateProductInputSchema = z
     taxSituationCode: csosnSchema,
     /** `null` tira o NBS: o item deixa de ser servico na NFS-e — DEC-031. */
     nbsCode: nbsCodeSchema.nullable(),
+    /** `null` tira a foto. */
+    photoId: idSchema.nullable(),
   })
   .partial()
   .strict()
@@ -145,6 +149,8 @@ export const productOutputSchema = z.object({
   minStock: z.number().int(),
   category: z.string().nullable(),
   supplier: z.string().nullable(),
+  /** O arquivo da foto, em `GET /arquivos/:id` — NR-285. */
+  photoId: z.string().nullable(),
   /**
    * Inativo sai do PDV e do catalogo do balcao, mas continua no historico —
    * NR-151. E o "excluir" que nao apaga venda passada.

@@ -47,7 +47,7 @@ export type MetaOptions = {
   readonly versao?: string
 }
 
-const VERSAO_PADRAO = 'v21.0'
+export const VERSAO_DA_META = 'v25.0'
 const TIMEOUT_PADRAO_MS = 15_000
 
 /**
@@ -114,7 +114,7 @@ export function criarRemetenteMeta(opcoes: MetaOptions) {
    * dize-lo aqui e melhor que anunciar uma garantia maior do que a que existe.
    */
   const enviadas = new Map<string, SendResult>()
-  const versao = opcoes.versao ?? VERSAO_PADRAO
+  const versao = opcoes.versao ?? VERSAO_DA_META
   const timeoutMs = opcoes.timeoutMs ?? TIMEOUT_PADRAO_MS
   const url = `https://graph.facebook.com/${versao}/${opcoes.phoneNumberId}/messages`
 

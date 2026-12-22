@@ -41,15 +41,17 @@ export type ExportSource = {
 /**
  * Para onde o pacote e escrito.
  *
- * Porta separada da leitura porque o destino muda com o ambiente — disco em
- * desenvolvimento, armazenamento de objetos em producao — e o caso de uso nao
- * deveria mudar por causa disso.
+ * Porta separada da leitura porque o formato do pacote e do canal, e nao da
+ * regra: hoje um `.zip` que a pessoa baixa na hora (NR-284). Como chegar ao
+ * arquivo e assunto de quem criou o destino, e nao do caso de uso.
  */
 export type ExportSink = {
   /** Grava uma pagina. Chamado varias vezes por colecao. */
   writeRows(collection: ExportCollection, rows: readonly Record<string, unknown>[]): Promise<void>
-  /** Fecha o pacote e devolve por onde baixa-lo. */
-  finish(manifest: unknown): Promise<{ readonly location: string }>
+  /** Grava uma foto ou anexo, com o nome que ele tem dentro do pacote. */
+  writeFile(name: string, bytes: Uint8Array): Promise<void>
+  /** Fecha o pacote. O manifesto e a ultima coisa a entrar nele. */
+  finish(manifest: unknown): Promise<void>
 }
 
 /** Os campos pessoais de um cliente, para a anonimizacao saber o que ha. */

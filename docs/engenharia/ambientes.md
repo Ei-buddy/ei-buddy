@@ -117,19 +117,21 @@ Detalhes em [`integracoes/meta-cloud-api.md`](../arquitetura/integracoes/meta-cl
 | `WHATSAPP_VERIFY_TOKEN`    |      |  🔒  | vazio  | String do handshake `GET` do webhook (cadastrada no painel)             |
 
 O **ID da conta WhatsApp Business** não é variável de ambiente: o adapter usa
-só o Phone Number ID.
+só o Phone Number ID. No deploy, os três segredos vêm de secrets do Environment e
+o Phone Number ID de uma variable; com os quatro, o provider vira `meta` (NR-286).
 
 ### Fiscal — [DEC-004](../decisoes/README.md#dec-004)
 
-| Variável                 | Obr. | Seg. | local         | Descrição                                                                                                                                                                                                                                                                                     |
-| ------------------------ | :--: | :--: | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FISCAL_PROVIDER`        |  ✅  |      | `fake`        | api e worker: `fake` \| `focusnfe`. A api decide por ela se consulta e cancela a NFS-e na Focus (NR-246); no deploy é `focusnfe` quando há o token da revenda                                                                                                                                 | provedor escolhido |
-| `FISCAL_API_TOKEN`       |      |  🔒  | vazio         | —                                                                                                                                                                                                                                                                                             |
-| `FISCAL_ENVIRONMENT`     |      |      | `homologacao` | `homologacao` \| `producao`                                                                                                                                                                                                                                                                   |
-| `FISCAL_AMBIENTE`        |      |      | `homologacao` | api e worker: em que ambiente da Focus consultar e emitir (NR-183). Cada nota guarda o seu, e só valem as do ambiente em uso (NR-264). `producao` só no Environment `production` — o deploy recusa fora dele                                                                                  |
-| `FOCUS_REVENDA_TOKEN`    |      |  🔒  | vazio         | token principal da revenda EiBuddy na Focus; a api cadastra a empresa de cada loja (NR-183). No deploy vem do secret do Environment                                                                                                                                                           |
-| `FOCUS_WEBHOOK_BASE_URL` |      |      | vazio         | api: endereço PÚBLICO (https) de onde a Focus avisa da NFS-e (NR-245). No deploy de produção é `https://api.eibuddy.com.br`; nos outros, a variable do Environment. Vazio = sem aviso, só a consulta do worker                                                                                |
-| `SECRETS_KEY`            |      |  🔒  | vazio         | cifra os segredos de cada loja no banco (certificado A1, token da Focus, chave do Asaas da loja); 32 bytes em base64 (`openssl rand -base64 32`). Sem ela a emissão fiscal fica desligada. No deploy vem do secret do Environment, e nunca substitui uma chave que o servidor já tem (NR-234) |
+| Variável                 | Obr. | Seg. | local           | Descrição                                                                                                                                                                                                                                                                                     |
+| ------------------------ | :--: | :--: | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FISCAL_PROVIDER`        |  ✅  |      | `fake`          | api e worker: `fake` \| `focusnfe`. A api decide por ela se consulta e cancela a NFS-e na Focus (NR-246); no deploy é `focusnfe` quando há o token da revenda                                                                                                                                 | provedor escolhido |
+| `FISCAL_API_TOKEN`       |      |  🔒  | vazio           | —                                                                                                                                                                                                                                                                                             |
+| `FISCAL_ENVIRONMENT`     |      |      | `homologacao`   | `homologacao` \| `producao`                                                                                                                                                                                                                                                                   |
+| `FISCAL_AMBIENTE`        |      |      | `homologacao`   | api e worker: em que ambiente da Focus consultar e emitir (NR-183). Cada nota guarda o seu, e só valem as do ambiente em uso (NR-264). `producao` só no Environment `production` — o deploy recusa fora dele                                                                                  |
+| `FOCUS_REVENDA_TOKEN`    |      |  🔒  | vazio           | token principal da revenda EiBuddy na Focus; a api cadastra a empresa de cada loja (NR-183). No deploy vem do secret do Environment                                                                                                                                                           |
+| `FOCUS_WEBHOOK_BASE_URL` |      |      | vazio           | api: endereço PÚBLICO (https) de onde a Focus avisa da NFS-e (NR-245). No deploy de produção é `https://api.eibuddy.com.br`; nos outros, a variable do Environment. Vazio = sem aviso, só a consulta do worker                                                                                |
+| `SECRETS_KEY`            |      |  🔒  | vazio           | cifra os segredos de cada loja no banco (certificado A1, token da Focus, chave do Asaas da loja); 32 bytes em base64 (`openssl rand -base64 32`). Sem ela a emissão fiscal fica desligada. No deploy vem do secret do Environment, e nunca substitui uma chave que o servidor já tem (NR-234) |
+| `ARQUIVOS_DIR`           |      |      | `.dev/arquivos` | api: pasta das fotos de produto e dos anexos de chamado (NR-285). Em produção o compose monta `/var/lib/na-regua/arquivos` do host                                                                                                                                                            |
 
 O **certificado digital A1** não é variável de ambiente: é dado por empresa,
 cifrado em repouso com chave separada do banco
@@ -146,13 +148,13 @@ do sistema — ver [`seguranca.md`](../arquitetura/seguranca.md#certificado-digi
 
 ### Agente / LLM — [ADR-0010](../decisoes/adr/0010-mastra-e-gpt-4o-mini.md)
 
-| Variável                     | Obr. | Seg. | local                                | Descrição                                                                                        |
-| ---------------------------- | :--: | :--: | ------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `OPENAI_API_KEY`             |      |  🔒  | vazio                                | opcional no parse; obrigatória só para o assistente montar                                       |
-| `AGENT_MODEL`                |      |      | `openai/gpt-6-luna`                  | formato Mastra `provedor/modelo`; trocar só com a avaliação `pnpm --filter @na-regua/agent eval` |
-| `AGENT_HARNESS`              |      |      | ausente                              | `1` libera o Studio (`/api/agents`) em produção (staging). Não toca o assistente da web/WhatsApp |
-| `AGENT_STUDIO_PRESETS`       |      |      | `packages/agent/studio/presets.json` | path do JSON de presets do Studio (NR-121). Ausente/vazio = esse default. IDs reais fora do git  |
-| `AGENT_MONTHLY_BUDGET_CENTS` |      |      | —                                    | teto por empresa ([RNF-073](../produto/requisitos-nao-funcionais.md))                            |
+| Variável                     | Obr. | Seg. | local                                | Descrição                                                                                                   |
+| ---------------------------- | :--: | :--: | ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`             |      |  🔒  | vazio                                | opcional no parse; obrigatória só para o assistente montar. No deploy vem do secret do Environment (NR-286) |
+| `AGENT_MODEL`                |      |      | `openai/gpt-6-luna`                  | formato Mastra `provedor/modelo`; trocar só com a avaliação `pnpm --filter @na-regua/agent eval`            |
+| `AGENT_HARNESS`              |      |      | ausente                              | `1` libera o Studio (`/api/agents`) em produção (staging). Não toca o assistente da web/WhatsApp            |
+| `AGENT_STUDIO_PRESETS`       |      |      | `packages/agent/studio/presets.json` | path do JSON de presets do Studio (NR-121). Ausente/vazio = esse default. IDs reais fora do git             |
+| `AGENT_MONTHLY_BUDGET_CENTS` |      |      | —                                    | teto por empresa ([RNF-073](../produto/requisitos-nao-funcionais.md))                                       |
 
 São dois porteiros (NR-254). `motivoDoAgenteIndisponivel` decide o
 assistente do lojista (web e WhatsApp) só pela `OPENAI_API_KEY`: sem ela,

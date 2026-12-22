@@ -90,6 +90,14 @@ export const apiEnvSchema = baseEnvSchema.extend({
   SECRETS_KEY: opcionalNaoVazia,
 
   /**
+   * A pasta das fotos de produto e dos anexos de chamado — NR-285, DEC-030.
+   *
+   * Em producao o compose aponta para uma pasta do host, fora do container.
+   * `.dev` e ignorada pelo git.
+   */
+  ARQUIVOS_DIR: opcionalNaoVazia.pipe(z.string().default('.dev/arquivos')),
+
+  /**
    * Assistente — ADR-0010, revisada em 2026-10-01.
    *
    * `OPENAI_API_KEY` ausente nao e erro de parse: a API sobe e o assistente

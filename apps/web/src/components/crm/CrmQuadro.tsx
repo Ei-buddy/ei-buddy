@@ -641,8 +641,7 @@ function FormCard({
                   equipe, so ela aparece. */}
               {equipe.length <= 1 ? (
                 <small className={styles.campoDica}>
-                  Aparece quem tem acesso à loja. Para incluir alguém, convide em{' '}
-                  <a href="/app/conexoes">Conexões</a>.
+                  Aparece quem tem acesso à loja. Hoje é só você.
                 </small>
               ) : null}
             </label>

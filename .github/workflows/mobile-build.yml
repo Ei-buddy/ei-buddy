@@ -1,29 +1,179 @@
 name: Build — mobile
 
-# ESQUELETO. Depende de conta EAS (Expo Application Services) e de DEC-001
-# (nome do produto, que vira o nome nas lojas de aplicativo).
+# Gera o aplicativo sem depender de conta em servico de build.
+#
+#   instalavel  APK para instalar direto no celular Android, assinado com a
+#               chave de teste do Expo. Qualquer pessoa do time pode usar.
+#   loja        o mesmo, mais o AAB da Google Play, assinado com a chave de
+#               envio do time (segredos ANDROID_KEYSTORE_*).
+#
+# Passo a passo das lojas: docs/engenharia/app-nas-lojas.md
+#
+# O app tambem e ABERTO num emulador Android e num simulador de iPhone: build
+# que compila e fecha ao abrir e o erro que so aparece no celular do cliente.
 
 on:
   workflow_dispatch:
     inputs:
-      perfil:
-        description: Perfil do EAS
+      tipo:
+        description: O que gerar
         required: true
+        default: instalavel
         type: choice
-        options: [development, preview, production]
+        options: [instalavel, loja]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # O endereco entra no pacote na hora do build: no aparelho nao existe
+  # variavel de ambiente. Nenhum dos dois e segredo.
+  EXPO_PUBLIC_API_URL: https://api.eibuddy.com.br
+  EXPO_PUBLIC_WEB_URL: https://eibuddy.com.br
+  EXPO_NO_TELEMETRY: 1
+  TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  build:
-    name: Build EAS
+  android:
+    name: Android para o celular
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/preparar-app
+        with:
+          plataforma: android
 
-      - name: Bloqueado por DEC-001 e conta EAS
+      - name: Compilar o instalavel
+        working-directory: apps/mobile/android
         run: |
-          echo "::warning::Build mobile nao configurado."
-          echo "Pendencias:"
-          echo "  - conta EAS e EXPO_TOKEN nos secrets"
-          echo "  - DEC-001: nome do produto define o nome nas lojas"
-          echo "  - eas.json com os perfis de build"
-          exit 1
+          mkdir -p "$RUNNER_TEMP/saida"
+          ./gradlew assembleRelease --no-daemon --profile \
+            -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          cp app/build/outputs/apk/release/app-release.apk \
+            "$RUNNER_TEMP/saida/eibuddy-$GITHUB_RUN_NUMBER.apk"
+          ls -lh "$RUNNER_TEMP/saida"
+
+      - name: Compilar para a loja
+        if: inputs.tipo == 'loja'
+        working-directory: apps/mobile/android
+        env:
+          CHAVE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SENHA_DO_COFRE: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NOME_DA_CHAVE: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SENHA_DA_CHAVE: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for nome in CHAVE_BASE64 SENHA_DO_COFRE NOME_DA_CHAVE SENHA_DA_CHAVE; do
+            if [ -z "${!nome}" ]; then
+              echo "::error::Falta a chave de envio da Google Play nos segredos do repositorio. Ver docs/engenharia/app-nas-lojas.md"
+              exit 1
+            fi
+          done
+          umask 077
+          cofre="$RUNNER_TEMP/envio.jks"
+          trap 'rm -f "$cofre" "$HOME/.gradle/gradle.properties"' EXIT
+          printf '%s' "$CHAVE_BASE64" | base64 --decode > "$cofre"
+          # Em arquivo, e nao na linha de comando: argumento de processo aparece
+          # para qualquer programa da maquina.
+          {
+            echo "android.injected.signing.store.file=$cofre"
+            echo "android.injected.signing.store.password=$SENHA_DO_COFRE"
+            echo "android.injected.signing.key.alias=$NOME_DA_CHAVE"
+            echo "android.injected.signing.key.password=$SENHA_DA_CHAVE"
+          } >> "$HOME/.gradle/gradle.properties"
+          ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          aab=app/build/outputs/bundle/release/app-release.aab
+          # A Play recusa pacote assinado com a chave de teste, e so avisa
+          # depois do envio.
+          if "$JAVA_HOME/bin/keytool" -printcert -jarfile "$aab" | grep -q 'Android Debug'; then
+            echo "::error::O pacote da loja saiu assinado com a chave de teste."
+            exit 1
+          fi
+          cp "$aab" "$RUNNER_TEMP/saida/eibuddy-$GITHUB_RUN_NUMBER.aab"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eibuddy-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/saida
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tempos-do-gradle-${{ github.run_number }}
+          path: apps/mobile/android/build/reports/profile
+          retention-days: 7
+
+  prova-android:
+    name: Abrir num Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/preparar-app
+        with:
+          plataforma: android
+
+      - name: Ligar a aceleracao do emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Compilar para o emulador
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+
+      - name: Abrir o app
+        run: |
+          bash .github/scripts/abrir-no-android.sh \
+            apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/prova"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: prova-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/prova
+          retention-days: 14
+
+  prova-iphone:
+    name: Abrir num iPhone
+    # Sem assinatura: serve para o simulador. Instalar num iPhone de verdade
+    # exige a conta paga da Apple.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/preparar-app
+        with:
+          plataforma: ios
+
+      - name: Instalar as dependencias nativas
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Compilar para o simulador
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace EiBuddy.xcworkspace -scheme EiBuddy -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/ios" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+
+      - name: Abrir o app
+        run: |
+          bash .github/scripts/abrir-no-iphone.sh \
+            "$RUNNER_TEMP/ios/Build/Products/Release-iphonesimulator/EiBuddy.app" "$RUNNER_TEMP/prova"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: prova-iphone-${{ github.run_number }}
+          path: ${{ runner.temp }}/prova
+          retention-days: 14

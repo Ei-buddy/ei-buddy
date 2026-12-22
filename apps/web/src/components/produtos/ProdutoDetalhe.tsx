@@ -17,6 +17,7 @@ import { Badge, Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import { Spinner } from '@/components/auth/Fields'
+import FotoDoProduto from '@/components/arquivos/FotoDoProduto'
 import styles from './detalhe.module.css'
 
 /**
@@ -257,6 +258,11 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
       <div className={styles.grid}>
         {/* --- Ficha --- */}
         <Card title="Ficha do produto">
+          {produto.fotoId !== null ? (
+            <span className={styles.foto}>
+              <FotoDoProduto fotoId={produto.fotoId} icone={40} />
+            </span>
+          ) : null}
           <div className={styles.ajusteCampos}>
             <label className={styles.ajusteCampo}>
               <span>Descrição</span>

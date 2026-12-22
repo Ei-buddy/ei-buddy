@@ -1,3 +1,4 @@
+import type { Arquivo } from './arquivos-api'
 import { pedir, type Resultado } from './http'
 
 /**
@@ -45,7 +46,7 @@ export type MensagemDoChamado = {
   author: 'cliente' | 'suporte'
   authorName: string
   body: string
-  attachment: string | null
+  attachment: Arquivo | null
   createdAt: string
 }
 

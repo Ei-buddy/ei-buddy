@@ -246,3 +246,18 @@
   color: var(--app-muted);
   font-size: 14px;
 }
+
+/* Foto na ficha — NR-285. */
+.foto {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 160px;
+  height: 160px;
+  margin-bottom: 16px;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-sm);
+  background: var(--app-field);
+  color: var(--app-muted);
+}

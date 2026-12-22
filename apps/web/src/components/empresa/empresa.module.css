@@ -35,20 +35,6 @@
 
 /* --- Conexoes entre usuarios --- */
 
-.conexoes {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--app-border);
-}
-
-.conexoesNota {
-  margin-top: 8px;
-  max-width: 62ch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--app-muted);
-}
-
 /* --- Certificado digital --- */
 
 .certCard {
@@ -273,13 +259,6 @@
   font-size: 13px;
   line-height: 1.6;
   color: var(--app-muted);
-}
-
-.privacidadeNota code,
-.privacidadeTabela code {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  word-break: break-all;
 }
 
 .privacidadeErro {

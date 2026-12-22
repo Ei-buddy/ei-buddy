@@ -7,17 +7,19 @@ import { AppError } from '../app-error.js'
 import { assertSegundoCanal } from '../authorization.js'
 import type { AuditTrail } from '../ports/audit-trail.js'
 import type { ExecutionContext } from '../context.js'
+import type { FileStorage } from '../ports/files.js'
 import type { ExportSink, ExportSource } from '../ports/privacy.js'
 
 export type ExportDeps = {
   readonly source: ExportSource
   readonly sink: ExportSink
+  /** De onde sai o conteudo das fotos e dos anexos. */
+  readonly storage: Pick<FileStorage, 'get'>
   readonly audit: AuditTrail
 }
 
 export type ExportResult = {
   readonly manifest: ExportManifest
-  readonly location: string
 }
 
 /** Todas as colecoes que a exportacao precisa cobrir — RF-125. */
@@ -69,6 +71,8 @@ export async function exportCompanyData(
   confereQueNadaFicouDeFora(deps.source)
 
   const colecoes: ExportManifest['collections'] = []
+  /** Onde esta cada foto e anexo, para copiar depois dos registros. */
+  const caminhos: string[] = []
 
   for (const collection of COLECOES_DA_EXPORTACAO) {
     let cursor: string | undefined
@@ -82,6 +86,9 @@ export async function exportCompanyData(
     do {
       const pagina = await deps.source.readPage(ctx.companyId, collection, cursor)
       if (pagina.rows.length > 0) await deps.sink.writeRows(collection, pagina.rows)
+      if (collection === 'attachments') {
+        caminhos.push(...pagina.rows.map((r) => String(r['storage_path'])))
+      }
       linhas += pagina.rows.length
       cursor = pagina.nextCursor
     } while (cursor !== undefined)
@@ -89,14 +96,17 @@ export async function exportCompanyData(
     colecoes.push({ name: collection, rows: linhas, file: `${collection}.jsonl` })
   }
 
+  const files = await copiarArquivos(deps, caminhos)
+
   const manifest: ExportManifest = {
     companyId: ctx.companyId,
     generatedAt: ctx.now.toISOString(),
     formatVersion: 1,
     collections: colecoes,
+    files,
   }
 
-  const { location } = await deps.sink.finish(manifest)
+  await deps.sink.finish(manifest)
 
   /*
    * A exportacao E auditada, ao contrario da maioria das leituras.
@@ -122,12 +132,26 @@ export async function exportCompanyData(
     occurredAt: ctx.now,
     before: null,
     after: {
-      location,
       totalRows: colecoes.reduce((s, c) => s + c.rows, 0),
     },
   })
 
-  return { manifest, location }
+  return { manifest }
+}
+
+/** Um por vez: a memoria fica em um arquivo, e nao na soma deles. */
+async function copiarArquivos(
+  deps: ExportDeps,
+  caminhos: readonly string[],
+): Promise<ExportManifest['files']> {
+  const missing: string[] = []
+  for (const caminho of caminhos) {
+    const nome = caminho.slice(caminho.lastIndexOf('/') + 1)
+    const bytes = await deps.storage.get(caminho)
+    if (bytes === undefined) missing.push(nome)
+    else await deps.sink.writeFile(`arquivos/${nome}`, bytes)
+  }
+  return { exported: caminhos.length - missing.length, missing }
 }
 
 /**

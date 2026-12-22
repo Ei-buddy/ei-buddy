@@ -8,8 +8,8 @@ import { criarEstilos } from '@/theme/estilos'
  * O aviso da mensalidade na tela principal — RF-111, RF-116, NR-262.
  *
  * O mesmo da faixa da web: teste acabando, fatura chegando, atraso e bloqueio.
- * O toque leva a tela de Assinatura, e nao a um pagamento: escolher o plano e
- * pagar ficam no site (ver a propria tela).
+ * O toque leva a tela de Assinatura, que so informa: o app nao vende (ver a
+ * propria tela).
  */
 export default function AvisoDaMensalidade({
   situacao,

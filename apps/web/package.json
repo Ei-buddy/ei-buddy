@@ -17,7 +17,7 @@
     "@na-regua/ui": "workspace:*",
     "@react-three/fiber": "^9.8.2",
     "framer-motion": "^15.0.3",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "qrcode": "^1.5.4",
     "react": "19.2.9",
     "react-dom": "19.2.9",

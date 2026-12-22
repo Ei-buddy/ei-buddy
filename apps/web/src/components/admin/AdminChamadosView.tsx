@@ -14,7 +14,9 @@ import {
   type PaginaDaFila,
   type SituacaoDaFila,
 } from '@/lib/admin-chamados-api'
+import { urlDoAnexoNaPlataforma } from '@/lib/arquivos-api'
 import { formatDateTime } from '@/lib/format'
+import AnexoDaMensagem from '@/components/arquivos/AnexoDaMensagem'
 import { Badge, Card, EmptyState, PageHeader } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
@@ -213,7 +215,10 @@ export default function AdminChamadosView() {
                       </span>
                       <span className={styles.texto}>{m.body}</span>
                       {m.attachment ? (
-                        <span className={styles.anexo}>Anexo citado: {m.attachment}</span>
+                        <AnexoDaMensagem
+                          anexo={m.attachment}
+                          url={urlDoAnexoNaPlataforma(m.attachment.id)}
+                        />
                       ) : null}
                     </li>
                   ))}

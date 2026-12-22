@@ -433,6 +433,7 @@ describe.skipIf(!DATABASE_URL)('privacidade — NR-086', () => {
         'cash_sessions',
         'cash_movements',
         'service_invoices',
+        'attachments',
       ])
 
       const orfas = tabelas

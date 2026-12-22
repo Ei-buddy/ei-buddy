@@ -115,6 +115,13 @@ services:
     container_name: naregua-api
     restart: unless-stopped
     env_file: ../.env.production
+    environment:
+      ARQUIVOS_DIR: /arquivos
+    # Fotos de produto e anexos de chamado — NR-285. No HOST, e nao num volume:
+    # o deploy troca o container, e o `infra/backup.sh` precisa ler a pasta para
+    # copia-la para fora da maquina.
+    volumes:
+      - ${ARQUIVOS_HOST_DIR:-/var/lib/na-regua/arquivos}:/arquivos
     depends_on:
       postgres:
         condition: service_healthy

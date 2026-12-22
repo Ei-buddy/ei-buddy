@@ -45,6 +45,7 @@ describe('manifesto do pacote — RNF-050', () => {
     generatedAt: '2026-10-02T15:00:00.000Z',
     formatVersion: 1,
     collections: [{ name: 'sales', rows: 1_482, file: 'sales.jsonl' }],
+    files: { exported: 0, missing: [] },
   }
 
   it('aceita o manifesto minimo', () => {

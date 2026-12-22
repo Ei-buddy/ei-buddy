@@ -20,7 +20,7 @@
 export { createFakeMessageSender, FakeMessageSender } from './fake-sender.js'
 export type { FakeMessageSenderOptions, MensagemEnviada, SinalDePresenca } from './fake-sender.js'
 
-export { criarRemetenteMeta, responderVerificacao } from './meta-sender.js'
+export { criarRemetenteMeta, responderVerificacao, VERSAO_DA_META } from './meta-sender.js'
 export type { MetaOptions } from './meta-sender.js'
 
 export { dividirRespostaWhatsapp } from './dividir-resposta-whatsapp.js'

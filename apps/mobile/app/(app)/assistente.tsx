@@ -14,6 +14,7 @@ import {
   ACAO_RESPONDER,
   CONTEXTO_VAZIO,
   enviarMensagem,
+  linhasDaTabela,
   registrarUso,
   type BlocoResposta,
   type Contexto,
@@ -238,12 +239,19 @@ function Bloco({
     return (
       <View style={estilos.blocoCard}>
         <Text style={estilos.blocoTitulo}>{bloco.titulo}</Text>
-        {bloco.linhas.map((linha, i) => (
+        <View style={estilos.blocoLinha}>
+          <Text style={estilos.blocoColuna}>{bloco.colunas[0]}</Text>
+          <Text style={estilos.blocoColuna}>{bloco.colunas[bloco.colunas.length - 1]}</Text>
+        </View>
+        {linhasDaTabela(bloco).map((linha, i) => (
           <View key={i} style={estilos.blocoLinha}>
-            <Text style={estilos.blocoRotulo} numberOfLines={1}>
-              {linha[0]}
-            </Text>
-            <Text style={estilos.blocoValor}>{linha[linha.length - 1]}</Text>
+            <View style={estilos.blocoTextos}>
+              <Text style={estilos.blocoNome} numberOfLines={1}>
+                {linha.rotulo}
+              </Text>
+              {linha.apoio !== null ? <Text style={estilos.blocoColuna}>{linha.apoio}</Text> : null}
+            </View>
+            <Text style={estilos.blocoValor}>{linha.valor}</Text>
           </View>
         ))}
       </View>
@@ -365,6 +373,9 @@ const estilos = criarEstilos(() => ({
     justifyContent: 'space-between',
     gap: espaco.md,
   },
+  blocoTextos: { flex: 1, gap: 1 },
+  blocoNome: { fontSize: fonte.micro, color: cores.texto },
+  blocoColuna: { fontSize: 11, lineHeight: 16, color: cores.textoFraco },
   blocoRotulo: { flex: 1, fontSize: fonte.micro, color: cores.texto },
   blocoValor: { fontSize: fonte.micro, fontWeight: peso.forte, color: cores.texto },
   blocoDestaque: { color: cores.atencao },

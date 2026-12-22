@@ -131,7 +131,12 @@ export async function chamarApi<T>(
            sobrescrever a autorizacao por engano. */
         ...(opcoes.token === undefined ? {} : { authorization: `Bearer ${opcoes.token}` }),
       },
-      ...(opcoes.body === undefined ? {} : { body: JSON.stringify(opcoes.body) }),
+      ...(opcoes.body === undefined
+        ? {}
+        : {
+            /* Arquivo vai como veio; o tipo dele chega em `headers` — NR-285. */
+            body: opcoes.body instanceof ArrayBuffer ? opcoes.body : JSON.stringify(opcoes.body),
+          }),
       /* Sessao nunca vem de cache. */
       cache: 'no-store',
       /*
@@ -229,9 +234,9 @@ async function lerEnvelopeDeErro(
 export type RespostaDeArquivo =
   | {
       readonly ok: true
-      readonly bytes: ArrayBuffer
-      readonly contentType: string
-      readonly contentDisposition: string | null
+      /** Em fluxo: o arquivo passa pelo BFF sem ser juntado na memoria dele. */
+      readonly corpo: ReadableStream<Uint8Array> | null
+      readonly cabecalhos: Headers
     }
   | { readonly ok: false; readonly status: number; readonly message: string }
 
@@ -248,17 +253,19 @@ export type RespostaDeArquivo =
 export async function chamarApiArquivo(
   caminho: string,
   token: string | undefined,
+  method: 'GET' | 'POST' = 'GET',
 ): Promise<RespostaDeArquivo> {
   let resposta: Response
 
   try {
     resposta = await fetch(`${API_URL}${caminho}`, {
+      method,
       headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
       cache: 'no-store',
     })
   } catch (erro) {
     console.error('[api-server] chamada a api falhou', {
-      method: 'GET',
+      method,
       url: `${API_URL}${caminho}`,
       causa: erro instanceof Error ? erro.message : erro,
     })
@@ -274,10 +281,5 @@ export async function chamarApiArquivo(
     return { ok: false, status: resposta.status, message }
   }
 
-  return {
-    ok: true,
-    bytes: await resposta.arrayBuffer(),
-    contentType: resposta.headers.get('content-type') ?? 'application/octet-stream',
-    contentDisposition: resposta.headers.get('content-disposition'),
-  }
+  return { ok: true, corpo: resposta.body, cabecalhos: resposta.headers }
 }

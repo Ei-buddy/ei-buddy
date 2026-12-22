@@ -13,6 +13,7 @@ import {
   closeSupportTicket,
   enterCompany,
   getSupportInboxTicket,
+  openSupportAttachment,
   listSupportInbox,
   replyAsSupport,
   exitCompany,
@@ -26,6 +27,7 @@ import {
   listFailedJobs,
   resolveFailedJobs,
   sendTestEmail,
+  type FileStorage,
   type EmailTester,
   type IdentityRegistrar,
   type PlatformAdminAccess,
@@ -39,6 +41,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { lerToken } from '../plugins/session.js'
 import { validate } from '../plugins/validate.js'
+import { enviarConteudo } from './arquivos.js'
 
 /**
  * Rotas do Super Admin — ADR-0007, RF-131.
@@ -58,6 +61,8 @@ export type AdminRouteDeps = {
   readonly emailTester: EmailTester
   /** Os chamados de todas as lojas — NR-215. */
   readonly supportInbox: SupportInbox
+  /** O conteudo dos anexos dos chamados — NR-285. */
+  readonly storage: FileStorage
   /** A trilha de auditoria de todas as lojas — NR-251, DEC-033. */
   readonly platformAudit: PlatformAuditQueries
   /** As filas do worker e o que falhou nelas — RNF-062, NR-275. */
@@ -216,7 +221,11 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
    * Achado do QA: "Suporte — como enxergaremos os chamados?". A equipe
    * EiBuddy ve a fila, responde como "Suporte EiBuddy" e encerra.
    * ------------------------------------------------------------------ */
-  const filaDeps = { access: deps.platformAdmin, inbox: deps.supportInbox }
+  const filaDeps = {
+    access: deps.platformAdmin,
+    inbox: deps.supportInbox,
+    storage: deps.storage,
+  }
 
   app.get('/admin/chamados', async (request, reply) => {
     const sessao = sessaoOuFalha(request)
@@ -228,6 +237,12 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     const sessao = sessaoOuFalha(request)
     const { id } = request.params as { id: string }
     return reply.code(200).send(await getSupportInboxTicket(filaDeps, sessao.userId, id))
+  })
+
+  app.get('/admin/chamados/anexos/:id', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    return enviarConteudo(reply, await openSupportAttachment(filaDeps, sessao.userId, id))
   })
 
   app.post('/admin/chamados/:id/respostas', async (request, reply) => {

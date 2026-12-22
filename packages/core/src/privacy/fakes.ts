@@ -62,6 +62,7 @@ export class InMemoryExportSource implements ExportSource {
 
 export class InMemoryExportSink implements ExportSink {
   readonly escritas: { collection: ExportCollection; rows: number }[] = []
+  readonly arquivos: string[] = []
   manifesto: unknown
   /** Liga para simular o destino fora do ar. */
   falhar = false
@@ -74,9 +75,12 @@ export class InMemoryExportSink implements ExportSink {
     this.escritas.push({ collection, rows: rows.length })
   }
 
-  async finish(manifest: unknown): Promise<{ location: string }> {
+  async writeFile(name: string): Promise<void> {
+    this.arquivos.push(name)
+  }
+
+  async finish(manifest: unknown): Promise<void> {
     this.manifesto = manifest
-    return { location: 'https://exemplo/pacote.zip' }
   }
 
   linhasDe(collection: ExportCollection): number {

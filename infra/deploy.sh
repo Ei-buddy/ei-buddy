@@ -31,6 +31,11 @@
 set -euo pipefail
 
 COMPOSE="docker compose -f infra/docker-compose.prod.yml"
+# NR-292. O teste do arquivo e por causa da reversao: ela roda este script sobre
+# o checkout de um commit anterior, que pode nao ter o arquivo.
+if [ "${DNS_PUBLICO:-}" = sim ] && [ -f infra/docker-compose.dns.yml ]; then
+  COMPOSE="$COMPOSE -f infra/docker-compose.dns.yml"
+fi
 
 : "${DEPLOY_TAG:?DEPLOY_TAG e obrigatorio (o commit que esta subindo)}"
 export DEPLOY_TAG

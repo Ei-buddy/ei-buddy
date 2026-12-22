@@ -345,7 +345,6 @@ export type DadosEmpresa = {
   uf: string
   ddd: string
   celular: string
-  conexoesHabilitadas: boolean
 }
 
 type EmpresaDaApi = {
@@ -371,7 +370,7 @@ type EmpresaDaApi = {
 }
 
 /** O que a tela mostra. Nulo da api vira `''`, que e o que um input aceita. */
-export type EmpresaCarregada = Omit<DadosEmpresa, 'conexoesHabilitadas'> & { email: string }
+export type EmpresaCarregada = DadosEmpresa & { email: string }
 
 /**
  * O cadastro da loja — RF-003.

@@ -7,12 +7,11 @@ import {
   carregarSituacaoFiscal,
   celularDoCanal,
   enviarCertificado,
-  exportarDados,
   salvarCsc,
   trocarCelularDoCanal,
-  type ResultadoDaExportacao,
   type SituacaoFiscal,
 } from '@/lib/empresa-api'
+import { type ConteudoDaExportacao, exportarDados } from '@/lib/exportar-api'
 import { dataDoTexto, formatDate, formatDateTime, hoje, mascaraData } from '@/lib/format'
 import { maskPhone } from '@/lib/validation'
 import Botao from '@/components/ui/Botao'
@@ -400,13 +399,13 @@ export function CelularDoCanal() {
 /**
  * Exportar todos os dados da empresa — LGPD art. 18.
  *
- * O pacote e escrito no servidor com um manifesto de quantos registros de cada
- * tipo foram gerados. Continua disponivel com a conta suspensa: os dados nao
- * servem de garantia de cobranca.
+ * O pacote vem num `.zip` e abre o compartilhar do celular; a tela mostra quantos
+ * registros de cada tipo vieram. Continua disponivel com a conta suspensa: os
+ * dados nao servem de garantia de cobranca.
  */
 export function MeusDados() {
   const [gerando, setGerando] = useState(false)
-  const [resultado, setResultado] = useState<ResultadoDaExportacao | null>(null)
+  const [conteudo, setConteudo] = useState<ConteudoDaExportacao | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
   async function exportar() {
@@ -418,10 +417,10 @@ export function MeusDados() {
       setErro(r.erro)
       return
     }
-    setResultado(r.dados)
+    setConteudo(r.conteudo)
   }
 
-  const total = resultado?.manifest.collections.reduce((s, c) => s + c.rows, 0) ?? 0
+  const total = conteudo?.reduce((s, c) => s + c.registros, 0) ?? 0
 
   return (
     <Sanfona titulo="Seus dados" resumo="exportação completa">
@@ -435,20 +434,21 @@ export function MeusDados() {
           {gerando ? 'Gerando o pacote...' : 'Exportar meus dados'}
         </Botao>
         {erro !== null ? <Text style={estilos.erro}>{erro}</Text> : null}
-        {resultado !== null ? (
+        {conteudo !== null ? (
           <View style={estilos.resultado}>
             <Text style={estilos.resultadoTitulo}>
-              Pacote gerado: {total.toLocaleString('pt-BR')} registros
+              {conteudo.length > 0
+                ? `Pacote gerado: ${total.toLocaleString('pt-BR')} registros`
+                : 'Pacote gerado'}
             </Text>
-            {resultado.manifest.collections.map((c) => (
-              <View key={c.name} style={estilos.linha}>
-                <Text style={estilos.texto}>{c.name}</Text>
-                <Text style={estilos.texto}>{c.rows.toLocaleString('pt-BR')}</Text>
+            {conteudo.map((c) => (
+              <View key={c.nome} style={estilos.linha}>
+                <Text style={estilos.texto}>{c.nome}</Text>
+                <Text style={estilos.texto}>{c.registros.toLocaleString('pt-BR')}</Text>
               </View>
             ))}
             <Text style={estilos.texto}>
-              Escrito no servidor em {resultado.location}. Peça o arquivo pelo Suporte citando este
-              caminho.
+              O arquivo tem dados pessoais dos seus clientes: guarde em lugar seguro.
             </Text>
           </View>
         ) : null}

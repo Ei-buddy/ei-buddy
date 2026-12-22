@@ -348,7 +348,32 @@ no log (`endereco da web invalido para e-mail`), e o **Diagnostico — VPS**
 mostra.
 
 O clone na VM precisa conseguir `git fetch` sozinho — deploy key de leitura no
-repositório, ou credencial já configurada na máquina.
+repositório, ou credencial já configurada na máquina. Se o SSH do GitHub não
+responder, o deploy tenta HTTPS sem credencial, que vale enquanto o repositório for
+público (NR-291).
+
+**Servidor de nomes (NR-292).** Na dev os containers perguntam a um servidor de nomes
+público (`docker-compose.dns.yml`), porque o da rede dela perde pedidos: a api levava até
+20 s para achar a OpenAI, ou não achava. Em produção isso fica desligado. Se o
+**Diagnostico — VPS** mostrar o mesmo lá (seção "Traducao de nomes"), a variable
+`DNS_PUBLICO=sim` no Environment e um deploy resolvem.
+
+### O Buddy e o WhatsApp (NR-286)
+
+Os dois ligam por secret do Environment `production` mais um deploy, sem ninguém
+editar o servidor:
+
+| O quê         | O que cadastrar                                                                                                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buddy (IA)    | secret `OPENAI_API_KEY`. Opcionais: variables `AGENT_MODEL` e `AGENT_MONTHLY_BUDGET_CENTS`                                                                                                                                  |
+| WhatsApp Meta | secrets `WHATSAPP_API_TOKEN`, `WHATSAPP_WEBHOOK_SECRET` e `WHATSAPP_VERIFY_TOKEN`, e a variable `WHATSAPP_PHONE_NUMBER_ID`. [Passo a passo](../docs/arquitetura/integracoes/meta-cloud-api.md#ligar-o-número-passo-a-passo) |
+
+O secret ausente não apaga o que já está no servidor. O WhatsApp só é gravado com os
+quatro valores juntos; faltando um, o deploy avisa qual.
+
+Depois de subir, a conferência pergunta de verdade ao modelo e à Meta, e diz a causa:
+chave recusada, conta sem crédito, modelo sem acesso, token vencido. Vale também sem
+deploy, pelo workflow **Conferir integracoes — VPS**.
 
 ### Cobrança da mensalidade (Asaas)
 
@@ -369,7 +394,7 @@ O resto o deploy faz, e o resumo dele diz como ficou:
 | Chave Pix         | se a conta não tem nenhuma ativa, uma aleatória é criada                                                                                                                                                                                          |
 | Prazos da QST-002 | 16 dias de teste, aviso 6 antes, tolerância de 8 e mais 6 de aviso: o bloqueio vem 14 dias depois do vencimento                                                                                                                                   |
 
-O último passo, **Conferir e-mail e cobrança**, fala com o Asaas e com o Gmail de
+O último passo, **Conferir e-mail, Buddy, WhatsApp e cobrança**, fala com o Asaas e com o Gmail de
 verdade. Tudo certo aparece como "Cobranca da mensalidade ligada". Para repetir
 sem subir versão nova (depois de mexer no painel do Asaas, por exemplo), use o
 workflow **Conferir integracoes — VPS**.
@@ -544,8 +569,14 @@ O script termina com erro se o Postgres estiver falhando em arquivar WAL —
 backup base sem WAL restaura só até a hora em que foi feito, e o Postgres só
 reclama no próprio log.
 
+As fotos de produto e os anexos de chamado (NR-285) ficam em `ARQUIVOS_HOST_DIR`
+(`/var/lib/na-regua/arquivos`), no host. O banco guarda só o caminho deles, então
+o backup do Postgres **não** os leva: quem os copia é o mesmo envio para
+`BACKUP_REMOTO`, na pasta `arquivos/`. O envio só acrescenta; o que a loja apaga
+aqui continua lá até a retenção do destino.
+
 Variáveis: `BACKUP_DIR` (onde), `MANTER` (quantos backups base, padrão `7`),
-`BACKUP_REMOTO` (destino do rclone).
+`BACKUP_REMOTO` (destino do rclone), `ARQUIVOS_HOST_DIR` (fotos e anexos).
 
 Espaço: com `archive_timeout` de 15 min, o pior caso é ~1,5 GB de WAL por dia
 mesmo com o banco parado (96 segmentos de 16 MB). O `backup.sh` apara o que já

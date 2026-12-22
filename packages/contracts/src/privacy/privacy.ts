@@ -76,9 +76,54 @@ export const exportCollectionSchema = z.enum([
   'cash_movements',
   /* NFS-e nacional da venda — NR-241. */
   'service_invoices',
+  /* Foto de produto e anexo de chamado — NR-285. O registro sai aqui, e o
+     arquivo vai junto na pasta `arquivos/` do pacote. */
+  'attachments',
 ])
 
 export type ExportCollection = z.infer<typeof exportCollectionSchema>
+
+/**
+ * O nome de cada colecao para quem exporta — NR-284.
+ *
+ * `Record` completo de proposito: colecao nova sem nome nao compila, em vez de
+ * aparecer para o lojista como `sale_return_items`.
+ */
+export const NOME_DA_COLECAO: Readonly<Record<ExportCollection, string>> = {
+  company: 'Dados da empresa',
+  users: 'Usuários',
+  customers: 'Clientes',
+  products: 'Produtos',
+  categories: 'Categorias',
+  sales: 'Vendas',
+  sale_items: 'Itens das vendas',
+  payments: 'Pagamentos',
+  receivables: 'Contas a receber',
+  payables: 'Contas a pagar',
+  settlements: 'Baixas',
+  inventory_movements: 'Movimentações de estoque',
+  purchases: 'Compras',
+  purchase_items: 'Itens das compras',
+  suppliers: 'Fornecedores',
+  quotes: 'Orçamentos',
+  quote_items: 'Itens dos orçamentos',
+  appointments: 'Agenda',
+  ledger_accounts: 'Plano de contas',
+  bank_transactions: 'Lançamentos do extrato',
+  audit_logs: 'Trilha de auditoria',
+  invoices: 'Notas fiscais (NFC-e)',
+  sale_returns: 'Devoluções',
+  sale_return_items: 'Itens das devoluções',
+  support_tickets: 'Chamados de suporte',
+  ticket_messages: 'Mensagens dos chamados',
+  customer_contacts: 'Contatos com clientes',
+  customer_charges: 'Cobranças enviadas',
+  customer_charge_receivables: 'Títulos de cada cobrança',
+  cash_sessions: 'Caixas abertos e fechados',
+  cash_movements: 'Movimentos de caixa',
+  service_invoices: 'Notas de serviço (NFS-e)',
+  attachments: 'Fotos e anexos',
+}
 
 /**
  * O manifesto do pacote exportado.
@@ -107,6 +152,15 @@ export const exportManifestSchema = z.object({
       file: z.string(),
     }),
   ),
+  /** Fotos e anexos, na pasta `arquivos/` do pacote — NR-285. */
+  files: z.object({
+    exported: z.number().int().nonnegative(),
+    /**
+     * Os que tem registro e nao foram achados. Um arquivo perdido nao pode
+     * impedir a pessoa de levar todo o resto — mas tem de ser dito.
+     */
+    missing: z.array(z.string()),
+  }),
 })
 
 export type ExportManifest = z.infer<typeof exportManifestSchema>

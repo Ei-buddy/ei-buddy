@@ -1,4 +1,8 @@
-import { anonymizeCustomerInputSchema } from '@na-regua/contracts'
+import {
+  anonymizeCustomerInputSchema,
+  type ExportManifest,
+  NOME_DA_COLECAO,
+} from '@na-regua/contracts'
 import {
   type AnonymizeDeps,
   anonymizeCustomer,
@@ -6,6 +10,7 @@ import {
   exportCompanyData,
 } from '@na-regua/core'
 import type { FastifyInstance } from 'fastify'
+import type { PacoteDeExportacao } from '../pacote-de-exportacao.js'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
 import { validate } from '../plugins/validate.js'
@@ -26,25 +31,33 @@ import { validate } from '../plugins/validate.js'
  */
 
 /**
- * A exportacao recebe uma FABRICA de destino, e nao um destino.
+ * A exportacao recebe uma FABRICA de pacote, e nao um pacote.
  *
- * Cada exportacao escreve num lugar proprio, nomeado pela empresa e pelo
- * instante. Um `sink` unico compartilhado entre requisicoes faria duas
- * exportacoes simultaneas escreverem no mesmo pacote — e o resultado nao seria
- * erro, seria um pacote com dados de duas lojas dentro.
+ * Um pacote compartilhado entre requisicoes faria duas exportacoes simultaneas
+ * escreverem no mesmo arquivo — e o resultado nao seria erro, seria um arquivo
+ * com dados de duas lojas dentro.
  */
 export type PrivacidadeDeps = Omit<ExportDeps, 'sink'> &
   AnonymizeDeps & {
-    readonly criarDestino: (companyId: string, carimbo: Date) => ExportDeps['sink']
+    readonly criarPacote: (carimbo: Date) => PacoteDeExportacao
   }
+
+/**
+ * O que veio no pacote, como `[nome, quantidade]` por colecao.
+ *
+ * No cabecalho porque o corpo e o arquivo, e a tela mostra a lista para a
+ * pessoa conferir se veio tudo. `encodeURIComponent` porque cabecalho HTTP nao
+ * leva acento.
+ */
+export const CABECALHO_DO_CONTEUDO = 'x-exportacao-conteudo'
 
 export function registerPrivacidadeRoutes(app: FastifyInstance, deps: PrivacidadeDeps): void {
   /**
    * Exportar tudo — RF-125, RF-126.
    *
-   * `POST` e nao `GET`: a exportacao GRAVA — um pacote no destino e uma linha
-   * na trilha de auditoria. `GET` prometeria leitura sem efeito, e um
-   * pre-carregador de navegador dispararia exportacoes da base inteira.
+   * `POST` e nao `GET`: a exportacao GRAVA uma linha na trilha de auditoria.
+   * `GET` prometeria leitura sem efeito, e um pre-carregador de navegador
+   * dispararia exportacoes da base inteira.
    *
    * O limite de escrita vale: e a operacao mais cara do sistema, e repeti-la em
    * rajada e uma forma de derrubar o banco com uma credencial valida.
@@ -54,15 +67,28 @@ export function registerPrivacidadeRoutes(app: FastifyInstance, deps: Privacidad
     { config: { rateLimit: LIMITE_DE_ESCRITA } },
     async (request, reply) => {
       const ctx = requireContext(request)
+      const pacote = deps.criarPacote(ctx.now)
 
-      const r = await exportCompanyData(
-        { ...deps, sink: deps.criarDestino(ctx.companyId, ctx.now) },
-        ctx,
-      )
+      let manifest: ExportManifest
+      let arquivo: Awaited<ReturnType<PacoteDeExportacao['abrir']>>
+      try {
+        manifest = (await exportCompanyData({ ...deps, sink: pacote }, ctx)).manifest
+        arquivo = await pacote.abrir()
+      } catch (erro) {
+        await pacote.descartar()
+        throw erro
+      }
 
-      /* 201: criou o pacote. O corpo leva o manifesto, que e o que permite
-         conferir se veio tudo — e nao apenas "pronto". */
-      return reply.code(201).send(r)
+      const conteudo = manifest.collections.map((c) => [NOME_DA_COLECAO[c.name], c.rows])
+      const dia = manifest.generatedAt.slice(0, 10)
+
+      return reply
+        .header('content-type', 'application/zip')
+        .header('content-length', arquivo.tamanho)
+        .header('content-disposition', `attachment; filename="eibuddy-dados-${dia}.zip"`)
+        .header('cache-control', 'no-store')
+        .header(CABECALHO_DO_CONTEUDO, encodeURIComponent(JSON.stringify(conteudo)))
+        .send(arquivo.fluxo)
     },
   )
 

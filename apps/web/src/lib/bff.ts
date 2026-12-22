@@ -102,11 +102,14 @@ export async function corpoDe(request: Request): Promise<Record<string, unknown>
  * chegar ao navegador. Erro ainda vira um envelope JSON (o handler de erro do
  * fetch da tela sabe ler isso), so o SUCESSO que muda de forma.
  */
-export async function encaminharArquivo(caminho: string): Promise<NextResponse> {
+export async function encaminharArquivo(
+  caminho: string,
+  method: 'GET' | 'POST' = 'GET',
+): Promise<NextResponse> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value
   if (token === undefined) return semSessao()
 
-  const r = await chamarApiArquivo(caminho, token)
+  const r = await chamarApiArquivo(caminho, token, method)
 
   if (!r.ok) {
     return NextResponse.json(
@@ -115,11 +118,40 @@ export async function encaminharArquivo(caminho: string): Promise<NextResponse> 
     )
   }
 
-  return new NextResponse(r.bytes, {
-    status: 200,
-    headers: {
-      'content-type': r.contentType,
-      ...(r.contentDisposition === null ? {} : { 'content-disposition': r.contentDisposition }),
-    },
+  const headers = new Headers({ 'content-type': 'application/octet-stream' })
+  for (const nome of CABECALHOS_DO_ARQUIVO) {
+    const valor = r.cabecalhos.get(nome)
+    if (valor !== null) headers.set(nome, valor)
+  }
+  return new NextResponse(r.corpo, { status: 200, headers })
+}
+
+/**
+ * O que atravessa junto com o arquivo. Lista fechada: repassar tudo mandaria ao
+ * navegador cabecalho que so vale entre o BFF e a api.
+ *
+ * `content-length` fica de fora: o `fetch` ja entrega o corpo descomprimido, e o
+ * tamanho que a api declarou pode nao ser mais o que vai sair.
+ */
+const CABECALHOS_DO_ARQUIVO = [
+  'content-type',
+  'content-disposition',
+  'cache-control',
+  'content-security-policy',
+  'x-content-type-options',
+  'x-exportacao-conteudo',
+]
+
+/**
+ * O caminho inverso: o corpo do pedido e um arquivo, e a resposta e JSON —
+ * NR-285. Quem confere tipo e tamanho e a api.
+ */
+export async function encaminharEnvio(caminho: string, request: Request): Promise<NextResponse> {
+  return encaminhar(caminho, {
+    method: 'POST',
+    body: await request.arrayBuffer(),
+    headers: { 'content-type': request.headers.get('content-type') ?? 'application/octet-stream' },
+    /* O servidor grava em disco, que na VPS e lento. */
+    timeoutMs: 30_000,
   })
 }

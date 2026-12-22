@@ -396,20 +396,3 @@ export async function trocarCelularDoCanal(
   })
   return r.ok ? { ok: true, dados: r.dados.phone } : { ok: false, erro: r.message }
 }
-
-/* -------------------------------------------------------------------------- */
-/* Exportacao dos dados — LGPD art. 18                                        */
-/* -------------------------------------------------------------------------- */
-
-export type ResultadoDaExportacao = {
-  manifest: { collections: { name: string; rows: number }[] }
-  location: string
-}
-
-export async function exportarDados(): Promise<Resultado<ResultadoDaExportacao>> {
-  const r = await chamarApi<ResultadoDaExportacao>('/privacidade/exportacoes', {
-    method: 'POST',
-    body: {},
-  })
-  return r.ok ? { ok: true, dados: r.dados } : { ok: false, erro: r.message }
-}

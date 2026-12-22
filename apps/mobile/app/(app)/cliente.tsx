@@ -213,7 +213,7 @@ export default function ClienteScreen() {
             compras.map((v) => (
               <Linha
                 key={v.id}
-                rotulo={`#${v.numero} · ${formatDate(v.data)} · ${v.itens} item(ns)`}
+                rotulo={`#${v.numero} · ${formatDate(v.data)} · ${v.itens} ${v.itens === 1 ? 'item' : 'itens'}`}
                 valor={formatMoney(v.valor)}
               />
             ))

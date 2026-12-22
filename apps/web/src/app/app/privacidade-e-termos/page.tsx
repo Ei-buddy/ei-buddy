@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import DocumentosLegais from '@/components/legal/DocumentosLegais'
+import EncerrarConta from '@/components/legal/EncerrarConta'
 import styles from './privacidade-e-termos.module.css'
 
 export const metadata: Metadata = {
@@ -75,6 +76,11 @@ export default function PrivacidadeETermosPage() {
           Política de Privacidade assim que a revisão jurídica for concluída. Enquanto isso, use o
           Suporte — todo pedido é registrado com data.
         </p>
+      </section>
+
+      <section className={styles.cartao} aria-label="Encerrar a conta">
+        <h2 className={styles.secaoTitulo}>Encerrar a conta</h2>
+        <EncerrarConta classeDoTexto={styles.texto} />
       </section>
     </div>
   )

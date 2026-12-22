@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import LeitorCodigoBarras from '@/components/app/LeitorCodigoBarras'
+import FotoDoProduto from '@/components/arquivos/FotoDoProduto'
 import { IconBarcode, IconBox, IconClose, IconSearch, IconTrash } from '@/components/Icons'
 import styles from './vendas.module.css'
 import { reaisDoTexto } from '@/lib/valor'
@@ -298,7 +299,7 @@ export default function EtapaCatalogo({
                       onClick={() => adicionar(p.id)}
                     >
                       <span className={styles.produtoImagem} aria-hidden="true">
-                        <IconBox size={20} />
+                        <FotoDoProduto fotoId={p.fotoId} icone={20} />
                       </span>
 
                       <span className={styles.produtoInfo}>

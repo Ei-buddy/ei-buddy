@@ -245,6 +245,71 @@ jobs:
             FROM company_fiscal_credentials;
           SQL
 
+          # NR-291. Em 22/12 a VM da dev ficou sem alcancar o GitHub, a OpenAI e a
+          # Meta, e alcancava o Asaas. Aqui se ve de onde a conexao nao sai: o
+          # nome resolve? por IPv4, por IPv6? da maquina e de dentro da api?
+          # So abre e fecha a conexao: nenhuma chave, nenhum pedido.
+          titulo 'Saida para a internet (de dentro da api)'
+          docker exec -i naregua-api node - <<'SAIDA' 2>&1 || echo 'a api nao esta no ar'
+          const dns = require('node:dns').promises, net = require('node:net')
+          const destinos = [['api.openai.com', 443], ['graph.facebook.com', 443], ['api.asaas.com', 443],
+            ['api-sandbox.asaas.com', 443], ['api.focusnfe.com.br', 443], ['smtp.gmail.com', 587],
+            ['registry.npmjs.org', 443], ['github.com', 443], ['github.com', 22]]
+          const abrir = (host, port) => new Promise((ok) => {
+            const t = Date.now(), s = net.connect({ host, port })
+            const fim = (r) => { s.destroy(); ok(`${r} em ${Date.now() - t} ms`) }
+            s.setTimeout(8000, () => fim('SEM RESPOSTA')); s.on('connect', () => fim('abre')); s.on('error', (e) => fim(e.code))
+          })
+          const uma = async (nome, porta, familia) => {
+            const ips = await dns[`resolve${familia}`](nome).catch((e) => e.code)
+            return `IPv${familia}: ${Array.isArray(ips) ? await abrir(ips[0], porta) : `sem endereco (${ips})`}`
+          }
+          // O caminho que o `fetch` usa: pede IPv4 e IPv6 juntos, e espera os dois.
+          const nome = async (n) => {
+            const t = Date.now(), r = await dns.lookup(n, { all: true }).then((l) => `${l.length} enderecos`, (e) => e.code)
+            return `nome: ${r} em ${Date.now() - t} ms`
+          }
+          Promise.all(destinos.map(async ([n, p]) => `${`${n}:${p}`.padEnd(28)} ${[await nome(n), await uma(n, p, 4), await uma(n, p, 6)].join('  ')}`))
+            .then((linhas) => console.log(linhas.join('\n')))
+            // Direto no IP, sem nome: se aqui falta alguma, a rede perde conexao.
+            .then(() => Promise.all(Array.from({ length: 40 }, () => abrir('1.1.1.1', 443))))
+            .then((r) => console.log(`40 conexoes novas ao mesmo endereco: ${r.filter((x) => x.startsWith('abre')).length} abriram`))
+          SAIDA
+
+          # Quem traduz nome em endereco — NR-292. Na rede do compose quem responde
+          # e o servidor interno do Docker, que repassa para o da maquina. Cada
+          # linha troca uma peca: a que ficar lenta aponta o defeito.
+          titulo 'Traducao de nomes'
+          echo "da maquina: $(grep '^nameserver' /etc/resolv.conf | cut -d' ' -f2 | tr '\n' ' ')"
+          docker exec naregua-api cat /etc/resolv.conf 2>/dev/null | grep -E '^(nameserver|options)|ExtServers' || true
+          imagem=$(docker inspect -f '{{.Config.Image}}' naregua-api 2>/dev/null)
+          rede=$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' naregua-api 2>/dev/null)
+          echo "redes da api: ${rede}"
+          pedir='
+            const dns = require("node:dns").promises
+            const um = async (n) => {
+              const t = Date.now()
+              return dns.lookup(n).then(() => Date.now() - t + " ms", (e) => e.code + " " + (Date.now() - t) + " ms")
+            }
+            const nomes = ["api.openai.com", "graph.facebook.com", "api.asaas.com", "github.com"]
+            ;(async () => {
+              const r = []
+              for (const n of nomes) r.push(await um(n))
+              console.log(r.join(" | ") + " || juntos: " + (await Promise.all(nomes.map(um))).join(" | "))
+            })()'
+          printf '%-34s ' 'a api, no ar'; docker exec naregua-api node -e "$pedir" 2>&1 | tail -1
+          for caso in "container novo, rede padrao|" "container novo, rede do compose|--network ${rede%% *}" \
+            "idem, com servidor 1.1.1.1|--network ${rede%% *} --dns 1.1.1.1"; do
+            printf '%-34s ' "${caso%%|*}"
+            docker run --rm ${caso#*|} --entrypoint node "$imagem" -e "$pedir" 2>&1 | tail -1
+          done
+
+          titulo 'Saida para a internet (da maquina)'
+          for destino in api.openai.com graph.facebook.com api.asaas.com registry.npmjs.org github.com; do
+            printf '%-22s ' "$destino"
+            curl -4 -s -o /dev/null -m 8 -w '%{http_code}, conectou em %{time_connect}s\n' "https://${destino}/" || echo 'SEM RESPOSTA em 8 s'
+          done
+
           titulo 'Repositorio no servidor'
           cd "$CAMINHO" 2>/dev/null && git --no-pager log -1 --format='%h %s' && git status --short | head -10
           DIAGNOSTICO

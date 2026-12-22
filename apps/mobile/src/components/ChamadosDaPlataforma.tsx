@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Pressable, Text, TextInput, View } from 'react-native'
+import { AnexoDaMensagem } from '@/components/AnexoDoChamado'
 import Botao from '@/components/ui/Botao'
 import { Cartao, Etiqueta, Vazio } from '@/components/ui/Cartao'
 import { formatDateTime } from '@/lib/format'
@@ -16,6 +17,7 @@ import {
   type ContagensDaFila,
   type SituacaoDaFila,
 } from '@/lib/plataforma-api'
+import { caminhoDoAnexoNaPlataforma } from '@/lib/arquivos-api'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -166,6 +168,12 @@ export default function ChamadosDaPlataforma() {
                         {m.authorName} · {formatDateTime(m.createdAt)}
                       </Text>
                       <Text style={estilos.texto}>{m.body}</Text>
+                      {m.attachment !== null ? (
+                        <AnexoDaMensagem
+                          anexo={m.attachment}
+                          caminho={caminhoDoAnexoNaPlataforma(m.attachment.id)}
+                        />
+                      ) : null}
                     </View>
                   ))}
                   <TextInput
