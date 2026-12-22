@@ -85,6 +85,7 @@ describe('um registro por turno, com a soma das etapas', () => {
     expect(gravados).toEqual([
       {
         companyId: 'emp-A',
+        actorId: 'user-A',
         channel: 'whatsapp',
         model: LUNA,
         steps: 3,

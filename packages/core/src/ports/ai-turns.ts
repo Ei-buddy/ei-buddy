@@ -1,4 +1,4 @@
-import type { Channel, CompanyId } from '../context.js'
+import type { Channel, CompanyId, UserId } from '../context.js'
 
 /**
  * Como terminou um turno do Buddy — FR-017, M5.
@@ -44,6 +44,11 @@ export type AiTurnUsage = {
 
 export type NewAiTurn = {
   readonly companyId: CompanyId
+  /**
+   * Quem falou com o Buddy. NAO e gravado: serve so para o banco marcar o turno
+   * feito em sessao de Super Admin, que nao conta como uso da loja (NR-310).
+   */
+  readonly actorId: UserId
   readonly channel: Channel
   readonly model: string
   readonly steps: number

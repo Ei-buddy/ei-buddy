@@ -35,6 +35,7 @@ export async function recordAiTurn(
   await deps.aiTurns.record({
     ...usage,
     companyId: ctx.companyId,
+    actorId: ctx.userId,
     channel: ctx.channel,
     costUsdMicros,
     durationMs: Math.round(input.durationMs),
