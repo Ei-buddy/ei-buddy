@@ -13,10 +13,10 @@ lote, gestão de assinatura. Mais o catálogo público e a landing.
 
 ## Fronteiras
 
-|                       |                                             |
-| --------------------- | ------------------------------------------- |
-| **Depende de**        | `ui`, `contracts`, `money` + a API por HTTP |
-| **Proibido importar** | `core`, `db`, `domain`                      |
+|                       |                                                              |
+| --------------------- | ------------------------------------------------------------ |
+| **Depende de**        | `ui`, `contracts`, `money`, `observability` + a API por HTTP |
+| **Proibido importar** | `core`, `db`, `domain`                                       |
 
 ## Superfícies
 
@@ -35,7 +35,12 @@ Os pacotes do workspace exportam TypeScript direto de `src/` (padrão _internal
 packages_), então o `next.config.ts` declara:
 
 ```ts
-transpilePackages: ['@na-regua/ui', '@na-regua/contracts', '@na-regua/money']
+transpilePackages: [
+  '@na-regua/ui',
+  '@na-regua/contracts',
+  '@na-regua/money',
+  '@na-regua/observability',
+]
 ```
 
 Sem isso o build quebra. O ganho: não existe passo de build entre editar um
@@ -53,7 +58,20 @@ typecheck roda `next typegen` antes:
 
 ## Variáveis de ambiente
 
-`API_URL`, `WEB_PORT`. Nada com prefixo público pode conter segredo.
+`API_URL`, `WEB_PORT`. Nada com prefixo público pode conter segredo. O servidor lê também
+`SENTRY_DSN`, `SENTRY_ENVIRONMENT` e `DEPLOY_TAG`
+([`ambientes.md`](../../docs/engenharia/ambientes.md)).
+
+## Erros
+
+Uma tela que quebra chama `captureScreenError(erro)`, de `src/lib/error-capture.ts`, e
+recebe o código do erro. É o único ponto de captura do navegador. O que ninguém tratou
+já é capturado (`src/instrumentation-client.ts`), e o que quebra no servidor do Next
+também (`src/instrumentation.ts`).
+
+Tela nova entra em `SCREENS`, em `src/lib/route-model.ts`; um teste cobra. O caminho até
+o Sentry e o que sai estão em
+[`packages/observability`](../../packages/observability/README.md).
 
 ## Desenvolvimento
 
