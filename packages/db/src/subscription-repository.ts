@@ -155,6 +155,43 @@ export function createSubscriptionRepository(sql: Sql): SubscriptionRepository {
                  provider_status = ${entry.providerStatus},
                  next_due_date = ${entry.nextDueDate},
                  coupon_id = ${entry.couponId},
+                 /* Escolher um plano desfaz o cancelamento pedido — NR-305. */
+                 cancelled_at = NULL,
+                 current_period_ends_at = NULL,
+                 updated_at = ${entry.updatedAt}
+           WHERE company_id = ${entry.companyId}
+             AND deleted_at IS NULL
+        `,
+      )
+    },
+
+    setCancellation: async (entry) => {
+      await withTenant(
+        sql,
+        entry.companyId,
+        (tx) => tx`
+          UPDATE subscriptions
+             SET status = ${entry.status},
+                 cancelled_at = ${entry.cancelledAt},
+                 current_period_ends_at = ${entry.endsAt},
+                 restricted_at = ${entry.restrictedAt},
+                 updated_at = ${entry.updatedAt}
+           WHERE company_id = ${entry.companyId}
+             AND deleted_at IS NULL
+        `,
+      )
+    },
+
+    unlinkFromProvider: async (entry) => {
+      await withTenant(
+        sql,
+        entry.companyId,
+        (tx) => tx`
+          UPDATE subscriptions
+             SET provider_subscription_id = NULL,
+                 provider_status = NULL,
+                 next_due_date = NULL,
+                 coupon_id = CASE WHEN ${entry.forgetCoupon} THEN NULL ELSE coupon_id END,
                  updated_at = ${entry.updatedAt}
            WHERE company_id = ${entry.companyId}
              AND deleted_at IS NULL

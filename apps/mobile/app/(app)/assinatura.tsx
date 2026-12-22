@@ -3,12 +3,16 @@ import { useCallback, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
+import ConfirmarModal from '@/components/ConfirmarModal'
+import Botao from '@/components/ui/Botao'
 import Sanfona from '@/components/ui/Sanfona'
 import { Vazio } from '@/components/ui/Cartao'
 import {
+  cancelarAssinatura,
   carregarAssinatura,
   carregarFatura,
   carregarPlanos,
+  consequenciaDeCancelar,
   planoDaLoja,
   reaisDeCentavos,
   resumoDaAssinatura,
@@ -45,7 +49,9 @@ const INCLUI = [
  * O app nao vende: sem lista de planos, sem Pix e sem apontar para outro lugar
  * de compra. Vender dentro do app exigiria o pagamento da Apple e do Google, e
  * mandar comprar fora reprova na analise das duas lojas (NR-283). Fica so o que
- * a pessoa precisa saber: em que situacao esta, quanto e quando vence.
+ * a pessoa precisa saber: em que situacao esta, quanto e quando vence. E pode
+ * CANCELAR por aqui (NR-305): sair nao e venda, e quem so usa o app nao pode
+ * depender do computador para parar de pagar.
  */
 export default function Assinatura() {
   const [situacao, setSituacao] = useState<SituacaoDaAssinatura | null>(null)
@@ -54,40 +60,53 @@ export default function Assinatura() {
   const [erro, setErro] = useState<string | null>(null)
   const [erroDaFatura, setErroDaFatura] = useState<string | null>(null)
 
+  const [confirmando, setConfirmando] = useState(false)
+  const [cancelando, setCancelando] = useState(false)
+  const [erroAoCancelar, setErroAoCancelar] = useState<string | null>(null)
+
+  const carregar = useCallback(async (aindaVale: () => boolean) => {
+    const [s, p, f] = await Promise.all([carregarAssinatura(), carregarPlanos(), carregarFatura()])
+    if (!aindaVale()) return
+    if (s.ok) {
+      setErro(null)
+      setSituacao(s.dados)
+    } else {
+      setErro(s.erro)
+    }
+    if (p.ok) setPagina(p.dados)
+    if (f.ok) {
+      setErroDaFatura(null)
+      setFatura(f.dados)
+    } else {
+      setErroDaFatura(f.erro)
+    }
+  }, [])
+
   /* De novo a cada vez que a tela volta ao foco: a pessoa pode ter pago pelo
      site e voltado para o app. */
   useFocusEffect(
     useCallback(() => {
-      let cancelado = false
-      void (async () => {
-        const [s, p, f] = await Promise.all([
-          carregarAssinatura(),
-          carregarPlanos(),
-          carregarFatura(),
-        ])
-        if (cancelado) return
-        if (s.ok) {
-          setErro(null)
-          setSituacao(s.dados)
-        } else {
-          setErro(s.erro)
-        }
-        if (p.ok) setPagina(p.dados)
-        if (f.ok) {
-          setErroDaFatura(null)
-          setFatura(f.dados)
-        } else {
-          setErroDaFatura(f.erro)
-        }
-      })()
+      let vale = true
+      void carregar(() => vale)
       return () => {
-        cancelado = true
+        vale = false
       }
-    }, []),
+    }, [carregar]),
   )
+
+  async function cancelar() {
+    setCancelando(true)
+    setErroAoCancelar(null)
+    const r = await cancelarAssinatura()
+    setCancelando(false)
+    setConfirmando(false)
+    if (r.ok) await carregar(() => true)
+    else setErroAoCancelar(r.erro)
+  }
 
   const resumo = situacao === null ? null : resumoDaAssinatura(situacao)
   const plano = pagina === null ? null : planoDaLoja(pagina)
+  const assinatura = pagina?.subscription ?? null
   const subtitulo =
     plano === null
       ? 'situação da sua conta'
@@ -160,7 +179,35 @@ export default function Assinatura() {
             </View>
           ))}
         </Sanfona>
+
+        {plano !== null && assinatura !== null && pagina?.available ? (
+          <View style={estilos.cancelar}>
+            <Text style={estilos.semVenda}>
+              Sem fidelidade e sem multa. {consequenciaDeCancelar(assinatura)}
+            </Text>
+            {erroAoCancelar !== null ? (
+              <Text style={estilos.erroAoCancelar} accessibilityRole="alert">
+                {erroAoCancelar}
+              </Text>
+            ) : null}
+            <Botao variante="secundario" onPress={() => setConfirmando(true)} largura>
+              Cancelar assinatura
+            </Botao>
+          </View>
+        ) : null}
       </ScrollView>
+
+      {confirmando && assinatura !== null ? (
+        <ConfirmarModal
+          titulo="Cancelar a assinatura?"
+          mensagem={consequenciaDeCancelar(assinatura)}
+          rotuloConfirmar="Cancelar"
+          perigo
+          processando={cancelando}
+          onConfirmar={() => void cancelar()}
+          onFechar={() => setConfirmando(false)}
+        />
+      ) : null}
     </SafeAreaView>
   )
 }
@@ -201,6 +248,8 @@ const estilos = criarEstilos(() => ({
   situacaoApoio: { fontSize: fonte.micro, color: cores.textoFraco },
 
   semVenda: { fontSize: fonte.micro, lineHeight: 19, color: cores.textoFraco },
+  cancelar: { gap: espaco.md, paddingTop: espaco.sm },
+  erroAoCancelar: { fontSize: fonte.micro, color: cores.erro },
 
   beneficio: { flexDirection: 'row', gap: espaco.sm, alignItems: 'flex-start' },
   beneficioMarca: { fontSize: fonte.pequeno, color: cores.acento, fontWeight: peso.pesado },

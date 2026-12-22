@@ -238,10 +238,15 @@ export const subscriptionSchema = z
     status: subscriptionStatusSchema,
     /** Preenchido enquanto `status = trial`. */
     trialEndsAt: dateTimeSchema.nullable(),
+    /**
+     * O fim do que a loja ja pagou, quando ela pede para cancelar: `cancelledAt`
+     * preenchido e `status` ainda vivo quer dizer "funciona ate aqui" — NR-305.
+     */
     currentPeriodEndsAt: dateTimeSchema.nullable(),
     couponId: idSchema.nullable(),
     /** Quando o bloqueio ocorreu. Nulo fora de `restricted`. */
     restrictedAt: dateTimeSchema.nullable(),
+    /** Quando a loja pediu para cancelar. */
     cancelledAt: dateTimeSchema.nullable(),
     nextDueDate: dateSchema.nullable(),
   })

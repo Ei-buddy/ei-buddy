@@ -4,6 +4,7 @@ import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { avisarLojista, type AvisarLojistaDeps, type DesfechoDoAviso } from './avisar-lojista.js'
 import { avisoDoDia } from './aviso-do-dia.js'
+import { concluirCancelamento } from './cancelar.js'
 import { conciliarComProvedor } from './conciliar.js'
 import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
 import { hojeDaLoja } from '../dia-no-fuso.js'
@@ -12,7 +13,10 @@ export type SweepSubscriptionDeps = {
   readonly subscriptions: SubscriptionRepository
   readonly politica: PoliticaDeAssinatura
   /** Ausente sem a conta do Asaas: ai so o relogio decide. */
-  readonly provider?: Pick<SubscriptionProvider, 'openInvoice' | 'settledInvoices'>
+  readonly provider?: Pick<
+    SubscriptionProvider,
+    'openInvoice' | 'settledInvoices' | 'cancelSubscription'
+  >
   /** Ausente sem envio: o aviso fica so na faixa do painel. */
   readonly avisar?: AvisarLojistaDeps
 }
@@ -72,7 +76,14 @@ export async function sweepSubscription(
   deps: SweepSubscriptionDeps,
   ctx: ExecutionContext,
 ): Promise<ResultadoDaVarredura> {
-  const gravada = await deps.subscriptions.findByCompany(ctx.companyId)
+  let gravada = await deps.subscriptions.findByCompany(ctx.companyId)
+
+  /* Cancelamento que parou no meio: a loja pediu, e a recorrencia ainda cobra no
+     provedor. Termina antes de qualquer outra coisa — NR-305. */
+  if (gravada !== undefined && gravada.cancelledAt !== null && deps.provider !== undefined) {
+    await concluirCancelamento({ ...deps, provider: deps.provider }, ctx)
+    gravada = await deps.subscriptions.findByCompany(ctx.companyId)
+  }
 
   if (gravada === undefined) {
     return {
@@ -99,13 +110,13 @@ export async function sweepSubscription(
       companyId: ctx.companyId,
       status: transicao.status,
       /*
-       * A passagem do tempo so leva a `overdue` ou `restricted` — nunca a
-       * `cancelled`, que e ato do lojista. Por isso `cancelledAt` vai nulo
-       * aqui: a varredura nao tem por que preservar nem inventar uma data de
-       * encerramento.
+       * A passagem do tempo so leva a `cancelled` a loja que PEDIU para cancelar
+       * e usou o que tinha pago (NR-305): a data que fica e a do pedido. Nos
+       * outros casos nao ha encerramento a registrar.
        */
       restrictedAt,
-      cancelledAt: null,
+      cancelledAt:
+        transicao.status === 'cancelled' ? new Date(conferida.cancelledAt ?? ctx.now) : null,
       updatedAt: ctx.now,
     })
   }

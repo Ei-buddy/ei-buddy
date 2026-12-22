@@ -290,7 +290,7 @@ export const faq = [
   {
     question: 'Posso cancelar quando quiser?',
     answer:
-      'Sim, não há fidelidade nem multa. Ao cancelar você continua podendo ler e exportar seus dados.',
+      'Sim, pela tela Assinatura, sem fidelidade nem multa. Você usa até o fim do período já pago e, depois, continua podendo ler e exportar seus dados.',
   },
 ]
 

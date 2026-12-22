@@ -223,6 +223,7 @@ IDs cancelados não se reaproveitam. RF-146 é elegibilidade de emissão na Focu
 | RF-116 | Notificar inadimplência por WhatsApp e e-mail informando o prazo até o bloqueio                       | US-057 | `billing`   |  M  | 🟨  |
 | RF-117 | Restringir criação de novos lançamentos após o prazo de tolerância, mantendo leitura e exportação     | US-058 | `billing`   |  M  | ✅  |
 | RF-118 | Restaurar o acesso automaticamente após confirmação do pagamento, e informar o bloqueio no assistente | US-058 | `billing`   |  M  | ✅  |
+| RF-152 | Cancelar a mensalidade pela tela, usando a loja até o fim do período já pago                          | US-058 | `billing`   |  S  | ✅  |
 
 ## E13 — Plataforma
 
@@ -254,7 +255,7 @@ Quem implementa o quê. Base para a divisão de trilhas em
 | `packages/core`    |  69 | RF-001, 002, 009–011, 014–019, 022–029, 032–034, 036, 037, 043, 044, 048, 054, 055, 057–062, 065–073, 078–080, 082–094, 099, 101, 119, 123, 125, 127, 128, 131, 132 |
 | `packages/domain`  |  14 | RF-003, 007, 013, 020, 021, 030, 031, 035, 038, 040, 041, 056, 063, 064                                                                                             |
 | `packages/agent`   |  31 | RF-095–098, 100, 102–109, 133–145, 147–151                                                                                                                          |
-| `packages/billing` |  10 | RF-110–118, 126                                                                                                                                                     |
+| `packages/billing` |  11 | RF-110–118, 126, 152                                                                                                                                                |
 | `packages/fiscal`  |  10 | RF-004, 045–047, 049–053, 146                                                                                                                                       |
 | `packages/banking` |   4 | RF-074–077                                                                                                                                                          |
 | `packages/db`      |   4 | RF-081, 121, 122, 124                                                                                                                                               |

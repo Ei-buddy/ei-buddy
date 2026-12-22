@@ -258,9 +258,12 @@ stateDiagram-v2
     Vencida --> Restrita: prazo de tolerância esgotado
 
     Restrita --> Ativa: pagamento confirmado
+    Ativa --> Encerrada: cancelamento pedido, e o período pago acabou
+    Trial --> Encerrada: cancelamento pedido, e o teste acabou
+    Vencida --> Encerrada: cancelamento pelo lojista
     Restrita --> Encerrada: cancelamento pelo lojista
+    Encerrada --> Restrita: escolheu um plano de novo, falta pagar
 
-    Encerrada --> [*]
 
     note right of Restrita
         Restrita NÃO é bloqueio total:
@@ -276,6 +279,25 @@ O estado `Restrita` é decisão de produto, não limitação técnica: sequestra
 dado do lojista para forçar pagamento contradiz o princípio 5 da
 [visão](../produto/visao.md#princípios-de-produto), e transforma um cliente
 inadimplente em detrator.
+
+### O lojista cancela a mensalidade
+
+Requisito: RF-152. Pela tela Assinatura, no site e no app, só pelo dono.
+
+- **Para de cobrar na hora:** a recorrência é removida no Asaas, e com ela as faturas
+  pendentes e vencidas.
+- **Usa o que pagou:** a loja em dia funciona até o fim do período pago, e a que está em
+  teste, até o fim do teste. Até lá o estado continua o mesmo, com `cancelled_at` (quando
+  pediu) e `current_period_ends_at` (até quando usa). Quem encerra é a varredura diária.
+- **Atrasada ou restrita encerra na hora:** não há período pago para usar.
+- **Pode voltar:** escolher um plano antes do fim cria uma recorrência que só vence quando
+  o período pago acaba; depois do fim, a loja volta com o pagamento. O desconto do cupom,
+  se já saiu numa mensalidade paga, não se repete.
+
+O pedido é gravado antes de falar com o provedor, porque ele avisa "assinatura removida"
+segundos depois, e esse aviso não pode tirar da loja o mês pago. Se o provedor recusar, o
+pedido é desfeito e a tela diz que não cancelou. Se o processo cair no meio, a varredura do
+dia seguinte termina o cancelamento.
 
 ## Cancelamento de venda com nota emitida
 

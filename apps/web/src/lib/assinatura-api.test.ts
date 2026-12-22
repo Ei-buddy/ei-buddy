@@ -21,6 +21,8 @@ import {
   previaDoCupom,
   reaisDeCentavos,
   type CodigoDoPlano,
+  consequenciaDeCancelar,
+  funcionaAte,
 } from './assinatura-api'
 
 const assinatura = (over: Partial<Assinatura>): Assinatura => ({
@@ -312,5 +314,40 @@ describe('o aviso de hoje — RF-111, RF-116, NR-262', () => {
       canWrite: true,
     })
     expect(t?.titulo).toBe('Pagamento atrasado')
+  })
+})
+
+describe('cancelar a mensalidade — NR-305', () => {
+  const pediu = { cancelledAt: '2026-12-10T15:00:00.000Z' }
+
+  it('quem pediu ve ate quando a loja funciona; quem nao pediu ou ja encerrou, nao', () => {
+    const fim = { ...pediu, currentPeriodEndsAt: '2026-12-20T23:59:59.999Z' }
+    expect(funcionaAte(assinatura(fim))).toBe('20/12/2026')
+    expect(funcionaAte(assinatura({ nextDueDate: '2026-12-20' }))).toBeNull()
+    expect(funcionaAte(assinatura({ ...fim, status: 'cancelled' }))).toBeNull()
+    expect(funcionaAte(null)).toBeNull()
+
+    const a = assinatura(fim)
+    expect(resumoDaAssinatura({ subscription: a, status: a.status, canWrite: true })).toEqual({
+      rotulo: 'Cancelada',
+      detalhe: 'a loja funciona até 20/12/2026 · não haverá nova cobrança',
+      tom: 'warning',
+    })
+  })
+
+  it('diz o que acontece antes de confirmar, conforme o que ja foi pago', () => {
+    expect(consequenciaDeCancelar(assinatura({ nextDueDate: '2026-12-20' }))).toContain(
+      'funciona até 20/12/2026, o fim do período que você já pagou',
+    )
+    expect(
+      consequenciaDeCancelar(
+        assinatura({ status: 'trial', trialEndsAt: '2026-12-15T15:00:00.000Z' }),
+      ),
+    ).toContain('Nada será cobrado')
+    for (const status of ['overdue', 'restricted'] as const) {
+      expect(consequenciaDeCancelar(assinatura({ status, nextDueDate: '2026-12-01' }))).toContain(
+        'deixa de registrar vendas e lançamentos agora',
+      )
+    }
   })
 })

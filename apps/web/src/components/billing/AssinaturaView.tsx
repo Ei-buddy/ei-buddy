@@ -5,10 +5,14 @@ import { ErroDaCobranca, type PixCharge, type PixChargeStatus } from '@/lib/cobr
 import CobrancaPix from '@/components/app/CobrancaPix'
 import { Card, EmptyState, Field, Input, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
+import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import {
   assinarPlano,
+  cancelarAssinatura,
+  consequenciaDeCancelar,
   ErroDaAssinatura,
   faturaEmAberto,
+  funcionaAte,
   listarPlanos,
   percentual,
   previasDoCupom,
@@ -46,6 +50,8 @@ export default function AssinaturaView() {
      a conta do desconto, para nao prometer um numero e a fatura trazer outro. */
   const [previas, setPrevias] = useState<PreviasPorPlano>({})
   const [pagando, setPagando] = useState(false)
+  const [confirmandoCancelamento, setConfirmandoCancelamento] = useState(false)
+  const [cancelando, setCancelando] = useState(false)
 
   /* Le planos e fatura do servidor. Devolve o resultado em vez de gravar o
      estado, para o efeito de abertura gravar so depois do `await`. */
@@ -92,6 +98,7 @@ export default function AssinaturaView() {
      teste, sem plano escolhido, tem a assinatura sem vencimento. */
   const temPlanoEscolhido = atual?.nextDueDate != null
   const planoAtual = pagina?.plans.find((p) => p.code === atual?.planCode)
+  const canceladaAte = funcionaAte(atual)
 
   async function escolher(code: CodigoDoPlano) {
     setEscolhendo(code)
@@ -105,6 +112,21 @@ export default function AssinaturaView() {
       setErro(e instanceof ErroDaAssinatura ? e.message : 'Não deu para escolher o plano.')
     } finally {
       setEscolhendo(null)
+    }
+  }
+
+  async function cancelar() {
+    setCancelando(true)
+    setErro(null)
+    try {
+      await cancelarAssinatura()
+      setPagando(false)
+      await Promise.all([carregar(), recarregar()])
+    } catch (e) {
+      setErro(e instanceof ErroDaAssinatura ? e.message : 'Não deu para cancelar a assinatura.')
+    } finally {
+      setCancelando(false)
+      setConfirmandoCancelamento(false)
     }
   }
 
@@ -176,6 +198,18 @@ export default function AssinaturaView() {
         <p className={styles.erro} role="alert">
           {erro}
         </p>
+      ) : null}
+
+      {canceladaAte !== null ? (
+        <div className={styles.callout} role="status">
+          <div>
+            <strong className={styles.calloutTitle}>Assinatura cancelada</strong>
+            <p className={styles.calloutText}>
+              A loja funciona até {canceladaAte} e não haverá nova cobrança. Mudou de ideia? Escolha
+              um plano abaixo: a próxima mensalidade só vence nessa data.
+            </p>
+          </div>
+        </div>
       ) : null}
 
       {fatura !== null && !pagando ? (
@@ -278,7 +312,7 @@ export default function AssinaturaView() {
           </p>
         ) : null}
 
-        {disponivel && !temPlanoEscolhido && cupomDoCadastro === null ? (
+        {disponivel && !temPlanoEscolhido && cupomDoCadastro === null && atual?.couponId == null ? (
           <div className={styles.cupom}>
             <Field label="Cupom de desconto" hint="Opcional. Vale na primeira mensalidade.">
               <Input
@@ -309,6 +343,30 @@ export default function AssinaturaView() {
           </div>
         ) : null}
       </Card>
+
+      {disponivel && atual !== null && temPlanoEscolhido ? (
+        <Card title="Cancelar assinatura">
+          <p className={styles.aviso}>
+            Sem fidelidade e sem multa. {consequenciaDeCancelar(atual)}
+          </p>
+          <Button variant="secondary" onClick={() => setConfirmandoCancelamento(true)}>
+            Cancelar assinatura
+          </Button>
+        </Card>
+      ) : null}
+
+      {confirmandoCancelamento && atual !== null ? (
+        <ConfirmarDialog
+          titulo="Cancelar a assinatura?"
+          descricao={consequenciaDeCancelar(atual)}
+          rotuloConfirmar="Cancelar assinatura"
+          rotuloDesistir="Voltar"
+          tom="perigo"
+          processando={cancelando}
+          onConfirmar={() => void cancelar()}
+          onCancelar={() => setConfirmandoCancelamento(false)}
+        />
+      ) : null}
     </>
   )
 }
