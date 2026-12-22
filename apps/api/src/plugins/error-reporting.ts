@@ -1,3 +1,4 @@
+import type { ToolFailure } from '@na-regua/agent'
 import type { ErrorContext, ErrorReporter } from '@na-regua/observability'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
@@ -17,6 +18,22 @@ export function registerErrorReporting(app: FastifyInstance, reporter: ErrorRepo
 /** Falha que nao tem mais requisicao em volta, como o turno do WhatsApp. */
 export function reportError(app: FastifyInstance, error: unknown, context: ErrorContext): void {
   app.errorReporter?.report(error, context)
+}
+
+/**
+ * Ferramenta do Buddy que quebrou. A resposta e 200 e a dona le um pedido de
+ * desculpas, entao ela nunca passa pelo `error-handler` — NR-405.
+ */
+export function reportToolFailure(
+  app: FastifyInstance,
+  { tool, error, execution }: ToolFailure,
+): void {
+  reportError(app, error, {
+    tool,
+    requestId: execution?.requestId,
+    companyId: execution?.companyId,
+    userId: execution?.userId,
+  })
 }
 
 export function reportRequestError(request: FastifyRequest, error: unknown): void {

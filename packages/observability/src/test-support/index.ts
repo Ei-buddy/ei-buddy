@@ -68,3 +68,6 @@ export function createBrokenTransport(
         : new Promise<never>(() => undefined),
     )
 }
+
+export { createFakeDiscord, FAKE_WEBHOOK_TOKEN } from './fake-discord.ts'
+export type { FakeAnswer, FakeDiscord } from './fake-discord.ts'

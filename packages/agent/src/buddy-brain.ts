@@ -30,6 +30,7 @@ import {
   contextoDoTurno,
   turnoDe,
   type EstadoDoTurno,
+  type OnToolFailure,
 } from './tools/shared.js'
 import { InterruptedTurnError, modelName, TurnUsageCollector } from './turn-usage.js'
 
@@ -79,6 +80,7 @@ export type CreateBuddyBrainOptions = {
   readonly useCases: AgentUseCases
   readonly confirmations: ConfirmationStore
   readonly ttlMs: number
+  readonly onToolFailure?: OnToolFailure
 }
 
 const PEDE_CONFIRMACAO =
@@ -170,12 +172,15 @@ function textoDaPendente(fatos: string): string {
  * `RequestContext`, que não entra no prompt.
  */
 export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
-  const tools = comFalhaSemDetalhe({
-    ...ferramentasDeLeitura(opcoes.useCases),
-    ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
-    ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
-    ...ferramentasDeRecusa(),
-  })
+  const tools = comFalhaSemDetalhe(
+    {
+      ...ferramentasDeLeitura(opcoes.useCases),
+      ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeRecusa(),
+    },
+    opcoes.onToolFailure,
+  )
 
   const proibidos = termosDasFerramentas(tools)
   const semAceite = Object.keys(tools).filter(

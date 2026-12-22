@@ -23,6 +23,16 @@ export const observabilityEnvShape = {
     .pipe(z.enum(['development', 'test', 'dev', 'staging', 'production']).optional())
     .catch('production'),
 
+  /**
+   * Para onde vao os alertas imediatos do time — NR-405. O endereco E o segredo:
+   * quem o tem publica no canal. O formato e conferido por `discordOffReason`,
+   * que tambem nao derruba o boot.
+   */
+  DISCORD_ALERTS_WEBHOOK_URL: opcionalNaoVazia,
+
+  /** So para o alerta ter link: o `eibuddy` de `https://eibuddy.sentry.io`. */
+  SENTRY_ORG_SLUG: opcionalNaoVazia,
+
   /** O commit que gerou a imagem. O compose repassa a mesma tag dela. */
   DEPLOY_TAG: opcionalNaoVazia,
 }

@@ -167,7 +167,12 @@ resposta e do log — NR-401. Erro esperado (400, 401, 403, 404, 409, 429) não 
 
 Rota que responde mesmo com a falha não passa pelo `error-handler` e relata por
 conta própria, com `reportRequestError` de `src/plugins/error-reporting.ts`. São
-três: o turno do WhatsApp, o aviso da Focus e o cadastro na Focus.
+quatro: o turno do WhatsApp, o aviso da Focus, o cadastro na Focus e o Asaas fora do
+ar na assinatura. A ferramenta do Buddy que quebra chega por `reportToolFailure`: a
+resposta é 200, com um pedido de desculpas.
+
+Falha em venda, nota ou cobrança, e taxa de 5xx acima de 2%, avisam também no Discord
+do time ([`infra/README.md`](../../infra/README.md#alertas-no-discord-nr-405)).
 
 O que sai é uma lista fechada, em
 [`packages/observability`](../../packages/observability/README.md). Sem
@@ -208,7 +213,7 @@ const cobranca = await withExternalCallLogging(request.log, {
 ## Variáveis de ambiente
 
 `API_PORT`, `LOG_LEVEL`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `SENTRY_DSN`,
-`SENTRY_ENVIRONMENT` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
+`SENTRY_ENVIRONMENT`, `DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
 ## Desenvolvimento
 

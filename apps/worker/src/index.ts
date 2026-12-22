@@ -1,10 +1,10 @@
 import { motivoDoErro } from '@na-regua/contracts'
 import { loadWorkerEnv } from '@na-regua/env'
-import { FLUSH_TIMEOUT_MS, reportCrashes } from '@na-regua/observability/node'
+import { FLUSH_TIMEOUT_MS, reportCrashes, withTeamAlerts } from '@na-regua/observability/node'
 import { Queue, Worker } from 'bullmq'
 import { Redis } from 'ioredis'
 import { AGENDA, registrarAgenda } from './agenda.js'
-import { buildErrorReporting, montarDeps } from './composition.js'
+import { buildErrorReporting, buildTeamAlerts, montarDeps } from './composition.js'
 import { consumidorDe, filasSemConsumidor } from './consumers/index.js'
 import { onJobFailed } from './failed-job.js'
 import { log, safeUrl } from './logging.js'
@@ -18,21 +18,29 @@ import { DEFAULT_JOB_OPTIONS, QUEUES, type QueueName } from './queues.js'
 const env = loadWorkerEnv()
 
 /* Spec 014. Antes das filas, para nenhum job falhar sem ter a quem relatar. */
-const errorReporting = await buildErrorReporting()
+const sentry = await buildErrorReporting()
+const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null })
+const teamAlerts = buildTeamAlerts(sentry, connection)
+const errorReporting = withTeamAlerts(sentry, teamAlerts)
 reportCrashes(errorReporting, (erro) =>
   log('error', 'o worker caiu', {
     motivo: motivoDoErro(erro),
     stack: erro instanceof Error ? erro.stack : undefined,
   }),
 )
-if (errorReporting.offReason !== undefined) {
+if (sentry.offReason !== undefined) {
   /* Sem chave e o esperado fora do servidor; chave que nao liga e aviso. */
   log(env.SENTRY_DSN === undefined ? 'info' : 'warn', 'envio de erros desligado', {
-    motivo: errorReporting.offReason,
+    motivo: sentry.offReason,
   })
 }
-
-const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null })
+if (teamAlerts.offReason !== undefined) {
+  log(
+    env.DISCORD_ALERTS_WEBHOOK_URL === undefined ? 'info' : 'warn',
+    'alertas no Discord desligados',
+    { motivo: teamAlerts.offReason },
+  )
+}
 
 const queues = new Map<QueueName, Queue>()
 const workers: Worker[] = []

@@ -1,4 +1,5 @@
 import type { ErrorEvent, NodeOptions } from '@sentry/node'
+import type { TeamAlerts } from './alerts/team-alerts.ts'
 import { createBeforeSend } from './allowed-event.ts'
 import { noopErrorReporter, type ErrorContext, type ErrorReporter } from './error-reporter.ts'
 import { sentryOffReason } from './sentry-gate.ts'
@@ -114,6 +115,26 @@ async function createSentryReporter(config: ErrorReporterConfig): Promise<ErrorR
   }
 }
 
+/**
+ * O mesmo erro para os dois destinos: o Sentry guarda, o Discord avisa — NR-405.
+ * Um desligado nao desliga o outro.
+ */
+export function withTeamAlerts(sentry: ErrorReporting, alerts: TeamAlerts): ErrorReporting {
+  const isAllOff = sentry.offReason !== undefined && alerts.offReason !== undefined
+  return {
+    reporter: {
+      report: (error, context) => {
+        sentry.reporter.report(error, context)
+        alerts.reporter.report(error, context)
+      },
+      flush: async (timeoutMs) => {
+        await Promise.all([sentry.reporter.flush(timeoutMs), alerts.reporter.flush(timeoutMs)])
+      },
+    },
+    ...(isAllOff ? { offReason: `${sentry.offReason}; ${alerts.offReason}` } : {}),
+  }
+}
+
 /** Quanto o encerramento espera pelo Sentry antes de seguir sem ele. */
 export const FLUSH_TIMEOUT_MS = 2_000
 
@@ -142,3 +163,9 @@ export function reportCrashes(
     void reporter.flush(FLUSH_TIMEOUT_MS).finally(() => target.exit(1))
   })
 }
+
+export { CRITICAL_QUEUES, CRITICAL_ROUTES, CRITICAL_TOOLS } from './alerts/critical-operations.ts'
+export { createDiscordChannel, discordOffReason } from './alerts/discord-channel.ts'
+export type { DeliveryResult, TeamChannel } from './alerts/discord-channel.ts'
+export { createTeamAlerts } from './alerts/team-alerts.ts'
+export type { TeamAlerts, TeamAlertsConfig } from './alerts/team-alerts.ts'

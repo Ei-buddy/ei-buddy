@@ -83,6 +83,10 @@ on:
       # ele, o `.env.production` fica como esta. Ver "Configurar o envio de erros".
       SENTRY_DSN:
         required: false
+      # Canal do Discord que recebe os alertas da api e do worker. Opcional: sem
+      # ele, o `.env.production` fica como esta. Ver "Configurar os alertas".
+      DISCORD_ALERTS_WEBHOOK_URL:
+        required: false
       # Token que envia os mapas de codigo do site ao Sentry. Opcional: sem ele, o
       # erro chega com o codigo minificado. Ver o passo "Subir".
       SENTRY_AUTH_TOKEN:
@@ -748,6 +752,47 @@ jobs:
           chmod 600 .env.production
           rm -f .sentry.env.novo
           echo "envio de erros configurado"
+          TROCA
+          } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
+
+      # NR-405. Os alertas imediatos no Discord. O endereco e o segredo: quem o tem
+      # publica no canal, entao nem o erro daqui o repete.
+      - name: Configurar os alertas
+        env:
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+          SENTRY_ORG_SLUG: ${{ vars.SENTRY_ORG }}
+        run: |
+          WEBHOOK=$(printf '%s' "$DISCORD_ALERTS_WEBHOOK_URL" | tr -d '[:space:]')
+          SLUG=$(printf '%s' "$SENTRY_ORG_SLUG" | tr -d '[:space:]')
+          if [ -z "$WEBHOOK" ]; then
+            echo "::notice::Secret DISCORD_ALERTS_WEBHOOK_URL ausente — os alertas no servidor (se houver) nao foram alterados."
+            exit 0
+          fi
+          if ! [[ "$WEBHOOK" =~ ^https://((ptb|canary)\.)?discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::DISCORD_ALERTS_WEBHOOK_URL fora do formato. Esperado: https://discord.com/api/webhooks/ID/TOKEN"
+            exit 1
+          fi
+          if [ -n "$SLUG" ] && ! [[ "$SLUG" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::warning title=Alerta sem link do Sentry::A variable SENTRY_ORG esta fora do formato. E o NOME de https://NOME.sentry.io"
+            SLUG=
+          fi
+
+          {
+            echo "set -eu"
+            echo "cd '$CAMINHO'"
+            echo "umask 077"
+            echo "cat > .alertas.env.novo <<'FIM_DOS_ALERTAS'"
+            echo "DISCORD_ALERTS_WEBHOOK_URL='$WEBHOOK'"
+            echo "SENTRY_ORG_SLUG='$SLUG'"
+            echo "FIM_DOS_ALERTAS"
+            cat <<'TROCA'
+          touch .env.production
+          grep -vE '^(DISCORD_ALERTS_WEBHOOK_URL|SENTRY_ORG_SLUG)=' .env.production > .env.production.novo || true
+          cat .alertas.env.novo >> .env.production.novo
+          mv .env.production.novo .env.production
+          chmod 600 .env.production
+          rm -f .alertas.env.novo
+          echo "alertas configurados"
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 

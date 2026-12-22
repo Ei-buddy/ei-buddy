@@ -5,7 +5,7 @@ import { createAgentRuntime } from '../create-runtime.js'
 import { processMessage } from '../process-message.js'
 import { AGORA, criarLojaDeTeste } from '../test-support/loja-de-teste.js'
 import { roteiroDoModelo, type EtapaRoteirizada } from '../test-support/mock-model.js'
-import { FALHA_DA_FERRAMENTA } from './shared.js'
+import { FALHA_DA_FERRAMENTA, type ToolFailure } from './shared.js'
 
 /**
  * O que o modelo recebe quando uma ferramenta quebra — RNF-034.
@@ -53,6 +53,8 @@ const PEDIDO = 'vende um café pra Maria no pix'
 
 type Caso = {
   readonly ferramenta: string
+  /** O que o time precisa saber que quebrou, quando nao e a propria ferramenta. */
+  readonly relatada?: string
   readonly etapas: readonly EtapaRoteirizada[]
   readonly falas: readonly string[]
   readonly useCases?: Partial<AgentUseCases>
@@ -74,6 +76,7 @@ const CASOS: readonly Caso[] = [
   },
   {
     ferramenta: 'accept_proposal',
+    relatada: 'create_sale',
     etapas: [...PROPOR, { tool: 'accept_proposal' }],
     falas: [PEDIDO, 'fechou'],
     useCases: { registerSale: quebra },
@@ -93,10 +96,15 @@ async function rodar(caso: Caso) {
     { texto: 'Não consegui agora. Tenta de novo em instantes?' },
   ])
   const outcomes: string[] = []
+  const failures: ToolFailure[] = []
   const runtime = createAgentRuntime({
     model: modelo,
     useCases: { ...criarLojaDeTeste().useCases, ...caso.useCases },
     confirmations: caso.confirmations ?? new InMemoryConfirmations(),
+    onToolFailure: (failure) => {
+      failures.push(failure)
+      throw new Error('o destino do aviso tambem quebrou')
+    },
     aiTurns: { record: async (t) => void outcomes.push(t.outcome) },
   })
   for (const text of caso.falas) {
@@ -115,7 +123,7 @@ async function rodar(caso: Caso) {
       },
     }).catch(() => undefined)
   }
-  return { chamadas, outcomes, escrito: log.mock.calls.flat().map(String).join('\n') }
+  return { chamadas, outcomes, failures, escrito: log.mock.calls.flat().map(String).join('\n') }
 }
 
 afterEach(() => {
@@ -138,6 +146,16 @@ describe.each(CASOS)('$ferramenta quebra com dado pessoal no erro', (caso) => {
       `ferramenta=${caso.ferramenta} companyId=emp-A requestId=req-1 codigo=${CODIGO}`,
     )
     expect(escrito).not.toMatch(DADO_PESSOAL)
+  })
+
+  it('quem monta o runtime fica sabendo, com o erro e quem pediu', async () => {
+    const { failures } = await rodar(caso)
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toMatchObject({
+      tool: caso.relatada ?? caso.ferramenta,
+      error: { code: CODIGO },
+      execution: { companyId: 'emp-A', userId: 'user-A', requestId: 'req-1' },
+    })
   })
 
   it('o turno termina como falha', async () => {

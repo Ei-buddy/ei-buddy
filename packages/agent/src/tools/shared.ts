@@ -102,6 +102,20 @@ export async function emErroHumano<T>(fn: () => Promise<T>): Promise<T | Recusad
 export const FALHA_DA_FERRAMENTA =
   'A ferramenta falhou por um erro interno. Diga que não conseguiu fazer isso agora e sugira tentar de novo em instantes.'
 
+/**
+ * Uma ferramenta que quebrou por erro inesperado — spec 014, FR-008.
+ *
+ * Quem monta o runtime decide para onde isso vai; este pacote nao conhece
+ * destino nenhum. `error` tem dado da linha: nao va com ele para o log.
+ */
+export type ToolFailure = {
+  /** No aceite, a ferramenta da proposta aceita: e ela que diz O QUE nao gravou. */
+  readonly tool: string
+  readonly error: unknown
+  readonly execution: ExecutionContext | undefined
+}
+export type OnToolFailure = (failure: ToolFailure) => void
+
 type FerramentaExecutavel = { execute?: (...args: never[]) => Promise<unknown> }
 
 /**
@@ -114,6 +128,7 @@ type FerramentaExecutavel = { execute?: (...args: never[]) => Promise<unknown> }
  */
 export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel>>(
   ferramentas: T,
+  onToolFailure?: OnToolFailure,
 ): T {
   for (const [id, ferramenta] of Object.entries(ferramentas)) {
     const original = ferramenta.execute
@@ -125,6 +140,7 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
         console.error(
           `Falha na ferramenta ferramenta=${id} ${idsDoTurno(args[1])} codigo=${errorCode(erro)}`,
         )
+        notifyFailure(onToolFailure, id, erro, args[1])
         throw new Error(FALHA_DA_FERRAMENTA)
       }
     }
@@ -132,9 +148,28 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
   return ferramentas
 }
 
+function notifyFailure(
+  onToolFailure: OnToolFailure | undefined,
+  id: string,
+  error: unknown,
+  context: unknown,
+): void {
+  const turno = estadoDoTurno(context)
+  const aceita = id === 'accept_proposal' ? turno?.pendente?.toolId : undefined
+  try {
+    onToolFailure?.({ tool: aceita ?? id, error, execution: turno?.execucao })
+  } catch {
+    /* Quem avisa o time nao pode mudar o que a dona recebe. */
+  }
+}
+
 /** Sem `turnoDe`: a falha pode ser justamente a falta do turno no contexto. */
+function estadoDoTurno(context: unknown): EstadoDoTurno | undefined {
+  return (context as ComRequestContext | undefined)?.requestContext?.getRaw(CHAVE_DO_TURNO) as
+    EstadoDoTurno | undefined
+}
+
 function idsDoTurno(context: unknown): string {
-  const estado = (context as ComRequestContext | undefined)?.requestContext?.getRaw(CHAVE_DO_TURNO)
-  const execucao = (estado as EstadoDoTurno | undefined)?.execucao
+  const execucao = estadoDoTurno(context)?.execucao
   return `companyId=${execucao?.companyId} requestId=${execucao?.requestId}`
 }
