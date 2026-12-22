@@ -158,12 +158,24 @@ services:
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
+      # Os mapas de codigo nascem so quando ha token para envia-los, e sao
+      # apagados antes de a imagem ficar pronta (NR-303).
+      args:
+        SOURCE_MAPS: ${SENTRY_AUTH_TOKEN:+yes}
+        DEPLOY_TAG: ${DEPLOY_TAG:-}
+        SENTRY_ORG: ${SENTRY_ORG:-}
+        SENTRY_PROJECT: ${SENTRY_PROJECT:-}
+      secrets:
+        - sentry_auth_token
     image: eibuddy-web:${DEPLOY_TAG:-latest}
     container_name: naregua-web
     restart: unless-stopped
     env_file: ../.env.production
     environment:
       API_URL: http://api:3333
+      # A versao que vai em cada erro. Lida em tempo de execucao, e nao gravada
+      # no build: a mesma imagem serve mais de um ambiente (NR-303).
+      DEPLOY_TAG: ${DEPLOY_TAG:-}
       # O painel e montado no servidor: sem isto, "hoje" e "bom dia" saem no
       # relogio de Londres (NR-276).
       TZ: America/Sao_Paulo
@@ -193,6 +205,12 @@ services:
     depends_on:
       - web
       - api
+
+# So para o build do web, e so quando o deploy traz o token. Nao chega a nenhum
+# container.
+secrets:
+  sentry_auth_token:
+    environment: SENTRY_AUTH_TOKEN
 
 volumes:
   postgres-data:
