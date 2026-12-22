@@ -38,6 +38,12 @@ set -euo pipefail
 CONTAINER="${CONTAINER_REDIS:-naregua-redis}"
 TEMPORARIO="${CONTAINER}-recuperacao"
 COMPOSE="docker compose -f infra/docker-compose.prod.yml"
+# O `up -d` do fim recriaria a api sem o servidor de nomes que o deploy deu a
+# ela (NR-292): se ela tem um, ele continua.
+if [ "$(docker inspect -f '{{len .HostConfig.Dns}}' naregua-api 2>/dev/null || echo 0)" != 0 ] \
+  && [ -f infra/docker-compose.dns.yml ]; then
+  COMPOSE="$COMPOSE -f infra/docker-compose.dns.yml"
+fi
 ESPERA_S="${ESPERA_S:-120}"
 MANIFESTO=/data/appendonlydir/appendonly.aof.manifest
 
