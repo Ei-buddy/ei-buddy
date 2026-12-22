@@ -50,8 +50,8 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
-| Total                         |     228 |  409 |
-| ✅ Concluídas                 |     221 |  391 |
+| Total                         |     229 |  411 |
+| ✅ Concluídas                 |     223 |  396 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
 | ⬜ A fazer, pode começar hoje |       1 |    4 |
@@ -99,6 +99,8 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 >   "E2E navegador"), e o 3 pela api, do link ate o titulo baixado (#256) — o
 >   navegador nao dirige o WhatsApp. O que falta e a etapa 4 do fluxo 1, o Pix
 >   da mensalidade, que espera o PRECO: **QST-002**.
+>   **Fechou em 2026-12-22** com o fluxo 9 (`e2e/9-mensalidade.spec.ts`): do
+>   cadastro ao Pix da mensalidade, pela tela (NR-263).
 >
 > A **NR-044** entra como ✅ **neste PR** (branch
 > `feat/NR-044-cartao-tokenizado`): o adapter passa a cobrir os cinco meios
@@ -319,7 +321,7 @@ deste aceite.
 | NR-035 | `db`: schema de agenda (`appointments`)                         |   🔵   | `db`                    |   1 | NR-008 | —    | RF-089, RF-090         |   ✅   |
 | NR-036 | `api`: rotas de agenda                                          |   🟠   | `api`                   |   1 | NR-035 | —    | RF-089–093             |   ✅   |
 | NR-037 | `db`: repositórios da venda e trilha de estoque                 |   🔵   | `db`                    |   2 | NR-020 | —    | RF-024, RNF-046        |   ✅   |
-| NR-049 | E2E do caminho crítico (3 fluxos)                               |   🟠   | `repo`                  |   3 | NR-071 | —    | RNF-068                |   🟨   |
+| NR-049 | E2E do caminho crítico (3 fluxos)                               |   🟠   | `repo`                  |   3 | NR-071 | —    | RNF-068                |   ✅   |
 | NR-078 | `mobile`: agenda                                                |   🟢   | `mobile`                |   2 | NR-036 | —    | US-043–045             |   ✅   |
 | NR-079 | `web`: conteúdo real da landing                                 |   🟢   | `web`                   |   1 | —      | —    | —                      |   ✅   |
 | NR-080 | Suporte: schema, casos de uso, rotas e web                      |   🔵   | `db` `core` `api` `web` |   3 | NR-008 | —    | US-062                 |   ✅   |
@@ -484,6 +486,7 @@ voltam a ⬜.
 | NR-260 | Aviso de segurança alto no `plist` (GHSA-rwwr-mcmf-whxp, publicado em 21/12) reprovava a Segurança da `main` e todo PR novo. Override para a série 5 corrigida, com teto na 6; o `simple-plist` do Expo (CommonJS) lê e escreve plist XML e binário igual com ela                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |   🟢   | `repo`                                                        |   1 | —                                      | —    | RNF-029                                            |   ✅   |
 | NR-261 | Cobrança da mensalidade à prova de falha do Asaas, revisão da NR-063 antes de ligar em produção: busca que falha vira erro (um 500 criaria uma segunda mensalidade), o aviso sem referência pergunta à recorrência de quem ela é, só a recorrência atual move a loja, quem volta com outro plano não fica no preço antigo, o cupom espera a primeira fatura, e o pagamento confirmado na tela também move o próximo vencimento                                                                                                                                                                                                                                                                                                    |   🟢   | `billing` `core` `api`                                        |   2 | —                                      | —    | RF-112, RF-116, RF-118                             |   ✅   |
 | NR-262 | Varredura da mensalidade agendada e avisos ao lojista: o job existia e ninguém o disparava, então o teste nunca acabaria. Passa a rodar todo dia às 7h17, confere com o Asaas antes de bloquear (quem pagou e o aviso se perdeu volta sozinho) e manda e-mail aos donos, uma vez por assunto: teste acabando, fatura vencendo, atraso, bloqueio próximo e bloqueada. A mesma regra põe a faixa na web e o cartão no app. Bloqueio na soma da tolerância (8) com os 6 dias de aviso da QST-002. Segunda loja também só abre teste quando a mensalidade pode ser paga. E-mail vira pacote (`packages/email`), usado pela api e pelo worker                                                                                          |   🟢   | `core` `worker` `email` `api` `web` `mobile`                  |   3 | —                                      | —    | RF-110, RF-111, RF-116, RF-117, RF-118             |   ✅   |
+| NR-263 | Ligar a cobrança com uma chave só: com o secret `ASAAS_API_KEY`, o deploy tira o ambiente da própria chave (e para se ela for do ambiente errado), gera o token dos avisos no servidor, cadastra o webhook no Asaas, garante uma chave Pix e aplica os prazos da QST-002. No fim, confere de verdade o Gmail e o Asaas e diz no resumo o que não responde: a senha do e-mail recusada passou semanas sem ninguém ver. Workflow "Conferir integracoes — VPS" repete sob demanda. Fluxo 9 no navegador, do cadastro ao Pix da mensalidade                                                                                                                                                                                           |   🟢   | `infra` `billing` `email` `api`                               |   2 | —                                      | —    | RF-110, RF-112                                     |   ✅   |
 | NR-174 | Comentário da importação de clientes alinhado ao comportamento real                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |   🟢   | `web`                                                         |   1 | —                                      | —    | —                                                  |   ✅   |
 | NR-173 | Testes de unidade do app: busca global, sino de avisos e gráfico da semana                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |   🟢   | `mobile`                                                      |   1 | —                                      | —    | —                                                  |   ✅   |
 | NR-172 | Orçamento convertido mostra "Ver venda #N" no web e no app (número da venda na resposta do orçamento)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |   🟢   | `contracts` `core` `db` `web` `mobile`                        |   1 | —                                      | —    | —                                                  |   ✅   |
@@ -558,7 +561,7 @@ esses repositórios, e uma rota ligada a um _fake_ não é uma rota.
 | [DEC-010](../decisoes/README.md#dec-010) cobrança ✅                                     | — (NR-063 ✅)                   |          — |            0 |
 | [DEC-006](../decisoes/README.md#dec-006)/[DEC-015](../decisoes/README.md#dec-015) PSP ✅ | — (NR-044 ✅)                   |          — |            0 |
 | [DEC-005](../decisoes/README.md#dec-005) Open Finance                                    | NR-048                          |          — |            4 |
-| [DEC-003](../decisoes/README.md#dec-003) fluxo 3 do E2E ✅                               | — (NR-049 ⬜)                   |          — |            0 |
+| [DEC-003](../decisoes/README.md#dec-003) fluxo 3 do E2E ✅                               | — (NR-049 ✅)                   |          — |            0 |
 | [DEC-009](../decisoes/README.md#dec-009) hospedagem ✅ VPS                               | — (NR-015 ✅)                   |          — |            0 |
 | [DEC-011](../decisoes/README.md#dec-011) contexto da conversa ✅                         | — (NR-062 ✅)                   |          — |            0 |
 | [DEC-012](../decisoes/README.md#dec-012) usuário e cupons ✅                             | — (NR-075 ✅)                   |          — |            0 |
@@ -601,7 +604,7 @@ O retrabalho que resta é visual (tokens), não naming.
 | ------------------------------- | ------: | ---: | -------------------------------------------------- |
 | 🔵 1 — Núcleo & Dados           |      35 |   88 | Conta de Parceiro e cupons (NR-114, ADR-0013)      |
 | 🟠 2 — Plataforma & Integrações |      39 |   97 | E11 + RAG + canal (113/046); Studio NR-121 ✅      |
-| 🟢 3 — Clientes                 |     151 |  218 | lista de espera de pré-lançamento (NR-111, NR-112) |
+| 🟢 3 — Clientes                 |     152 |  220 | lista de espera de pré-lançamento (NR-111, NR-112) |
 | Compartilhada                   |       3 |    6 | documentação (NR-002, NR-088, NR-106)              |
 
 Somando: **385 dias-desenvolvedor** em 208 tarefas. Com 3 pessoas, isso é cerca

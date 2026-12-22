@@ -166,8 +166,10 @@ import {
 import { garantirGatilhoNfsen } from './gatilho-da-nfse.js'
 import type { FocusWebhookDeps } from './routes/focus-webhook.js'
 import {
+  ambienteDaChave,
   ambienteDoAsaas,
   createFakeSubscriptionProvider,
+  criarContaAsaas,
   criarProvedorDeAssinaturaAsaas,
 } from '@na-regua/billing'
 import { criarGatewayAsaas } from '@na-regua/payments'
@@ -207,6 +209,7 @@ import type { NfseDeps } from './routes/nfse.js'
 import { createBrasilApiIbgeLookup } from './ibge-lookup.js'
 import { createServiceInvoiceQueue } from './service-invoice-queue.js'
 import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
+import type { ConferenciaDeps } from './conferir-integracoes.js'
 import { loadApiEnv } from '@na-regua/env'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -983,6 +986,50 @@ function montarCobrancaDaAssinatura() {
      pedido esqueceria a assinatura entre "Assinar" e "Pagar". */
   provedorFalsoDaAssinatura ??= createFakeSubscriptionProvider()
   return { politica: inicio.politica, provider: provedorFalsoDaAssinatura }
+}
+
+/**
+ * O que o deploy confere depois de subir — NR-263: e-mail e mensalidade.
+ *
+ * O endereco do webhook sai de `API_URL`, que em producao e a publica. Sem
+ * https (desenvolvimento) nao ha webhook a cadastrar: o Asaas nao alcancaria.
+ */
+export function buildConferenciaDeps(): ConferenciaDeps {
+  const inicio = montarInicioDoTeste()
+  const base = { producao: env.NODE_ENV === 'production', email: montarEnvioDeEmail() }
+  if (env.ASAAS_API_KEY === undefined || inicio === undefined) {
+    return {
+      ...base,
+      mensalidade: {
+        ligada: false,
+        falta:
+          env.ASAAS_API_KEY === undefined
+            ? 'o secret ASAAS_API_KEY no Environment (a chave da nossa conta no Asaas)'
+            : 'definir os prazos (BILLING_*)',
+      },
+    }
+  }
+
+  const ambiente = ambienteDoAsaas(env)
+  const { politica } = inicio
+  const token = env.ASAAS_WEBHOOK_AUTH_TOKEN
+  return {
+    ...base,
+    mensalidade: {
+      ligada: true,
+      ambiente,
+      ambienteDaChave: ambienteDaChave(env.ASAAS_API_KEY),
+      conta: criarContaAsaas({ ambiente, apiKey: env.ASAAS_API_KEY }),
+      webhook:
+        token === undefined || !env.API_URL.startsWith('https://')
+          ? null
+          : { url: new URL('/webhooks/asaas/plataforma', env.API_URL).href, authToken: token },
+      emailDeAlerta: env.AVISO_PARCEIRO_EMAIL ?? 'eibuddyerp@gmail.com',
+      prazos:
+        `${politica.diasDeTeste} dias de teste, aviso ${politica.diasDeAvisoDoFimDoTeste} antes, ` +
+        `bloqueio ${politica.diasDeTolerancia + politica.diasDeAvisoDoBloqueio} dias depois do vencimento`,
+    },
+  }
 }
 
 /**

@@ -1,0 +1,83 @@
+name: Conferir integracoes — VPS
+
+# O que depende de TERCEIROS esta de pe? — NR-263.
+#
+# - E-mail: o servidor SMTP aceita o login? (nao manda e-mail a ninguem)
+# - Mensalidade: a chave do Asaas vale, o cadastro esta aprovado, ha chave Pix
+#   e o webhook esta cadastrado — e o que faltar dos dois ultimos ele FAZ.
+#
+# E a mesma conferencia do fim de cada deploy, so que aqui o erro reprova. Use
+# depois de mexer no painel do Asaas ou na conta do Gmail, sem subir versao
+# nova. Trocou um SECRET? Ai e o deploy: e ele que leva o valor ao servidor.
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Maquina onde conferir
+        required: true
+        default: production
+        type: choice
+        options: [production, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  conferir:
+    name: E-mail e cobranca
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    env:
+      HOST: ${{ secrets.VPS_HOST }}
+      USUARIO: ${{ secrets.VPS_USER }}
+      PORTA: ${{ vars.VPS_SSH_PORT || '22' }}
+
+    steps:
+      - name: Entrar na tailnet
+        if: vars.VPS_VIA_TAILSCALE == 'sim'
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Chave de acesso
+        env:
+          CHAVE: ${{ secrets.VPS_SSH_KEY }}
+          FINGERPRINT: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$CHAVE" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$FINGERPRINT" ]; then
+            printf '%s\n' "$FINGERPRINT" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$PORTA" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      # Dentro do container no ar, com a configuracao dele. O que este workflow
+      # tem a mais que o fim do deploy: aqui o erro REPROVA.
+      - name: Conferir
+        run: |
+          set +e
+          ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" \
+            "docker exec naregua-api ./node_modules/.bin/tsx src/bin/conferir-integracoes.ts" > conferencia.txt 2>&1
+          codigo=$?
+          if ! grep -q '^conferencia' conferencia.txt; then
+            echo "::error title=Conferencia nao rodou::Veja as linhas abaixo."
+            tail -n 20 conferencia.txt
+            exit 1
+          fi
+          grep '^conferencia' conferencia.txt | sed 's/%/%25/g' | while IFS="$(printf '\t')" read -r _ nivel titulo detalhe; do
+            case "$nivel" in
+              ok) echo "::notice title=$titulo::$detalhe" ;;
+              aviso) echo "::warning title=$titulo::$detalhe" ;;
+              *) echo "::error title=$titulo::$detalhe" ;;
+            esac
+          done
+          exit "$codigo"
+
+      - name: Apagar a chave
+        if: always()
+        run: rm -f ~/.ssh/id_deploy

@@ -315,39 +315,45 @@ repositório, ou credencial já configurada na máquina.
 
 ### Cobrança da mensalidade (Asaas)
 
-A mensalidade da EiBuddy (NR-063, NR-075) é cobrada pela **conta-pai** do
-Asaas. Ela liga sozinha no deploy quando o Environment `production` tem, nesta
-ordem:
+A mensalidade da EiBuddy (NR-063, NR-075) é cobrada pela **nossa** conta no
+Asaas. Para ligar em produção é **uma coisa só** (NR-263):
 
-1. **Secrets:** `ASAAS_API_KEY` (a chave de **produção** da conta-pai) e
-   `ASAAS_WEBHOOK_AUTH_TOKEN` (um texto longo e aleatório inventado por vocês —
-   é ele que o Asaas repete em cada aviso).
-2. **Variables:** `ASAAS_AMBIENTE=producao` e os prazos da QST-002 —
-   `BILLING_TRIAL_DAYS=16`, `BILLING_TRIAL_WARNING_DAYS=6`,
-   `BILLING_GRACE_DAYS=8`, `BILLING_TRIAL_PLAN=completo`. Os quatro andam
-   juntos: meio conjunto, ou plano fora de `completo | uma-nota | sem-nota`,
-   para o deploy com erro.
-3. **No painel do Asaas** (conta-pai): uma chave Pix cadastrada (sem ela a
-   fatura sai sem QR Code) e o webhook `https://api.eibuddy.com.br/webhooks/asaas/plataforma`,
-   com o mesmo token do item 1 e os eventos `PAYMENT_CONFIRMED`,
-   `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE` e `SUBSCRIPTION_DELETED`.
+1. Secret `ASAAS_API_KEY` no Environment `production`, com a chave de
+   **produção** da conta (começa com `$aact_prod_`).
+2. Rodar o deploy.
 
-O passo **Configurar o Asaas** do deploy grava só essas linhas no
-`.env.production`. Os prazos **só entram junto com a chave**: prazo sem Asaas
-abriria um teste grátis que acaba em acesso restrito sem fatura para pagar — e,
-pelo mesmo motivo, a api também não abre o teste no cadastro enquanto a
-cobrança não puder ser paga (`montarTesteDoCadastro`).
+O resto o deploy faz, e o resumo dele diz como ficou:
 
-**O webhook é obrigatório.** A tela confirma o Pix pago na hora, mas é o aviso
-do Asaas que move o próximo vencimento e marca atraso. Sem o token, o deploy
-avisa (`ASAAS_WEBHOOK_AUTH_TOKEN ausente`).
+| O quê             | Como                                                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Ambiente          | sai da própria chave. Chave de produção fora do `production`, ou de teste dentro dele, **para o deploy**                                 |
+| Token dos avisos  | gerado no servidor na primeira vez e mantido depois. Nunca passa pelo GitHub nem pelo log                                                |
+| Webhook           | cadastrado (ou acertado) no Asaas a cada deploy: `/webhooks/asaas/plataforma`, com os quatro eventos. Se a fila tinha parado, é religada |
+| Chave Pix         | se a conta não tem nenhuma ativa, uma aleatória é criada                                                                                 |
+| Prazos da QST-002 | 16 dias de teste, aviso 6 antes, tolerância de 8 e mais 6 de aviso: o bloqueio vem 14 dias depois do vencimento                          |
+
+O último passo, **Conferir e-mail e cobrança**, fala com o Asaas e com o Gmail de
+verdade. Tudo certo aparece como "Cobranca da mensalidade ligada". Para repetir
+sem subir versão nova (depois de mexer no painel do Asaas, por exemplo), use o
+workflow **Conferir integracoes — VPS**.
+
+**Para mudar um prazo**, crie a **variable** no Environment e rode o deploy:
+`BILLING_TRIAL_DAYS`, `BILLING_TRIAL_WARNING_DAYS`, `BILLING_GRACE_DAYS`,
+`BILLING_BLOCK_WARNING_DAYS`, `BILLING_TRIAL_PLAN`. Se os 6 dias finais **não**
+somarem aos 8 (a QST-002 deixou a confirmar), é `BILLING_BLOCK_WARNING_DAYS=0`.
+
+**Para desligar**: variable `COBRANCA_DA_MENSALIDADE=desligada` e deploy. Loja nova
+volta a nascer liberada. Quem já estava bloqueado continua assim até pagar ou até a
+equipe mexer: desligar não perdoa dívida.
 
 Depois de ligado:
 
-- quem se cadastra começa um teste de 16 dias; o dono escolhe o plano em
-  **Assinatura** (web), a primeira fatura sai no Asaas com vencimento no fim do
-  teste, e o Pix dela é pago ali mesmo. O app mostra planos e fatura, e o
-  pagamento fica no site.
+- quem se cadastra começa o teste grátis; o dono escolhe o plano em
+  **Assinatura** (web), a primeira fatura vence no fim do teste, e o Pix dela é
+  pago ali mesmo. O app mostra planos e fatura, e o pagamento fica no site.
+- todo dia às 7h17 o worker confere cada loja com o Asaas, move o estado e avisa
+  os donos por e-mail: teste acabando, fatura vencendo, atraso, bloqueio próximo
+  e bloqueada. O mesmo aviso fica na faixa do painel e na tela principal do app.
 - as lojas que já existiam continuam **sem assinatura** ("Liberado") até
   escolherem um plano.
 - **Plataforma → Assinaturas** mostra quem está em teste, em dia, atrasado ou

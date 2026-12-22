@@ -22,4 +22,6 @@ export type EnvioDeEmail = {
   send(mensagem: MensagemDeEmail): Promise<void>
   readonly enviarOuFalhar: (mensagem: MensagemDeEmail) => Promise<void>
   test(to: string): Promise<{ ok: true } | { ok: false; reason: string }>
+  /** O servidor aceita o login? Sem mandar e-mail a ninguem — NR-263. */
+  conferir(): Promise<{ ok: true } | { ok: false; reason: string }>
 }

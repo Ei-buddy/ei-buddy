@@ -25,3 +25,6 @@ export type { FakeSubscriptionProviderOptions } from './fake-subscription-provid
 
 export { ambienteDoAsaas, criarProvedorDeAssinaturaAsaas } from './asaas-subscription-provider.js'
 export type { AmbienteAsaas, AsaasSubscriptionOptions } from './asaas-subscription-provider.js'
+
+export { ambienteDaChave, criarContaAsaas, EVENTOS_DA_MENSALIDADE } from './asaas-conta.js'
+export type { ContaAsaas } from './asaas-conta.js'
