@@ -6,7 +6,7 @@ import {
 import { WEB_URL } from './web-url'
 
 /**
- * O erro que acontece no aparelho, a caminho do Sentry — spec 014, NR-303.
+ * O erro que acontece no aparelho, a caminho do Sentry — spec 014, NR-403.
  *
  * Vai para o NOSSO servidor, o mesmo caminho do site, que confere e repassa. O
  * Sentry nao ve o IP do aparelho, e o app nao carrega a chave dele.
@@ -68,7 +68,7 @@ export function setCurrentScreen(segments: readonly string[]): void {
 /**
  * O ponto unico de captura de uma tela que quebrou. Devolve o codigo do erro,
  * que e o id dele no Sentry. Chamar de novo com o mesmo erro devolve o mesmo
- * codigo, entao pode ficar dentro do `render` da tela de erro (NR-304).
+ * codigo, entao pode ficar dentro do `render` da tela de erro (NR-404).
  */
 export const captureScreenError = (error: unknown): string => reporter.capture(error)
 

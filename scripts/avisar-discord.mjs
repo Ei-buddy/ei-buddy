@@ -1,5 +1,5 @@
 /**
- * O canal do time no Discord, para quem roda FORA da VPS — NR-305.
+ * O canal do time no Discord, para quem roda FORA da VPS — NR-405.
  *
  * E a versao sem dependencia de `packages/observability/src/alerts/discord-channel.ts`:
  * o vigia baixa so a pasta `scripts` e nao instala pacote nenhum.

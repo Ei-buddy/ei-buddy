@@ -1,5 +1,5 @@
 /**
- * Quantos pedidos por minuto uma rota publica aceita — NR-303.
+ * Quantos pedidos por minuto uma rota publica aceita — NR-403.
  *
  * Em memoria e por processo: e um freio contra enxurrada, e nao uma conta exata.
  * O IP serve so de chave aqui dentro, e some quando o minuto vira.

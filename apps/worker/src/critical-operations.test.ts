@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { QUEUES } from './queues.js'
 
 /**
- * A lista do que alerta na primeira falha acompanha as filas — FR-009, NR-305.
+ * A lista do que alerta na primeira falha acompanha as filas — FR-009, NR-405.
  *
  * Fila nova REPROVA aqui ate alguem decidir: entra na lista de
  * `packages/observability`, ou nas excecoes abaixo, com o motivo.

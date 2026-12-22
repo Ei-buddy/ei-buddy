@@ -73,7 +73,7 @@ describe('o numero do WhatsApp', () => {
     )
   })
 
-  /* Com o Fake no ar, o token dele nao pode ir parar na Meta — NR-318. */
+  /* Com o Fake no ar, o token dele nao pode ir parar na Meta — NR-418. */
   it('pergunta no mesmo endereco para onde o adapter envia', async () => {
     const buscar = responder(200)
     await criarConsultaDoNumero(

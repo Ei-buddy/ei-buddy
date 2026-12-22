@@ -18,7 +18,7 @@ import {
 } from './logging.js'
 
 /**
- * Do pedido HTTP ate os bytes que chegariam ao Sentry — spec 014, NR-301.
+ * Do pedido HTTP ate os bytes que chegariam ao Sentry — spec 014, NR-401.
  *
  * A api e a de verdade (mesmo log, mesmo tratamento de erro) e o SDK tambem: so
  * a rede e falsa. O que se confere e o que SAIU.

@@ -62,7 +62,7 @@ WORKDIR /app/apps/web
 # `--store-dir` de cima, quer apagar o node_modules e aborta sem TTY
 # (ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY) — deploy da dev em 14/12.
 #
-# `SOURCE_MAPS=yes` so vem no deploy que tem o token do Sentry — NR-303.
+# `SOURCE_MAPS=yes` so vem no deploy que tem o token do Sentry — NR-403.
 ARG SOURCE_MAPS=
 RUN SOURCE_MAPS="$SOURCE_MAPS" pnpm --config.verify-deps-before-run=false build
 

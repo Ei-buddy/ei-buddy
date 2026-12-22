@@ -9,7 +9,7 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * O caminho inteiro do erro do site: a pagina, a nossa rota e o Sentry — NR-303.
+ * O caminho inteiro do erro do site: a pagina, a nossa rota e o Sentry — NR-403.
  *
  * So a rede e falsa. O que o navegador mandaria entra na rota de verdade, e o que
  * sairia para o Sentry (endereco, cabecalho e envelope do SDK) e varrido inteiro.

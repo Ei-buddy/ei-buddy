@@ -12,7 +12,7 @@ import { routeModelFromFile } from './route-model'
 import { SESSION_COOKIE } from './session'
 
 /**
- * A ponte do site e do app com o Sentry — spec 014, NR-303.
+ * A ponte do site e do app com o Sentry — spec 014, NR-403.
  *
  * O navegador e o aparelho falam com o nosso servidor, e so ele fala com o
  * Sentry. A chave, o ambiente e o portao da politica (FR-035) ficam aqui, e a

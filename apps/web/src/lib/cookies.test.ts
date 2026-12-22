@@ -51,7 +51,7 @@ const SCRIPT_DE_TERCEIRO =
   /googletagmanager|google-analytics|gtag\(|posthog|mixpanel|hotjar|clarity\.ms|connect\.facebook|fbq\(/i
 
 /**
- * A politica de privacidade tem de NOMEAR o PostHog como operador (NR-302), e
+ * A politica de privacidade tem de NOMEAR o PostHog como operador (NR-402), e
  * nomear nao e carregar. Sai so o nome proprio, com esta grafia e so deste
  * arquivo: `posthog-js`, `posthog.init` e `posthog.com` continuam reprovando.
  */

@@ -934,7 +934,7 @@ describe('POST /webhooks/whatsapp — digitando', () => {
   })
 
   /* A lojista le "tente de novo", e a api responde 200: sem isto, ninguem do
-     time saberia que o Buddy parou — spec 014, NR-301. */
+     time saberia que o Buddy parou — spec 014, NR-401. */
   it('a falha do turno chega ao Sentry, sem o texto nem o telefone', async () => {
     const sentry = createCapturingTransport()
     const { reporter } = await createErrorReporter({

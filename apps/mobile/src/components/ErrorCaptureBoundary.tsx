@@ -4,11 +4,11 @@ import { captureLastError } from '@/lib/error-capture'
 type State = { readonly error?: unknown; readonly hasCrashed: boolean; readonly isSent: boolean }
 
 /**
- * Avisa do erro de uma tela que quebrou ao desenhar — NR-303.
+ * Avisa do erro de uma tela que quebrou ao desenhar — NR-403.
  *
  * Esse erro nao passa pelo tratamento global do React Native: sem isto o app
  * fecharia sem avisar. O final continua o de antes, um instante depois: o erro e
- * lancado de novo. A tela com "Tentar de novo" entra no lugar disto (NR-304).
+ * lancado de novo. A tela com "Tentar de novo" entra no lugar disto (NR-404).
  */
 export class ErrorCaptureBoundary extends Component<{ children: ReactNode }, State> {
   override state: State = { hasCrashed: false, isSent: false }

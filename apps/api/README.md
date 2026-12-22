@@ -163,7 +163,7 @@ melhor que log com um `companyId` inventado.
 ### Erros no Sentry
 
 O erro inesperado (500) também vai para o Sentry, com o **mesmo** `requestId` da
-resposta e do log — NR-301. Erro esperado (400, 401, 403, 404, 409, 429) não vai.
+resposta e do log — NR-401. Erro esperado (400, 401, 403, 404, 409, 429) não vai.
 
 Rota que responde mesmo com a falha não passa pelo `error-handler` e relata por
 conta própria, com `reportRequestError` de `src/plugins/error-reporting.ts`. São

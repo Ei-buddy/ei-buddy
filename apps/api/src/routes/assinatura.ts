@@ -173,7 +173,7 @@ async function comProvedor(
         },
       })
     }
-    /* A loja tentou pagar e nao conseguiu: o time precisa saber — NR-305. */
+    /* A loja tentou pagar e nao conseguiu: o time precisa saber — NR-405. */
     reportRequestError(request, erro)
     return reply.code(502).send({
       error: {

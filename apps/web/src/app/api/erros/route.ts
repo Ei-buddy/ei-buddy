@@ -4,7 +4,7 @@ import { createRequestLimit } from '@/lib/request-limit'
 import { SESSION_COOKIE } from '@/lib/session'
 
 /**
- * Por onde o erro do navegador e do app chega ao Sentry — spec 014, NR-303.
+ * Por onde o erro do navegador e do app chega ao Sentry — spec 014, NR-403.
  *
  * Publica, porque a tela de login tambem quebra. Por isso: tamanho e taxa com
  * teto, destino fixo (o da configuracao do servidor), e so passa um evento que a

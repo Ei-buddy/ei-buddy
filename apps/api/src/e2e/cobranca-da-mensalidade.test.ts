@@ -203,7 +203,7 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
     )
     const caiu = await assinar()
     expect(caiu.statusCode).toBe(502)
-    /* Recusa e resposta; fora do ar e falha nossa de cobrar, e o time sabe — NR-305. */
+    /* Recusa e resposta; fora do ar e falha nossa de cobrar, e o time sabe — NR-405. */
     expect(reported).toEqual(['/assinatura'])
     expect(caiu.json().error.message).toMatch(/em alguns minutos/)
     falha.mockRestore()

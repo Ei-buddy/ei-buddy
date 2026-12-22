@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 /**
- * O Fake WhatsApp nao entra em imagem de deploy — NR-318.
+ * O Fake WhatsApp nao entra em imagem de deploy — NR-418.
  *
  * Os Dockerfiles fazem `COPY . .` a partir da raiz, entao quem deixa a pasta de
  * fora e o `.dockerignore`. Que producao nao a importa e a regra

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 #
-# Segunda leitura dos PRs pelo CodeRabbit — NR-334, spec 015 FR-034.
+# Segunda leitura dos PRs pelo CodeRabbit — NR-434, spec 015 FR-034.
 #
 # Ele COMENTA e nunca bloqueia: não aprova, não pede mudança, não marca o PR como
 # reprovado e não escreve na branch. Quem decide o merge continua sendo a CI e uma

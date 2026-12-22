@@ -108,7 +108,7 @@ test('tres falhas seguidas: fora do ar, com o motivo da ultima', async () => {
   assert.equal(r.motivo, 'ENOTFOUND')
 })
 
-/* Daqui para baixo, a volta inteira: o Discord e um servidor HTTP de mentira — NR-305. */
+/* Daqui para baixo, a volta inteira: o Discord e um servidor HTTP de mentira — NR-405. */
 
 const SITE = 'https://eibuddy.com.br'
 const API = 'https://api.eibuddy.com.br'

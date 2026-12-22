@@ -2,7 +2,7 @@ import { eventsInEnvelope, FAKE_DSN, SENTENCE } from '@na-regua/observability/te
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/** A rota e publica: o que ela aceita, e quanto — NR-303. */
+/** A rota e publica: o que ela aceita, e quanto — NR-403. */
 
 const COMPANY_ID = '3f0c1c52-5d0f-4c1e-9a55-0d6f6f3a1b02'
 const VALID = {

@@ -24,7 +24,7 @@ import { registerErrorRate } from './error-rate.js'
 import { registerErrorReporting, reportToolFailure } from './error-reporting.js'
 
 /**
- * Do pedido HTTP ate o canal do time — spec 014, NR-305. A api, o Buddy e o
+ * Do pedido HTTP ate o canal do time — spec 014, NR-405. A api, o Buddy e o
  * Redis sao os de verdade; o Discord e um servidor HTTP nesta maquina.
  */
 

@@ -216,7 +216,7 @@ export async function chamarApi<T>(
 
 /**
  * Sucesso que nao veio em JSON quebra a tela. O erro leva o `requestId` da api,
- * que e o que acha o pedido no log dela — NR-303.
+ * que e o que acha o pedido no log dela — NR-403.
  */
 async function lerJson<T>(resposta: Response): Promise<T> {
   try {

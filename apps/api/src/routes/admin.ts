@@ -73,7 +73,7 @@ export type AdminRouteDeps = {
   readonly platformAudit: PlatformAuditQueries
   /** As filas do worker e o que falhou nelas — RNF-062, NR-275. */
   readonly queues: PlatformQueues
-  /** M1 a M7, funil e marca de loja de teste — NR-310. */
+  /** M1 a M7, funil e marca de loja de teste — NR-410. */
   readonly platformMetrics: PlatformMetrics
   readonly metricsSettings: MetricsSettings
 }
@@ -288,7 +288,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     return reply.code(200).send(await listPlatformAuditTrail(auditoriaDeps, sessao.userId, input))
   })
 
-  /** M1 a M7, o funil por loja e o custo de IA — NR-310, FR-021 a FR-025. */
+  /** M1 a M7, o funil por loja e o custo de IA — NR-410, FR-021 a FR-025. */
   app.get('/admin/metricas', async (request, reply) => {
     const sessao = sessaoOuFalha(request)
     const query = validate(platformMetricsQuerySchema, request.query ?? {})

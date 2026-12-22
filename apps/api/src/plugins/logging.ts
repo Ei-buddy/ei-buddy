@@ -99,7 +99,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
  * o que quiser no nosso log — inclusive quebra de linha, que forja uma
  * entrada inteira.
  *
- * So UUID, e nao "letras, numeros e ponto" como antes (NR-301): esse formato
+ * So UUID, e nao "letras, numeros e ponto" como antes (NR-401): esse formato
  * deixava passar um CPF ou um telefone, e o `requestId` vai para o log e para o
  * Sentry. Quem manda outro formato recebe um id nosso, no mesmo cabecalho.
  */

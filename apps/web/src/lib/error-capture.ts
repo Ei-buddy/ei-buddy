@@ -6,7 +6,7 @@ import {
 import { routeModelOf } from './route-model'
 
 /**
- * O erro que acontece no navegador, a caminho do Sentry — spec 014, NR-303.
+ * O erro que acontece no navegador, a caminho do Sentry — spec 014, NR-403.
  *
  * Vai para o NOSSO servidor (`/api/erros`), que confere e repassa. O navegador
  * nao conhece a chave do Sentry nem fala com ele, entao ele nao ve o IP de quem
@@ -53,7 +53,7 @@ const reporter = createClientErrorReporter({
 /**
  * O ponto unico de captura de uma tela que quebrou. Devolve o codigo do erro,
  * que e o id dele no Sentry. Chamar de novo com o mesmo erro devolve o mesmo
- * codigo, entao pode ficar dentro do `render` da tela de erro (NR-304).
+ * codigo, entao pode ficar dentro do `render` da tela de erro (NR-404).
  */
 export const captureScreenError = (error: unknown): string => reporter.capture(error)
 

@@ -81,7 +81,7 @@ export type Sessao = {
   readonly admin?: boolean
 }
 
-/** O erro de tela leva os ids de quem esta dentro, e nunca o nome — NR-303. */
+/** O erro de tela leva os ids de quem esta dentro, e nunca o nome — NR-403. */
 const identificar = ({ userId, empresaId }: Pick<Sessao, 'userId' | 'empresaId'>) =>
   identifySession({ userId, companyId: empresaId ?? undefined })
 

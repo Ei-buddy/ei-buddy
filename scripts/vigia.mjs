@@ -6,7 +6,7 @@
  * morasse na propria VPS morreria junto com ela; um que dependesse do nosso
  * e-mail teria ficado mudo nas semanas em que a senha do Gmail esteve recusada.
  *
- * Quem avisa e o Discord do time, na queda e na volta (NR-305), e o GitHub: a
+ * Quem avisa e o Discord do time, na queda e na volta (NR-405), e o GitHub: a
  * execucao falha, e ele manda e-mail a quem cuida do workflow. Nada vira issue
  * nem comentario, e o log nao leva segredo: o repositorio e publico.
  *

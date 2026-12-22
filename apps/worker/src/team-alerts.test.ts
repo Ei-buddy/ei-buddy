@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onJobFailed } from './failed-job.js'
 import { QUEUES, type QueueName } from './queues.js'
 
-/** Do job que falha ate o canal do time — spec 014, NR-305. Redis e BullMQ de verdade. */
+/** Do job que falha ate o canal do time — spec 014, NR-405. Redis e BullMQ de verdade. */
 
 const REDIS_URL = process.env.REDIS_URL
 const ATTEMPTS = 3

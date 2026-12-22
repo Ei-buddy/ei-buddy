@@ -5,7 +5,7 @@ import Fastify from 'fastify'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 /**
- * A lista do que alerta na primeira falha acompanha o codigo — FR-009, NR-305.
+ * A lista do que alerta na primeira falha acompanha o codigo — FR-009, NR-405.
  *
  * Rota de escrita ou ferramenta nova de venda, nota ou cobranca REPROVA aqui ate
  * alguem decidir: entra na lista de `packages/observability`, ou nas excecoes

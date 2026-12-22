@@ -84,7 +84,7 @@ export function buildErrorReporting(): Promise<ErrorReporting> {
   })
 }
 
-/** Os alertas imediatos no Discord — NR-305. Sem webhook, nenhum. */
+/** Os alertas imediatos no Discord — NR-405. Sem webhook, nenhum. */
 export function buildTeamAlerts(
   sentry: ErrorReporting,
   store: TeamAlertsConfig['store'],

@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * O erro do app, do aparelho ao Sentry, com e sem internet — NR-303.
+ * O erro do app, do aparelho ao Sentry, com e sem internet — NR-403.
  *
  * So a rede e falsa. O que o app manda passa pela mesma conferencia do servidor e
  * pelo envelope do SDK, e tudo o que sairia e varrido.
