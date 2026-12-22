@@ -1,4 +1,5 @@
 import type {
+  AmbienteFiscal,
   CancelServiceInvoiceRequest,
   InvoiceRejection,
   ServiceInvoiceCancellation,
@@ -50,6 +51,8 @@ export type EstadoDaNfse = 'processing' | 'authorized' | 'rejected' | 'cancelled
 
 /** A NFS-e como a guarda lembra dela. */
 export type NfseGuardada = {
+  /** Onde a nota saiu — NR-264. */
+  readonly environment: AmbienteFiscal
   readonly status: EstadoDaNfse
   readonly amountCents: number
   readonly discountCents: number

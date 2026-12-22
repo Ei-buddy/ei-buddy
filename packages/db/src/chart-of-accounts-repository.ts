@@ -1,4 +1,4 @@
-import type { AccountOutput, AccountType, EntryKind } from '@na-regua/contracts'
+import type { AccountOutput, AccountType, AmbienteFiscal, EntryKind } from '@na-regua/contracts'
 import type {
   ChartOfAccountsRepository,
   ContaPadrao,
@@ -80,7 +80,9 @@ const paraLancamento = (l: LinhaLancamento): LancamentoClassificado => ({
 export function createChartOfAccountsRepository(
   sql: Sql,
   /** Fuso da loja: a venda das 23h de dia 31 e do mes que acaba. */
-  timeZone = 'America/Sao_Paulo',
+  timeZone: string,
+  /** So a nota deste ambiente gera imposto — NR-264. */
+  ambiente: AmbienteFiscal,
 ): ChartOfAccountsRepository & {
   /** Semeia o plano padrao no fim do onboarding — RF-081. */
   insertDefaults(
@@ -323,7 +325,7 @@ export function createChartOfAccountsRepository(
               ('descontos', 'deduction', s.discount_cents),
               ('devolucoes', 'deduction', s.returned_amount_cents),
               ('impostos', 'deduction',
-                 ROUND(${impostoComNota(tx)} * (s.gross_amount_cents - s.returned_amount_cents)::numeric
+                 ROUND(${impostoComNota(tx, ambiente)} * (s.gross_amount_cents - s.returned_amount_cents)::numeric
                        / NULLIF(s.gross_amount_cents, 0))::bigint),
               ('cmv', 'cost', s.cost_amount_cents - dev.custo_devolvido),
               ('tarifas_cartao', 'expense', s.card_fee_amount_cents)

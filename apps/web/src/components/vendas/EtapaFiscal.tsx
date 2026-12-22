@@ -1,11 +1,12 @@
 'use client'
 
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import { useEffect, useState } from 'react'
 import {
   estadoDaNota,
   pedirNota,
+  prontidaoFiscal,
   reconciliarContingencia,
-  situacaoCertificado,
   type EstadoEmissao,
   type NotaEmitida,
   type SituacaoCertificado,
@@ -16,6 +17,7 @@ import { Card } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Spinner } from '@/components/auth/Fields'
 import { IconCheck, IconReceipt, IconShield } from '@/components/Icons'
+import AvisoDeHomologacao from './AvisoDeHomologacao'
 import NfseDaVenda from './NfseDaVenda'
 import styles from './vendas.module.css'
 
@@ -31,6 +33,7 @@ export default function EtapaFiscal({
   onConcluir: () => void
 }) {
   const [certificado, setCertificado] = useState<SituacaoCertificado | null>(null)
+  const [ambiente, setAmbiente] = useState<AmbienteFiscal | null>(null)
   const [estado, setEstado] = useState<EstadoEmissao>('ocioso')
   const [nota, setNota] = useState<NotaEmitida | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -73,8 +76,10 @@ export default function EtapaFiscal({
        */
       await reconciliarContingencia()
 
-      const s = await situacaoCertificado()
-      if (!cancelado) setCertificado(s)
+      const s = await prontidaoFiscal()
+      if (cancelado) return
+      setCertificado(s.certificado)
+      setAmbiente(s.ambiente)
     }
     void carregar()
     return () => {
@@ -166,6 +171,10 @@ export default function EtapaFiscal({
 
       {/* ============ Documentos fiscais ============ */}
       <Card title="Documentos fiscais">
+        {/* Antes de emitir, e nao depois: quem entrega a nota ao cliente
+            precisa saber na hora que ela nao vale — NR-264. */}
+        {podeEmitir ? <AvisoDeHomologacao ambiente={ambiente} /> : null}
+
         {certificado === null ? (
           <p className={styles.carregando}>
             <Spinner size={15} />
@@ -215,20 +224,25 @@ export default function EtapaFiscal({
             </strong>
             <p className={styles.notaChave}>{nota.chave}</p>
 
-            <h3 className={styles.impostosTitulo}>Impostos apurados</h3>
-            <ul className={styles.impostos}>
-              {nota.impostos.map((i) => (
-                <li key={i.nome}>
-                  <span>{i.nome}</span>
-                  <strong>{formatMoney(i.valor)}</strong>
-                </li>
-              ))}
-              <li className={styles.impostoTotal}>
-                <span>Total</span>
-                <strong>{formatMoney(nota.impostos.reduce((a, i) => a + i.valor, 0))}</strong>
-              </li>
-            </ul>
-            <p className={styles.impostosNota}>Guardados na venda para consulta e relatório.</p>
+            {/* Sem a lista, a tela dizia "Total R$ 0,00" numa nota com imposto. */}
+            {nota.impostos.length > 0 ? (
+              <>
+                <h3 className={styles.impostosTitulo}>Impostos apurados</h3>
+                <ul className={styles.impostos}>
+                  {nota.impostos.map((i) => (
+                    <li key={i.nome}>
+                      <span>{i.nome}</span>
+                      <strong>{formatMoney(i.valor)}</strong>
+                    </li>
+                  ))}
+                  <li className={styles.impostoTotal}>
+                    <span>Total</span>
+                    <strong>{formatMoney(nota.impostos.reduce((a, i) => a + i.valor, 0))}</strong>
+                  </li>
+                </ul>
+                <p className={styles.impostosNota}>Guardados na venda para consulta e relatório.</p>
+              </>
+            ) : null}
 
             <div className={styles.notaAcoes}>
               {/* O PDF e o DANFE que o provedor devolve na autorizacao. O botao
@@ -278,7 +292,7 @@ export default function EtapaFiscal({
               </button>
             </div>
 
-            <NfseDaVenda vendaId={vendaId} />
+            <NfseDaVenda vendaId={vendaId} avisarHomologacao={false} />
 
             <ButtonLink href={`/app/vendas/${vendaId}/comprovante`} variant="secondary" block>
               Comprovante não fiscal

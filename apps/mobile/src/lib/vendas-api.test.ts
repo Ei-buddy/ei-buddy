@@ -28,6 +28,7 @@ vi.mock('./api', () => ({
 }))
 
 const {
+  prontidaoFiscal,
   situacaoCertificado,
   pedirNota,
   estadoDaNota,
@@ -77,6 +78,25 @@ describe('situacaoCertificado — RF-004', () => {
     await situacaoCertificado()
 
     expect(chamadas[0]?.caminho).toBe('/empresa/credenciais-fiscais')
+  })
+})
+
+describe('prontidaoFiscal — NR-264', () => {
+  /* O aviso "nota de teste, sem valor fiscal" sai daqui, ANTES de emitir. */
+  it.each(['homologacao', 'producao'] as const)('diz que o servidor emite em %s', async (a) => {
+    resposta = {
+      ok: true,
+      dados: { environment: a, hasCertificate: true, certificateExpiresAt: '2099-12-31' },
+    }
+    expect(await prontidaoFiscal()).toEqual({ certificado: 'valido', ambiente: a })
+  })
+
+  it('sem resposta, ou de um servidor antigo, nao afirma ambiente nenhum', async () => {
+    resposta = { ok: false, status: 0, code: 'OFFLINE', message: 'Sem conexao.' }
+    expect(await prontidaoFiscal()).toEqual({ certificado: 'ausente', ambiente: null })
+
+    resposta = { ok: true, dados: { hasCertificate: true, certificateExpiresAt: '2099-12-31' } }
+    expect(await prontidaoFiscal()).toEqual({ certificado: 'valido', ambiente: null })
   })
 })
 
@@ -288,7 +308,25 @@ describe('listarHistoricoDeVendas — RF-036, US-021', () => {
 
     const r = await listarHistoricoDeVendas()
 
-    expect(r.ok && r.vendas[0]?.nota).toEqual({ tipo: 'nfce', numero: '4187' })
+    expect(r.ok && r.vendas[0]?.nota).toEqual({
+      tipo: 'nfce',
+      numero: '4187',
+      ambiente: null,
+    })
+  })
+
+  it('a nota diz em que ambiente saiu — NR-264', async () => {
+    resposta = {
+      ok: true,
+      dados: {
+        ...PAGINA,
+        sales: [vendaDaApi({ invoiceNumber: 4187, invoiceEnvironment: 'homologacao' })],
+      },
+    }
+
+    const r = await listarHistoricoDeVendas()
+
+    expect(r.ok && r.vendas[0]?.nota?.ambiente).toBe('homologacao')
   })
 
   it('traduz a forma de pagamento do vocabulario da api para o da tela', async () => {

@@ -29,9 +29,10 @@ export type SaleToCancel = {
   /** O que volta para a prateleira. */
   readonly items: readonly { readonly productId: string; readonly quantity: number }[]
   /**
-   * Nota emitida trava o cancelamento aqui — RF-050 pede o pedido a Focus
-   * ANTES do estorno, e essa parte ainda nao existe. Estornar assim mesmo
-   * deixaria a nota valida na SEFAZ e o estoque de volta na loja.
+   * NFC-e ou NFS-e valendo, ou a caminho de valer, no ambiente em uso. Trava o
+   * cancelamento aqui: a nota e cancelada ANTES (RF-050), e estornar com ela
+   * de pe deixaria o documento valido e o estoque de volta na loja. A nota
+   * rejeitada nao conta — nao ha documento para cancelar.
    */
   readonly hasIssuedInvoice: boolean
   /**

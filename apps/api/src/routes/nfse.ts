@@ -20,7 +20,15 @@ import { validate } from '../plugins/validate.js'
  * `GET` de novo, e a visita aproveita para perguntar ao provedor.
  */
 
-export type NfseDeps = RequestServiceInvoiceDeps & GetServiceInvoiceDeps & CancelServiceInvoiceDeps
+export type NfseDeps = RequestServiceInvoiceDeps &
+  GetServiceInvoiceDeps &
+  CancelServiceInvoiceDeps & {
+    /**
+     * Garante o gatilho (webhook) da NFS-e da loja no ambiente em uso — NR-264.
+     * Ausente quando a api nao fala com a Focus.
+     */
+    readonly garantirGatilho?: (companyId: string) => Promise<void>
+  }
 
 export function registerNfseRoutes(app: FastifyInstance, deps: NfseDeps): void {
   /**
@@ -35,6 +43,15 @@ export function registerNfseRoutes(app: FastifyInstance, deps: NfseDeps): void {
       const { id } = request.params as { id: string }
 
       const r = await requestServiceInvoice(deps, ctx, { saleId: id })
+
+      /* Sem esperar: o gatilho so ADIANTA a resposta, e a falha dele nao e
+         problema de quem pediu a nota — o worker consulta de qualquer jeito. */
+      void deps.garantirGatilho?.(ctx.companyId).catch((erro: unknown) => {
+        request.log.warn(
+          { err: erro, companyId: ctx.companyId },
+          'gatilho da NFS-e nao foi cadastrado na Focus — a nota segue pela consulta do worker',
+        )
+      })
 
       return reply.code(202).send(r)
     },

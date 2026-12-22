@@ -16,6 +16,7 @@ type Enfileirado = { readonly queue: string; readonly payload: unknown }
 function deps(over: Partial<ConsumerDeps> = {}) {
   const enfileirados: Enfileirado[] = []
   const d: ConsumerDeps = {
+    ambienteFiscal: 'homologacao',
     invoices: createFakeInvoiceIssuer(),
     messages: createFakeMessageSender(),
     overdue: { listOverdue: async () => [] },
@@ -59,6 +60,41 @@ describe('emissao fiscal — RNF-004', () => {
 
     expect(r.outcome).toBe('authorized')
     expect(r.detalhes?.accessKey).toBeTruthy()
+  })
+
+  /*
+   * A virada de ambiente — NR-264. Pedido de teste que sobrou na fila nao pode
+   * sair como nota de verdade, com imposto, e o emissor nem e chamado.
+   */
+  it.each([
+    ['homologacao', 'producao', 'outro-ambiente'],
+    ['producao', 'homologacao', 'outro-ambiente'],
+    /* De antes do campo existir: tudo era homologacao. */
+    [undefined, 'producao', 'outro-ambiente'],
+    [undefined, 'homologacao', 'authorized'],
+    ['producao', 'producao', 'authorized'],
+  ] as const)('pedido em %s, worker em %s: %s', async (pedidoEm, ambienteFiscal, desfecho) => {
+    let emitiu = 0
+    const emissor = createFakeInvoiceIssuer()
+    const { d } = deps({
+      ambienteFiscal,
+      invoices: {
+        issue: async (r) => {
+          emitiu += 1
+          return emissor.issue(r)
+        },
+        consult: (r) => emissor.consult(r),
+        cancel: (r) => emissor.cancel(r),
+      },
+    })
+
+    const r = await consumirEmissao(d, {
+      ...pedidoDeEmissao,
+      ...(pedidoEm === undefined ? {} : { environment: pedidoEm }),
+    })
+
+    expect(r.outcome).toBe(desfecho)
+    expect(emitiu).toBe(desfecho === 'authorized' ? 1 : 0)
   })
 
   /**

@@ -84,7 +84,7 @@ describe.skipIf(!DATABASE_URL)('plano de contas e DRE — NR-077', () => {
       INSERT INTO users (id, name, email) VALUES (${usuarioA}, 'Dona', ${`k${usuarioA}@local`})
     `
 
-    repo = createChartOfAccountsRepository(sql)
+    repo = createChartOfAccountsRepository(sql, 'America/Sao_Paulo', 'homologacao')
 
     /* As DUAS semeadas aqui. Semear dentro de um teste faria os seguintes
        dependerem da ordem em que o vitest os roda. */
@@ -303,8 +303,9 @@ describe.skipIf(!DATABASE_URL)('plano de contas e DRE — NR-077', () => {
           const chave = Array.from({ length: 44 }, () => Math.floor(Math.random() * 10)).join('')
           await tx`
             INSERT INTO invoices
-              (company_id, sale_id, access_key, number, series, status, cancelled_at)
-            VALUES (${empresaB}, ${venda}, ${chave}, ${numero}, 1, ${nota},
+              (company_id, sale_id, environment, access_key, number, series, status,
+               cancelled_at)
+            VALUES (${empresaB}, ${venda}, 'homologacao', ${chave}, ${numero}, 1, ${nota},
                     ${nota === 'cancelled' ? `${dia}T18:00:00Z` : null})
           `
         }

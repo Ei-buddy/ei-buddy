@@ -1,4 +1,4 @@
-import type { PaymentMethod } from '@na-regua/contracts'
+import type { AmbienteFiscal, PaymentMethod } from '@na-regua/contracts'
 import type { CompanyId } from '../context.js'
 
 /**
@@ -57,6 +57,8 @@ export type VendaDoHistorico = {
   /** Numero da nota, quando houve emissao. */
   readonly invoiceNumber: number | null
   readonly invoiceAccessKey: string | null
+  /** Onde a nota saiu — NR-264. Nulo sem nota. */
+  readonly invoiceEnvironment: AmbienteFiscal | null
 }
 
 export type FiltroDoHistorico = {

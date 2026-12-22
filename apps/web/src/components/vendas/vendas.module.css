@@ -1389,6 +1389,19 @@
   color: var(--app-muted);
 }
 
+/* Nota de teste, sem valor fiscal — NR-264. Ocupa a linha inteira: dentro da
+   linha da nota, espremido entre os botoes, ninguem leria. */
+.homologacao {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--app-warn);
+  border-radius: var(--radius-sm);
+  background: var(--app-warn-soft);
+  color: var(--app-warn);
+  font-size: 13.5px;
+}
+
 /* A NFS-e dos servicos, abaixo da NFC-e — NR-242. */
 .nfse {
   display: grid;

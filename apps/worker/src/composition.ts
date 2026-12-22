@@ -121,7 +121,7 @@ function montarEmissor(): ConsumerDeps['invoices'] {
   return criarEmissorFocusNfe({
     ambiente: env.FISCAL_AMBIENTE,
     credenciais: createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE }),
-    store: createInvoiceStore(sql),
+    store: createInvoiceStore(sql, env.FISCAL_AMBIENTE),
   })
 }
 
@@ -212,7 +212,7 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
   }
 
   return {
-    nfse: createServiceInvoiceRepository(sql),
+    nfse: createServiceInvoiceRepository(sql, env.FISCAL_AMBIENTE),
     issuer,
     queue: {
       enqueueCheck: async (check, delayMs) => {
@@ -228,6 +228,7 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
 export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
   const expurgo = montarExpurgo()
   return {
+    ambienteFiscal: env.FISCAL_AMBIENTE,
     invoices: montarEmissor(),
     messages: createFakeMessageSender(),
     overdue: leitorDeVencidosPendente,
