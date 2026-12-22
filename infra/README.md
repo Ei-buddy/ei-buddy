@@ -288,6 +288,22 @@ em Repository secrets — assim um PR de fork não os alcança):
 E, se a máquina fugir do padrão, as **variables** `VPS_SSH_PORT` (padrão `22`)
 e `VPS_DEPLOY_PATH` (padrão `/opt/na-regua`).
 
+### A produção está no ar? (NR-269)
+
+O workflow **Vigia da producao** confere de fora, a cada 20 minutos: o site abre, a api
+responde, banco e Redis estão de pé, o worker trabalha, nenhuma fila espera há mais de
+5 minutos, os erros 5xx estão abaixo de 2% e o certificado vale por mais de 14 dias.
+Quando algo falha, a execução falha e o GitHub manda e-mail a quem cuida do workflow
+(quem mexeu por último no arquivo; confira em Settings → Notifications → Actions). Não
+depende do nosso e-mail, nem da VPS estar viva.
+
+O que ele lê está em `https://api.eibuddy.com.br/health`: `worker` (`ok`, `parado`),
+`filas` (`ok`, `atrasadas`, `falhando`) e `erros` (`ok`, `alta`). São só palavras, porque
+o endereço é público. Nenhum deles muda o código HTTP, que o deploy usa.
+
+O GitHub atrasa agendamento em hora de pico. Para alarme de minuto em minuto, aponte um
+monitor dedicado (UptimeRobot, por exemplo) para esse mesmo endereço.
+
 ### E-mail
 
 Com o secret `SMTP_PASSWORD` no Environment, cada deploy troca no

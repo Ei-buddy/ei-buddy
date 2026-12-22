@@ -211,6 +211,7 @@ import type { CredenciaisFiscaisDeps, EmissaoDeps } from './routes/fiscal.js'
 import type { NfseDeps } from './routes/nfse.js'
 import { createBrasilApiIbgeLookup } from './ibge-lookup.js'
 import { createServiceInvoiceQueue } from './service-invoice-queue.js'
+import { criarSinaisDasFilas, type SinaisDasFilas } from './sinais.js'
 import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
@@ -292,6 +293,17 @@ export async function checkRedis(): Promise<RedisHealth> {
       error: error instanceof Error ? error.message : String(error),
     }
   }
+}
+
+let sinaisDasFilas: ReturnType<typeof criarSinaisDasFilas> | undefined
+
+/**
+ * O worker e as filas, para o `/health` — RNF-061, NR-269. `null` quando nao deu
+ * para ler: o `/health` nunca cai por causa de um sinal.
+ */
+export async function lerSinaisDasFilas(): Promise<SinaisDasFilas | null> {
+  sinaisDasFilas ??= criarSinaisDasFilas(getRedis())
+  return sinaisDasFilas.ler().catch(() => null)
 }
 
 export async function checkDatabase(): Promise<DatabaseHealth> {
