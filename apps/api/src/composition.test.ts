@@ -545,6 +545,30 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
     expect(deps?.studioDirectory).toBeUndefined()
   })
 
+  it('sem a variavel do teto, ninguem tem teto — NR-309', async () => {
+    const { buildAgentDeps } = await carregar({ OPENAI_API_KEY: 'sk-de-teste' })
+    expect((await buildAgentDeps())?.runtime.aiBudget).toBeUndefined()
+  })
+
+  it('o teto em centavos de dolar chega ao runtime — NR-309', async () => {
+    const { buildAgentDeps } = await carregar({
+      OPENAI_API_KEY: 'sk-de-teste',
+      AGENT_MONTHLY_BUDGET_USD_CENTS: '500',
+    })
+    expect((await buildAgentDeps())?.runtime.aiBudget?.monthlyBudgetUsdCents).toBe(500)
+  })
+
+  it('o teto aposentado nao vira teto em dolar, e o log avisa — NR-309', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { buildAgentDeps } = await carregar({
+      OPENAI_API_KEY: 'sk-de-teste',
+      AGENT_MONTHLY_BUDGET_CENTS: '5000',
+    })
+    expect((await buildAgentDeps())?.runtime.aiBudget).toBeUndefined()
+    expect(JSON.stringify(aviso.mock.calls)).toContain('AGENT_MONTHLY_BUDGET_CENTS nao tem mais')
+    aviso.mockRestore()
+  })
+
   it('producao com AGENT_HARNESS=1 e chave tambem monta o brain', async () => {
     const { buildAgentDeps } = await carregar({
       NODE_ENV: 'production',

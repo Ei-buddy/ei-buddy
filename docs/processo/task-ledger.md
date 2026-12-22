@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     292 |  517 |
-| ✅ Concluídas                 |     258 |  453 |
+| ✅ Concluídas                 |     259 |  454 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      32 |   56 |
+| ⬜ A fazer, pode começar hoje |      31 |   55 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -543,7 +543,7 @@ pelas que não dependem de ninguém.
 | NR-306 | Resumo no Discord toda segunda-feira às 8h ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-306.md))                                    |   🟠   | `worker` `core`                       |   1 | NR-305, NR-307, NR-309, NR-311                 | —    | RNF-061, RNF-063                            |   ⬜   |
 | NR-307 | Tracing e tempo de resposta por rota e por provedor ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-307.md))                           |   🟠   | `api` `worker`                        |   2 | NR-301                                         | —    | RNF-001, RNF-002, RNF-003, RNF-006, RNF-060 |   ⬜   |
 | NR-308 | Tokens, custo e tempo de cada resposta do Buddy gravados por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-308.md))             |   🔵   | `core` `db` `agent`                   |   2 | —                                              | —    | RNF-006, RNF-072                            |   ✅   |
-| NR-309 | Teto de IA por loja passa a usar o custo gravado ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-309.md))                              |   🟠   | `agent` `api`                         |   1 | NR-308                                         | —    | RNF-073                                     |   ⬜   |
+| NR-309 | Teto de IA por loja passa a usar o custo gravado ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-309.md))                              |   🟠   | `agent` `api`                         |   1 | NR-308                                         | —    | RNF-073                                     |   ✅   |
 | NR-310 | Cálculo de M1 a M7 e do funil por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-310.md))                                        |   🔵   | `core` `db`                           |   2 | NR-308                                         | —    | RNF-063, RNF-072, RF-131                    |   ⬜   |
 | NR-311 | Tela Métricas na Plataforma ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-311.md))                                                   |   🟢   | `web` `api`                           |   2 | NR-310                                         | —    | RNF-063, RNF-072                            |   ⬜   |
 | NR-312 | Rota de eventos de uso, com repasse ao PostHog e interruptores ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-312.md))                |   🟠   | `contracts` `core` `api`              |   2 | NR-302                                         | —    | RNF-027, RNF-034, RNF-036                   |   ⬜   |

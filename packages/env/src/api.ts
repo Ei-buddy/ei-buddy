@@ -136,13 +136,19 @@ const apiEnvFields = baseEnvSchema.extend({
     return v
   }, z.string().min(1)),
   /**
-   * Ausente ou vazio = sem teto configurado. A medicao (RNF-073) entra com o
-   * runtime; o numero so existe quando alguem definiu um.
+   * Teto de IA por loja e por mes, em centavos de DOLAR — RNF-073, FR-020.
+   * Ausente ou vazio = sem teto. A moeda esta no nome porque o custo gravado e
+   * a fatura sao em dolar.
    */
-  AGENT_MONTHLY_BUDGET_CENTS: z.preprocess((v) => {
+  AGENT_MONTHLY_BUDGET_USD_CENTS: z.preprocess((v) => {
     if (v === undefined || v === '') return undefined
     return v
   }, z.coerce.number().int().positive().optional()),
+  /**
+   * Aposentada na NR-309: contava etapas de modelo, e nunca disse a moeda. Lida
+   * so para a api avisar que ela nao tem mais efeito.
+   */
+  AGENT_MONTHLY_BUDGET_CENTS: opcionalNaoVazia,
 
   /**
    * Chave provisoria de `/admin/lista-vip*` — NR-111.

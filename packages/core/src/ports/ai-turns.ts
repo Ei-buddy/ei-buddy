@@ -57,7 +57,17 @@ export type NewAiTurn = {
   readonly occurredAt: Date
 }
 
-/** So insere: o preco de um turno passado nao muda (FR-019). */
+/** O consumo de uma loja no mes civil, no fuso configurado. */
+export type AiMonthlyUsage = {
+  /** Soma so dos turnos com custo conhecido. */
+  readonly costUsdMicros: number
+  /** Turnos com custo nulo: ficam fora da soma, e por isso sao contados. */
+  readonly unpricedTurns: number
+}
+
+/** Nao edita nem apaga: o preco de um turno passado nao muda (FR-019). */
 export type AiTurnRepository = {
   record(turn: NewAiTurn): Promise<void>
+  /** O mes e o que contem `at`. */
+  monthlyUsage(companyId: CompanyId, at: Date): Promise<AiMonthlyUsage>
 }

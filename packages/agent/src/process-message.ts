@@ -1,4 +1,5 @@
 import {
+  checkAiBudget,
   recordAiTurn,
   type AiTurnOutcome,
   type AiTurnUsage,
@@ -6,10 +7,10 @@ import {
   type PendingConfirmation,
 } from '@na-regua/core'
 import type { AgentReply } from '@na-regua/contracts'
-import { TEXTO_TETO_IA } from './ai-usage.js'
 import type { ConversarInput } from './buddy-brain.js'
-import { FRASE_PEDIDO_DE_TEXTO } from './catalog.js'
+import { FRASE_PEDIDO_DE_TEXTO, TEXTO_TETO_IA } from './catalog.js'
 import { montarResumoDeEntidades, RESUMO_VAZIO } from './conversation-context.js'
+import { errorCode } from './error-code.js'
 import { chaveDaConversa, diaIso } from './format.js'
 import { InterruptedTurnError } from './turn-usage.js'
 import type { AgentRuntime, IncomingMessage, LinkedPeer } from './types.js'
@@ -41,7 +42,7 @@ export async function processMessage(
     return { kind: 'answer', text: FRASE_PEDIDO_DE_TEXTO }
   }
 
-  if (runtime.aiUsage?.isOverBudget(ctx.companyId, ctx.now) === true) {
+  if (await isOverAiBudget(runtime, ctx)) {
     return { kind: 'answer', text: TEXTO_TETO_IA }
   }
 
@@ -83,7 +84,6 @@ export async function processMessage(
   }
 
   recordTurnInBackground(runtime, ctx, saida.usage, saida.outcome, startedAt)
-  runtime.aiUsage?.record(ctx.companyId, ctx.now, saida.etapas)
 
   /* Mudança de assunto: a dona respondeu outra coisa e o modelo nem aceitou,
      nem cancelou, nem refez a proposta. Ela não fica pendurada (FR-017). */
@@ -104,6 +104,29 @@ export async function processMessage(
 }
 
 /**
+ * O teto protege a fatura, e não a loja: se o consumo não pode ser lido, a
+ * conversa segue e a falha aparece no log. Bloquear faria uma falha do banco
+ * dizer à dona que ela estourou um teto.
+ */
+async function isOverAiBudget(runtime: AgentRuntime, ctx: ExecutionContext): Promise<boolean> {
+  if (runtime.aiBudget === undefined) return false
+  try {
+    const budget = await checkAiBudget(runtime.aiBudget, ctx)
+    if (budget.unpricedTurns > 0) {
+      console.warn(
+        `Teto de IA sem ver todo o consumo companyId=${ctx.companyId} requestId=${ctx.requestId} turnosSemPreco=${budget.unpricedTurns}`,
+      )
+    }
+    return budget.isExceeded
+  } catch (erro) {
+    console.error(
+      `Falha ao ler o teto de IA companyId=${ctx.companyId} requestId=${ctx.requestId} codigo=${errorCode(erro)}`,
+    )
+    return false
+  }
+}
+
+/**
  * Grava consumo e custo do turno sem esperar — FR-017.
  *
  * De propósito sem `await`: banco lento não pode segurar a resposta da dona, e
@@ -121,16 +144,18 @@ function recordTurnInBackground(
   if (aiTurns === undefined) return
 
   const durationMs = performance.now() - startedAt
-  recordAiTurn({ aiTurns }, ctx, { usage, outcome, durationMs }).catch((erro: unknown) => {
-    console.error(
-      `Falha ao gravar custo do turno companyId=${ctx.companyId} requestId=${ctx.requestId} codigo=${errorCode(erro)}`,
-    )
-  })
-}
-
-function errorCode(erro: unknown): string {
-  const code = (erro as { readonly code?: unknown } | null)?.code
-  return typeof code === 'string' ? code : 'desconhecido'
+  recordAiTurn({ aiTurns }, ctx, { usage, outcome, durationMs })
+    .then((costUsdMicros) => {
+      if (costUsdMicros !== null) return
+      console.warn(
+        `Turno sem preco companyId=${ctx.companyId} requestId=${ctx.requestId} modelo=${usage.model}`,
+      )
+    })
+    .catch((erro: unknown) => {
+      console.error(
+        `Falha ao gravar custo do turno companyId=${ctx.companyId} requestId=${ctx.requestId} codigo=${errorCode(erro)}`,
+      )
+    })
 }
 
 /** A pendente aberta da conversa; vencida vira aviso e não é oferecida ao aceite. */

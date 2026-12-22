@@ -6,6 +6,7 @@ import type {
   ResumoDeEntidades,
   SnapshotDeTurno,
 } from '../conversation-context.js'
+import { errorCode } from '../error-code.js'
 import { erroHumano, type Recusado } from '../views.js'
 
 /** Chave única no `RequestContext`. O estado do turno nunca vai ao prompt. */
@@ -87,7 +88,7 @@ export function semNulos(valor: unknown): unknown {
   return limpo
 }
 
-/** `AppError` vira recusa humana; outra exceção sobe para a frase fixa de falha. */
+/** `AppError` vira recusa humana; outra exceção sobe para `comFalhaSemDetalhe`. */
 export async function emErroHumano<T>(fn: () => Promise<T>): Promise<T | Recusado> {
   try {
     return await fn()
@@ -95,4 +96,45 @@ export async function emErroHumano<T>(fn: () => Promise<T>): Promise<T | Recusad
     if (isAppError(erro)) return erroHumano(erro)
     throw erro
   }
+}
+
+/** O que o modelo lê quando uma ferramenta quebra. Não afirma que nada foi gravado. */
+export const FALHA_DA_FERRAMENTA =
+  'A ferramenta falhou por um erro interno. Diga que não conseguiu fazer isso agora e sugira tentar de novo em instantes.'
+
+type FerramentaExecutavel = { execute?: (...args: never[]) => Promise<unknown> }
+
+/**
+ * A costura por onde passam TODAS as ferramentas do Buddy — RNF-034.
+ *
+ * O Mastra devolve ao modelo a mensagem da exceção de uma ferramenta, e a do
+ * Postgres pode citar valores da linha. Aqui ela vira uma frase fixa. Continua
+ * sendo exceção de propósito: é o que marca o resultado como `error-*`, e é por
+ * ele que o turno termina como `failed` (`TurnUsageCollector`).
+ */
+export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel>>(
+  ferramentas: T,
+): T {
+  for (const [id, ferramenta] of Object.entries(ferramentas)) {
+    const original = ferramenta.execute
+    if (original === undefined) continue
+    ferramenta.execute = async (...args) => {
+      try {
+        return await original(...args)
+      } catch (erro) {
+        console.error(
+          `Falha na ferramenta ferramenta=${id} ${idsDoTurno(args[1])} codigo=${errorCode(erro)}`,
+        )
+        throw new Error(FALHA_DA_FERRAMENTA)
+      }
+    }
+  }
+  return ferramentas
+}
+
+/** Sem `turnoDe`: a falha pode ser justamente a falta do turno no contexto. */
+function idsDoTurno(context: unknown): string {
+  const estado = (context as ComRequestContext | undefined)?.requestContext?.getRaw(CHAVE_DO_TURNO)
+  const execucao = (estado as EstadoDoTurno | undefined)?.execucao
+  return `companyId=${execucao?.companyId} requestId=${execucao?.requestId}`
 }

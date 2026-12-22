@@ -88,7 +88,6 @@ function inboxDeTeste(opcoes: { marcar?: boolean } = {}) {
 
 const SAIDA_MINIMA: ConversarSaida = {
   texto: '',
-  etapas: 1,
   snapshot: { v: 2, entidades: [] },
   usage: {
     model: 'openai/modelo-de-teste',

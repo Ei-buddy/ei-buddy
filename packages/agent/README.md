@@ -175,6 +175,16 @@ e aviso de teto não chamam o modelo e não geram linha. O preço fica em
 `MODEL_PRICES`, de `@na-regua/core`, e **mudança de preço é linha nova**, com o
 início da vigência. Modelo fora da tabela grava os tokens e deixa o custo nulo.
 
+O teto (`AGENT_MONTHLY_BUDGET_USD_CENTS`, NR-309) soma `ai_turns` da loja no mês
+civil do fuso configurado, antes de chamar o modelo. Ao atingir, a dona recebe
+`TEXTO_TETO_IA` e nada é gravado. Três escolhas:
+
+- a gravação do turno não é aguardada, então o gasto pode passar do teto nos
+  turnos em voo e no que cruzou o limite, frações de centavo cada um;
+- se o consumo não pode ser lido, a conversa segue e a falha vai para o log;
+- turno sem preço não entra na soma e não bloqueia. Aparece no log quando é
+  gravado e, com o teto ligado, em cada conferência (`turnosSemPreco`).
+
 O denominador da mensalidade ainda é [QST-002](../../docs/decisoes/README.md#qst-002).
 
 ## Harness local (NR-060)
@@ -351,10 +361,10 @@ manual: [`docs/qa/buddy-roteiro-de-prompts.md`](../../docs/qa/buddy-roteiro-de-p
 Cópia para `.env`: [`.env.example`](../../.env.example) na raiz. Matriz
 completa: [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
-| Variável                     | Local                                | Função                                                                                           |
-| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `OPENAI_API_KEY`             | vazia no parse                       | Opcional para a API subir. Obrigatória só para o assistente montar. Sem ela, 503 no harness.     |
-| `AGENT_MODEL`                | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe.                               |
-| `AGENT_HARNESS`              | ausente \| `1`                       | Porteiro (FR-001b): `1` libera HTTP **e** Studio em produção. Ausente, vazio ou `0` = desligado. |
-| `AGENT_STUDIO_PRESETS`       | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default.                                  |
-| `AGENT_MONTHLY_BUDGET_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês ([RNF-073](../../docs/produto/requisitos-nao-funcionais.md)).         |
+| Variável                         | Local                                | Função                                                                                                         |
+| -------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                 | vazia no parse                       | Opcional para a API subir. Obrigatória só para o assistente montar. Sem ela, 503 no harness.                   |
+| `AGENT_MODEL`                    | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe.                                             |
+| `AGENT_HARNESS`                  | ausente \| `1`                       | Porteiro (FR-001b): `1` libera HTTP **e** Studio em produção. Ausente, vazio ou `0` = desligado.               |
+| `AGENT_STUDIO_PRESETS`           | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default.                                                |
+| `AGENT_MONTHLY_BUDGET_USD_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês, em centavos de dólar ([RNF-073](../../docs/produto/requisitos-nao-funcionais.md)). |

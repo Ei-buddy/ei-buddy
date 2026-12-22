@@ -580,7 +580,8 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           AGENT_MODEL: ${{ vars.AGENT_MODEL }}
-          AGENT_MONTHLY_BUDGET_CENTS: ${{ vars.AGENT_MONTHLY_BUDGET_CENTS }}
+          AGENT_MONTHLY_BUDGET_USD_CENTS: ${{ vars.AGENT_MONTHLY_BUDGET_USD_CENTS }}
+          TETO_APOSENTADO: ${{ vars.AGENT_MONTHLY_BUDGET_CENTS }}
           WHATSAPP_API_TOKEN: ${{ secrets.WHATSAPP_API_TOKEN }}
           WHATSAPP_WEBHOOK_SECRET: ${{ secrets.WHATSAPP_WEBHOOK_SECRET }}
           WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
@@ -593,7 +594,10 @@ jobs:
             echo "::notice::Secret OPENAI_API_KEY ausente — a chave do Buddy no servidor (se houver) nao foi alterada."
           fi
           if [ -n "$AGENT_MODEL" ]; then usar+=(AGENT_MODEL); fi
-          if [ -n "$AGENT_MONTHLY_BUDGET_CENTS" ]; then usar+=(AGENT_MONTHLY_BUDGET_CENTS); fi
+          if [ -n "$AGENT_MONTHLY_BUDGET_USD_CENTS" ]; then usar+=(AGENT_MONTHLY_BUDGET_USD_CENTS); fi
+          if [ -n "$TETO_APOSENTADO" ]; then
+            echo "::warning title=Teto de IA::AGENT_MONTHLY_BUDGET_CENTS nao tem mais efeito. Cadastre AGENT_MONTHLY_BUDGET_USD_CENTS, em centavos de dolar, e apague a antiga."
+          fi
 
           do_whatsapp=(WHATSAPP_API_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_WEBHOOK_SECRET WHATSAPP_VERIFY_TOKEN)
           faltam=()

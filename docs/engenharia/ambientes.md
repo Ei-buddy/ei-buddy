@@ -153,13 +153,13 @@ do sistema — ver [`seguranca.md`](../arquitetura/seguranca.md#certificado-digi
 
 ### Agente / LLM — [ADR-0010](../decisoes/adr/0010-mastra-e-gpt-4o-mini.md)
 
-| Variável                     | Obr. | Seg. | local                                | Descrição                                                                                                   |
-| ---------------------------- | :--: | :--: | ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`             |      |  🔒  | vazio                                | opcional no parse; obrigatória só para o assistente montar. No deploy vem do secret do Environment (NR-286) |
-| `AGENT_MODEL`                |      |      | `openai/gpt-6-luna`                  | formato Mastra `provedor/modelo`; trocar só com a avaliação `pnpm --filter @na-regua/agent eval`            |
-| `AGENT_HARNESS`              |      |      | ausente                              | `1` libera o Studio (`/api/agents`) em produção (staging). Não toca o assistente da web/WhatsApp            |
-| `AGENT_STUDIO_PRESETS`       |      |      | `packages/agent/studio/presets.json` | path do JSON de presets do Studio (NR-121). Ausente/vazio = esse default. IDs reais fora do git             |
-| `AGENT_MONTHLY_BUDGET_CENTS` |      |      | —                                    | teto por empresa ([RNF-073](../produto/requisitos-nao-funcionais.md))                                       |
+| Variável                         | Obr. | Seg. | local                                | Descrição                                                                                                                                                                                  |
+| -------------------------------- | :--: | :--: | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENAI_API_KEY`                 |      |  🔒  | vazio                                | opcional no parse; obrigatória só para o assistente montar. No deploy vem do secret do Environment (NR-286)                                                                                |
+| `AGENT_MODEL`                    |      |      | `openai/gpt-6-luna`                  | formato Mastra `provedor/modelo`; trocar só com a avaliação `pnpm --filter @na-regua/agent eval`                                                                                           |
+| `AGENT_HARNESS`                  |      |      | ausente                              | `1` libera o Studio (`/api/agents`) em produção (staging). Não toca o assistente da web/WhatsApp                                                                                           |
+| `AGENT_STUDIO_PRESETS`           |      |      | `packages/agent/studio/presets.json` | path do JSON de presets do Studio (NR-121). Ausente/vazio = esse default. IDs reais fora do git                                                                                            |
+| `AGENT_MONTHLY_BUDGET_USD_CENTS` |      |      | —                                    | teto por empresa e por mês, em centavos de dólar; vazio = sem teto. Substitui `AGENT_MONTHLY_BUDGET_CENTS`, sem efeito desde a NR-309 ([RNF-073](../produto/requisitos-nao-funcionais.md)) |
 
 São dois porteiros (NR-254). `motivoDoAgenteIndisponivel` decide o
 assistente do lojista (web e WhatsApp) só pela `OPENAI_API_KEY`: sem ela,

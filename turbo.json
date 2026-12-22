@@ -12,7 +12,7 @@
     "WHATSAPP_*",
     "FISCAL_*",
     "AGENT_MODEL",
-    "AGENT_MONTHLY_BUDGET_CENTS",
+    "AGENT_MONTHLY_BUDGET_USD_CENTS",
     "OPENAI_API_KEY"
   ],
   "tasks": {
