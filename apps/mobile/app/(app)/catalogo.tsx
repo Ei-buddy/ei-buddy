@@ -143,7 +143,7 @@ export default function Catalogo() {
     <SafeAreaView style={estilos.tela} edges={['top']}>
       <Cabecalho
         titulo="Catálogo"
-        subtitulo={carregando ? 'Carregando...' : `${total} produtos`}
+        subtitulo={carregando ? 'Carregando...' : quantos(total, 'produto')}
         acao={
           <View style={estilos.acoesTopo}>
             <Botao variante="secundario" onPress={() => setImportando(true)}>

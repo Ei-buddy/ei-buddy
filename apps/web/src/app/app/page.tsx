@@ -7,6 +7,7 @@ import { describeDueDate, formaPagamentoLabel, formatMoney } from '@/lib/format'
 import ChecklistInicial from '@/components/app/ChecklistInicial'
 import MetaDiaria from '@/components/app/MetaDiaria'
 import styles from './painel.module.css'
+import { quantos } from '@/lib/plural'
 
 export const metadata: Metadata = {
   title: 'Visão geral',
@@ -79,7 +80,7 @@ export default async function VisaoGeralPage() {
           hint={
             painel.hoje === null
               ? 'não carregou'
-              : `${painel.hoje.salesCount} vendas · líquido ${formatMoney(emReais(painel.hoje.netCents))}`
+              : `${quantos(painel.hoje.salesCount, 'venda')} · líquido ${formatMoney(emReais(painel.hoje.netCents))}`
           }
           tone={painel.hoje !== null && painel.hoje.grossCents > 0 ? 'positive' : undefined}
         />

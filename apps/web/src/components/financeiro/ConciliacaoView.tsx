@@ -138,7 +138,7 @@ export default function ConciliacaoView() {
       msg:
         imported === 0 && ignored > 0
           ? `Nenhuma nova: as ${ignored} transações do arquivo já estavam aqui.`
-          : `${imported} transações importadas${ignored > 0 ? `, ${ignored} já existiam` : ''}.`,
+          : `${quantos(imported, 'transação importada', 'transações importadas')}${ignored > 0 ? `, ${ignored} já existiam` : ''}.`,
       tone: 'success',
     })
 

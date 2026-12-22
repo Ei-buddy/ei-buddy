@@ -511,7 +511,7 @@ export async function responder(
               tipo: 'indicador',
               rotulo: 'Ticket médio bruto (7 dias)',
               valor: formatMoney(ticketMedio),
-              apoio: `${quantidade} vendas · ${formatMoney(faturamento)}`,
+              apoio: `${quantos(quantidade, 'venda')} · ${formatMoney(faturamento)}`,
             },
           ],
     )
@@ -549,7 +549,7 @@ export async function responder(
     const vendaLiquida = Math.round((faturamento - descontos) * 100) / 100
     return r(
       'faturamento',
-      `Hoje você vendeu ${formatMoney(faturamento)} em ${quantidade} vendas. ` +
+      `Hoje você vendeu ${formatMoney(faturamento)} em ${quantos(quantidade, 'venda')}. ` +
         `Com ${formatMoney(descontos)} de desconto, a venda líquida foi ${formatMoney(vendaLiquida)}. ` +
         `Depois de ${formatMoney(tarifas)} de taxa de cartão e ${formatMoney(impostos)} de imposto das notas emitidas, ficam ${formatMoney(liquido)}.`,
       [
@@ -557,7 +557,7 @@ export async function responder(
           tipo: 'indicador',
           rotulo: 'Venda bruta hoje',
           valor: formatMoney(faturamento),
-          apoio: `${quantidade} vendas`,
+          apoio: quantos(quantidade, 'venda'),
         },
         {
           tipo: 'indicador',

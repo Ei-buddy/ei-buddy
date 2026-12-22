@@ -184,7 +184,7 @@ export default function Inicio() {
               apoio={
                 r?.vendasHoje === null
                   ? undefined
-                  : `${r?.vendasHoje ?? 0} vendas${
+                  : `${quantos(r?.vendasHoje ?? 0, 'venda')}${
                       r?.liquidoCents == null
                         ? ''
                         : ` · líquido ${formatMoney(emReais(r.liquidoCents))}`
