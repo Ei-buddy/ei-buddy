@@ -45,7 +45,6 @@ describe('exportar tudo — RF-125', () => {
 
     expect(r.manifest.collections.map((c) => c.name)).toEqual([...COLECOES_DA_EXPORTACAO])
     expect(r.manifest.formatVersion).toBe(1)
-    expect(r.location).toContain('http')
   })
 
   it('conta as linhas de cada colecao no manifesto', async () => {

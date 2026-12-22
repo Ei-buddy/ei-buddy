@@ -767,8 +767,9 @@ fila. E-mail que falha não impede o chamado.
 
 FTP é diferente de S3/R2/MinIO: o envio e a busca de arquivos precisam de um
 adapter próprio, e o plano de hospedagem precisa incluir o espaço. Até lá
-continuam parados o "Exportar meus dados", a foto do produto e o anexo do
-chamado de suporte.
+continuam parados a foto do produto e o anexo do chamado de suporte. O "Exportar
+meus dados" saiu desta espera na NR-284: o pacote baixa na hora e nada fica
+guardado.
 
 ---
 

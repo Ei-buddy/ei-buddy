@@ -42,20 +42,23 @@ export async function baixarArquivo(
   url: string,
   nomePadrao: string,
   erroPadrao: string,
-): Promise<{ ok: true } | { ok: false; erro: string }> {
+  method: 'GET' | 'POST' = 'GET',
+): Promise<{ ok: true; cabecalhos: Headers } | { ok: false; erro: string }> {
   let resposta: Response
+  let conteudo: Blob
   try {
-    resposta = await fetch(url, { credentials: 'same-origin' })
+    resposta = await fetch(url, { method, credentials: 'same-origin' })
+    if (!resposta.ok) {
+      const corpo = (await resposta.json().catch(() => ({}))) as { error?: { message?: string } }
+      return { ok: false, erro: corpo.error?.message ?? erroPadrao }
+    }
+    /* Dentro do `try`: a conexao pode cair no meio do arquivo. */
+    conteudo = await resposta.blob()
   } catch {
     return { ok: false, erro: 'Sem conexão. Verifique sua internet.' }
   }
 
-  if (!resposta.ok) {
-    const corpo = (await resposta.json().catch(() => ({}))) as { error?: { message?: string } }
-    return { ok: false, erro: corpo.error?.message ?? erroPadrao }
-  }
-
-  const endereco = URL.createObjectURL(await resposta.blob())
+  const endereco = URL.createObjectURL(conteudo)
   const link = document.createElement('a')
   link.href = endereco
   link.download = nomeDoArquivo(resposta.headers.get('content-disposition')) ?? nomePadrao
@@ -63,5 +66,5 @@ export async function baixarArquivo(
   link.click()
   document.body.removeChild(link)
   URL.revokeObjectURL(endereco)
-  return { ok: true }
+  return { ok: true, cabecalhos: resposta.headers }
 }

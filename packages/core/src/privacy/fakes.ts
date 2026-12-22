@@ -74,9 +74,8 @@ export class InMemoryExportSink implements ExportSink {
     this.escritas.push({ collection, rows: rows.length })
   }
 
-  async finish(manifest: unknown): Promise<{ location: string }> {
+  async finish(manifest: unknown): Promise<void> {
     this.manifesto = manifest
-    return { location: 'https://exemplo/pacote.zip' }
   }
 
   linhasDe(collection: ExportCollection): number {

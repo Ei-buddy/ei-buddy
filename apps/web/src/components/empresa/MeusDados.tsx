@@ -3,36 +3,24 @@
 import { useState } from 'react'
 import { Card, PageHeader } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
-import { exportarDados, type ResultadoDaExportacao, totalDeRegistros } from '@/lib/privacidade-api'
+import { type ConteudoDaExportacao, exportarDados, totalDeRegistros } from '@/lib/privacidade-api'
 import styles from './empresa.module.css'
 
 /**
  * Exportacao completa dos dados — NR-086, RF-125, RF-126, LGPD art. 18.
  *
- * ## Por que esta tela existe
+ * O pacote baixa na hora, em `.zip`, e nao fica guardado no servidor (NR-284).
  *
- * O direito de portabilidade tinha caso de uso em `core` desde a NR-031 e
- * nenhum caminho no produto. A politica de privacidade dizia "abra um chamado
- * em Suporte", que era verdade e era atendimento manual: o lojista pedia, e
- * alguem do outro lado teria de rodar algo a mao.
+ * ## A lista aparece, e nao e enfeite
  *
- * ## O manifesto aparece, e nao e enfeite
- *
- * Depois de exportar, a tela lista quantos registros vieram de cada colecao.
- * E o que permite ao lojista dizer se o pacote esta completo — sem isso, ele
- * recebe um arquivo e so pode confiar. Confiar e exatamente o que um direito
- * de portabilidade nao deveria exigir.
- *
- * ## O aviso sobre o destino
- *
- * O pacote e escrito no servidor, e o download direto pelo navegador ainda nao
- * existe: o destino de producao e armazenamento de objetos, e isso depende da
- * DEC-009. A tela DIZ isso em vez de mostrar um botao de baixar que nao baixa —
- * botao que promete e nao entrega e pior que a ausencia dele.
+ * Depois de exportar, a tela diz quantos registros vieram de cada tipo. E o que
+ * permite ao lojista dizer se o pacote esta completo — sem isso, ele recebe um
+ * arquivo e so pode confiar. Confiar e exatamente o que um direito de
+ * portabilidade nao deveria exigir.
  */
 export default function MeusDados() {
   const [gerando, setGerando] = useState(false)
-  const [resultado, setResultado] = useState<ResultadoDaExportacao | null>(null)
+  const [conteudo, setConteudo] = useState<ConteudoDaExportacao | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
   async function exportar() {
@@ -47,7 +35,7 @@ export default function MeusDados() {
       return
     }
 
-    setResultado(r.dados)
+    setConteudo(r.conteudo)
   }
 
   return (
@@ -61,8 +49,8 @@ export default function MeusDados() {
         <p className={styles.privacidadeTexto}>
           Você pode levar todos os dados desta empresa para outro sistema quando quiser: vendas,
           clientes, produtos, financeiro, estoque, notas fiscais e a trilha de auditoria. O pacote
-          vem com um <strong>manifesto</strong> que diz quantos registros de cada tipo foram gerados
-          — para dar para conferir se veio tudo, em vez de ter de confiar.
+          baixa na hora, em um arquivo .zip, e a tela mostra quantos registros de cada tipo vieram,
+          para dar para conferir se veio tudo.
         </p>
 
         <p className={styles.privacidadeTexto}>
@@ -90,41 +78,39 @@ export default function MeusDados() {
           </Button>
         </div>
 
-        {resultado !== null ? (
-          <div className={styles.privacidadeResultado}>
+        {conteudo !== null ? (
+          <div className={styles.privacidadeResultado} role="status">
             <h3 className={styles.privacidadeTitulo}>
-              Pacote gerado: {totalDeRegistros(resultado.manifest).toLocaleString('pt-BR')}{' '}
-              registros
+              {conteudo.length > 0
+                ? `Pacote baixado: ${totalDeRegistros(conteudo).toLocaleString('pt-BR')} registros`
+                : 'Pacote baixado'}
             </h3>
 
             <p className={styles.privacidadeNota}>
-              Escrito no servidor, em <code>{resultado.location}</code>. O download direto pelo
-              navegador entra quando o armazenamento de produção for definido — enquanto isso, peça
-              o arquivo pelo Suporte citando este caminho.
+              O arquivo está nos downloads deste aparelho. Ele tem dados pessoais dos seus clientes:
+              guarde em lugar seguro.
             </p>
 
-            <div className={styles.privacidadeTabelaWrap}>
-              <table className={styles.privacidadeTabela}>
-                <thead>
-                  <tr>
-                    <th>Coleção</th>
-                    <th>Registros</th>
-                    <th>Arquivo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resultado.manifest.collections.map((c) => (
-                    <tr key={c.name}>
-                      <td>{c.name}</td>
-                      <td>{c.rows.toLocaleString('pt-BR')}</td>
-                      <td>
-                        <code>{c.file}</code>
-                      </td>
+            {conteudo.length > 0 ? (
+              <div className={styles.privacidadeTabelaWrap}>
+                <table className={styles.privacidadeTabela}>
+                  <thead>
+                    <tr>
+                      <th>Tipo de registro</th>
+                      <th>Quantidade</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {conteudo.map((c) => (
+                      <tr key={c.nome}>
+                        <td>{c.nome}</td>
+                        <td>{c.registros.toLocaleString('pt-BR')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Card>

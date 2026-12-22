@@ -1,3 +1,4 @@
+import { fetch } from 'expo/fetch'
 import { File, Paths } from 'expo-file-system'
 import { isAvailableAsync, shareAsync } from 'expo-sharing'
 import { API_URL } from './api'
@@ -60,6 +61,67 @@ export function compartilharXmlDaNota(
     titulo: 'XML da nota',
     erro: 'O XML desta nota ainda não está disponível. Tente de novo em alguns minutos.',
   })
+}
+
+/** Quantos registros de cada tipo vieram no pacote, com o nome para a tela. */
+export type ConteudoDaExportacao = readonly { readonly nome: string; readonly registros: number }[]
+
+/**
+ * O conteudo do pacote, que a api manda no cabecalho porque o corpo e o arquivo.
+ * Cabecalho ausente ou ilegivel vira lista vazia: o arquivo ja esta no aparelho,
+ * e o manifesto dentro dele traz a mesma conta.
+ */
+export function lerConteudo(cabecalho: string | null): ConteudoDaExportacao {
+  if (cabecalho === null) return []
+  try {
+    const lista = JSON.parse(decodeURIComponent(cabecalho)) as [string, number][]
+    return lista.map(([nome, registros]) => ({ nome, registros }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Todos os dados da empresa num `.zip` — LGPD art. 18, NR-284.
+ *
+ * Nao usa `File.downloadFileAsync`: ele so faz `GET`, e a exportacao e `POST`
+ * porque grava na trilha de auditoria.
+ */
+export async function exportarDados(): Promise<
+  { ok: true; conteudo: ConteudoDaExportacao } | { ok: false; erro: string }
+> {
+  const SEM_CONEXAO = 'Sem conexão com o servidor. Verifique a internet e tente de novo.'
+  const token = await lerToken()
+  try {
+    const resposta = await fetch(`${API_URL}/privacidade/exportacoes`, {
+      method: 'POST',
+      headers: token === null ? {} : { authorization: `Bearer ${token}` },
+    })
+    if (!resposta.ok) {
+      const corpo = (await resposta.json().catch(() => null)) as {
+        error?: { message?: string }
+      } | null
+      return { ok: false, erro: corpo?.error?.message ?? SEM_CONEXAO }
+    }
+
+    /* Um nome so: a exportacao seguinte substitui a anterior, em vez de deixar
+       varias copias da base no aparelho. */
+    const arquivo = new File(Paths.cache, 'eibuddy-dados.zip')
+    if (arquivo.exists) arquivo.delete()
+    arquivo.create()
+    arquivo.write(await resposta.bytes())
+
+    if (!(await isAvailableAsync())) {
+      return { ok: false, erro: 'Este aparelho não permite compartilhar arquivos.' }
+    }
+    await shareAsync(arquivo.uri, {
+      mimeType: 'application/zip',
+      dialogTitle: 'Dados da empresa',
+    })
+    return { ok: true, conteudo: lerConteudo(resposta.headers.get('x-exportacao-conteudo')) }
+  } catch {
+    return { ok: false, erro: SEM_CONEXAO }
+  }
 }
 
 async function baixarECompartilhar(o: {
