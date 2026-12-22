@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { causeChain, describeFailure, failureType } from '../describe-failure.js'
-import { allowedFrames, stackWithoutMessage } from '../stack-frames.js'
+import { causeChain, describeFailure, failureType } from '../describe-failure.ts'
+import { allowedFrames, stackWithoutMessage } from '../stack-frames.ts'
 
 /** O que se pode dizer de um erro, ja sem a mensagem dele. */
 export type ErrorIdentity = {

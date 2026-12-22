@@ -137,6 +137,9 @@ Configuração **manual** no GitHub, em _Settings → Branches → Add rule_ par
 | Allow force pushes                       | ❌                                                                              |
 | Allow deletions                          | ❌                                                                              |
 
+`CodeRabbit` **não** entra nos checks obrigatórios: ele comenta, e fora do ar ou no
+limite de uso travaria o merge (NR-334).
+
 E em _Settings → General → Pull Requests_:
 
 | Opção                              | Valor                                      |

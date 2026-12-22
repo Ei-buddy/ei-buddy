@@ -1,9 +1,16 @@
-import { OPERADORES_DECLARADOS } from '@na-regua/contracts'
+import { OPERADORES_DECLARADOS } from '@na-regua/contracts/declared-processors'
 
 export type SentryDestination = {
   readonly dsn: string | undefined
   /** O do deploy (`dev`, `staging`, `production`), e nao o `NODE_ENV`. */
   readonly environment: string
+}
+
+const ENVIRONMENTS = ['development', 'test', 'dev', 'staging', 'production']
+
+/** Ambiente desconhecido vale o mais restrito, que e onde o portao abaixo vale. */
+export function sentryEnvironmentOr(value: string | undefined, fallback: string): string {
+  return value !== undefined && ENVIRONMENTS.includes(value) ? value : fallback
 }
 
 /** A regiao se escolhe ao criar a conta e nao muda depois — ADR-0018. */

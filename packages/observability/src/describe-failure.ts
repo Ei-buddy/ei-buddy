@@ -65,12 +65,34 @@ const ENGINE_MESSAGES: readonly (readonly [RegExp, string])[] = [
   [/ is not iterable/, 'Value is not iterable'],
   [/ is not defined$/, 'Identifier is not defined'],
   [/^Cannot access .* before initialization$/, 'Identifier used before initialization'],
-  [/^Maximum call stack size exceeded$/, 'Maximum call stack size exceeded'],
+  [/^Maximum call stack size exceeded/, 'Maximum call stack size exceeded'],
   [/^Invalid time value$/, 'Invalid time value'],
   [/^fetch failed$/, 'fetch failed'],
-  [/^Unexpected (token|end of JSON)|is not valid JSON$/, 'Invalid JSON'],
+  [
+    /^Unexpected (token|end of JSON)|is not valid JSON$| in JSON at position \d|after JSON at|^JSON Parse error/,
+    'Invalid JSON',
+  ],
   [/^The operation was aborted/, 'The operation was aborted'],
+  /* O mesmo erro, dito pelos outros motores: Safari, Firefox e o Hermes do app. */
+  [/^Cannot read property .+ of undefined$/, 'Cannot read properties of undefined'],
+  [/^Cannot read property .+ of null$/, 'Cannot read properties of null'],
+  [/^(undefined|null) is not an object/, 'Value is undefined or null'],
+  [/^can't access property /, 'Value is undefined or null'],
+  [/ is (undefined|null)$/, 'Value is undefined or null'],
+  [/^Property .+ doesn't exist$/, 'Identifier is not defined'],
+  [
+    /^(Failed to fetch|Load failed|Network request failed|NetworkError when attempting)/,
+    'Network request failed',
+  ],
+  /* Aba aberta de antes de um deploy, ou rede que caiu no meio. */
+  [/^(Failed to load chunk|Loading (CSS )?chunk) /, 'Failed to load chunk'],
 ]
+
+/**
+ * O React de producao manda so o numero do erro. O resto da mensagem e uma URL
+ * com os argumentos, e um deles pode ser o texto que estava na tela.
+ */
+const REACT_ERROR = /^Minified React error #(\d{1,4});/
 
 const CATALOG_NAME = /^[a-z][a-z0-9_]{0,62}$/
 
@@ -119,18 +141,39 @@ export function describeFailure(error: unknown): string {
 
   const message = property(error, 'message')
   if (typeof message !== 'string') return OMITTED
+  const reactCode = REACT_ERROR.exec(message)?.[1]
+  if (reactCode !== undefined) return `React error #${reactCode}`
   return ENGINE_MESSAGES.find(([pattern]) => pattern.test(message))?.[1] ?? OMITTED
 }
 
+const CODES =
+  /^(sqlstate|code|provider)=[A-Za-z0-9_]{1,63}( (table|column|constraint|status)=[a-z0-9_]{1,63})*$/
+
+/** Se o texto e um dos que `describeFailure` escreve. */
+export function isOurDescription(text: string): boolean {
+  if (text === OMITTED || /^React error #\d{1,4}$/.test(text)) return true
+  if (ENGINE_MESSAGES.some(([, ours]) => ours === text)) return true
+  return CODES.test(text) && !/\d{6}/.test(text)
+}
+
+/** O empacotador encurta o nome das nossas classes (`t`, `ns`). Isso nao diz nada. */
+const MIN_CLASS_NAME = 3
+
 /**
  * O nome da CLASSE, e nao `error.name`: a classe e escrita no codigo, e `name` e
- * um campo que qualquer um preenche.
+ * um campo que qualquer um preenche. Nome encurtado cai no da classe de cima.
  */
 export function failureType(error: unknown): string {
   if (typeof error !== 'object' || error === null) return 'NonError'
-  const prototype = Object.getPrototypeOf(error) as { constructor?: { name?: unknown } } | null
-  const name = prototype?.constructor?.name
-  return typeof name === 'string' && /^[A-Za-z_$][\w$]{0,60}$/.test(name) ? name : 'Error'
+  let prototype = Object.getPrototypeOf(error) as { constructor?: { name?: unknown } } | null
+  while (prototype !== null) {
+    const name = prototype.constructor?.name
+    if (typeof name === 'string' && name.length >= MIN_CLASS_NAME) {
+      return /^[A-Za-z_$][\w$]{0,60}$/.test(name) ? name : 'Error'
+    }
+    prototype = Object.getPrototypeOf(prototype) as typeof prototype
+  }
+  return 'Error'
 }
 
 const MAX_CAUSES = 5

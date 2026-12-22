@@ -1,3 +1,5 @@
+import { noteFailedRequest } from './error-capture'
+
 /**
  * O pedido do navegador ao BFF, num lugar so.
  *
@@ -26,9 +28,11 @@ export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Res
 
   const corpo = (await resposta.json().catch(() => ({}))) as {
     error?: { message?: string; fields?: { message?: string }[] }
+    requestId?: string
   }
 
   if (!resposta.ok) {
+    if (resposta.status >= 500) noteFailedRequest(corpo.requestId)
     /* Quando o servidor diz QUAL campo recusou, e essa a mensagem util: so
        "Confira os campos indicados", num formulario que nao indica campo
        nenhum, deixava o lojista sem saber o que corrigir. */

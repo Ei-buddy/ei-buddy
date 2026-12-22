@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createErrorReporter, reportCrashes, withTeamAlerts, type CrashTarget } from '../node.js'
-import type { ErrorContext } from '../error-reporter.js'
-import { createFakeDiscord, FAKE_WEBHOOK_TOKEN, type FakeDiscord } from '../test-support/index.js'
-import type { AlertStore } from './alert-throttle.js'
-import { createDiscordChannel, discordOffReason } from './discord-channel.js'
-import { createTeamAlerts, type TeamAlertsConfig } from './team-alerts.js'
+import { createErrorReporter, reportCrashes, withTeamAlerts, type CrashTarget } from '../node.ts'
+import type { ErrorContext } from '../error-reporter.ts'
+import { createFakeDiscord, FAKE_WEBHOOK_TOKEN, type FakeDiscord } from '../test-support/index.ts'
+import type { AlertStore } from './alert-throttle.ts'
+import { createDiscordChannel, discordOffReason } from './discord-channel.ts'
+import { createTeamAlerts, type TeamAlertsConfig } from './team-alerts.ts'
 
 /**
  * Do erro ate os bytes que chegam ao canal do time — spec 014, NR-305.

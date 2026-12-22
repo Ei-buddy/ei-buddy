@@ -1,8 +1,8 @@
 import type { ErrorEvent, NodeOptions } from '@sentry/node'
-import type { TeamAlerts } from './alerts/team-alerts.js'
-import { createBeforeSend } from './allowed-event.js'
-import { noopErrorReporter, type ErrorContext, type ErrorReporter } from './error-reporter.js'
-import { sentryOffReason } from './sentry-gate.js'
+import type { TeamAlerts } from './alerts/team-alerts.ts'
+import { createBeforeSend } from './allowed-event.ts'
+import { noopErrorReporter, type ErrorContext, type ErrorReporter } from './error-reporter.ts'
+import { sentryOffReason } from './sentry-gate.ts'
 
 /**
  * O Sentry dos processos Node (api e worker) — NR-301.
@@ -164,8 +164,8 @@ export function reportCrashes(
   })
 }
 
-export { CRITICAL_QUEUES, CRITICAL_ROUTES, CRITICAL_TOOLS } from './alerts/critical-operations.js'
-export { createDiscordChannel, discordOffReason } from './alerts/discord-channel.js'
-export type { DeliveryResult, TeamChannel } from './alerts/discord-channel.js'
-export { createTeamAlerts } from './alerts/team-alerts.js'
-export type { TeamAlerts, TeamAlertsConfig } from './alerts/team-alerts.js'
+export { CRITICAL_QUEUES, CRITICAL_ROUTES, CRITICAL_TOOLS } from './alerts/critical-operations.ts'
+export { createDiscordChannel, discordOffReason } from './alerts/discord-channel.ts'
+export type { DeliveryResult, TeamChannel } from './alerts/discord-channel.ts'
+export { createTeamAlerts } from './alerts/team-alerts.ts'
+export type { TeamAlerts, TeamAlertsConfig } from './alerts/team-alerts.ts'

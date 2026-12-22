@@ -1,16 +1,16 @@
-import { transactionOf } from '../allowed-event.js'
-import type { ErrorContext, ErrorReporter } from '../error-reporter.js'
+import { transactionOf } from '../allowed-event.ts'
+import type { ErrorContext, ErrorReporter } from '../error-reporter.ts'
 import {
   errorAlertText,
   highErrorRateText,
   stormText,
   type ErrorAlert,
   type MessageOrigin,
-} from './alert-message.js'
-import { createAlertThrottle, type AlertStore } from './alert-throttle.js'
-import { criticalOperationOf } from './critical-operations.js'
-import { createDiscordChannel, discordOffReason, type TeamChannel } from './discord-channel.js'
-import { fingerprintOf, identifyError } from './error-identity.js'
+} from './alert-message.ts'
+import { createAlertThrottle, type AlertStore } from './alert-throttle.ts'
+import { criticalOperationOf } from './critical-operations.ts'
+import { createDiscordChannel, discordOffReason, type TeamChannel } from './discord-channel.ts'
+import { fingerprintOf, identifyError } from './error-identity.ts'
 
 /**
  * Os alertas imediatos do time — spec 014, NR-305.

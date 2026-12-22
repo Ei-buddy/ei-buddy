@@ -1,7 +1,7 @@
-import { allowedTags, RELEASE, transactionOf, UUID } from '../allowed-event.js'
-import type { ErrorContext } from '../error-reporter.js'
-import type { AlertArea, CriticalOperation } from './critical-operations.js'
-import type { ErrorIdentity } from './error-identity.js'
+import { allowedTags, RELEASE, transactionOf, UUID } from '../allowed-event.ts'
+import type { ErrorContext } from '../error-reporter.ts'
+import type { AlertArea, CriticalOperation } from './critical-operations.ts'
+import type { ErrorIdentity } from './error-identity.ts'
 
 /**
  * O texto que o time le no Discord — FR-013.

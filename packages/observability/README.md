@@ -2,7 +2,7 @@
 
 Leva o erro inesperado para fora do servidor, sem dado pessoal.
 
-**Estado:** 🟢 em uso por `api` e `worker` · `NR-301`,
+**Estado:** 🟢 em uso por `api`, `worker`, `web` e `mobile` · `NR-301`, `NR-303`,
 [ADR-0018](../../docs/decisoes/adr/0018-sentry-e-posthog.md)
 
 ## Responsabilidade
@@ -17,17 +17,47 @@ tempo (NR-307) ou contar cliques (NR-312).
 
 |                       |                                                                              |
 | --------------------- | ---------------------------------------------------------------------------- |
-| **Depende de**        | `contracts`, `@sentry/node`                                                  |
+| **Depende de**        | `contracts`, `@sentry/node`, `@sentry/core`                                  |
 | **Proibido importar** | `core`, `db`, `domain`, `agent` — regra `observabilidade-nao-importa-nucleo` |
 | **Quem depende**      | só os apps — regra `nucleo-nao-conhece-observabilidade`                      |
 
-| Entrada          | O que tem                                                                          | Quem usa        |
-| ---------------- | ---------------------------------------------------------------------------------- | --------------- |
-| `.`              | a porta `ErrorReporter`, a lista (`createBeforeSend`), o portão                    | qualquer app    |
-| `./node`         | `createErrorReporter`, `createTeamAlerts`, `createDiscordChannel`, `reportCrashes` | `api`, `worker` |
-| `./test-support` | o Sentry e o Discord de mentira, que guardam os bytes                              | testes          |
+| Entrada          | O que tem                                                                          | Quem usa          |
+| ---------------- | ---------------------------------------------------------------------------------- | ----------------- |
+| `.`              | a porta `ErrorReporter`, a lista (`createBeforeSend`), o portão                    | qualquer app      |
+| `./node`         | `createErrorReporter`, `createTeamAlerts`, `createDiscordChannel`, `reportCrashes` | `api`, `worker`   |
+| `./client`       | `createClientErrorReporter`: o erro de tela, sem SDK                               | `web`, `mobile`   |
+| `./relay`        | `createErrorRelay`: do servidor do site para o Sentry                              | servidor do `web` |
+| `./test-support` | o Sentry e o Discord de mentira, que guardam os bytes                              | testes            |
 
-A entrada `.` não carrega SDK nenhum.
+As entradas `.` e `./client` não carregam SDK nenhum.
+
+Os imports internos terminam em `.ts`, e não em `.js`: o bundler do Next não acha o
+`.ts` por trás de um `.js`, e o site usa este código em tempo de execução.
+
+## O erro do site e do app
+
+```
+navegador ─┐
+           ├─► POST /api/erros (servidor do site) ─► Sentry
+aparelho  ─┘
+```
+
+A tela monta o evento com a mesma lista e o entrega ao **nosso** servidor. Ele confere
+tudo de novo (`reviewEvent`: a rota é pública), põe a empresa e o usuário da sessão,
+carimba o ambiente e envia. Assim o Sentry não vê o IP de quem usa, a chave não sai do
+servidor, e o site e o app ganham 4 KB em vez de uns 20 a 30 KB de SDK (gzip).
+
+Sem rede, o erro espera em memória (até 10). Nada vai para disco, cookie ou
+`localStorage`. Até 10 erros por minuto por tela aberta; a rota aceita 20 por minuto por
+endereço e 120 no total.
+
+O **código do erro** que `capture` devolve é o `event_id` do Sentry.
+
+### Mapas de código
+
+`scripts/source-maps.mjs` envia os mapas e os **apaga** do build. O Sentry acha o mapa
+pela versão e pelo nome do arquivo, que `src/stack-frames.ts` (`PUBLISHED_FILES`) escreve:
+mudar um lado sem o outro volta a mostrar código minificado.
 
 ## O que sai
 
@@ -40,13 +70,14 @@ zero: o que o SDK acrescentar sozinho não está na lista, então não vai.
 | serviço, ambiente, versão                                 | valores conhecidos; a versão é o commit  |
 | rota **modelo** e método, ou fila, tentativa e teto       | `/customers/:id`, nunca a URL pedida     |
 | `requestId`, `companyId`, `userId`, referência do job     | só UUID                                  |
+| `digest` do Next, que liga a tela ao erro do servidor     | só número                                |
 | tipo do erro                                              | o nome da classe                         |
 | código do Postgres, tabela e restrição; provedor e status | nomes e números do nosso código          |
 | stack                                                     | arquivo a partir da raiz, função e linha |
 
 **A mensagem do erro não sai.** Ela cita o e-mail repetido, o CPF recusado, a frase
 que a lojista mandou. No lugar vai o código (`sqlstate=23505 table=customers`). O
-texto do próprio Node (`Cannot read properties of undefined`) sai sem os valores.
+texto do próprio motor (`Cannot read properties of undefined`) sai sem os valores.
 
 Campo novo entra na lista com um formato e com um teste.
 

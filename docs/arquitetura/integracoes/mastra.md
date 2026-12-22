@@ -88,7 +88,7 @@ contracts (Zod)  ──→  createTool (Mastra)  → consulta executa core; grav
 O processo que serve só monta o brain quando `OPENAI_API_KEY` existe; a chave vai na configuração do modelo
 (`{ id: AGENT_MODEL, apiKey }`), não em `process.env`. A CI não chama a
 OpenAI: os testes usam o `MastraLanguageModelV2Mock` do próprio Mastra no
-`Agent` real. A avaliação com o modelo real é `pnpm --filter @na-regua/agent eval`.
+`Agent` real. A avaliação com o modelo real é `pnpm --filter @na-regua/agent eval --run`.
 
 | Ambiente     | Chave    | `AGENT_HARNESS` | Runtime (web e WhatsApp) | Studio  |
 | ------------ | -------- | --------------- | ------------------------ | ------- |

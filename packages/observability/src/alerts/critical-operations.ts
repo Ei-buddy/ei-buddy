@@ -1,4 +1,4 @@
-import type { ErrorContext } from '../error-reporter.js'
+import type { ErrorContext } from '../error-reporter.ts'
 
 /**
  * O QUE NAO PODE FALHAR EM SILENCIO — FR-008, FR-009.

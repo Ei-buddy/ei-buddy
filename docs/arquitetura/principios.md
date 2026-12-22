@@ -117,7 +117,7 @@ consumidor de fila ou de um caso de uso. É a única exceção, e existe porque
 alguém precisa montar o grafo de dependências; se ela vazar para além do
 `composition.ts`, vira a proibição nº 1.
 ² Os apps de interface falam com a API por HTTP, não importam `core` diretamente.
-³ Só os apps importam `observability`. Nenhum outro pacote a conhece: quem relata o
+³ Só os apps importam `observability`, os de interface também (NR-303). Nenhum outro pacote a conhece: quem relata o
 erro é a borda.
 
 ### As quatro proibições que mais importam

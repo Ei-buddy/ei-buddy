@@ -277,19 +277,20 @@ DEPLOY_TAG=<commit> ./infra/deploy.sh
 Para o workflow alcançar a VM, configure no **Environment** `production` (não
 em Repository secrets — assim um PR de fork não os alcança):
 
-| Segredo           | O que é                                                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `VPS_HOST`        | endereço da máquina                                                                                                          |
-| `VPS_USER`        | usuário do SSH, com permissão de `docker`                                                                                    |
-| `VPS_SSH_KEY`     | chave privada correspondente à pública no `authorized_keys` da VM                                                            |
-| `VPS_KNOWN_HOSTS` | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                |
-| `SMTP_PASSWORD`   | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                |
-| `SENTRY_DSN`      | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-301). Em produção só liga com a NR-302 no ar |
+| Segredo             | O que é                                                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VPS_HOST`          | endereço da máquina                                                                                                                           |
+| `VPS_USER`          | usuário do SSH, com permissão de `docker`                                                                                                     |
+| `VPS_SSH_KEY`       | chave privada correspondente à pública no `authorized_keys` da VM                                                                             |
+| `VPS_KNOWN_HOSTS`   | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                                 |
+| `SMTP_PASSWORD`     | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                                 |
+| `SENTRY_DSN`        | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-301). Em produção só liga com a NR-302 no ar                  |
+| `SENTRY_AUTH_TOKEN` | opcional: token de organização do Sentry que envia os mapas de código do site (NR-303). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT` |
 
 Um segredo é exceção e fica em **Repository secrets**: `DISCORD_ALERTS_WEBHOOK_URL`, o canal
 que recebe os alertas ([abaixo](#alertas-no-discord-nr-305)). O vigia externo roda sem
 Environment, e o deploy lê o mesmo. Para a dev avisar em outro canal, crie um secret de mesmo
-nome no Environment `dev`. A variable `SENTRY_ORG_SLUG` (opcional) põe o link do Sentry no
+nome no Environment `dev`. A variable `SENTRY_ORG` (opcional, a mesma dos mapas de código) põe o link do Sentry no
 alerta.
 
 E, se a máquina fugir do padrão, as **variables** `VPS_SSH_PORT` (padrão `22`)
