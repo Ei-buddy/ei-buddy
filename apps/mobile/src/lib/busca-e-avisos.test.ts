@@ -107,9 +107,10 @@ describe('sino de avisos — NR-162', () => {
   it('monta os avisos com a rota e o filtro de cada um', async () => {
     respostas = {
       '/produtos/resumo': { ok: true, dados: { belowMinimum: 5, outOfStock: 2 } },
-      '/contas-a-pagar': {
+      /* So a contagem: a lista inteira passa de um megabyte em loja grande. */
+      '/contas-a-pagar?porGrupo=0': {
         ok: true,
-        dados: { temVencidas: true, grupos: [{ faixa: 'overdue', payables: [{}, {}, {}] }] },
+        dados: { temVencidas: true, grupos: [{ faixa: 'overdue', count: 3 }] },
       },
       '/suporte/chamados': { ok: true, dados: { unread: 1 } },
       '/clientes?filter=inativos': { ok: true, dados: { total: 4 } },

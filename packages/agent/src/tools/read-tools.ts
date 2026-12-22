@@ -6,6 +6,7 @@ import {
   dreInputSchema,
   listDayAppointmentsInputSchema,
   listPayablesInputSchema,
+  nomeDoRecebivel,
   rankingInputSchema,
   revenueByMonthInputSchema,
   saleHistoryInputSchema,
@@ -288,6 +289,9 @@ export function ferramentasDeLeitura(casos: AgentUseCases) {
               .map((g) => ({
                 faixa: FAIXA[g.faixa] ?? g.faixa,
                 total: reais(g.totalCents),
+                /* As contas abaixo sao so as primeiras: sem o numero, o modelo
+                   diria que existem cinco. */
+                quantas: g.count,
                 contas: g.payables.slice(0, 5).map((p) => ({
                   ref: p.id,
                   fornecedor: p.supplier,
@@ -313,6 +317,7 @@ export function ferramentasDeLeitura(casos: AgentUseCases) {
             status: 'ok',
             totalEmAberto: reais(out.totalCents),
             temVencidas: out.temVencidas ? 'sim' : 'não',
+            quantos: out.grupos.reduce((soma, g) => soma + g.count, 0),
             titulos: out.grupos
               .flatMap((g) => g.receivables)
               .slice(0, 8)
@@ -320,7 +325,7 @@ export function ferramentasDeLeitura(casos: AgentUseCases) {
                 semVazios({
                   ref: r.id,
                   cliente: r.customerName ?? 'cliente não identificado',
-                  descricao: r.description,
+                  descricao: nomeDoRecebivel(r.description),
                   emAberto: reais(r.amountCents - r.settledAmountCents),
                   vence: r.dueDate,
                 }),

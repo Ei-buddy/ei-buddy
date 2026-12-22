@@ -76,7 +76,13 @@ type Titulo = {
 
 type Agrupadas = {
   totalCents: number
-  grupos: { faixa: string; payables?: Titulo[]; receivables?: Titulo[]; totalCents: number }[]
+  grupos: {
+    faixa: string
+    payables?: Titulo[]
+    receivables?: Titulo[]
+    count: number
+    totalCents: number
+  }[]
 }
 
 /** `GET /estoque/reposicao` — a mesma regra do assistente (achado do QA). */
@@ -221,8 +227,9 @@ export async function carregarPainel(agora: Date = new Date()): Promise<Painel> 
 
       Promise.all([
         chamarApi<PaginaDeVendas>('/sales?pageSize=4', { token }),
-        chamarApi<Agrupadas>('/contas-a-pagar', { token }),
-        chamarApi<Agrupadas>('/contas-a-receber', { token }),
+        /* Os proximos vencimentos sao quatro: quatro de cada faixa bastam. */
+        chamarApi<Agrupadas>('/contas-a-pagar?porGrupo=4', { token }),
+        chamarApi<Agrupadas>('/contas-a-receber?porGrupo=0', { token }),
         chamarApi<Reposicao>('/estoque/reposicao', { token }),
         /* So para o total — o mesmo numero que alimenta o sino de avisos
            (`avisos-api.ts`), aqui pelo caminho do servidor. */
@@ -261,7 +268,7 @@ export async function carregarPainel(agora: Date = new Date()): Promise<Painel> 
     aPagar: aPagar.ok
       ? {
           totalCents: aPagar.dados.totalCents,
-          vencidas: aPagar.dados.grupos.find((g) => g.faixa === 'overdue')?.payables?.length ?? 0,
+          vencidas: aPagar.dados.grupos.find((g) => g.faixa === 'overdue')?.count ?? 0,
         }
       : null,
     aReceber: aReceber.ok ? { totalCents: aReceber.dados.totalCents } : null,

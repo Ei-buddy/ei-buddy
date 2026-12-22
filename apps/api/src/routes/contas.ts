@@ -4,6 +4,7 @@ import {
   createReceivableInputSchema,
   endRecurrenceInputSchema,
   exportarTitulosQuerySchema,
+  payablesFilterSchema,
   receivablesFilterSchema,
   updatePayableInputSchema,
   updateReceivableInputSchema,
@@ -111,9 +112,13 @@ export function registerContasRoutes(app: FastifyInstance, deps: ContasDeps): vo
   /**
    * A lista agrupada por vencimento — RF-061, RF-062.
    *
-   * Sem parametro de filtro: o agrupamento e o recorte. Quem quiser "so as
+   * Sem filtro de situacao: o agrupamento e o recorte. Quem quiser "so as
    * vencidas" le o grupo `overdue` da resposta — e assim a tela nao precisa
    * pedir de novo para trocar de aba.
+   *
+   * `?porGrupo=N` traz so os primeiros de cada faixa, com a contagem e o total
+   * da faixa inteira: o sino de avisos pede isso em toda pagina, e numa loja com
+   * milhares de contas a lista completa passa de um megabyte (NR-298).
    *
    * `temVencidas` vem no corpo em vez de a tela procurar o grupo e contar: a
    * abertura do sistema pergunta uma coisa so (RF-062), e obriga-la a percorrer
@@ -122,7 +127,13 @@ export function registerContasRoutes(app: FastifyInstance, deps: ContasDeps): vo
   app.get('/contas-a-pagar', async (request, reply) => {
     const ctx = requireContext(request)
 
-    const agrupadas = await listPayables(deps.queries, ctx)
+    const { porGrupo } = validate(payablesFilterSchema, request.query ?? {})
+
+    const agrupadas = await listPayables(
+      deps.queries,
+      ctx,
+      porGrupo === undefined ? {} : { porGrupo },
+    )
 
     return reply.code(200).send({ ...agrupadas, ...(await quitadoNoMes(deps, ctx, 'payable')) })
   })
@@ -186,13 +197,12 @@ export function registerContasRoutes(app: FastifyInstance, deps: ContasDeps): vo
   app.get('/contas-a-receber', async (request, reply) => {
     const ctx = requireContext(request)
     /* `?cliente=` — so as pendencias de um cliente, para a ficha dele. */
-    const { cliente } = validate(receivablesFilterSchema, request.query ?? {})
+    const { cliente, porGrupo } = validate(receivablesFilterSchema, request.query ?? {})
 
-    const agrupadas = await listReceivables(
-      deps,
-      ctx,
-      cliente === undefined ? {} : { customerId: cliente },
-    )
+    const agrupadas = await listReceivables(deps, ctx, {
+      ...(cliente === undefined ? {} : { customerId: cliente }),
+      ...(porGrupo === undefined ? {} : { porGrupo }),
+    })
 
     /* Na ficha do cliente nao ha cartao do mes: so a lista geral leva o total. */
     return reply.code(200).send({

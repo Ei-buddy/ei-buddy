@@ -1,3 +1,4 @@
+import type { NextRequest } from 'next/server'
 import { corpoDe, encaminhar } from '@/lib/bff'
 
 /**
@@ -9,9 +10,14 @@ import { corpoDe, encaminhar } from '@/lib/bff'
  * copia e a checagem de sessao.
  */
 
-/** A lista agrupada por vencimento, com total por grupo. */
-export async function GET() {
-  return encaminhar('/contas-a-pagar')
+/** A lista agrupada por vencimento. `?porGrupo=0` traz so contagem e total. */
+export async function GET(request: NextRequest) {
+  const porGrupo = request.nextUrl.searchParams.get('porGrupo')
+  return encaminhar(
+    porGrupo === null
+      ? '/contas-a-pagar'
+      : `/contas-a-pagar?porGrupo=${encodeURIComponent(porGrupo)}`,
+  )
 }
 
 /** Lancar — RF-055, RF-057. */

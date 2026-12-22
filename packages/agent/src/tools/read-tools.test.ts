@@ -90,6 +90,31 @@ describe('tools de leitura', () => {
     expect(daB).toMatchObject({ status: 'ok', produto: 'café da loja B' })
   })
 
+  it('as contas dizem quantas existem, e nao so as que couberam na resposta — NR-298', async () => {
+    const loja = criarLojaDeTeste()
+    const grupo = { faixa: 'overdue' as const, count: 40, totalCents: 200_000 }
+    const base = { temVencidas: true, totalCents: 200_000, quitadas: [] }
+    const recebivel = { id: 'r1', customerName: 'Ana', description: 'Cartao de credito 1/3' }
+    const tools = ferramentasDeLeitura({
+      ...loja.useCases,
+      listPayables: async () => ({ ...base, grupos: [{ ...grupo, payables: [] }] }),
+      listReceivables: async () => ({
+        ...base,
+        grupos: [
+          { ...grupo, receivables: [{ ...recebivel, amountCents: 1, settledAmountCents: 0 }] },
+        ],
+      }),
+    } as never)
+
+    expect(await chamar(tools, 'list_payables', {}, estado())).toMatchObject({
+      faixas: [{ faixa: 'vencidas', quantas: 40 }],
+    })
+    expect(await chamar(tools, 'list_receivables', {}, estado())).toMatchObject({
+      quantos: 40,
+      titulos: [{ descricao: 'Cartão de crédito 1/3' }],
+    })
+  })
+
   it('check_stock devolve preco em reais e registra o produto no coletor', async () => {
     const loja = criarLojaDeTeste()
     const turno = estado()

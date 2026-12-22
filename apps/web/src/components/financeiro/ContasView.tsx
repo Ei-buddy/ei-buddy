@@ -151,6 +151,13 @@ const TOM_SITUACAO: Record<SituacaoVisual, 'neutral' | 'warning' | 'danger' | 's
     parcial: 'info',
   }
 
+/**
+ * Quantos titulos a lista desenha por vez — NR-298. Uma loja grande tem milhares
+ * em aberto, cada um com quatro ou cinco botoes, e desenhar todos travava a
+ * pagina. Os totais do topo e os filtros continuam sobre a lista inteira.
+ */
+const POR_VEZ = 100
+
 type FiltroStatus = 'todos' | 'aberto' | 'vencido' | 'quitado'
 
 export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
@@ -248,6 +255,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
   const [filtroClassificacao, setFiltroClassificacao] = useState('')
   const [filtroContraparte, setFiltroContraparte] = useState('')
   const [ate, setAte] = useState('')
+  const [quantos, setQuantos] = useState(POR_VEZ)
 
   const [lancando, setLancando] = useState(false)
   const [baixando, setBaixando] = useState<Linha | null>(null)
@@ -532,7 +540,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
           )
         ) : (
           <ul className={styles.titulos}>
-            {filtradas.map((l) => {
+            {filtradas.slice(0, quantos).map((l) => {
               const saldoCents = l.valorCents - l.valorBaixadoCents
               const dias = daysUntil(l.vencimento)
               const situacao = situacaoDoTitulo(l.status, l.vencimento, dias)
@@ -631,6 +639,16 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
             })}
           </ul>
         )}
+        {!carregando && erroCarga === null && filtradas.length > quantos ? (
+          <div className={styles.maisTitulos}>
+            <span>
+              Mostrando {quantos} de {filtradas.length} títulos
+            </span>
+            <Button variant="secondary" onClick={() => setQuantos(quantos + POR_VEZ)}>
+              Mostrar mais
+            </Button>
+          </div>
+        ) : null}
       </Card>
 
       <div className={styles.comandosWrap}>

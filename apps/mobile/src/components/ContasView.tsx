@@ -21,6 +21,7 @@ import CobrancaModal from '@/components/CobrancaModal'
 import EstornoModal from '@/components/EstornoModal'
 import NovoTituloModal from '@/components/NovoTituloModal'
 import Botao from '@/components/ui/Botao'
+import EmPartes from '@/components/ui/EmPartes'
 import Sanfona from '@/components/ui/Sanfona'
 import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
@@ -177,6 +178,23 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
     await buscar()
   }
 
+  /* As tres sanfonas desenham a mesma linha. */
+  const linhaDoTitulo = (l: Linha) => (
+    <LinhaTitulo
+      key={l.id}
+      linha={l}
+      onBaixar={() => {
+        setErroDoDialogo(null)
+        setBaixando(l)
+      }}
+      onEstornar={() => setEstornando(l)}
+      onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
+      onCorrigir={() => setMudando({ linha: l, modo: 'corrigir' })}
+      onClassificar={pagar ? () => setMudando({ linha: l, modo: 'classificar' }) : undefined}
+      onCancelar={() => setMudando({ linha: l, modo: 'cancelar' })}
+    />
+  )
+
   const totalAberto = soma([...grupos.vencidos, ...grupos.aVencer])
 
   return (
@@ -262,23 +280,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
               {grupos.vencidos.length === 0 ? (
                 <Text style={estilos.vazioTexto}>Nada em atraso.</Text>
               ) : (
-                grupos.vencidos.map((l) => (
-                  <LinhaTitulo
-                    key={l.id}
-                    linha={l}
-                    onBaixar={() => {
-                      setErroDoDialogo(null)
-                      setBaixando(l)
-                    }}
-                    onEstornar={() => setEstornando(l)}
-                    onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
-                    onCorrigir={() => setMudando({ linha: l, modo: 'corrigir' })}
-                    onClassificar={
-                      pagar ? () => setMudando({ linha: l, modo: 'classificar' }) : undefined
-                    }
-                    onCancelar={() => setMudando({ linha: l, modo: 'cancelar' })}
-                  />
-                ))
+                <EmPartes itens={grupos.vencidos}>{linhaDoTitulo}</EmPartes>
               )}
             </Sanfona>
 
@@ -290,23 +292,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
               {grupos.aVencer.length === 0 ? (
                 <Text style={estilos.vazioTexto}>Nada a vencer.</Text>
               ) : (
-                grupos.aVencer.map((l) => (
-                  <LinhaTitulo
-                    key={l.id}
-                    linha={l}
-                    onBaixar={() => {
-                      setErroDoDialogo(null)
-                      setBaixando(l)
-                    }}
-                    onEstornar={() => setEstornando(l)}
-                    onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
-                    onCorrigir={() => setMudando({ linha: l, modo: 'corrigir' })}
-                    onClassificar={
-                      pagar ? () => setMudando({ linha: l, modo: 'classificar' }) : undefined
-                    }
-                    onCancelar={() => setMudando({ linha: l, modo: 'cancelar' })}
-                  />
-                ))
+                <EmPartes itens={grupos.aVencer}>{linhaDoTitulo}</EmPartes>
               )}
             </Sanfona>
 
@@ -317,23 +303,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
               {grupos.quitados.length === 0 ? (
                 <Text style={estilos.vazioTexto}>Nada baixado ainda.</Text>
               ) : (
-                grupos.quitados.map((l) => (
-                  <LinhaTitulo
-                    key={l.id}
-                    linha={l}
-                    onBaixar={() => {
-                      setErroDoDialogo(null)
-                      setBaixando(l)
-                    }}
-                    onEstornar={() => setEstornando(l)}
-                    onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
-                    onCorrigir={() => setMudando({ linha: l, modo: 'corrigir' })}
-                    onClassificar={
-                      pagar ? () => setMudando({ linha: l, modo: 'classificar' }) : undefined
-                    }
-                    onCancelar={() => setMudando({ linha: l, modo: 'cancelar' })}
-                  />
-                ))
+                <EmPartes itens={grupos.quitados}>{linhaDoTitulo}</EmPartes>
               )}
             </Sanfona>
           </>
@@ -527,15 +497,22 @@ function LinhaTitulo({
               <Text style={[estilos.acaoTexto, estilos.acaoTextoSecundario]}>Cobrar</Text>
             </Pressable>
           ) : null}
-          <Pressable
-            onPress={quitado || linha.baixadoCents > 0 ? onEstornar : onBaixar}
-            style={[estilos.acao, quitado && estilos.acaoSecundaria]}
-            accessibilityRole="button"
-          >
-            <Text style={[estilos.acaoTexto, quitado && estilos.acaoTextoSecundario]}>
-              {quitado || linha.baixadoCents > 0 ? 'Estornar' : 'Baixar'}
-            </Text>
-          </Pressable>
+          {/* O pago em parte tem os DOIS, como no site: so com "Estornar", quem
+              recebeu metade nao tinha por onde lancar o resto. */}
+          {linha.baixadoCents > 0 ? (
+            <Pressable
+              onPress={onEstornar}
+              style={[estilos.acao, estilos.acaoSecundaria]}
+              accessibilityRole="button"
+            >
+              <Text style={[estilos.acaoTexto, estilos.acaoTextoSecundario]}>Estornar</Text>
+            </Pressable>
+          ) : null}
+          {!quitado ? (
+            <Pressable onPress={onBaixar} style={estilos.acao} accessibilityRole="button">
+              <Text style={estilos.acaoTexto}>Baixar</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </View>
