@@ -2,8 +2,8 @@ import type { AiTurnRepository } from '@na-regua/core'
 import type { Sql } from 'postgres'
 import { withTenant } from './tenant.js'
 
-/** Os turnos do Buddy no banco — NR-308. So insere (FR-019). */
-export function createAiTurnRepository(sql: Sql): AiTurnRepository {
+/** Os turnos do Buddy no banco — NR-308. So insere e soma (FR-019, FR-020). */
+export function createAiTurnRepository(sql: Sql, timeZone: string): AiTurnRepository {
   return {
     record: async (turn) => {
       await withTenant(
@@ -21,6 +21,31 @@ export function createAiTurnRepository(sql: Sql): AiTurnRepository {
           )
         `,
       )
+    },
+
+    /* `SUM` ignora nulo, entao o turno sem preco e contado a parte. As duas
+       somas chegam como texto. O filtro por loja repete a RLS para o indice
+       servir mesmo a um papel que a ignora. */
+    monthlyUsage: async (companyId, at) => {
+      const [row] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<{ cost_usd_micros: string; unpriced_turns: string }[]>`
+          WITH month AS (
+            SELECT date_trunc('month', ${at}::timestamptz AT TIME ZONE ${timeZone}) AS starts_at
+          )
+          SELECT COALESCE(SUM(t.cost_usd_micros), 0)                AS cost_usd_micros,
+                 COUNT(*) FILTER (WHERE t.cost_usd_micros IS NULL)  AS unpriced_turns
+          FROM ai_turns t
+          WHERE t.company_id = ${companyId}
+            AND t.occurred_at >= (SELECT starts_at AT TIME ZONE ${timeZone} FROM month)
+            AND t.occurred_at <  (SELECT (starts_at + interval '1 month') AT TIME ZONE ${timeZone} FROM month)
+        `,
+      )
+      return {
+        costUsdMicros: Number(row?.cost_usd_micros ?? 0),
+        unpricedTurns: Number(row?.unpriced_turns ?? 0),
+      }
     },
   }
 }

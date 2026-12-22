@@ -92,7 +92,7 @@ describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
   })
 
   it('uma loja nao ve o turno da outra, e sem empresa no contexto nada e lido', async () => {
-    const turnos = createAiTurnRepository(sql)
+    const turnos = createAiTurnRepository(sql, 'America/Sao_Paulo')
     await turnos.record(turno({ companyId: empresaA, inputTokens: 1_001 }))
     await turnos.record(turno({ companyId: empresaB, inputTokens: 2_002 }))
 
@@ -127,7 +127,7 @@ describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
     const nova = [...antiga, preco('2026-12-22T12:00:01.000Z', 5_000_000)]
     const gravar = (prices: readonly ModelPrice[], now: Date) =>
       recordAiTurn(
-        { aiTurns: createAiTurnRepository(sql), prices },
+        { aiTurns: createAiTurnRepository(sql, 'America/Sao_Paulo'), prices },
         { companyId: empresaA, userId: 'u', role: 'owner', channel: 'app', requestId: 'r', now },
         {
           usage: {
@@ -153,7 +153,7 @@ describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
   })
 
   it('modelo sem preco fica nulo no banco, com os tokens gravados', async () => {
-    await createAiTurnRepository(sql).record(
+    await createAiTurnRepository(sql, 'America/Sao_Paulo').record(
       turno({ model: 'openai/sem-preco', costUsdMicros: null }),
     )
     const linha = (await linhasDe(empresaA)).find((l) => l.model === 'openai/sem-preco')
@@ -167,12 +167,59 @@ describe.skipIf(!DATABASE_URL)('turnos do Buddy — NR-308', () => {
   })
 
   it('aceita todos os desfechos de core, e nenhum outro', async () => {
-    const turnos = createAiTurnRepository(sql)
+    const turnos = createAiTurnRepository(sql, 'America/Sao_Paulo')
     for (const outcome of AI_TURN_OUTCOMES) await turnos.record(turno({ outcome }))
     const gravados = new Set((await linhasDe(empresaA)).map((l) => l.outcome))
     expect(gravados).toEqual(new Set(AI_TURN_OUTCOMES))
 
     await expect(turnos.record(turno({ outcome: 'outro' as never }))).rejects.toThrow(/outcome/)
+  })
+
+  describe('consumo do mes — NR-309', () => {
+    const emSaoPaulo = () => createAiTurnRepository(sql, 'America/Sao_Paulo')
+    const gastar = (costUsdMicros: number | null, quando: string, companyId = empresaA) =>
+      emSaoPaulo().record(turno({ companyId, costUsdMicros, occurredAt: new Date(quando) }))
+
+    it('soma so a loja e o mes pedidos, virando o mes no fuso configurado', async () => {
+      await gastar(1_000, '2027-03-01T02:59:59.999Z')
+      await gastar(20, '2027-03-01T03:00:00.000Z')
+      await gastar(300, '2027-04-01T02:59:59.999Z')
+      await gastar(4_000, '2027-04-01T03:00:00.000Z')
+      await gastar(50_000, '2027-03-15T12:00:00.000Z', empresaB)
+
+      const noMeio = new Date('2027-03-15T12:00:00.000Z')
+      const de = async (repo: ReturnType<typeof emSaoPaulo>, companyId: string, at: Date) =>
+        (await repo.monthlyUsage(companyId, at)).costUsdMicros
+      expect(await de(emSaoPaulo(), empresaA, noMeio)).toBe(320)
+      expect(await de(emSaoPaulo(), empresaB, noMeio)).toBe(50_000)
+      /* 23h59 do dia 31 em Sao Paulo ja e abril em UTC. */
+      expect(await de(emSaoPaulo(), empresaA, new Date('2027-04-01T02:59:59.999Z'))).toBe(320)
+      expect(await de(createAiTurnRepository(sql, 'UTC'), empresaA, noMeio)).toBe(1_020)
+    })
+
+    it('turno sem preco sai da soma e e contado', async () => {
+      await gastar(7, '2027-05-10T12:00:00.000Z')
+      await gastar(null, '2027-05-11T12:00:00.000Z')
+      await gastar(null, '2027-05-12T12:00:00.000Z')
+      expect(await emSaoPaulo().monthlyUsage(empresaA, new Date('2027-05-20'))).toEqual({
+        costUsdMicros: 7,
+        unpricedTurns: 2,
+      })
+    })
+
+    it('mes sem turno, ou so com turno sem preco, soma zero', async () => {
+      await gastar(null, '2027-06-10T12:00:00.000Z')
+      const de = (dia: string) => emSaoPaulo().monthlyUsage(empresaA, new Date(dia))
+      expect(await de('2027-06-20')).toEqual({ costUsdMicros: 0, unpricedTurns: 1 })
+      expect(await de('2027-07-20')).toEqual({ costUsdMicros: 0, unpricedTurns: 0 })
+    })
+
+    it('soma maior que um inteiro de 32 bits chega como numero', async () => {
+      await gastar(3_000_000_000, '2027-08-10T12:00:00.000Z')
+      await gastar(3_000_000_000, '2027-08-11T12:00:00.000Z')
+      const usage = await emSaoPaulo().monthlyUsage(empresaA, new Date('2027-08-20'))
+      expect(usage.costUsdMicros).toBe(6_000_000_000)
+    })
   })
 
   /* Coluna de texto nova reprova ate alguem provar que ela nao leva conversa. */

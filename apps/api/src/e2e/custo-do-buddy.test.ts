@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createAgentRuntime, processMessage } from '@na-regua/agent'
+import { createAgentRuntime, processMessage, TEXTO_TETO_IA } from '@na-regua/agent'
 import {
   criarLojaDeTeste,
   roteiroDoModelo,
@@ -64,13 +64,22 @@ describe.skipIf(!DATABASE_URL)('custo do Buddy gravado por loja — NR-308', () 
     )
 
   /* Runtime novo a cada chamada: e o que sobra de um reinicio da api. */
-  function falar(etapas: readonly EtapaRoteirizada[], texto: string, modelo = 'openai/gpt-6-luna') {
+  function falar(
+    etapas: readonly EtapaRoteirizada[],
+    texto: string,
+    modelo = 'openai/gpt-6-luna',
+    tetoEmCentavosDeDolar?: number,
+  ) {
+    const aiTurns = createAiTurnRepository(sql(), 'America/Sao_Paulo')
     const runtime = createAgentRuntime({
       model: roteiroDoModelo(etapas, modelo).modelo,
       useCases: criarLojaDeTeste().useCases,
       confirmations: createConfirmationStore(sql()),
       conversations: createConversationStore(sql()),
-      aiTurns: createAiTurnRepository(sql()),
+      aiTurns,
+      ...(tetoEmCentavosDeDolar === undefined
+        ? {}
+        : { aiBudget: { aiTurns, monthlyBudgetUsdCents: tetoEmCentavosDeDolar } }),
     })
     return processMessage(runtime, {
       text: texto,
@@ -137,5 +146,21 @@ describe.skipIf(!DATABASE_URL)('custo do Buddy gravado por loja — NR-308', () 
         ['openai/modelo-novo', null],
       ]),
     )
+  })
+
+  it('o teto conta o que foi gasto antes do reinicio, e ao estourar nada e gravado — NR-309', async () => {
+    /* 100 mil tokens de entrada no luna: um centavo de dolar, redondo. */
+    const caro = { texto: 'Oi!', usage: { inputTokens: 100_000, outputTokens: 0 } }
+    const conversar = () => falar([caro], 'oi', 'openai/gpt-6-luna', 1)
+    const antes = (await linhas()).length
+
+    expect((await conversar()).text).toBe('Oi!')
+    await vi.waitFor(async () => expect(await linhas()).toHaveLength(antes + 1), { timeout: 5_000 })
+
+    await closeConnection()
+    expect((await conversar()).text).toBe(TEXTO_TETO_IA)
+    /* A gravacao do turno e em segundo plano: da tempo de uma errada aparecer. */
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(await linhas()).toHaveLength(antes + 1)
   })
 })

@@ -5,7 +5,6 @@ import { InMemoryConfirmations } from './confirmations.js'
 import type { SnapshotDeTurno } from './conversation-context.js'
 import { InMemoryConversationStore } from './conversations.js'
 import { createAgentRuntime } from './create-runtime.js'
-import { InMemoryAiUsageCounter, TEXTO_TETO_IA } from './ai-usage.js'
 import { FRASE_PEDIDO_DE_TEXTO } from './catalog.js'
 import { FRASE_DE_FALHA, processMessage } from './process-message.js'
 import { AGORA, criarLojaDeTeste } from './test-support/loja-de-teste.js'
@@ -35,7 +34,6 @@ const snapshotVazio: SnapshotDeTurno = { v: 2, entidades: [] }
 function saida(over: Partial<ConversarSaida> = {}): ConversarSaida {
   return {
     texto: 'Tem café a R$ 25,00.',
-    etapas: 2,
     snapshot: snapshotVazio,
     usage: {
       model: 'openai/gpt-6-luna',
@@ -236,7 +234,7 @@ describe('processMessage — falha inesperada (US6)', () => {
   })
 })
 
-describe('processMessage — foto e uso de IA (US7)', () => {
+describe('processMessage — foto (US7)', () => {
   it('foto recebe o pedido de texto sem chamar o brain', async () => {
     const brain = brainQueResponde(saida())
     const r = await processMessage(
@@ -245,28 +243,6 @@ describe('processMessage — foto e uso de IA (US7)', () => {
     )
     expect(r).toEqual({ kind: 'answer', text: FRASE_PEDIDO_DE_TEXTO })
     expect(brain.entradas).toHaveLength(0)
-  })
-
-  it('registra o uso por etapa e, sem teto, nunca bloqueia', async () => {
-    const aiUsage = new InMemoryAiUsageCounter()
-    const brain = brainQueResponde(saida({ etapas: 4 }))
-    const runtime = runtimeCom(brain, { aiUsage })
-    for (let i = 0; i < 3; i += 1) {
-      const r = await processMessage(runtime, msg())
-      expect(r.kind).toBe('answer')
-      expect(r.text).not.toBe(TEXTO_TETO_IA)
-    }
-    expect(aiUsage.unitsOf('emp-A', AGORA)).toBe(12)
-  })
-
-  it('com teto configurado e estourado, avisa sem chamar o brain', async () => {
-    const aiUsage = new InMemoryAiUsageCounter({ budgetCents: 4 })
-    const brain = brainQueResponde(saida({ etapas: 4 }))
-    const runtime = runtimeCom(brain, { aiUsage })
-    await processMessage(runtime, msg())
-    const r = await processMessage(runtime, msg())
-    expect(r.text).toBe(TEXTO_TETO_IA)
-    expect(brain.entradas).toHaveLength(1)
   })
 })
 

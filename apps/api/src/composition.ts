@@ -49,7 +49,6 @@ import { createFakeMessageSender, criarRemetenteMeta } from '@na-regua/whatsapp'
 import {
   createAgentRuntime,
   FixturePeerDirectory,
-  InMemoryAiUsageCounter,
   loadStudioPresets,
   type AgentRuntime,
   type AgentUseCases,
@@ -1959,6 +1958,18 @@ export function buildAgentUseCases(): AgentUseCases {
   }
 }
 
+/** Quem tinha teto ficou sem: a troca de nome nao pode passar em silencio — NR-309. */
+function avisarTetoAposentado(): void {
+  if (env.AGENT_MONTHLY_BUDGET_CENTS === undefined) return
+  console.warn(
+    JSON.stringify({
+      level: 40,
+      msg: 'AGENT_MONTHLY_BUDGET_CENTS nao tem mais efeito — use AGENT_MONTHLY_BUDGET_USD_CENTS, em centavos de dolar',
+      tetoAtivo: env.AGENT_MONTHLY_BUDGET_USD_CENTS !== undefined,
+    }),
+  )
+}
+
 /** `null` = sem runtime utilizavel; a rota do assistente responde 503. */
 export async function buildAgentDeps(): Promise<AgentComposition | null> {
   if (motivoDoAgenteIndisponivel() !== undefined) return null
@@ -1971,6 +1982,8 @@ export async function buildAgentDeps(): Promise<AgentComposition | null> {
   const sql = getClient(env.DATABASE_URL)
   const users = createUserDirectory(sql)
   const companies = createCompanyRepository(sql)
+  const aiTurns = createAiTurnRepository(sql, env.TZ)
+  avisarTetoAposentado()
 
   return {
     runtime: createAgentRuntime({
@@ -1978,13 +1991,12 @@ export async function buildAgentDeps(): Promise<AgentComposition | null> {
       model: modeloDoAgente(),
       timeZone: env.TZ,
       confirmations: createConfirmationStore(sql),
-      aiUsage: new InMemoryAiUsageCounter({
-        ...(env.AGENT_MONTHLY_BUDGET_CENTS === undefined
-          ? {}
-          : { budgetCents: env.AGENT_MONTHLY_BUDGET_CENTS }),
-        timeZone: env.TZ,
-      }),
-      aiTurns: createAiTurnRepository(sql),
+      aiTurns,
+      ...(env.AGENT_MONTHLY_BUDGET_USD_CENTS === undefined
+        ? {}
+        : {
+            aiBudget: { aiTurns, monthlyBudgetUsdCents: env.AGENT_MONTHLY_BUDGET_USD_CENTS },
+          }),
       ...(studioDirectory === undefined ? {} : { peers: studioDirectory }),
       /* HTTP app e Studio wa seguem identidades distintas (`app:` vs `wa:`). */
       conversations: createConversationStore(sql),

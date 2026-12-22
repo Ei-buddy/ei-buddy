@@ -646,7 +646,7 @@ chamou o modelo, sem nenhum texto da conversa. Só inserção.
 Vale o primeiro da lista que se aplicar. Correção de uma resposta que não era
 proposta ("não foi isso que perguntei") não é detectada: conta como `answered`.
 
-Índice: `(company_id, occurred_at DESC)`.
+Índice: `(company_id, occurred_at DESC)`. É por ele que o teto de IA soma o mês (NR-309).
 
 ---
 

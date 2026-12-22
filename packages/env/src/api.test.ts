@@ -106,7 +106,7 @@ describe('agente — ADR-0010', () => {
     expect(env).not.toHaveProperty('AGENT_PROVIDER')
     expect(env.AGENT_MODEL).toBe('openai/gpt-6-luna')
     expect(env.OPENAI_API_KEY).toBeUndefined()
-    expect(env.AGENT_MONTHLY_BUDGET_CENTS).toBeUndefined()
+    expect(env.AGENT_MONTHLY_BUDGET_USD_CENTS).toBeUndefined()
     expect(env.AGENT_HARNESS).toBe(false)
   })
 
@@ -128,10 +128,18 @@ describe('agente — ADR-0010', () => {
     expect(env.AGENT_MODEL).toBe('openai/gpt-6-luna')
   })
 
-  it('converte o teto mensal', () => {
-    expect(
-      loadApiEnv({ ...base, AGENT_MONTHLY_BUDGET_CENTS: '5000' }).AGENT_MONTHLY_BUDGET_CENTS,
-    ).toBe(5000)
+  it('converte o teto mensal, e vazio fica sem teto', () => {
+    const teto = (v: string) =>
+      loadApiEnv({ ...base, AGENT_MONTHLY_BUDGET_USD_CENTS: v }).AGENT_MONTHLY_BUDGET_USD_CENTS
+    expect(teto('500')).toBe(500)
+    expect(teto('')).toBeUndefined()
+    expect(() => teto('0')).toThrow()
+    expect(() => teto('5.5')).toThrow()
+  })
+
+  it('o teto antigo, sem moeda, nao vira teto em dolar', () => {
+    const env = loadApiEnv({ ...base, AGENT_MONTHLY_BUDGET_CENTS: '5000' })
+    expect(env.AGENT_MONTHLY_BUDGET_USD_CENTS).toBeUndefined()
   })
 
   it('trata chave vazia como ausente', () => {

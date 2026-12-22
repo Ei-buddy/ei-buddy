@@ -1,8 +1,8 @@
-import type { AiUsageCounter } from './ai-usage.js'
 import type { AgentReply, AgentReplyKind, Role, SubscriptionStatus } from '@na-regua/contracts'
 import type {
   AiTurnRepository,
   Channel,
+  CheckAiBudgetDeps,
   ConfirmationStore,
   ConversationRole,
   ConversationStore,
@@ -63,10 +63,10 @@ export type AgentRuntime = {
   readonly timeZone: string
   readonly confirmationTtlMs: number
   readonly peers?: PeerDirectory
-  /** Uso de IA por empresa; teto opcional, desligado por padrão. */
-  readonly aiUsage?: AiUsageCounter
+  /** Teto de IA por loja. Ausente = sem teto, que é o padrão. */
+  readonly aiBudget?: CheckAiBudgetDeps
   /** Onde cada turno grava consumo e custo. Ausente = não grava. */
-  readonly aiTurns?: AiTurnRepository
+  readonly aiTurns?: Pick<AiTurnRepository, 'record'>
   /** Historico do fio ativo. Ausente = sem janela e sem append. */
   readonly conversations?: ConversationStore
 }

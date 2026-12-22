@@ -57,7 +57,6 @@ export type ConversarInput = {
 
 export type ConversarSaida = {
   readonly texto: string
-  readonly etapas: number
   readonly snapshot: SnapshotDeTurno
   readonly propostaNova?: { readonly id: string }
   /** A pendente foi aceita ou cancelada por tool neste turno. */
@@ -243,7 +242,6 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
       return {
         /* Mensagem vazia não chega ao WhatsApp; a dona ficaria sem resposta. */
         texto: texto === '' ? TEXTO_SEM_RESPOSTA_LIMPA : texto,
-        etapas: result.steps.length,
         snapshot: coletor.snapshot(),
         ...(coletor.propostaNova === undefined ? {} : { propostaNova: coletor.propostaNova }),
         ...(coletor.decidiuPendente ? { decidiuPendente: true } : {}),

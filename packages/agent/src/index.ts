@@ -5,8 +5,6 @@
  * consultas. NUNCA calcula valor — quem calcula é `domain`, via `core` (RF-101).
  * Gravação só por proposta e aceite (RF-103).
  */
-export { InMemoryAiUsageCounter, TEXTO_TETO_IA } from './ai-usage.js'
-export type { AiUsageCounter, InMemoryAiUsageOptions } from './ai-usage.js'
 export { createBuddyBrain, MAXIMO_DE_ETAPAS } from './buddy-brain.js'
 export type { CreateBuddyBrainOptions } from './buddy-brain.js'
 export {
@@ -15,6 +13,7 @@ export {
   TEXTO_RECUSA_CERTIFICADO,
   TEXTO_RECUSA_CONTA_CONTATO,
   TEXTO_RECUSA_NOTA,
+  TEXTO_TETO_IA,
 } from './catalog.js'
 export type { AgentUseCases } from './catalog.js'
 export { InMemoryConfirmations, novaConfirmacao } from './confirmations.js'

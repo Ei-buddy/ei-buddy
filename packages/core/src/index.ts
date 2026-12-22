@@ -185,13 +185,21 @@ export type {
 } from './ports/retrieval.js'
 export { normalizarParaBusca } from './agent/normalizar-busca.js'
 
-/* Consumo e custo de cada turno do Buddy — NR-308. */
+/* Consumo e custo de cada turno do Buddy, e o teto por loja — NR-308, NR-309. */
 export { calculateAiCostUsdMicros, findModelPrice, MODEL_PRICES } from './agent/model-price.js'
 export type { ModelPrice } from './agent/model-price.js'
 export { recordAiTurn } from './agent/record-ai-turn.js'
 export type { RecordAiTurnDeps, RecordAiTurnInput } from './agent/record-ai-turn.js'
 export { AI_TURN_OUTCOMES } from './ports/ai-turns.js'
-export type { AiTurnOutcome, AiTurnRepository, AiTurnUsage, NewAiTurn } from './ports/ai-turns.js'
+export type {
+  AiMonthlyUsage,
+  AiTurnOutcome,
+  AiTurnRepository,
+  AiTurnUsage,
+  NewAiTurn,
+} from './ports/ai-turns.js'
+export { checkAiBudget } from './agent/check-ai-budget.js'
+export type { AiBudgetStatus, CheckAiBudgetDeps } from './agent/check-ai-budget.js'
 
 export {
   abrirCanal,

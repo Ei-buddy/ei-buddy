@@ -41,7 +41,7 @@ function consumo(inputTokens: number, cachedInputTokens: number, outputTokens: n
 
 type Opcoes = {
   readonly modelId?: string
-  readonly aiTurns?: AiTurnRepository
+  readonly aiTurns?: Pick<AiTurnRepository, 'record'>
   readonly useCases?: Partial<AgentUseCases>
 }
 
@@ -163,7 +163,6 @@ describe('um registro por turno, com a soma das etapas', () => {
         vi.advanceTimersByTime(1_500)
         return {
           texto: 'Oi!',
-          etapas: 1,
           snapshot: { v: 2 as const, entidades: [] },
           usage: {
             model: LUNA,
