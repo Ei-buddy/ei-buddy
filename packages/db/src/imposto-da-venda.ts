@@ -48,34 +48,46 @@ export const liquidoComNota = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
   tx`(s.net_amount_cents + s.tax_amount_cents - ${impostoComNota(tx, ambiente)})`
 
 /**
- * A mesma regra para SOMAR muitas vendas — NR-297.
+ * A mesma regra para SOMAR muitas vendas — NR-297, NR-314.
  *
  * As expressoes de cima perguntam pela nota venda por venda, e a soma de um ano
  * as repetia em cada parcela da conta: uma loja com 100 mil vendas fazia
- * oitocentas mil perguntas. Aqui as vendas do recorte casam com as notas delas
- * uma vez so, e o banco escolhe o caminho: indice quando sao poucas, tabela em
- * memoria quando sao muitas.
+ * oitocentas mil perguntas. Aqui cada venda do recorte pergunta UMA vez, e so se
+ * tem imposto a abater.
+ *
+ * ## Por que `EXISTS`, e nao juntar o recorte com as notas
+ *
+ * Juntar era mais rapido com a estimativa certa e desastroso com a errada: achando
+ * que eram poucas linhas, o banco comparava cada venda com cada nota (bilhoes de
+ * comparacoes, minutos). O `EXISTS` ou vai ao indice por venda, ou le as notas
+ * uma vez para a memoria. Nos dois casos o tempo cresce junto com as vendas, e
+ * nao com o quadrado delas.
  *
  * Entra depois de uma CTE `recorte`, que tem de trazer `id`, `net_amount_cents` e
  * `tax_amount_cents`, e cria a CTE `vendas` com `imposto_cents` e
- * `liquido_cents` a mais.
+ * `liquido_cents` a mais. `MATERIALIZED` para a pergunta nao se repetir em cada
+ * coluna que a usa.
  */
 export const vendasComImposto = (tx: TransactionSql, ambiente: AmbienteFiscal) =>
   tx`
-    com_nota AS (
-      SELECT n.sale_id FROM recorte r JOIN invoices n ON n.sale_id = r.id
-      WHERE ${nfceVale(tx, ambiente)}
-      UNION
-      SELECT n.sale_id FROM recorte r JOIN service_invoices n ON n.sale_id = r.id
-      WHERE ${nfseVale(tx, ambiente)}
+    com_nota AS MATERIALIZED (
+      SELECT s.*,
+             s.tax_amount_cents <> 0 AND (
+               EXISTS (
+                 SELECT 1 FROM invoices n WHERE n.sale_id = s.id AND ${nfceVale(tx, ambiente)}
+               ) OR EXISTS (
+                 SELECT 1 FROM service_invoices n
+                 WHERE n.sale_id = s.id AND ${nfseVale(tx, ambiente)}
+               )
+             ) AS tem_nota
+      FROM recorte s
     ),
     vendas AS (
-      SELECT r.*,
-             CASE WHEN n.sale_id IS NULL THEN 0 ELSE r.tax_amount_cents END AS imposto_cents,
-             r.net_amount_cents
-               + CASE WHEN n.sale_id IS NULL THEN r.tax_amount_cents ELSE 0 END AS liquido_cents
-      FROM recorte r
-      LEFT JOIN com_nota n ON n.sale_id = r.id
+      SELECT v.*,
+             CASE WHEN v.tem_nota THEN v.tax_amount_cents ELSE 0 END AS imposto_cents,
+             v.net_amount_cents
+               + CASE WHEN v.tem_nota THEN 0 ELSE v.tax_amount_cents END AS liquido_cents
+      FROM com_nota v
     )`
 
 /**
