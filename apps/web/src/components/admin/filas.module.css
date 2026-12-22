@@ -1,0 +1,22 @@
+.cartoes {
+  display: grid;
+  gap: 14px;
+}
+
+.falha {
+  flex-wrap: wrap;
+}
+
+/* O motivo vem do provedor e pode ter uma palavra enorme (uma URL, um id). */
+.motivo {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--app-text);
+  overflow-wrap: anywhere;
+}
+
+.acoes {
+  display: flex;
+  gap: 8px;
+}

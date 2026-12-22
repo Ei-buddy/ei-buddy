@@ -1,3 +1,4 @@
+import { ROTULO_DA_FILA } from '@na-regua/contracts'
 import { Queue } from 'bullmq'
 import { Redis } from 'ioredis'
 import { randomUUID } from 'node:crypto'
@@ -23,6 +24,12 @@ describe('agenda', () => {
      lojista. Ligar isto por engano manda mensagem de verdade. */
   it('a cobranca automatica continua desligada', () => {
     expect(AGENDA.map((a) => a.fila)).not.toContain(QUEUES.chargeOverdue)
+  })
+
+  /* A Plataforma mostra as falhas por esta lista — RNF-062. Fila que falta nela
+     falha em silencio. */
+  it('toda fila tem nome na tela da Plataforma', () => {
+    expect(Object.keys(ROTULO_DA_FILA).sort()).toEqual(Object.values(QUEUES).sort())
   })
 
   it('tudo o que esta na agenda tem quem consuma', () => {

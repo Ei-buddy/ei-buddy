@@ -3,6 +3,7 @@ import {
   enterCompanyInputSchema,
   grantPlatformAdminInputSchema,
   platformUserQuerySchema,
+  resolveFailedJobsInputSchema,
   supportInboxQuerySchema,
   supportReplyInputSchema,
   testEmailInputSchema,
@@ -22,11 +23,14 @@ import {
   listPlatformUsers,
   listPlatformAuditActors,
   listPlatformAuditTrail,
+  listFailedJobs,
+  resolveFailedJobs,
   sendTestEmail,
   type EmailTester,
   type IdentityRegistrar,
   type PlatformAdminAccess,
   type PlatformAuditQueries,
+  type PlatformQueues,
   type SessionClaims,
   type SessionIssuer,
   type SupportInbox,
@@ -56,6 +60,8 @@ export type AdminRouteDeps = {
   readonly supportInbox: SupportInbox
   /** A trilha de auditoria de todas as lojas — NR-251, DEC-033. */
   readonly platformAudit: PlatformAuditQueries
+  /** As filas do worker e o que falhou nelas — RNF-062, NR-275. */
+  readonly queues: PlatformQueues
 }
 
 function sessaoOuFalha(request: FastifyRequest): SessionClaims {
@@ -101,6 +107,27 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     const sessao = sessaoOuFalha(request)
     const input = validate(testEmailInputSchema, request.body)
     return reply.code(200).send(await sendTestEmail(deps, sessao.userId, input))
+  })
+
+  /** As filas e o que falhou nelas — RNF-062. */
+  app.get('/admin/filas', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    return reply.code(200).send(await listFailedJobs(deps, sessao.userId))
+  })
+
+  /**
+   * Tentar de novo ou descartar. Quem fez fica no log do servidor: e a unica
+   * acao da Plataforma que mexe em trabalho de todas as lojas de uma vez.
+   */
+  app.post('/admin/filas', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const input = validate(resolveFailedJobsInputSchema, request.body)
+    const r = await resolveFailedJobs(deps, sessao.userId, input)
+    request.log.info(
+      { userId: sessao.userId, acao: input.action, pedidos: input.jobs.length, ...r },
+      'fila de descarte: pedidos resolvidos pelo Super Admin',
+    )
+    return reply.code(200).send(r)
   })
 
   /**

@@ -170,3 +170,59 @@ export type ResultadoDoTesteDeEmail = {
 
 export const enviarEmailDeTeste = (to: string): Promise<Resultado<ResultadoDoTesteDeEmail>> =>
   pedir('/api/admin/email-teste', { method: 'POST', body: JSON.stringify({ to }) })
+
+/* --- Filas do sistema — RNF-062, NR-275 -------------------------------- */
+
+export type FilaDoSistema = {
+  name: string
+  label: string
+  waiting: number
+  active: number
+  delayed: number
+  failed: number
+}
+
+export type PedidoQueFalhou = {
+  queue: string
+  queueLabel: string
+  id: string
+  companyId: string | null
+  /** Nulo nas rotinas que passam por todas as lojas. */
+  companyName: string | null
+  reason: string
+  attempts: number
+  failedAt: string | null
+}
+
+export type FilasDoSistema = { queues: FilaDoSistema[]; failed: PedidoQueFalhou[] }
+
+export const carregarFilas = (): Promise<Resultado<FilasDoSistema>> => pedir('/api/admin/filas')
+
+/** A api aceita cem por vez: `lote` corta, e a tela repete se sobrar. */
+export const LOTE_DE_PEDIDOS = 100
+
+export const resolverPedidos = (
+  action: 'retry' | 'discard',
+  pedidos: readonly Pick<PedidoQueFalhou, 'queue' | 'id'>[],
+): Promise<Resultado<{ done: number; missing: number }>> =>
+  pedir('/api/admin/filas', {
+    method: 'POST',
+    body: JSON.stringify({
+      action,
+      jobs: pedidos.slice(0, LOTE_DE_PEDIDOS).map(({ queue, id }) => ({ queue, id })),
+    }),
+  })
+
+/** O que dizer depois da acao, contando o que ja tinha saido da lista. */
+export function resumoDaAcao(
+  action: 'retry' | 'discard',
+  { done, missing }: { done: number; missing: number },
+): string {
+  const feito =
+    action === 'retry'
+      ? `${done} ${done === 1 ? 'pedido voltou' : 'pedidos voltaram'} para a fila.`
+      : `${done} ${done === 1 ? 'pedido descartado' : 'pedidos descartados'}.`
+  return missing === 0
+    ? feito
+    : `${feito} ${missing} já não ${missing === 1 ? 'estava' : 'estavam'} na lista.`
+}

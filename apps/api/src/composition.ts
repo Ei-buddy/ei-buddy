@@ -68,6 +68,7 @@ import type {
   PartnerApplicantNotice,
   PartnerApplicationAlert,
   PasswordSetter,
+  PlatformQueues,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
@@ -213,6 +214,7 @@ import type { CredenciaisFiscaisDeps, EmissaoDeps } from './routes/fiscal.js'
 import type { NfseDeps } from './routes/nfse.js'
 import { createBrasilApiIbgeLookup } from './ibge-lookup.js'
 import { createServiceInvoiceQueue } from './service-invoice-queue.js'
+import { criarFilasDaPlataforma } from './filas-da-plataforma.js'
 import { criarSinaisDasFilas, type SinaisDasFilas } from './sinais.js'
 import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
@@ -306,6 +308,21 @@ let sinaisDasFilas: ReturnType<typeof criarSinaisDasFilas> | undefined
 export async function lerSinaisDasFilas(): Promise<SinaisDasFilas | null> {
   sinaisDasFilas ??= criarSinaisDasFilas(getRedis())
   return sinaisDasFilas.ler().catch(() => null)
+}
+
+let filasDaPlataforma: ReturnType<typeof criarFilasDaPlataforma> | undefined
+
+/**
+ * As filas para a Plataforma — RNF-062, NR-275. Abre na primeira consulta, e nao
+ * na subida: sao onze filas para uma tela que quase nunca esta aberta.
+ */
+function montarFilasDaPlataforma(): PlatformQueues {
+  const abrir = () => (filasDaPlataforma ??= criarFilasDaPlataforma(getRedis()))
+  return {
+    overview: () => abrir().overview(),
+    retry: (fila, id) => abrir().retry(fila, id),
+    discard: (fila, id) => abrir().discard(fila, id),
+  }
 }
 
 export async function checkDatabase(): Promise<DatabaseHealth> {
@@ -437,6 +454,8 @@ export function buildAuthDeps(): AuthRouteDeps {
     supportInbox: createSupportInboxRepository(sql),
     /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
     platformAudit: createPlatformAuditQueries(sql),
+    /* O que falhou nas filas do worker — RNF-062, NR-275. */
+    queues: montarFilasDaPlataforma(),
     /*
      * Candidatura de Parceiro — NR-115, ADR-0013.
      *
