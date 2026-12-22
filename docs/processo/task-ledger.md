@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     292 |  517 |
-| ✅ Concluídas                 |     254 |  446 |
+| ✅ Concluídas                 |     256 |  449 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      36 |   63 |
+| ⬜ A fazer, pode começar hoje |      34 |   60 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -536,13 +536,13 @@ pelas que não dependem de ninguém.
 | ID     | Tarefa                                                                                                                                                 | Trilha | Módulo                                | Est | Dep                                            | Bloq | US/RF                                       | Status |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | :----: | ------------------------------------- | --: | ---------------------------------------------- | ---- | ------------------------------------------- | :----: |
 | NR-301 | Erros da api e do worker no Sentry, sem dado pessoal, e a ADR das ferramentas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-301.md)) |   🟠   | `api` `worker`                        |   2 | —                                              | —    | RNF-034, RNF-058, RF-129                    |   ⬜   |
-| NR-302 | Política de privacidade declara Sentry, PostHog, finalidade e prazos ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-302.md))          |   🟢   | `web` `mobile` `docs`                 |   1 | —                                              | —    | RNF-031, RNF-036                            |   ⬜   |
+| NR-302 | Política de privacidade declara Sentry, PostHog, finalidade e prazos ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-302.md))          |   🟢   | `web` `mobile` `docs`                 |   1 | —                                              | —    | RNF-031, RNF-036                            |   ✅   |
 | NR-303 | Erros do site e do app no Sentry, no código original ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-303.md))                          |   🟢   | `web` `mobile`                        |   2 | NR-301                                         | —    | RNF-034, RNF-064                            |   ⬜   |
 | NR-304 | Tela de erro com "Tentar de novo" e chamado que leva o código ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-304.md))                 |   🟢   | `web` `mobile`                        |   2 | NR-303                                         | —    | RNF-054, RNF-056                            |   ⬜   |
 | NR-305 | Alertas imediatos no Discord, com o vigia externo ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-305.md))                             |   🟠   | `core` `api` `infra`                  |   2 | NR-301                                         | —    | RNF-009, RNF-061                            |   ⬜   |
 | NR-306 | Resumo no Discord toda segunda-feira às 8h ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-306.md))                                    |   🟠   | `worker` `core`                       |   1 | NR-305, NR-307, NR-309, NR-311                 | —    | RNF-061, RNF-063                            |   ⬜   |
 | NR-307 | Tracing e tempo de resposta por rota e por provedor ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-307.md))                           |   🟠   | `api` `worker`                        |   2 | NR-301                                         | —    | RNF-001, RNF-002, RNF-003, RNF-006, RNF-060 |   ⬜   |
-| NR-308 | Tokens, custo e tempo de cada resposta do Buddy gravados por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-308.md))             |   🔵   | `core` `db` `agent`                   |   2 | —                                              | —    | RNF-006, RNF-072                            |   ⬜   |
+| NR-308 | Tokens, custo e tempo de cada resposta do Buddy gravados por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-308.md))             |   🔵   | `core` `db` `agent`                   |   2 | —                                              | —    | RNF-006, RNF-072                            |   ✅   |
 | NR-309 | Teto de IA por loja passa a usar o custo gravado ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-309.md))                              |   🟠   | `agent` `api`                         |   1 | NR-308                                         | —    | RNF-073                                     |   ⬜   |
 | NR-310 | Cálculo de M1 a M7 e do funil por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-310.md))                                        |   🔵   | `core` `db`                           |   2 | NR-308                                         | —    | RNF-063, RNF-072, RF-131                    |   ⬜   |
 | NR-311 | Tela Métricas na Plataforma ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-311.md))                                                   |   🟢   | `web` `api`                           |   2 | NR-310                                         | —    | RNF-063, RNF-072                            |   ⬜   |
