@@ -11,6 +11,7 @@ import {
 } from '@/lib/catalogo-api'
 import { calcularMargem, confirmarImportacaoProdutos, nivelEstoque } from '@/lib/produtos-api'
 import { formatMoney, formatPercent } from '@/lib/format'
+import { centavosDoTexto } from '@/lib/valor'
 import { Badge, Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
 import { SkeletonCartoes } from '@/components/ui/Skeleton'
 import { Button, ButtonLink } from '@/components/ui/Button'
@@ -402,8 +403,7 @@ export default function ProdutosLista() {
           validar={(v) => {
             if (!v.codigo?.trim()) return 'Código vazio'
             if (!v.descricao?.trim()) return 'Descrição vazia'
-            const preco = Number(String(v.precoVenda ?? '').replace(',', '.'))
-            if (!Number.isFinite(preco) || preco <= 0) return 'Preço de venda inválido'
+            if ((centavosDoTexto(v.precoVenda) ?? 0) <= 0) return 'Preço de venda inválido'
             return null
           }}
           onConfirmar={confirmarImportacaoProdutos}

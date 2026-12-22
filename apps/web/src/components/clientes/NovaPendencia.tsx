@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Field, FormGrid, Input } from '@/components/ui/UI'
 import { lancarContaAReceber } from '@/lib/financeiro-api'
+import { centavosDoTexto } from '@/lib/valor'
 import styles from './detalhe.module.css'
 
 /**
@@ -53,10 +54,9 @@ export default function NovaPendencia({
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
-  /* Aceita virgula: o lojista digita "12,50" — trocar por ponto e trabalho da
-     borda, nao dele. */
-  const emCentavos = Math.round(Number(valor.replace(',', '.')) * 100)
-  const valorValido = Number.isFinite(emCentavos) && emCentavos > 0
+  /* A leitura unica de `lib/valor`: aqui "1.500" virava R$ 1,50 (NR-294). */
+  const emCentavos = centavosDoTexto(valor) ?? 0
+  const valorValido = emCentavos > 0
 
   const podeEnviar =
     descricao.trim().length >= DESCRICAO_MINIMA && valorValido && vencimento !== '' && !enviando

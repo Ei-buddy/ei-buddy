@@ -109,6 +109,8 @@ describe('aliquota do ISS para a api — DEC-031', () => {
     const { aliquotaParaApi } = await import('./empresa-api')
     expect(aliquotaParaApi('2,79')).toEqual({ issRatePercent: 2.79 })
     expect(aliquotaParaApi('5')).toEqual({ issRatePercent: 5 })
+    /* O ponto era apagado: 2.79% ia como 279%, e a api recusava. */
+    expect(aliquotaParaApi('2.79')).toEqual({ issRatePercent: 2.79 })
     expect(aliquotaParaApi(' 2,5 % ')).toEqual({ issRatePercent: 2.5 })
   })
 

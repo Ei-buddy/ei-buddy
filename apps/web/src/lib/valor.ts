@@ -39,3 +39,14 @@ export function centavosDoTexto(texto: string | undefined): number | null {
 export function reaisDoTexto(texto: string | undefined): number {
   return (centavosDoTexto(texto) ?? 0) / 100
 }
+
+/**
+ * Quantidade digitada — NR-294. "1.000" sao mil: `parseInt` e `Number` leem 1,
+ * e a entrada de mercadoria somava uma unidade no lugar de mil. "2,5" e recusado
+ * (`null`), e nao cortado para 2: aqui so existe unidade inteira.
+ */
+export function inteiroDoTexto(texto: string): number | null {
+  const limpo = texto.trim()
+  if (/^\d{1,3}(\.\d{3})+$/.test(limpo)) return Number(limpo.replaceAll('.', ''))
+  return /^\d+$/.test(limpo) ? Number(limpo) : null
+}

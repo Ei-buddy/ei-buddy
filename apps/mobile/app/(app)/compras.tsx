@@ -23,7 +23,7 @@ import {
   mascaraData,
 } from '@/lib/format'
 import { listarCatalogo, type ProdutoDoCatalogo } from '@/lib/produtos-api'
-import { centavosDoTexto } from '@/lib/valor'
+import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -223,9 +223,9 @@ function NovaEntrada({ aoRegistrar }: { aoRegistrar: () => Promise<void> }) {
     setLinhas((atual) => atual.map((l) => (l.produto.id === id ? { ...l, [campo]: valor } : l)))
 
   const total = linhas.reduce((soma, l) => {
-    const q = Number.parseInt(l.quantidade, 10)
+    const q = inteiroDoTexto(l.quantidade) ?? 0
     const c = centavosDoTexto(l.custo)
-    return soma + (Number.isFinite(q) && q > 0 && c !== null ? q * c : 0)
+    return soma + (q > 0 && c !== null ? q * c : 0)
   }, 0)
 
   const recalcular = useCallback(() => {
@@ -264,9 +264,9 @@ function NovaEntrada({ aoRegistrar }: { aoRegistrar: () => Promise<void> }) {
 
     const itens = []
     for (const l of linhas) {
-      const quantity = Number.parseInt(l.quantidade, 10)
+      const quantity = inteiroDoTexto(l.quantidade)
       const unitCostCents = centavosDoTexto(l.custo)
-      if (!Number.isFinite(quantity) || quantity < 1) {
+      if (quantity === null || quantity < 1) {
         return Alert.alert('Entrada', `Quantidade inválida em "${l.produto.descricao}".`)
       }
       if (unitCostCents === null || unitCostCents < 0) {

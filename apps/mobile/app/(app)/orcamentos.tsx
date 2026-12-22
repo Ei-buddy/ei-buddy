@@ -26,7 +26,7 @@ import {
 } from '@/lib/orcamentos-api'
 import { listarClientes, type ClienteDaLista } from '@/lib/clientes-api'
 import { listarCatalogo, type ProdutoDoCatalogo } from '@/lib/produtos-api'
-import { centavosDoTexto } from '@/lib/valor'
+import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
 import { maskDocumento } from '@/lib/validation'
 import { hojeLocal, inicioDosUltimosDias } from '@/lib/periodo'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
@@ -517,9 +517,9 @@ function FormOrcamento({
     setLinhas((atual) => atual.map((l) => (l.produtoId === id ? { ...l, [campo]: valor } : l)))
 
   const subtotal = linhas.reduce((soma, l) => {
-    const q = Number.parseInt(l.quantidade, 10)
+    const q = inteiroDoTexto(l.quantidade) ?? 0
     const c = centavosDoTexto(l.preco)
-    return soma + (Number.isFinite(q) && q > 0 && c !== null ? q * c : 0)
+    return soma + (q > 0 && c !== null ? q * c : 0)
   }, 0)
   const descontoCents = desconto.trim() === '' ? 0 : (centavosDoTexto(desconto) ?? 0)
 
@@ -530,9 +530,9 @@ function FormOrcamento({
     if (data === null) return Alert.alert('Orçamento', 'Validade inválida. Use DD/MM/AAAA.')
     const itens = []
     for (const l of linhas) {
-      const quantity = Number.parseInt(l.quantidade, 10)
+      const quantity = inteiroDoTexto(l.quantidade)
       const unitPriceCents = centavosDoTexto(l.preco)
-      if (!Number.isFinite(quantity) || quantity < 1) {
+      if (quantity === null || quantity < 1) {
         return Alert.alert('Orçamento', `Quantidade inválida em "${l.descricao}".`)
       }
       if (unitPriceCents === null || unitPriceCents < 0) {
