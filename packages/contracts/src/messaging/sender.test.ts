@@ -227,14 +227,17 @@ describe('leitura do webhook de mensagem', () => {
     const casos = [
       {
         status: 'accepted',
-        message: {
-          providerMessageId: 'wamid.in1',
-          from: '5541999990000',
-          to: '554133330000',
-          text: 'oi',
-          media: null,
-          receivedAt: AGORA,
-        },
+        messages: [
+          {
+            providerMessageId: 'wamid.in1',
+            from: '5541999990000',
+            to: '554133330000',
+            text: 'oi',
+            media: null,
+            receivedAt: AGORA,
+          },
+        ],
+        unreadable: 0,
       },
       { status: 'ignored', reason: 'Recibo de entrega.' },
       { status: 'invalid_signature' },
@@ -244,6 +247,11 @@ describe('leitura do webhook de mensagem', () => {
     for (const caso of casos) {
       expect(inboundReadResultSchema.safeParse(caso).success).toBe(true)
     }
+  })
+
+  it('aceito sem mensagem nenhuma e recusado', () => {
+    const vazio = { status: 'accepted', messages: [], unreadable: 0 }
+    expect(inboundReadResultSchema.safeParse(vazio).success).toBe(false)
   })
 
   it('assinatura invalida nao carrega motivo', () => {

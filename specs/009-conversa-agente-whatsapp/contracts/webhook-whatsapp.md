@@ -31,6 +31,8 @@ Corpo bruto `application/json`. Assinatura no cabeçalho `X-Hub-Signature-256` (
 | `accepted`, dona ativa, id novo          | 200    | inbox, turno ou frase fixa, envio da resposta visível |
 | `accepted`, dona ativa, id repetido      | 200    | sem segundo turno e sem segundo envio                 |
 
+A Meta pode juntar várias mensagens em uma entrega. A tabela vale para cada uma, na ordem em que vieram, e a resposta HTTP sai depois de todas (NR-319). Se só parte do corpo for ilegível, o resto é atendido, a api responde 200 e o log diz quantas ficaram de fora. `malformed` é quando nenhuma é legível.
+
 200 no silêncio e na repetição é obrigatório. 4xx nesses casos faria o provedor reentregar para sempre.
 
 Texto vazio ou mídia, com dona ativa: 200 e uma frase pedindo texto, sem modelo de IA. A mesma mensagem sem dona: 200 e nenhuma frase.

@@ -199,12 +199,14 @@ describe('o que o Fake entrega ao webhook', () => {
     expect(raw).toContain('caf\\u00e9')
     expect(sender().readInbound(raw, signature)).toMatchObject({
       status: 'accepted',
-      message: {
-        providerMessageId: delivery.messageId,
-        from: OWNER,
-        text: 'quanto tenho de café? ☕',
-        receivedAt: '2026-12-22T12:00:00.000Z',
-      },
+      messages: [
+        {
+          providerMessageId: delivery.messageId,
+          from: OWNER,
+          text: 'quanto tenho de café? ☕',
+          receivedAt: '2026-12-22T12:00:00.000Z',
+        },
+      ],
     })
   })
 

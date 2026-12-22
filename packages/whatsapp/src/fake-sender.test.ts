@@ -145,9 +145,9 @@ describe('webhook de mensagem recebida', () => {
 
     expect(leitura.status).toBe('accepted')
     if (leitura.status !== 'accepted') return
-    expect(leitura.message.from).toBe('5541999990000')
-    expect(leitura.message.to).toBe('554133330000')
-    expect(leitura.message.text).toBe('bom dia')
+    expect(leitura.messages[0]?.from).toBe('5541999990000')
+    expect(leitura.messages[0]?.to).toBe('554133330000')
+    expect(leitura.messages[0]?.text).toBe('bom dia')
   })
 
   it('ignora recibo de entrega, que chega no mesmo endpoint', () => {
@@ -160,6 +160,24 @@ describe('webhook de mensagem recebida', () => {
     expect(leitura.status).toBe('ignored')
     if (leitura.status !== 'ignored') return
     expect(leitura.reason).toContain('Recibo')
+  })
+
+  it('le todas as mensagens da mesma entrega, e na repetida so as novas', () => {
+    const remetente = createFakeMessageSender()
+    const mensagem = (id: string) => ({ id, from: CLIENTE, timestamp: '1790000000' })
+    const entrega = (...ids: string[]) => {
+      const metadata = { display_phone_number: LOJA }
+      const changes = ids.map((id) => ({ value: { metadata, messages: [mensagem(id)] } }))
+      const corpo = JSON.stringify({ entry: [{ changes }] })
+      const leitura = remetente.readInbound(corpo, remetente.assinar(corpo))
+      return leitura.status === 'accepted'
+        ? leitura.messages.map((lida) => lida.providerMessageId)
+        : leitura.status
+    }
+
+    expect(entrega('a', 'b')).toEqual(['a', 'b'])
+    expect(entrega('a', 'b', 'c')).toEqual(['c'])
+    expect(entrega('a', 'b', 'c')).toBe('ignored')
   })
 
   it('ignora reentrega da mesma mensagem', () => {
@@ -255,7 +273,7 @@ describe('webhook de mensagem recebida', () => {
      */
     expect(leitura.status).toBe('accepted')
     if (leitura.status !== 'accepted') return
-    expect(leitura.message.text).toBe('PARAR')
+    expect(leitura.messages[0]?.text).toBe('PARAR')
   })
 
   it('respeita o segredo configurado', () => {
