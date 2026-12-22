@@ -3,6 +3,7 @@ import { consumirCobranca } from './charge-overdue.js'
 import { consumirExpurgo } from './conversation-purge.js'
 import { consumirVarreduraDeAssinatura } from './subscription-sweep.js'
 import { consumirEmissao } from './invoice-issue.js'
+import { consumirResumoDeEstoque } from './low-stock-digest.js'
 import { consumirGuardaDoXml } from './invoice-xml-archive.js'
 import { consumirConsultaDeServico, consumirEmissaoDeServico } from './service-invoice.js'
 import type { ConsumerDeps, ResultadoDoJob } from './types.js'
@@ -29,6 +30,7 @@ const CONSUMIDORES: Partial<Record<QueueName, Consumidor>> = {
   [QUEUES.chargeOverdue]: (deps) => consumirCobranca(deps),
   [QUEUES.conversationPurge]: (deps) => consumirExpurgo(deps),
   [QUEUES.subscriptionSweep]: (deps) => consumirVarreduraDeAssinatura(deps),
+  [QUEUES.lowStockDigest]: (deps) => consumirResumoDeEstoque(deps),
   [QUEUES.serviceInvoiceIssue]: consumirEmissaoDeServico,
   [QUEUES.serviceInvoiceCheck]: consumirConsultaDeServico,
   [QUEUES.invoiceXmlArchive]: (deps) => consumirGuardaDoXml(deps),
@@ -51,6 +53,7 @@ export {
   consumirEnvio,
   consumirExpurgo,
   consumirGuardaDoXml,
+  consumirResumoDeEstoque,
   consumirVarreduraDeAssinatura,
 }
 export type { ConsumerDeps, ResultadoDoJob } from './types.js'

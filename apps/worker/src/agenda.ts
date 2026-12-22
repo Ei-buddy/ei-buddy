@@ -9,12 +9,13 @@ import { QUEUES, type QueueName } from './queues.js'
  * mensalidade existia, com testes, e nunca rodava. Com a cobranca ligada, o
  * teste gratis nao acabaria e a loja atrasada nunca seria avisada.
  *
- * So a varredura da mensalidade entra aqui por enquanto. As outras duas mexem
- * com dado de cliente — mandar cobranca e apagar conversa — e ligar qualquer
- * uma em producao e decisao de produto, e nao consequencia desta tarefa.
+ * `charge-overdue` continua fora: mandar cobranca sozinho ao cliente dos outros
+ * e decisao do lojista, e nao nossa. O expurgo da conversa entrou na NR-272: a
+ * decisao ja estava tomada (30 dias, ADR-0016), e o que faltava era rodar.
  *
- * O horario e de Brasilia: cedo o bastante para o lojista ler antes de abrir a
- * loja, e fora do minuto cheio, em que todo mundo dispara junto.
+ * O horario e de Brasilia. O que vira e-mail sai cedo o bastante para o lojista
+ * ler antes de abrir a loja; o que so mexe no banco sai de madrugada. Tudo fora
+ * do minuto cheio, em que todo mundo dispara junto.
  */
 const FUSO = 'America/Sao_Paulo'
 
@@ -27,6 +28,8 @@ type Agendamento = {
 
 export const AGENDA: readonly Agendamento[] = [
   { fila: QUEUES.subscriptionSweep, cron: '17 7 * * *' },
+  { fila: QUEUES.lowStockDigest, cron: '29 7 * * *' },
+  { fila: QUEUES.conversationPurge, cron: '41 4 * * *' },
   /* De hora em hora: o XML e guarda legal, e nao pode depender de a conta no
      provedor continuar de pe ate a noite. Sem nota nova, e uma consulta por
      loja num indice vazio. */

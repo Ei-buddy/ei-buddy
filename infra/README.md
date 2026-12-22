@@ -304,6 +304,20 @@ o endereço é público. Nenhum deles muda o código HTTP, que o deploy usa.
 O GitHub atrasa agendamento em hora de pico. Para alarme de minuto em minuto, aponte um
 monitor dedicado (UptimeRobot, por exemplo) para esse mesmo endereço.
 
+### O que roda sozinho todo dia
+
+Quem agenda é o próprio worker (`apps/worker/src/agenda.ts`), no Redis. Horário de Brasília.
+
+| Quando    | O quê                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 4h41      | apaga o texto das conversas com mais de 30 dias ([ADR-0016](../docs/decisoes/adr/0016-memoria-da-conversa-tabelas-nossas.md)) |
+| 7h17      | mensalidade: confere os pagamentos no Asaas, avisa e restringe                                                                |
+| 7h29      | estoque baixo: um e-mail por loja, só com o que caiu abaixo do mínimo desde o último                                          |
+| minuto 43 | guarda o XML das notas autorizadas, de hora em hora                                                                           |
+
+A cobrança automática ao cliente da loja (`charge-overdue`) existe e **não** está agendada:
+mandar mensagem ao cliente dos outros é decisão do lojista.
+
 ### E-mail
 
 Com o secret `SMTP_PASSWORD` no Environment, cada deploy troca no

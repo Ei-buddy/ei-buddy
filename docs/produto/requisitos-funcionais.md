@@ -65,7 +65,7 @@ IDs cancelados não se reaproveitam. RF-146 é elegibilidade de emissão na Focu
 | RF-023 | Ajustar saldo de estoque registrando `InventoryMovement` com autoria, motivo e data                      | US-012 | `core`      |  M  | ✅  |
 | RF-024 | Baixar estoque automaticamente ao fechar a venda e restaurá-lo no cancelamento ou devolução              | US-012 | `core`      |  M  | ✅  |
 | RF-025 | Definir estoque mínimo por produto e detectar o cruzamento desse mínimo                                  | US-013 | `core`      |  S  | ✅  |
-| RF-026 | Consolidar alertas de estoque baixo do dia em uma única notificação                                      | US-013 | `core`      |  S  | ⬜  |
+| RF-026 | Consolidar alertas de estoque baixo do dia em uma única notificação                                      | US-013 | `core`      |  S  | ✅  |
 
 ## E4 — Vendas & PDV
 

@@ -23,6 +23,8 @@ export const QUEUES = {
    * virou, e a loja seria restringida um dia antes do combinado.
    */
   subscriptionSweep: 'subscription-sweep',
+  /** Resumo diario dos produtos abaixo do minimo — RF-026, NR-272. */
+  lowStockDigest: 'low-stock-digest',
   /** Importacao periodica de extrato bancario. */
   bankSync: 'bank-sync',
   /** NFS-e nacional: envia o pedido da venda — DEC-031, NR-241. */

@@ -10,6 +10,7 @@ import {
 } from '@na-regua/fiscal'
 import {
   createConversationPurgeRepository,
+  createLowStockNotices,
   createSubscriptionNotices,
   createSubscriptionRepository,
   createFiscalCredentials,
@@ -260,6 +261,18 @@ function montarGuardaDoXml(): ConsumerDeps['xml'] {
   }
 }
 
+/** O resumo de estoque baixo — RF-026, NR-272. So depende do banco e do e-mail. */
+function montarResumoDeEstoque(): ConsumerDeps['estoqueBaixo'] {
+  if (env.DATABASE_URL === undefined) return undefined
+  const sql = getClient(env.DATABASE_URL)
+  return {
+    stock: createLowStockNotices(sql),
+    recipients: createSubscriptionNotices(sql),
+    email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+    webUrl: env.WEB_URL,
+  }
+}
+
 export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
   const expurgo = montarExpurgo()
   return {
@@ -284,5 +297,6 @@ export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
     assinatura: montarVarreduraDeAssinatura(),
     nfse: montarNfse(queues),
     xml: montarGuardaDoXml(),
+    estoqueBaixo: montarResumoDeEstoque(),
   }
 }
