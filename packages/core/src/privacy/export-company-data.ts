@@ -17,7 +17,6 @@ export type ExportDeps = {
 
 export type ExportResult = {
   readonly manifest: ExportManifest
-  readonly location: string
 }
 
 /** Todas as colecoes que a exportacao precisa cobrir — RF-125. */
@@ -96,7 +95,7 @@ export async function exportCompanyData(
     collections: colecoes,
   }
 
-  const { location } = await deps.sink.finish(manifest)
+  await deps.sink.finish(manifest)
 
   /*
    * A exportacao E auditada, ao contrario da maioria das leituras.
@@ -122,12 +121,11 @@ export async function exportCompanyData(
     occurredAt: ctx.now,
     before: null,
     after: {
-      location,
       totalRows: colecoes.reduce((s, c) => s + c.rows, 0),
     },
   })
 
-  return { manifest, location }
+  return { manifest }
 }
 
 /**

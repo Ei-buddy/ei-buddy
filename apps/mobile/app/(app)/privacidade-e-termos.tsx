@@ -120,8 +120,8 @@ export default function PrivacidadeETermos() {
           <Text style={estilos.secao}>Seus direitos (LGPD art. 18)</Text>
           <Text style={estilos.texto}>
             Você pode pedir acesso, correção, portabilidade e exclusão dos seus dados, além de
-            revogar consentimentos. A exportação completa está no painel web, em Empresa; pedidos de
-            exclusão e revogação passam pelo Suporte.
+            revogar consentimentos. A exportação completa está em Empresa; pedidos de exclusão e
+            revogação passam pelo Suporte.
           </Text>
           {/* O contato do encarregado ainda nao existe (DEC-016/QST-004). Dizer
               isso em voz alta e melhor que inventar um e-mail que nao responde. */}
