@@ -35,6 +35,10 @@ export class ColetorDoTurno {
   propostaNova: { readonly id: string } | undefined
   /** `accept_proposal` ou `cancel_proposal` decidiu a pendente neste turno. */
   decidiuPendente = false
+  /** O que aconteceu com a pendente. `failed` = a gravação começou e não terminou. */
+  pendingOutcome: 'failed' | 'refused' | 'recorded' | 'declined' | undefined
+  /** A dona corrigiu ou ressalvou a pendente, em vez de aceitar ou recusar. */
+  wasCorrected = false
 
   registrar(...entidades: readonly EntidadeDaConversa[]): void {
     for (const e of entidades) {

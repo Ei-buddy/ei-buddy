@@ -949,6 +949,11 @@ export function ferramentasDeProposta(casos: AgentUseCases, confirmations: Confi
               'Uma proposta por vez: espere a dona confirmar a que já foi feita antes de propor outra.',
           }
         }
+        /* Refazer o mesmo pedido, com a pendente ainda sem aceite, é corrigir. */
+        const wasAccepted =
+          turno.coletor.decidiuPendente && turno.coletor.pendingOutcome !== 'declined'
+        if (turno.pendente?.toolId === def.id && !wasAccepted) turno.coletor.wasCorrected = true
+
         return emErroHumano(async () => {
           const preparo = await def.preparar(input as never, turno, casos)
           if (preparo.status !== 'pronto') {

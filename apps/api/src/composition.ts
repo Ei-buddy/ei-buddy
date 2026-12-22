@@ -123,6 +123,7 @@ import {
   createTeamRepository,
   createCompanyRepository,
   createConfirmationStore,
+  createAiTurnRepository,
   createConversationStore,
   createCustomerContactRepository,
   createCustomerRepository,
@@ -1983,6 +1984,7 @@ export async function buildAgentDeps(): Promise<AgentComposition | null> {
           : { budgetCents: env.AGENT_MONTHLY_BUDGET_CENTS }),
         timeZone: env.TZ,
       }),
+      aiTurns: createAiTurnRepository(sql),
       ...(studioDirectory === undefined ? {} : { peers: studioDirectory }),
       /* HTTP app e Studio wa seguem identidades distintas (`app:` vs `wa:`). */
       conversations: createConversationStore(sql),

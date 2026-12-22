@@ -33,7 +33,21 @@ function msg(over: Partial<IncomingMessage> = {}): IncomingMessage {
 const snapshotVazio: SnapshotDeTurno = { v: 2, entidades: [] }
 
 function saida(over: Partial<ConversarSaida> = {}): ConversarSaida {
-  return { texto: 'Tem café a R$ 25,00.', etapas: 2, snapshot: snapshotVazio, ...over }
+  return {
+    texto: 'Tem café a R$ 25,00.',
+    etapas: 2,
+    snapshot: snapshotVazio,
+    usage: {
+      model: 'openai/gpt-6-luna',
+      steps: 2,
+      inputTokens: 20_000,
+      cachedInputTokens: 15_000,
+      outputTokens: 300,
+      isComplete: true,
+    },
+    outcome: 'answered',
+    ...over,
+  }
 }
 
 type BrainFalso = BuddyBrain & { readonly entradas: ConversarInput[] }

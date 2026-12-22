@@ -1,3 +1,4 @@
+import type { AiTurnRepository } from '@na-regua/core'
 import type { AiUsageCounter } from './ai-usage.js'
 import { createBuddyBrain, type CreateBuddyBrainOptions } from './buddy-brain.js'
 import type { AgentUseCases } from './catalog.js'
@@ -18,6 +19,7 @@ export type CreateRuntimeOptions = {
   readonly confirmations?: ConfirmationStore
   readonly peers?: PeerDirectory
   readonly aiUsage?: AiUsageCounter
+  readonly aiTurns?: AiTurnRepository
   readonly conversations?: ConversationStore
 } & (
   | { readonly brain: BuddyBrain }
@@ -48,6 +50,7 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
     confirmationTtlMs,
     ...(opcoes.peers === undefined ? {} : { peers: opcoes.peers }),
     ...(opcoes.aiUsage === undefined ? {} : { aiUsage: opcoes.aiUsage }),
+    ...(opcoes.aiTurns === undefined ? {} : { aiTurns: opcoes.aiTurns }),
     conversations: opcoes.conversations ?? new InMemoryConversationStore(),
   }
 }

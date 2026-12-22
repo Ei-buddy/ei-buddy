@@ -1,10 +1,17 @@
-import type { ExecutionContext, PendingConfirmation } from '@na-regua/core'
+import {
+  recordAiTurn,
+  type AiTurnOutcome,
+  type AiTurnUsage,
+  type ExecutionContext,
+  type PendingConfirmation,
+} from '@na-regua/core'
 import type { AgentReply } from '@na-regua/contracts'
 import { TEXTO_TETO_IA } from './ai-usage.js'
 import type { ConversarInput } from './buddy-brain.js'
 import { FRASE_PEDIDO_DE_TEXTO } from './catalog.js'
 import { montarResumoDeEntidades, RESUMO_VAZIO } from './conversation-context.js'
 import { chaveDaConversa, diaIso } from './format.js'
+import { InterruptedTurnError } from './turn-usage.js'
 import type { AgentRuntime, IncomingMessage, LinkedPeer } from './types.js'
 
 export const CONFIRMATION_TTL_MS = 5 * 60_000
@@ -23,6 +30,7 @@ export async function processMessage(
   runtime: AgentRuntime,
   input: IncomingMessage,
 ): Promise<AgentReply> {
+  const startedAt = performance.now()
   const identidade = await resolverContexto(runtime, input)
   if (identidade === undefined) {
     return { kind: 'ignored', text: '' }
@@ -61,15 +69,20 @@ export async function processMessage(
   let saida: Awaited<ReturnType<AgentRuntime['brain']['conversar']>>
   try {
     saida = await runtime.brain.conversar(entrada)
-  } catch {
+  } catch (erro) {
     /* Provedor fora, timeout, erro não tratado: nada foi gravado pelo modelo
        (gravação só no aceite) e a mensagem técnica não chega à dona. Sem
        corpo no log — RNF-034. */
     console.error(`Falha no agente companyId=${ctx.companyId} requestId=${ctx.requestId}`)
+    /* As etapas de antes da falha foram cobradas, e o turno conta na M5. */
+    if (erro instanceof InterruptedTurnError) {
+      recordTurnInBackground(runtime, ctx, erro.usage, 'failed', startedAt)
+    }
     await gravarTurno(runtime, ctx, conversationKey, input.text, FRASE_DE_FALHA, undefined)
     return { kind: 'answer', text: FRASE_DE_FALHA }
   }
 
+  recordTurnInBackground(runtime, ctx, saida.usage, saida.outcome, startedAt)
   runtime.aiUsage?.record(ctx.companyId, ctx.now, saida.etapas)
 
   /* Mudança de assunto: a dona respondeu outra coisa e o modelo nem aceitou,
@@ -88,6 +101,36 @@ export async function processMessage(
 
   await gravarTurno(runtime, ctx, conversationKey, input.text, reply.text, saida.snapshot)
   return reply
+}
+
+/**
+ * Grava consumo e custo do turno sem esperar — FR-017.
+ *
+ * De propósito sem `await`: banco lento não pode segurar a resposta da dona, e
+ * o pior caso é perder um registro de custo. O erro vai para o log só com o
+ * código, porque a mensagem do Postgres pode citar valores da linha (RNF-034).
+ */
+function recordTurnInBackground(
+  runtime: AgentRuntime,
+  ctx: ExecutionContext,
+  usage: AiTurnUsage,
+  outcome: AiTurnOutcome,
+  startedAt: number,
+): void {
+  const { aiTurns } = runtime
+  if (aiTurns === undefined) return
+
+  const durationMs = performance.now() - startedAt
+  recordAiTurn({ aiTurns }, ctx, { usage, outcome, durationMs }).catch((erro: unknown) => {
+    console.error(
+      `Falha ao gravar custo do turno companyId=${ctx.companyId} requestId=${ctx.requestId} codigo=${errorCode(erro)}`,
+    )
+  })
+}
+
+function errorCode(erro: unknown): string {
+  const code = (erro as { readonly code?: unknown } | null)?.code
+  return typeof code === 'string' ? code : 'desconhecido'
 }
 
 /** A pendente aberta da conversa; vencida vira aviso e não é oferecida ao aceite. */

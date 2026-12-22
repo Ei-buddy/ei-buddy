@@ -5,8 +5,19 @@ import { MastraLanguageModelV2Mock } from '@mastra/core/test-utils/llm-mock'
 export type ModeloDoAgente = ConstructorParameters<typeof Agent>[0]['model']
 
 /** Uma resposta do modelo dublê: chamar uma tool ou escrever texto. */
-export type EtapaRoteirizada =
-  { readonly tool: string; readonly args?: unknown } | { readonly texto: string }
+export type EtapaRoteirizada = (
+  | { readonly tool: string; readonly args?: unknown }
+  | { readonly texto: string }
+  /** O provedor cai nesta etapa e não volta: as novas tentativas também falham. */
+  | { readonly erro: string }
+) & { readonly usage?: ConsumoRoteirizado }
+
+/** `undefined` no lugar do número = o provedor não informou. */
+export type ConsumoRoteirizado = {
+  readonly inputTokens: number | undefined
+  readonly outputTokens: number | undefined
+  readonly cachedInputTokens?: number
+}
 
 export type ChamadaRecebida = {
   readonly prompt: unknown
@@ -25,11 +36,15 @@ export type ModeloRoteirizado = {
  * ordem. Etapas além do roteiro respondem texto vazio, para o teste falhar
  * pela asserção e não por estouro.
  */
-export function roteiroDoModelo(etapas: readonly EtapaRoteirizada[]): ModeloRoteirizado {
+export function roteiroDoModelo(
+  etapas: readonly EtapaRoteirizada[],
+  modelId = 'openai/modelo-de-teste',
+): ModeloRoteirizado {
   const chamadas: ChamadaRecebida[] = []
   let indice = 0
 
   const modelo = new MastraLanguageModelV2Mock({
+    modelId,
     doGenerate: async (opcoes) => {
       chamadas.push({
         prompt: opcoes.prompt,
@@ -37,9 +52,13 @@ export function roteiroDoModelo(etapas: readonly EtapaRoteirizada[]): ModeloRote
         tools: (opcoes.tools ?? []).map((t) => ({ name: t.name })),
       })
       const etapa = etapas[indice] ?? { texto: '' }
+      if ('erro' in etapa) throw new Error(etapa.erro)
       const id = `etapa-${indice}`
       indice += 1
-      const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 }
+      const usage = {
+        totalTokens: undefined,
+        ...(etapa.usage ?? { inputTokens: 1, outputTokens: 1 }),
+      }
 
       if ('tool' in etapa) {
         return {

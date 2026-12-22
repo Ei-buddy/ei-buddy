@@ -36,6 +36,7 @@ export type {
   PeerDirectory,
   PendingConfirmation,
 } from './types.js'
+export { InterruptedTurnError } from './turn-usage.js'
 export { FixturePeerDirectory, normalizarPeer } from './studio/fixture-peer-directory.js'
 export type { StudioPeerRef } from './studio/fixture-peer-directory.js'
 export {

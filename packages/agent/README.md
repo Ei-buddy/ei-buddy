@@ -73,6 +73,7 @@ executa com `idempotencyKey = confirmation:{id}`. HITL do Mastra
 | `tools/refusal-tools.ts`    | `refuse_*`                                                                 |
 | `acceptance-guard.ts`       | `ehConcordanciaPura` — dado novo ou ressalva nunca grava                   |
 | `conversation-context.ts`   | Snapshot `v: 2` e resumo de entidades (ADR-0016)                           |
+| `turn-usage.ts`             | Soma o consumo das etapas do turno, inclusive do turno que falhou          |
 | `technical-terms.ts`        | Processador de saída e limpeza de UUID, código, campo, tool e centavos     |
 | `views.ts`                  | Visões humanizadas (reais, pagamento em português, sem vazios)             |
 
@@ -166,6 +167,14 @@ configurável e **desligado por padrão** (assinante sem limite), com degradaç�
 avisada quando ligado —
 [RNF-072](../../docs/produto/requisitos-nao-funcionais.md),
 [RNF-073](../../docs/produto/requisitos-nao-funcionais.md).
+
+Cada turno que chama o modelo grava uma linha em `ai_turns` (NR-308): modelo,
+etapas, tokens, custo, duração e desfecho, sem texto. A gravação não segura a
+resposta: se falhar, vai para o log e a dona recebe a mensagem normalmente. Foto
+e aviso de teto não chamam o modelo e não geram linha. O preço fica em
+`MODEL_PRICES`, de `@na-regua/core`, e **mudança de preço é linha nova**, com o
+início da vigência. Modelo fora da tabela grava os tokens e deixa o custo nulo.
+
 O denominador da mensalidade ainda é [QST-002](../../docs/decisoes/README.md#qst-002).
 
 ## Harness local (NR-060)

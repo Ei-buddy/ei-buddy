@@ -199,8 +199,9 @@ prioritária.
 ### Tokens por turno
 
 Ordem de grandeza, contada do fonte (instruções ~6 mil caracteres de
-português; 35 schemas Zod). Não é `usage` devolvido pela API — o processo
-**não grava token**, só o número de etapas.
+português; 35 schemas Zod). O `usage` devolvido pela API passou a ser gravado por
+turno na tabela `ai_turns` (NR-308); quando houver volume, troque esta estimativa
+pelo número medido.
 
 | Pedaço                                        | Tokens        | Viaja toda etapa?                       |
 | --------------------------------------------- | ------------- | --------------------------------------- |
@@ -263,9 +264,10 @@ O contador que existe hoje **não serve para esta conta**.
 `InMemoryAiUsageCounter` soma etapas, compara com
 `AGENT_MONTHLY_BUDGET_CENTS` e esquece tudo no restart. O nome da variável
 fala em centavos; o código conta chamadas de modelo. Quem preencher o teto
-achando que é dinheiro bloqueia a loja cedo demais ou tarde demais. Até
-existir uso persistido por token, a fonte da fatura é o painel da OpenAI, uma
-chave por ambiente.
+achando que é dinheiro bloqueia a loja cedo demais ou tarde demais. O custo por
+turno já fica em `ai_turns` (NR-308), com os preços desta página em
+`MODEL_PRICES`, de `packages/core`; ligar o teto a ele é a NR-309. Para conferir
+a fatura, a fonte continua sendo o painel da OpenAI, uma chave por ambiente.
 
 ---
 

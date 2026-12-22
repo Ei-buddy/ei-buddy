@@ -1,6 +1,7 @@
 import {
   processMessage,
   type AgentRuntime,
+  type ConversarSaida,
   type IncomingMessage,
   type PeerDirectory,
 } from '@na-regua/agent'
@@ -80,10 +81,25 @@ function inboxDeTeste(opcoes: { marcar?: boolean } = {}) {
   return inbox
 }
 
+const SAIDA_MINIMA: ConversarSaida = {
+  texto: '',
+  etapas: 1,
+  snapshot: { v: 2, entidades: [] },
+  usage: {
+    model: 'openai/modelo-de-teste',
+    steps: 1,
+    inputTokens: 1,
+    cachedInputTokens: 0,
+    outputTokens: 1,
+    isComplete: true,
+  },
+  outcome: 'answered',
+}
+
 function runtimeMinimo(peers: PeerDirectory): AgentRuntime {
   return {
     brain: {
-      conversar: async () => ({ texto: 'Oi!', etapas: 1, snapshot: { v: 2, entidades: [] } }),
+      conversar: async () => ({ ...SAIDA_MINIMA, texto: 'Oi!' }),
     },
     confirmations: {
       getOpen: async () => undefined,
@@ -710,7 +726,7 @@ describe('POST /webhooks/whatsapp com Meta — US4 primeira empresa', () => {
             brain: {
               conversar: async (entrada) => {
                 ctxDoTurno = entrada.execucao
-                return { texto: 'ok', etapas: 1, snapshot: { v: 2, entidades: [] } }
+                return { ...SAIDA_MINIMA, texto: 'ok' }
               },
             },
           },
