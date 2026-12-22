@@ -83,6 +83,19 @@ module.exports = {
       to: { path: '^packages/(core|db|domain|agent)' },
     },
     {
+      name: 'producao-nao-importa-fake',
+      comment:
+        'O Fake WhatsApp imita a Meta para desenvolvimento e teste, e a imagem de ' +
+        'deploy nao tem a pasta dele (.dockerignore, NR-318): quem o importasse em ' +
+        'producao derrubaria o processo ao subir.',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot: '(\\.test\\.ts$|^packages/whatsapp/src/fake-meta/)',
+      },
+      to: { path: '^packages/whatsapp/src/fake-meta/' },
+    },
+    {
       name: 'sem-ciclo',
       comment: 'Dependencia circular entre modulos.',
       severity: 'error',

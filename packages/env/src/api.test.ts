@@ -245,3 +245,44 @@ describe('FISCAL_PROVIDER na api — NR-246', () => {
     expect(() => loadApiEnv({ ...base, FISCAL_PROVIDER: 'outro' })).toThrow()
   })
 })
+
+describe('WHATSAPP_API_BASE_URL — NR-318', () => {
+  const OFICIAL = 'https://graph.facebook.com'
+  const producao = { ...base, NODE_ENV: 'production' }
+
+  it.each([undefined, '', '  '])('ausente ou vazia (%j) vale o endereco oficial', (valor) => {
+    expect(loadApiEnv({ ...base, WHATSAPP_API_BASE_URL: valor }).WHATSAPP_API_BASE_URL).toBe(
+      OFICIAL,
+    )
+  })
+
+  it('fora de producao aponta para o Fake, sem a barra do fim', () => {
+    const env = loadApiEnv({ ...base, WHATSAPP_API_BASE_URL: 'http://127.0.0.1:4010/' })
+    expect(env.WHATSAPP_API_BASE_URL).toBe('http://127.0.0.1:4010')
+  })
+
+  it.each(['nao-e-url', 'ftp://127.0.0.1'])('recusa %s em qualquer ambiente', (valor) => {
+    expect(() => loadApiEnv({ ...base, WHATSAPP_API_BASE_URL: valor })).toThrow(
+      /WHATSAPP_API_BASE_URL/,
+    )
+  })
+
+  it.each([
+    'http://127.0.0.1:4010',
+    'http://graph.facebook.com',
+    'https://graph.facebook.com.exemplo.invalid',
+    'https://graph.facebook.com@exemplo.invalid',
+    'https://exemplo.invalid/graph.facebook.com',
+    'https://graph.facebook.com:8443',
+  ])('em producao recusa %s, mesmo com o provedor falso', (valor) => {
+    const subir = () => loadApiEnv({ ...producao, WHATSAPP_API_BASE_URL: valor })
+    expect(subir).toThrow(/WHATSAPP_API_BASE_URL: em producao so pode ser/)
+    expect(subir).not.toThrow(valor)
+  })
+
+  it.each([undefined, '', OFICIAL, `${OFICIAL}/`])('em producao aceita %j', (valor) => {
+    expect(loadApiEnv({ ...producao, WHATSAPP_API_BASE_URL: valor }).WHATSAPP_API_BASE_URL).toBe(
+      OFICIAL,
+    )
+  })
+})

@@ -1057,7 +1057,7 @@ function consultaDoWhatsapp(): ConferenciaDeps['whatsapp'] {
   if (apiToken === undefined || phoneNumberId === undefined || faltam.length > 0) {
     return { falta: faltam.join(', ') }
   }
-  return criarConsultaDoNumero({ apiToken, phoneNumberId })
+  return criarConsultaDoNumero({ apiToken, phoneNumberId, baseUrl: env.WHATSAPP_API_BASE_URL })
 }
 
 /**
@@ -1834,6 +1834,7 @@ export function buildWhatsAppWebhookDeps(
         phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
         apiToken: env.WHATSAPP_API_TOKEN,
         webhookSecret: env.WHATSAPP_WEBHOOK_SECRET,
+        baseUrl: env.WHATSAPP_API_BASE_URL,
       }),
       peers,
       inbox: createWebhookInbox(sql),
@@ -1970,9 +1971,16 @@ export function buildAgentUseCases(): AgentUseCases {
   }
 }
 
-/** `null` = sem runtime utilizavel; a rota do assistente responde 503. */
-export async function buildAgentDeps(): Promise<AgentComposition | null> {
-  if (motivoDoAgenteIndisponivel() !== undefined) return null
+/**
+ * `null` = sem runtime utilizavel; a rota do assistente responde 503.
+ *
+ * `model` troca so o modelo, e dispensa a chave: e como o teste ponta a ponta
+ * conversa com o resto montado de verdade — NR-318. A api nunca o passa.
+ */
+export async function buildAgentDeps(
+  model?: CreateBuddyBrainOptions['model'],
+): Promise<AgentComposition | null> {
+  if (model === undefined && motivoDoAgenteIndisponivel() !== undefined) return null
 
   const useCases = buildAgentUseCases()
   /* Presets de fixture so quando o Studio pode subir: em producao sem
@@ -1986,7 +1994,7 @@ export async function buildAgentDeps(): Promise<AgentComposition | null> {
   return {
     runtime: createAgentRuntime({
       useCases,
-      model: modeloDoAgente(),
+      model: model ?? modeloDoAgente(),
       timeZone: env.TZ,
       confirmations: createConfirmationStore(sql),
       aiUsage: new InMemoryAiUsageCounter({

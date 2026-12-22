@@ -57,7 +57,7 @@ describe('o que e proprio do adapter da Meta', () => {
     const m = metaFalsa()
     await remetente({ fetchFalso: m.fetchFalso }).sendText(pedidoDeTexto())
 
-    expect(m.enviados[0]?.url).toContain(`/${PHONE_ID}/messages`)
+    expect(m.enviados[0]?.url).toBe(`https://graph.facebook.com/v25.0/${PHONE_ID}/messages`)
     expect(m.enviados[0]?.corpo).toMatchObject({ messaging_product: 'whatsapp', type: 'text' })
   })
 

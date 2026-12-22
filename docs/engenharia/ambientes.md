@@ -108,17 +108,22 @@ vão ao cofre, referenciados pelo satélite de integração da empresa.
 
 Detalhes em [`integracoes/meta-cloud-api.md`](../arquitetura/integracoes/meta-cloud-api.md).
 
-| Variável                   | Obr. | Seg. | local  | Descrição                                                               |
-| -------------------------- | :--: | :--: | ------ | ----------------------------------------------------------------------- |
-| `WHATSAPP_PROVIDER`        |  ✅  |      | `fake` | `fake` \| `meta`                                                        |
-| `WHATSAPP_API_TOKEN`       |      |  🔒  | vazio  | Bearer de envio. Obrigatório se `provider=meta`. Não confere o webhook  |
-| `WHATSAPP_PHONE_NUMBER_ID` |      |      | vazio  | ID Graph do número da plataforma                                        |
-| `WHATSAPP_WEBHOOK_SECRET`  |      |  🔒  | vazio  | App Secret do HMAC `X-Hub-Signature-256` — não é o `WHATSAPP_API_TOKEN` |
-| `WHATSAPP_VERIFY_TOKEN`    |      |  🔒  | vazio  | String do handshake `GET` do webhook (cadastrada no painel)             |
+| Variável                   | Obr. | Seg. | local  | Descrição                                                                                                 |
+| -------------------------- | :--: | :--: | ------ | --------------------------------------------------------------------------------------------------------- |
+| `WHATSAPP_PROVIDER`        |  ✅  |      | `fake` | `fake` \| `meta`                                                                                          |
+| `WHATSAPP_API_TOKEN`       |      |  🔒  | vazio  | Bearer de envio. Obrigatório se `provider=meta`. Não confere o webhook                                    |
+| `WHATSAPP_PHONE_NUMBER_ID` |      |      | vazio  | ID Graph do número da plataforma                                                                          |
+| `WHATSAPP_WEBHOOK_SECRET`  |      |  🔒  | vazio  | App Secret do HMAC `X-Hub-Signature-256` — não é o `WHATSAPP_API_TOKEN`                                   |
+| `WHATSAPP_VERIFY_TOKEN`    |      |  🔒  | vazio  | String do handshake `GET` do webhook (cadastrada no painel)                                               |
+| `WHATSAPP_API_BASE_URL`    |      |      | vazio  | Endereço da API da Meta. Só muda para usar o Fake WhatsApp (NR-318). Vazio = `https://graph.facebook.com` |
 
 O **ID da conta WhatsApp Business** não é variável de ambiente: o adapter usa
 só o Phone Number ID. No deploy, os três segredos vêm de secrets do Environment e
 o Phone Number ID de uma variable; com os quatro, o provider vira `meta` (NR-286).
+
+O deploy **não repassa** `WHATSAPP_API_BASE_URL`, de propósito: com `NODE_ENV=production`,
+qualquer endereço que não seja o oficial impede a api de subir, porque ele receberia o
+token de envio e a conversa das lojas.
 
 ### Fiscal — [DEC-004](../decisoes/README.md#dec-004)
 

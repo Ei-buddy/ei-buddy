@@ -43,10 +43,13 @@ export type MetaOptions = {
   readonly webhookSecret?: string
   readonly fetch?: typeof globalThis.fetch
   readonly timeoutMs?: number
+  /** Sem barra no fim. So muda para falar com o Fake WhatsApp (NR-318). */
+  readonly baseUrl?: string
   /** Versao do Graph. Fixada por quem compoe, para nao mudar sozinha. */
   readonly versao?: string
 }
 
+export const ENDERECO_DA_META = 'https://graph.facebook.com'
 export const VERSAO_DA_META = 'v25.0'
 const TIMEOUT_PADRAO_MS = 15_000
 
@@ -116,7 +119,7 @@ export function criarRemetenteMeta(opcoes: MetaOptions) {
   const enviadas = new Map<string, SendResult>()
   const versao = opcoes.versao ?? VERSAO_DA_META
   const timeoutMs = opcoes.timeoutMs ?? TIMEOUT_PADRAO_MS
-  const url = `https://graph.facebook.com/${versao}/${opcoes.phoneNumberId}/messages`
+  const url = `${opcoes.baseUrl ?? ENDERECO_DA_META}/${versao}/${opcoes.phoneNumberId}/messages`
 
   async function enviar(
     corpo: Record<string, unknown>,
