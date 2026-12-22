@@ -119,7 +119,7 @@ erDiagram
 | Bancos           | `bank_accounts`, `bank_transactions`, `reconciliations`                | `banking` + `core` |
 | Contábil         | `ledger_accounts`, `entries`                                           | `core`             |
 | Agenda           | `appointments`                                                         | `core`             |
-| Assistente       | `conversations`, `messages`, `tool_calls`, `confirmations`             | `agent`            |
+| Assistente       | `conversations`, `messages`, `confirmations`, `ai_turns`               | `agent`            |
 | Assinatura       | `subscriptions`, `plans`, `invoices_saas`, `coupons`                   | `billing`          |
 | Plataforma       | `audit_logs`, `idempotency_keys`, `attachments`, `outbox`              | `core`             |
 

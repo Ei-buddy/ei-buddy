@@ -85,6 +85,8 @@ export {
   createConversationPurgeRepository,
   createConversationStore,
 } from './conversation-repository.js'
+/* Consumo e custo de cada turno do Buddy — NR-308. */
+export { createAiTurnRepository } from './ai-turn-repository.js'
 /* Ids de empresa para varredura de plataforma — SECURITY DEFINER, so id. */
 export { listCompanyIds } from './list-company-ids.js'
 

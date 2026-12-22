@@ -160,6 +160,8 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
     'NR-062 ligou o historico do assistente (turnos do fio vigente, RLS). Exportacao LGPD ainda nao serializa o body (RNF-034 / sem PII no pacote).',
   messages:
     'NR-062 ligou o historico do assistente (turnos do fio vigente, RLS). Exportacao LGPD ainda nao serializa o body (RNF-034 / sem PII no pacote).',
+  ai_turns:
+    'Consumo e custo de IA por turno (NR-308) — controle interno da EiBuddy. Nao tem texto nem pessoa.',
   confirmations: 'Assistente ainda sem caso de uso ligado — tabela vazia no baseline.',
   partners:
     'Candidatura de Parceiro (ADR-0013) — mediada por Admin, nao e dado que o titular gerou operando o negocio.',

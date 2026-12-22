@@ -107,7 +107,7 @@ erDiagram
 | Venda e nota           | `sales`, `sale_items`, `payments`, `invoices`                               | sim                            |
 | Financeiro             | `ledger_accounts`, `receivables`, `payables`, `settlements`                 | sim                            |
 | Agenda / CRM / suporte | `appointments`, `crm_cards`, `support_tickets`, `ticket_messages`           | sim                            |
-| Assistente             | `conversations`, `messages`, `confirmations`                                | sim                            |
+| Assistente             | `conversations`, `messages`, `confirmations`, `ai_turns`                    | sim                            |
 | Assinatura SaaS        | `subscriptions`, `subscription_cycles`, `partners`, `coupons`               | `partners` e `coupons` **não** |
 | Plataforma             | `attachments`, `idempotency_keys`, `outbox`, `audit_logs`, `webhook_events` | `webhook_events` **não**       |
 
@@ -613,6 +613,40 @@ Ação sensível do agente, com expiração.
 Índice: `(company_id, expires_at)`. Sem `created_at` (logo sem `deleted_at`).
 Único parcial (0021): `(company_id, conversation_id)` WHERE `resolved_at IS NULL`
 — uma aberta por conversa; a linha resolvida permanece (não há DELETE).
+
+### `ai_turns`
+
+Consumo e custo de cada turno do Buddy (0065, NR-308). Uma linha por turno que
+chamou o modelo, sem nenhum texto da conversa. Só inserção.
+
+| Coluna                | Tipo                   | Notas                                                                       |
+| --------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `id`                  | `uuid` PK              |                                                                             |
+| `company_id`          | `uuid NOT NULL`        | → `companies`                                                               |
+| `occurred_at`         | `timestamptz NOT NULL` | hora do turno                                                               |
+| `channel`             | `text NOT NULL`        | `app` \| `whatsapp` \| `api` \| `job`                                       |
+| `model`               | `text NOT NULL`        | como em `AGENT_MODEL`, com o provedor                                       |
+| `steps`               | `integer NOT NULL`     | chamadas ao modelo que responderam                                          |
+| `input_tokens`        | `integer NOT NULL`     | soma das etapas, **com** o cache incluído                                   |
+| `cached_input_tokens` | `integer NOT NULL`     | parte de `input_tokens`                                                     |
+| `output_tokens`       | `integer NOT NULL`     |                                                                             |
+| `cost_usd_micros`     | `bigint`               | milionésimos de dólar, com o preço do momento; nulo = sem preço, nunca zero |
+| `duration_ms`         | `integer NOT NULL`     | da mensagem recebida à resposta pronta                                      |
+| `outcome`             | `text NOT NULL`        | desfecho, abaixo                                                            |
+
+| `outcome`   | Quando                                                    | Conta como sucesso na M5? |
+| ----------- | --------------------------------------------------------- | :-----------------------: |
+| `failed`    | erro, consulta ou gravação que quebrou, ou resposta vazia |            não            |
+| `recorded`  | a proposta foi aceita e gravada                           |            sim            |
+| `corrected` | a dona corrigiu ou ressalvou a proposta                   |            não            |
+| `proposed`  | terminou pedindo confirmação                              |            sim            |
+| `declined`  | a dona recusou, sem corrigir                              |            sim            |
+| `answered`  | terminou em resposta ou pergunta                          |            sim            |
+
+Vale o primeiro da lista que se aplicar. Correção de uma resposta que não era
+proposta ("não foi isso que perguntei") não é detectada: conta como `answered`.
+
+Índice: `(company_id, occurred_at DESC)`.
 
 ---
 
