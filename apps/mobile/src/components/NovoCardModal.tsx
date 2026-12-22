@@ -145,9 +145,7 @@ export default function NovoCardModal({
                 </View>
                 {/* "Por que so aparece eu?" — a lista e de quem tem acesso a loja. */}
                 {equipe.length <= 1 ? (
-                  <Text style={estilos.dica}>
-                    Aparece quem tem acesso à loja. Para incluir alguém, convide em Conexões.
-                  </Text>
+                  <Text style={estilos.dica}>Aparece quem tem acesso à loja. Hoje é só você.</Text>
                 ) : null}
               </>
             ) : null}
