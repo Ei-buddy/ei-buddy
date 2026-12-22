@@ -286,6 +286,12 @@ em Repository secrets — assim um PR de fork não os alcança):
 | `SMTP_PASSWORD`   | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                |
 | `SENTRY_DSN`      | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-301). Em produção só liga com a NR-302 no ar |
 
+Um segredo é exceção e fica em **Repository secrets**: `DISCORD_ALERTS_WEBHOOK_URL`, o canal
+que recebe os alertas ([abaixo](#alertas-no-discord-nr-305)). O vigia externo roda sem
+Environment, e o deploy lê o mesmo. Para a dev avisar em outro canal, crie um secret de mesmo
+nome no Environment `dev`. A variable `SENTRY_ORG_SLUG` (opcional) põe o link do Sentry no
+alerta.
+
 E, se a máquina fugir do padrão, as **variables** `VPS_SSH_PORT` (padrão `22`)
 e `VPS_DEPLOY_PATH` (padrão `/opt/na-regua`).
 
@@ -302,8 +308,34 @@ O que ele lê está em `https://api.eibuddy.com.br/health`: `worker` (`ok`, `par
 `filas` (`ok`, `atrasadas`, `falhando`) e `erros` (`ok`, `alta`). São só palavras, porque
 o endereço é público. Nenhum deles muda o código HTTP, que o deploy usa.
 
+Com `DISCORD_ALERTS_WEBHOOK_URL`, o vigia avisa também no Discord: uma vez na queda e uma na
+volta, sem repetir a cada execução. Antes de avisar de worker parado ou fila atrasada, ele
+confere de novo 45 segundos depois, porque um deploy reinicia o worker. Para ver se o canal
+funciona, rode o workflow à mão com `testar_canal` marcado.
+
 O GitHub atrasa agendamento em hora de pico. Para alarme de minuto em minuto, aponte um
 monitor dedicado (UptimeRobot, por exemplo) para esse mesmo endereço.
+
+### Alertas no Discord (NR-305)
+
+| O que aconteceu                                                                                      | Quem avisa    | Quando                               |
+| ---------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------ |
+| Falha inesperada em venda, nota ou cobrança                                                          | api ou worker | na primeira vez, em segundos         |
+| Processo que caiu                                                                                    | api ou worker | antes de encerrar                    |
+| Mais de 2% de erros 5xx em 5 minutos                                                                 | api           | no erro que passou do limite         |
+| Erro novo, de qualquer parte (só em produção)                                                        | api ou worker | na primeira vez em 90 dias           |
+| Site, api, banco ou Redis fora, worker parado, fila atrasada mais de 5 minutos, certificado vencendo | vigia externo | na volta seguinte, a cada 20 minutos |
+
+O mesmo erro não avisa duas vezes na mesma hora, nem depois de reiniciar. O que conta como
+venda, nota ou cobrança está em
+[`critical-operations.ts`](../packages/observability/src/alerts/critical-operations.ts). Um job
+só avisa quando **para** de tentar: com cinco tentativas, a espera entre elas soma 75 segundos.
+
+A mensagem leva ids internos e links, nunca nome, valor ou o texto do erro. **Não crie regra
+de alerta para o Discord dentro do Sentry**: o mesmo erro avisaria duas vezes.
+
+Não chegou nada? Procure `alerta nao chegou ao Discord` ou `alertas no Discord desligados` no
+log da api e do worker. Se o endereço vazar, apague o webhook no Discord e troque o secret.
 
 ### Um pedido falhou de vez (RNF-062)
 

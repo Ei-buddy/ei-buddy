@@ -3,8 +3,13 @@ name: Vigia da producao
 # Confere de FORA se a producao esta no ar — RNF-009, RNF-061, NR-269.
 #
 # Site, api, banco, Redis, worker, filas, taxa de erro e certificado. Quando ha
-# erro a execucao falha, e o GitHub manda e-mail a quem cuida do workflow. Nao
-# usa segredo nenhum: so le enderecos publicos.
+# erro a execucao falha, e o GitHub manda e-mail a quem cuida do workflow.
+#
+# Com o secret DISCORD_ALERTS_WEBHOOK_URL no REPOSITORIO, avisa tambem no Discord,
+# uma vez na queda e uma na volta (NR-305). Nao pode ser so do Environment
+# `production`: usar o Environment aqui pediria aprovacao a cada volta. O que ja
+# foi avisado fica no cache do Actions, que e legivel por qualquer PR: so tem
+# titulo de problema e hora.
 #
 # O GitHub atrasa cron em hora de pico e desliga o de repositorio parado ha 60
 # dias. Para alarme de minuto em minuto, um monitor dedicado apontado para
@@ -14,6 +19,11 @@ on:
     # A cada 20 minutos, fora do minuto cheio (e quando todo mundo dispara).
     - cron: '7,27,47 * * * *'
   workflow_dispatch:
+    inputs:
+      testar_canal:
+        description: So manda uma mensagem de teste ao Discord
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,10 +36,30 @@ jobs:
   vigiar:
     name: Site e api
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts
           persist-credentials: false
-      - run: node scripts/vigia.mjs https://eibuddy.com.br https://api.eibuddy.com.br
+      # Sem cache (ou com o servico dele fora), avisa de novo o que ja tinha
+      # avisado: a mais, e nunca a menos.
+      - uses: actions/cache/restore@v6
+        continue-on-error: true
+        with:
+          path: .vigia
+          key: vigia-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vigia-
+      - id: vigiar
+        run: node scripts/vigia.mjs https://eibuddy.com.br https://api.eibuddy.com.br
+        env:
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+          VIGIA_ESTADO: .vigia/estado.json
+          VIGIA_TESTAR_CANAL: ${{ inputs.testar_canal }}
+      # `always`: na queda, o passo de cima falha de proposito.
+      - if: always() && steps.vigiar.outputs.mudou == 'sim'
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        with:
+          path: .vigia
+          key: vigia-${{ github.run_id }}-${{ github.run_attempt }}
