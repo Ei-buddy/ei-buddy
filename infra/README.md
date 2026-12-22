@@ -544,8 +544,14 @@ O script termina com erro se o Postgres estiver falhando em arquivar WAL —
 backup base sem WAL restaura só até a hora em que foi feito, e o Postgres só
 reclama no próprio log.
 
+As fotos de produto e os anexos de chamado (NR-285) ficam em `ARQUIVOS_HOST_DIR`
+(`/var/lib/na-regua/arquivos`), no host. O banco guarda só o caminho deles, então
+o backup do Postgres **não** os leva: quem os copia é o mesmo envio para
+`BACKUP_REMOTO`, na pasta `arquivos/`. O envio só acrescenta; o que a loja apaga
+aqui continua lá até a retenção do destino.
+
 Variáveis: `BACKUP_DIR` (onde), `MANTER` (quantos backups base, padrão `7`),
-`BACKUP_REMOTO` (destino do rclone).
+`BACKUP_REMOTO` (destino do rclone), `ARQUIVOS_HOST_DIR` (fotos e anexos).
 
 Espaço: com `archive_timeout` de 15 min, o pior caso é ~1,5 GB de WAL por dia
 mesmo com o banco parado (96 segmentos de 16 MB). O `backup.sh` apara o que já

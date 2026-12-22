@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import { InMemoryAuditTrail } from '../audit/fakes.js'
 import type { ExecutionContext } from '../context.js'
+import { InMemoryFileStorage } from '../files/fakes.js'
 import { anonymizeCustomer, NOME_ANONIMIZADO } from './anonymize-customer.js'
 import { COLECOES_DA_EXPORTACAO, exportCompanyData } from './export-company-data.js'
 import { InMemoryDataSubjects, InMemoryExportSink, InMemoryExportSource } from './fakes.js'
@@ -34,7 +35,8 @@ function cenarioDeExportacao() {
   const source = new InMemoryExportSource(COLECOES_DA_EXPORTACAO)
   const sink = new InMemoryExportSink()
   const audit = new InMemoryAuditTrail()
-  return { deps: { source, sink, audit }, source, sink, audit }
+  const storage = new InMemoryFileStorage()
+  return { deps: { source, sink, audit, storage }, source, sink, audit, storage }
 }
 
 describe('exportar tudo — RF-125', () => {

@@ -74,6 +74,8 @@ import type { AuthRouteDeps } from './routes/auth.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
 import { criarPacoteDeExportacao } from './pacote-de-exportacao.js'
+import { createArquivosEmDisco } from './arquivos-em-disco.js'
+import type { ArquivosDeps } from './routes/arquivos.js'
 import { IdentidadeBetterAuth } from './identidade-better-auth.js'
 import { IdentidadeEmArquivo } from './identidade-em-arquivo.js'
 import { createReminderScheduler } from './reminder-scheduler.js'
@@ -107,6 +109,7 @@ import {
   createAuditTrail,
   createDataSubjectRepository,
   createExportSource,
+  createFileRepository,
   createLoginThrottle,
   createPlatformAdminAccess,
   createSupportAlertDirectory,
@@ -452,6 +455,7 @@ export function buildAuthDeps(): AuthRouteDeps {
     platformAdmin: createPlatformAdminAccess(sql),
     /* Chamados vistos pela plataforma — NR-215. */
     supportInbox: createSupportInboxRepository(sql),
+    storage: buildArquivosEmDisco(),
     /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
     platformAudit: createPlatformAuditQueries(sql),
     /* O que falhou nas filas do worker — RNF-062, NR-275. */
@@ -1095,6 +1099,18 @@ export function buildSituacaoDaAssinatura(): SituacaoDaAssinatura {
   return async (companyId) => (await subscriptions.findByCompany(companyId))?.status ?? null
 }
 
+/** A pasta dos arquivos das lojas — NR-285, DEC-030. */
+const buildArquivosEmDisco = () => createArquivosEmDisco(env.ARQUIVOS_DIR)
+
+/** Foto do produto e anexo do chamado — NR-285. */
+export function buildArquivosDeps(): ArquivosDeps {
+  return {
+    files: createFileRepository(getClient(env.DATABASE_URL)),
+    storage: buildArquivosEmDisco(),
+    newId: randomUUID,
+  }
+}
+
 export function buildSuporteDeps(): SuporteDeps {
   const sql = getClient(env.DATABASE_URL)
   const users = createUserDirectory(sql)
@@ -1140,6 +1156,7 @@ export function buildPrivacidadeDeps(): PrivacidadeDeps {
     source: createExportSource(sql),
     subjects: createDataSubjectRepository(sql),
     criarPacote: criarPacoteDeExportacao,
+    storage: buildArquivosEmDisco(),
     /* A exportacao E auditada: "quem baixou a base inteira, e quando" e a
        pergunta que se faz depois de um vazamento. */
     audit: createAuditTrail(sql),

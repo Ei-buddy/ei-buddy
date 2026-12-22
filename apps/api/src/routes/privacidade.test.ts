@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportManifestSchema } from '@na-regua/contracts'
-import { COLECOES_DA_EXPORTACAO, InMemoryAuditTrail } from '@na-regua/core'
+import { COLECOES_DA_EXPORTACAO, InMemoryAuditTrail, InMemoryFileStorage } from '@na-regua/core'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { strFromU8, unzipSync } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,6 +41,7 @@ const umaLinha: LerPagina = async () => ({ rows: [{ id: 'c1' }], nextCursor: und
 async function buildApp(
   principal: AuthenticatedPrincipal | null = PRINCIPAL,
   readPage: LerPagina = umaLinha,
+  storage = new InMemoryFileStorage(),
 ) {
   const app = Fastify({ logger: false })
   registerErrorHandler(app)
@@ -63,6 +64,7 @@ async function buildApp(
       readPage,
     },
     criarPacote: criarPacoteDeExportacao,
+    storage,
     subjects: {
       findCustomer: async (_c: string, id: string) => ({
         id,
@@ -149,6 +151,36 @@ describe('exportar — RF-125, NR-284', () => {
     ).toEqual([{ id: 'v1', nota: 'pão de açúcar' }, { id: 'v2' }, { id: 'v3', nota: null }])
 
     expect(strFromU8(arquivos['LEIA-ME.txt']!)).toContain('Notas fiscais (NFC-e): 1')
+  })
+
+  /* A foto e dado da loja: sem ela o pacote PARECERIA completo — NR-285. */
+  it('leva as fotos e os anexos, e diz qual nao achou', async () => {
+    const storage = new InMemoryFileStorage()
+    await storage.put('empresa-1/f1.jpg', new Uint8Array([1, 2, 3]))
+    const c = await buildApp(
+      PRINCIPAL,
+      async (_empresa, colecao) => ({
+        rows:
+          colecao === 'attachments'
+            ? [
+                { id: 'f1', storage_path: 'empresa-1/f1.jpg' },
+                { id: 'f2', storage_path: 'empresa-1/f2.pdf' },
+              ]
+            : [],
+        nextCursor: undefined,
+      }),
+      storage,
+    )
+    app = c.app
+
+    const arquivos = unzipSync((await exportar()).rawPayload)
+
+    expect([...arquivos['arquivos/f1.jpg']!]).toEqual([1, 2, 3])
+    expect(JSON.parse(strFromU8(arquivos['manifest.json']!)).files).toEqual({
+      exported: 1,
+      missing: ['f2.pdf'],
+    })
+    expect(strFromU8(arquivos['LEIA-ME.txt']!)).toContain('Não encontrados no servidor: f2.pdf.')
   })
 
   it('diz no cabecalho o que veio, com o nome em portugues', async () => {

@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
+import FotoDoProduto from '@/components/FotoDoProduto'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { Cartao, Etiqueta, Vazio } from '@/components/ui/Cartao'
@@ -141,6 +142,8 @@ export default function ProdutoScreen() {
             </Text>
           </View>
         ) : null}
+
+        {produto.fotoId !== null ? <FotoDoProduto fotoId={produto.fotoId} tamanho={140} /> : null}
 
         <View style={estilos.numeros}>
           <Numero rotulo="Venda" valor={formatMoney(produto.precoVenda)} />

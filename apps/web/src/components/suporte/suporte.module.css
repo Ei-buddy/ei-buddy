@@ -262,15 +262,6 @@
   white-space: pre-wrap;
 }
 
-.balaoAnexo {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 3px;
-  font-size: 12px;
-  opacity: 0.85;
-}
-
 /* ===================== Resposta ===================== */
 
 .respostaForm {
@@ -343,11 +334,6 @@
 }
 
 /* O seletor de anexo saiu (so o nome do arquivo viajava). */
-.dica {
-  font-size: 13px;
-  color: var(--app-muted);
-}
-
 .erro {
   padding: 10px 13px;
   border: 1px solid var(--app-danger);

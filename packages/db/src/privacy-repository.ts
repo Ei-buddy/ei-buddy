@@ -96,6 +96,7 @@ const FONTES: Readonly<Record<ExportCollection, Fonte>> = {
   cash_movements: { tabela: 'cash_movements', escopo: 'company_id' },
   /* NFS-e nacional da venda — NR-241: documento fiscal da empresa, como `invoices`. */
   service_invoices: { tabela: 'service_invoices', escopo: 'company_id' },
+  attachments: { tabela: 'attachments', escopo: 'company_id' },
 }
 
 /**
@@ -176,7 +177,6 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
   partner_commissions:
     'Comissao de Parceiro por mensalidade paga (NR-279) — cross-tenant; o Parceiro ve o total dele, sem saber quem pagou.',
   partner_payouts: 'Repasse feito a um Parceiro pela EiBuddy (NR-279) — registro da plataforma.',
-  attachments: 'Anexo de arquivo; object storage de producao e NR-015 (ADR-0015).',
   idempotency_keys: 'Controle de reenvio, nao dado do titular.',
   company_connections:
     'Pedido de conexao entre lojistas (ADR-0008) — exportacao ainda nao ligada, fast-follow.',

@@ -709,19 +709,21 @@ Cada ciclo da mensalidade SaaS (1:N com `subscriptions`). Não é a nota fiscal
 
 ### `attachments`
 
-| Coluna         | Tipo                   | Notas          |
-| -------------- | ---------------------- | -------------- |
-| `id`           | `uuid` PK              |                |
-| `company_id`   | `uuid NOT NULL`        | → `companies`  |
-| `storage_path` | `text NOT NULL`        | object storage |
-| `content_type` | `text NOT NULL`        |                |
-| `byte_size`    | `integer NOT NULL`     |                |
-| `entity_type`  | `text NOT NULL`        |                |
-| `entity_id`    | `uuid NOT NULL`        |                |
-| `deleted_at`   | `timestamptz`          | nulo = vigente |
-| `created_at`   | `timestamptz NOT NULL` |                |
+| Coluna         | Tipo                   | Notas                                                                        |
+| -------------- | ---------------------- | ---------------------------------------------------------------------------- |
+| `id`           | `uuid` PK              |                                                                              |
+| `company_id`   | `uuid NOT NULL`        | → `companies`                                                                |
+| `storage_path` | `text NOT NULL`        | caminho relativo no armazenamento ([DEC-030](../decisoes/README.md#dec-030)) |
+| `content_type` | `text NOT NULL`        | lido do conteúdo, e não do nome                                              |
+| `byte_size`    | `integer NOT NULL`     |                                                                              |
+| `purpose`      | `text NOT NULL`        | `product` \| `ticket`                                                        |
+| `file_name`    | `text NOT NULL`        | como a pessoa o enviou                                                       |
+| `created_by`   | `uuid`                 | → `users`                                                                    |
+| `created_at`   | `timestamptz NOT NULL` |                                                                              |
 
-Índice: `(company_id, entity_type, entity_id)`.
+Quem cita aponta para cá, com chave composta `(company_id, id)`:
+`products.photo_id` e `ticket_messages.attachment_id` (NR-285). O que ninguém
+cita é apagado depois de um dia.
 
 ### `idempotency_keys`
 

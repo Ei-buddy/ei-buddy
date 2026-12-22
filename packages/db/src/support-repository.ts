@@ -1,6 +1,7 @@
 import type { TicketDetail, TicketMessage, TicketSummary } from '@na-regua/contracts'
 import type { NewTicket, NewTicketMessage, SupportRepository } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
+import { type LinhaDoArquivo, paraArquivo } from './file-repository.js'
 import { withTenant } from './tenant.js'
 
 /**
@@ -38,7 +39,7 @@ type LinhaMensagem = {
   author: string
   author_name: string
   body: string
-  attachment: string | null
+  anexo: LinhaDoArquivo | null
   created_at: Date
 }
 
@@ -58,7 +59,7 @@ const paraMensagem = (l: LinhaMensagem): TicketMessage => ({
   author: l.author as TicketMessage['author'],
   authorName: l.author_name,
   body: l.body,
-  attachment: l.attachment,
+  attachment: l.anexo && paraArquivo(l.anexo),
   createdAt: l.created_at.toISOString(),
 })
 
@@ -81,10 +82,12 @@ async function mensagensDe(
   ticketId: string,
 ): Promise<readonly TicketMessage[]> {
   const linhas = await tx<LinhaMensagem[]>`
-    SELECT id, author, author_name, body, attachment, created_at
-    FROM ticket_messages
-    WHERE ticket_id = ${ticketId}
-    ORDER BY created_at, id
+    SELECT m.id, m.author, m.author_name, m.body, m.created_at,
+           CASE WHEN a.id IS NULL THEN NULL ELSE to_jsonb(a) END AS anexo
+    FROM ticket_messages m
+    LEFT JOIN attachments a ON a.id = m.attachment_id
+    WHERE m.ticket_id = ${ticketId}
+    ORDER BY m.created_at, m.id
   `
   return linhas.map(paraMensagem)
 }
@@ -153,9 +156,9 @@ export function createSupportRepository(sql: Sql): SupportRepository {
 
         await tx`
           INSERT INTO ticket_messages
-            (company_id, ticket_id, author, author_name, body, attachment, created_at)
+            (company_id, ticket_id, author, author_name, body, attachment_id, created_at)
           VALUES (${chamado.companyId}, ${criado!.id}, 'cliente', ${chamado.authorName},
-                  ${chamado.body}, ${chamado.attachment}, ${chamado.createdAt})
+                  ${chamado.body}, ${chamado.attachmentId}, ${chamado.createdAt})
         `
 
         const d = await detalhe(tx, criado!.id)
@@ -183,9 +186,9 @@ export function createSupportRepository(sql: Sql): SupportRepository {
 
         await tx`
           INSERT INTO ticket_messages
-            (company_id, ticket_id, author, author_name, body, attachment, created_at)
+            (company_id, ticket_id, author, author_name, body, attachment_id, created_at)
           VALUES (${mensagem.companyId}, ${mensagem.ticketId}, 'cliente', ${mensagem.authorName},
-                  ${mensagem.body}, ${mensagem.attachment}, ${mensagem.createdAt})
+                  ${mensagem.body}, ${mensagem.attachmentId}, ${mensagem.createdAt})
         `
 
         await tx`

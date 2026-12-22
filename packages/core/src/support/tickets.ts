@@ -90,7 +90,7 @@ export async function openTicket(
     subject: input.subject,
     category: input.category,
     body: input.body,
-    attachment: input.attachment ?? null,
+    attachmentId: input.attachmentId ?? null,
     authorName,
     createdBy: ctx.userId,
     createdAt: ctx.now,
@@ -124,7 +124,7 @@ export async function replyToTicket(
     companyId: ctx.companyId,
     ticketId: input.ticketId,
     body: input.body,
-    attachment: input.attachment ?? null,
+    attachmentId: input.attachmentId ?? null,
     authorName: await deps.quemEscreve(ctx),
     createdAt: ctx.now,
   })

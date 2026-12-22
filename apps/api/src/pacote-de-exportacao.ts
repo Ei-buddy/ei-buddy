@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { type ExportCollection, type ExportManifest, NOME_DA_COLECAO } from '@na-regua/contracts'
 import { COLECOES_DA_EXPORTACAO, type ExportSink } from '@na-regua/core'
-import { Zip, ZipDeflate } from 'fflate'
+import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 
 /**
  * O pacote da exportacao, em `.zip` — NR-284, RF-125, LGPD art. 18.
@@ -74,6 +74,16 @@ class PacoteZip implements PacoteDeExportacao {
 
     const bloco = rows.map((linha) => JSON.stringify(linha)).join('\n') + '\n'
     this.aberta!.entrada.push(codificador.encode(bloco), false)
+    await this.gravar()
+  }
+
+  async writeFile(name: string, bytes: Uint8Array): Promise<void> {
+    this.terminarColecao()
+    /* Sem comprimir: foto e PDF ja vem comprimidos. */
+    const entrada = new ZipPassThrough(name)
+    entrada.mtime = this.carimbo
+    this.zip.add(entrada)
+    entrada.push(bytes, true)
     await this.gravar()
   }
 
@@ -180,8 +190,18 @@ function leiaMe(manifest: ExportManifest): string {
     '',
     ...linhas,
     '',
+    ...linhasDosArquivos(manifest),
     'O arquivo manifest.json traz a mesma lista para conferência automática.',
     'Este pacote tem dados pessoais de clientes: guarde em lugar seguro.',
     '',
   ].join('\r\n')
+}
+
+function linhasDosArquivos({ files }: ExportManifest): string[] {
+  if (files.exported === 0 && files.missing.length === 0) return []
+  const linhas = [`As fotos e os anexos estão na pasta arquivos (${files.exported}).`]
+  if (files.missing.length > 0) {
+    linhas.push(`Não encontrados no servidor: ${files.missing.join(', ')}.`)
+  }
+  return [...linhas, '']
 }

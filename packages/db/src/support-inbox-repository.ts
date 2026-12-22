@@ -6,6 +6,7 @@ import type {
 } from '@na-regua/contracts'
 import type { SupportInbox } from '@na-regua/core'
 import type { Sql } from 'postgres'
+import { type LinhaDoArquivo, paraArquivo } from './file-repository.js'
 
 /**
  * A fila de chamados da plataforma no banco — NR-215.
@@ -41,7 +42,6 @@ type LinhaDaMensagem = {
   author: string
   author_name: string
   body: string
-  attachment: string | null
   created_at: Date
 }
 
@@ -88,6 +88,13 @@ export function createSupportInboxRepository(sql: Sql): SupportInbox {
       const mensagens = await sql<LinhaDaMensagem[]>`
         SELECT * FROM platform_support_messages(${requestedBy}, ${ticketId})
       `
+      const anexos = new Map(
+        (
+          await sql<(LinhaDoArquivo & { message_id: string })[]>`
+            SELECT * FROM platform_support_attachments(${requestedBy}, ${ticketId})
+          `
+        ).map((a) => [a.message_id, paraArquivo(a)]),
+      )
       const detalhe: SupportInboxDetail = {
         ...paraItem({
           ...c,
@@ -100,11 +107,19 @@ export function createSupportInboxRepository(sql: Sql): SupportInbox {
           author: m.author as 'cliente' | 'suporte',
           authorName: m.author_name,
           body: m.body,
-          attachment: m.attachment,
+          attachment: anexos.get(m.id) ?? null,
           createdAt: m.created_at.toISOString(),
         })),
       }
       return detalhe
+    },
+
+    attachment: async (requestedBy, fileId) => {
+      if (!ehUuid(fileId)) return undefined
+      const [a] = await sql<(Omit<LinhaDoArquivo, 'id'> & { storage_path: string })[]>`
+        SELECT * FROM platform_support_attachment_file(${requestedBy}, ${fileId})
+      `
+      return a && { ...paraArquivo({ ...a, id: fileId }), storagePath: a.storage_path }
     },
 
     reply: async (requestedBy, ticketId, body) => {

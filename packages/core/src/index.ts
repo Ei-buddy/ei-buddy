@@ -668,11 +668,18 @@ export {
 } from './registration/register-customer.js'
 
 /* Chamados de suporte — NR-080, US-062. */
+/* --- Arquivos: foto do produto e anexo do chamado — NR-285 --- */
+export { LIMITE_POR_LOJA_BYTES, openFile, uploadFile } from './files/files.js'
+export type { FileContent, FileDeps } from './files/files.js'
+export { InMemoryFiles, InMemoryFileStorage } from './files/fakes.js'
+export type { FileRepository, FileStorage, NewFile, StoredFile } from './ports/files.js'
+
 export { getTicket, listTickets, openTicket, readTicket, replyToTicket } from './support/tickets.js'
 export type { SupportDeps } from './support/tickets.js'
 /* Chamados vistos pela plataforma — NR-215. */
 export {
   closeSupportTicket,
+  openSupportAttachment,
   getSupportInboxTicket,
   listSupportInbox,
   replyAsSupport,

@@ -72,15 +72,17 @@ export type DadosProduto = {
   precoVenda: number
   estoque: number
   estoqueMinimo: number
+  /** Ausente = nao mexe na foto; `null` = tira — NR-285. */
+  fotoId?: string | null
 }
 
 /**
  * Cadastra o produto — RF-017, RF-019.
  *
- * **Imagem nao e enviada** — precisa de upload de arquivo, que esta fora do
- * escopo aqui. Categoria e fornecedor vao como texto (`category`/`supplier`):
- * nenhum dos dois normaliza numa tabela propria, e a coluna do fornecedor foi
- * adicionada ao lado da de categoria (migration 0007).
+ * A foto sobe antes, por `enviarArquivo`, e aqui vai so o id dela (NR-285).
+ * Categoria e fornecedor vao como texto (`category`/`supplier`): nenhum dos
+ * dois normaliza numa tabela propria, e a coluna do fornecedor foi adicionada
+ * ao lado da de categoria (migration 0007).
  *
  * O fornecedor era digitado nesta tela e DESCARTADO em silencio: a coluna ja
  * existia no banco, mas o contrato de cadastro nunca a expunha, e o lojista
@@ -100,6 +102,7 @@ const CAMPO_DA_TELA: Record<string, keyof DadosProduto> = {
   supplier: 'fornecedor',
   stock: 'estoque',
   minStock: 'estoqueMinimo',
+  photoId: 'fotoId',
 }
 
 export async function salvarProduto(
@@ -161,6 +164,10 @@ export async function salvarProduto(
             : editando
               ? { nbsCode: null }
               : {}),
+          /* O cadastro novo nao tem foto para tirar. */
+          ...(dados.fotoId === undefined || (dados.fotoId === null && !editando)
+            ? {}
+            : { photoId: dados.fotoId }),
         }),
       },
     )

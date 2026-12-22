@@ -14,6 +14,7 @@ import { listarCatalogo, type ProdutoDoCatalogo } from '@/lib/produtos-api'
 import { valorDesconto, type Desconto, type TipoDesconto } from '@/lib/vendas-api'
 import { centavosDoTexto } from '@/lib/valor'
 import { formatMoney } from '@/lib/format'
+import FotoDoProduto from '@/components/FotoDoProduto'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
@@ -212,6 +213,7 @@ export function SeletorProduto({
             onPress={() => onEscolher(item)}
             accessibilityRole="button"
           >
+            <FotoDoProduto fotoId={item.fotoId} tamanho={44} />
             <View style={estilos.linhaInfo}>
               <Text style={estilos.linhaNome} numberOfLines={2}>
                 {item.descricao}

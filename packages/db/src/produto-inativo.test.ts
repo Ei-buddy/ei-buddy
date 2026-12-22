@@ -69,6 +69,7 @@ describe.skipIf(!DATABASE_URL)('produto inativo — NR-151', () => {
       cfop: null,
       taxSituationCode: null,
       nbsCode: null,
+      photoId: null,
     })
     produtoId = p.id
   }, 60_000)

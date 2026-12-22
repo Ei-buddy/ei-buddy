@@ -35,6 +35,8 @@ export type ProdutoDoCatalogo = {
   estoqueMinimo: number
   categoria: string | null
   fornecedor: string | null
+  /** O arquivo da foto — ver `urlDoArquivo`. */
+  fotoId: string | null
   /** Inativo sai do PDV, mas fica no historico — NR-151. */
   ativo: boolean
 }
@@ -69,6 +71,7 @@ type ProdutoDaApi = {
   minStock: number
   category: string | null
   supplier: string | null
+  photoId: string | null
   isActive: boolean
 }
 
@@ -86,6 +89,7 @@ const paraTela = (p: ProdutoDaApi): ProdutoDoCatalogo => ({
   estoqueMinimo: p.minStock,
   categoria: p.category,
   fornecedor: p.supplier,
+  fotoId: p.photoId,
   ativo: p.isActive,
 })
 

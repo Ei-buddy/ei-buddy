@@ -29,6 +29,8 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/na-regua}"
 MANTER="${MANTER:-7}"
 # Destino do rclone, ex.: `b2:eibuddy-backups`. Vazio = so local.
 BACKUP_REMOTO="${BACKUP_REMOTO:-}"
+# Fotos de produto e anexos de chamado — NR-285. O mesmo caminho do compose.
+ARQUIVOS_HOST_DIR="${ARQUIVOS_HOST_DIR:-/var/lib/na-regua/arquivos}"
 
 carimbo=$(date -u +%Y%m%dT%H%M%SZ)
 destino="base-${carimbo}"
@@ -90,8 +92,13 @@ if [ -n "$BACKUP_REMOTO" ]; then
   # falha na etapa de aparar aqui viraria exclusao la. Quem apaga no remoto e a
   # politica de retencao do bucket.
   rclone copy "$BACKUP_DIR" "$BACKUP_REMOTO" --transfers 4
+  # Os arquivos das lojas nao entram no backup do banco: la so vai o caminho.
+  if [ -d "$ARQUIVOS_HOST_DIR" ]; then
+    rclone copy "$ARQUIVOS_HOST_DIR" "${BACKUP_REMOTO%/}/arquivos" --transfers 4
+  fi
 else
   printf '\n\033[33mBACKUP_REMOTO nao definido — o backup existe so nesta maquina.\033[0m\n'
+  printf 'As fotos e os anexos das lojas (%s) nao tem copia nenhuma.\n' "$ARQUIVOS_HOST_DIR"
   printf 'Backup no mesmo disco nao atende a RNF-013: o incidente que leva a VM leva os dois.\n'
 fi
 

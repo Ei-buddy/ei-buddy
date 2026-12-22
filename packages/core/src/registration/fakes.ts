@@ -429,6 +429,7 @@ export class InMemoryProductRepository implements ProductRepository {
       minStock: product.minStock,
       category: product.category ?? null,
       supplier: product.supplier ?? null,
+      photoId: product.photoId,
       isActive: true,
       deletedAt: null as string | null,
     }
@@ -620,6 +621,7 @@ export class InMemoryProductRepository implements ProductRepository {
       taxSituationCode:
         patch.taxSituationCode !== undefined ? patch.taxSituationCode : atual.taxSituationCode,
       nbsCode: patch.nbsCode !== undefined ? patch.nbsCode : atual.nbsCode,
+      photoId: patch.photoId !== undefined ? patch.photoId : atual.photoId,
     }
 
     this.registros.set(productId, atualizado)

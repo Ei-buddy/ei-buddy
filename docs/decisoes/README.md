@@ -759,17 +759,24 @@ fila. E-mail que falha não impede o chamado.
 
 ### <a id="dec-030"></a>DEC-030 — Armazenamento de arquivos
 
-|             |                                                  |
-| ----------- | ------------------------------------------------ |
-| **Status**  | 🔴 Aberta — quando tratar: a definir             |
-| **Escolha** | Indicado: FTP da AKA (a confirmar o que é "AKA") |
-| **Data**    | 2026-11-15                                       |
+|             |                                                                          |
+| ----------- | ------------------------------------------------------------------------ |
+| **Status**  | 🟡 Em parte — falta escolher para onde vai a cópia fora do servidor      |
+| **Escolha** | Arquivos no disco do servidor (NR-285); cópia na AKA indicada, a definir |
+| **Data**    | 2026-11-15, revista em 2026-12-22                                        |
 
-FTP é diferente de S3/R2/MinIO: o envio e a busca de arquivos precisam de um
-adapter próprio, e o plano de hospedagem precisa incluir o espaço. Até lá
-continuam parados a foto do produto e o anexo do chamado de suporte. O "Exportar
-meus dados" saiu desta espera na NR-284: o pacote baixa na hora e nada fica
-guardado.
+**O que funciona hoje.** A foto do produto e o anexo do chamado ficam numa pasta
+do servidor, fora do container. O "Exportar meus dados" baixa na hora e não guarda
+nada (NR-284). Nenhum dos três espera contratação.
+
+**Os limites.** Cada foto tem até 2 MB e chega com cerca de 100 KB, porque as
+telas a reduzem; cada anexo tem até 5 MB; cada loja guarda até 500 MB. Com menos
+de 2 GB livres no disco o envio é recusado, para o banco não parar.
+
+**O que falta.** O servidor é o único lugar onde esses arquivos existem. A cópia
+para fora usa o mesmo `BACKUP_REMOTO` do banco (rclone, que fala S3, SFTP e FTP),
+e só precisa do destino contratado. Se um dia o disco não bastar, a troca é de um
+adapter (`FileStorage`) e uma cópia da pasta: os caminhos no banco não mudam.
 
 ---
 

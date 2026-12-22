@@ -15,6 +15,7 @@ import {
   type ProdutoDoCatalogo,
 } from '@/lib/produtos-api'
 import { formatMoney } from '@/lib/format'
+import FotoDoProduto from '@/components/FotoDoProduto'
 import Botao from '@/components/ui/Botao'
 import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import LeitorCodigo from '@/components/LeitorCodigo'
@@ -285,6 +286,7 @@ function LinhaProduto({ produto, onAbrir }: { produto: ProdutoDoCatalogo; onAbri
 
   return (
     <Pressable style={estilos.produto} onPress={onAbrir} accessibilityRole="button">
+      <FotoDoProduto fotoId={produto.fotoId} tamanho={48} />
       <View style={estilos.produtoInfo}>
         <Text style={estilos.produtoCodigo}>{produto.codigo}</Text>
         <Text style={estilos.produtoNome} numberOfLines={2}>

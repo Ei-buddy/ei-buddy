@@ -57,6 +57,8 @@ export async function chamarApi<T>(
      * parece protegido.
      */
     idempotencyKey?: string
+    /** Um arquivo no lugar do JSON — NR-285. */
+    arquivo?: { readonly bytes: Uint8Array<ArrayBuffer>; readonly tipo: string }
   } = {},
 ): Promise<Resposta<T>> {
   const token = await lerToken()
@@ -70,12 +72,14 @@ export async function chamarApi<T>(
            todo POST/DELETE sem corpo (sair do modo admin, aceitar conexao,
            excluir) falhava. */
         ...(opcoes.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(opcoes.arquivo === undefined ? {} : { 'content-type': opcoes.arquivo.tipo }),
         ...(token === null ? {} : { authorization: `Bearer ${token}` }),
         ...(opcoes.idempotencyKey === undefined
           ? {}
           : { 'idempotency-key': opcoes.idempotencyKey }),
       },
       ...(opcoes.body === undefined ? {} : { body: JSON.stringify(opcoes.body) }),
+      ...(opcoes.arquivo === undefined ? {} : { body: opcoes.arquivo.bytes }),
     })
   } catch {
     return { ok: false, status: 0, code: 'OFFLINE', message: SEM_CONEXAO, corpo: null }

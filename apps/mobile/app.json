@@ -27,7 +27,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "O EiBuddy usa a camera para ler o codigo de barras dos produtos."
+          "cameraPermission": "O EiBuddy usa a câmera para ler o código de barras e fotografar os produtos."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O EiBuddy usa suas fotos para colocar imagem nos produtos e anexar prints aos chamados.",
+          "cameraPermission": "O EiBuddy usa a câmera para ler o código de barras e fotografar os produtos.",
+          "microphonePermission": false
         }
       ]
     ],

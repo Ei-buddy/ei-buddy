@@ -164,6 +164,7 @@ export async function registerProduct(
     minStock: input.minStock,
     category: input.category,
     supplier: input.supplier,
+    photoId: input.photoId ?? null,
     createdBy: ctx.userId,
     createdAt: ctx.now,
   })

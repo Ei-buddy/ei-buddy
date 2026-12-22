@@ -14,7 +14,9 @@ import Cabecalho from '@/components/Cabecalho'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import LeitorCodigo from '@/components/LeitorCodigo'
+import CampoDaFoto, { type FotoEscolhida } from '@/components/CampoDaFoto'
 import CampoFornecedor from '@/components/CampoFornecedor'
+import { enviarArquivo } from '@/lib/arquivos-api'
 import { buscarProduto, calcularMargem, carregarSugestoes, salvarProduto } from '@/lib/produtos-api'
 import { carregarCustosVariaveis } from '@/lib/custos-api'
 import { formatMoney, formatPercent } from '@/lib/format'
@@ -57,6 +59,7 @@ export default function ProdutoNovoScreen() {
   })
   /* Soma dos custos variaveis da loja, em pontos percentuais. */
   const [percentualVariavel, setPercentualVariavel] = useState(0)
+  const [foto, setFoto] = useState<FotoEscolhida>({ tipo: 'nenhuma' })
   const [lendo, setLendo] = useState(false)
   const [carregando, setCarregando] = useState(editando)
   const [salvando, setSalvando] = useState(false)
@@ -89,6 +92,7 @@ export default function ProdutoNovoScreen() {
       setCfop(p.cfop ?? '')
       setCst(p.cst ?? '')
       setNbs(p.nbs ?? '')
+      if (p.fotoId !== null) setFoto({ tipo: 'atual', id: p.fotoId })
     })()
     return () => {
       cancelado = true
@@ -122,6 +126,22 @@ export default function ProdutoNovoScreen() {
 
     setErro(null)
     setSalvando(true)
+
+    /* A foto primeiro: se ela nao subir, nada foi gravado e da para tentar de
+       novo. Depois de subir ela vira `atual`, para uma segunda tentativa de
+       salvar nao mandar a mesma foto outra vez. */
+    let fotoId = foto.tipo === 'atual' ? foto.id : null
+    if (foto.tipo === 'nova') {
+      const enviada = await enviarArquivo('product', foto.arquivo)
+      if (!enviada.ok) {
+        setSalvando(false)
+        setErro(enviada.message)
+        return
+      }
+      fotoId = enviada.dados.id
+      setFoto({ tipo: 'atual', id: fotoId })
+    }
+
     const r = await salvarProduto(
       {
         descricao,
@@ -138,6 +158,7 @@ export default function ProdutoNovoScreen() {
         precoCusto: (custo ?? 0) / 100,
         estoque: saldo,
         estoqueMinimo: minimo,
+        fotoId,
       },
       editando ? id : undefined,
     )
@@ -177,6 +198,8 @@ export default function ProdutoNovoScreen() {
             onChange={setDescricao}
             placeholder="Café torrado 500g"
           />
+
+          <CampoDaFoto foto={foto} onChange={setFoto} />
 
           <View style={estilos.linha}>
             <View style={estilos.flex}>

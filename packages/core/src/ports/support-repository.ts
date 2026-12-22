@@ -22,7 +22,7 @@ export type NewTicket = {
   readonly category: TicketCategory
   /** A primeira mensagem. Chamado sem corpo e chamado que ninguem consegue ler. */
   readonly body: string
-  readonly attachment: string | null
+  readonly attachmentId: string | null
   readonly authorName: string
   readonly createdBy: UserId
   readonly createdAt: Date
@@ -32,7 +32,7 @@ export type NewTicketMessage = {
   readonly companyId: CompanyId
   readonly ticketId: string
   readonly body: string
-  readonly attachment: string | null
+  readonly attachmentId: string | null
   readonly authorName: string
   readonly createdAt: Date
 }

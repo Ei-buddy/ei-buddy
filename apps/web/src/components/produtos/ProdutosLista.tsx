@@ -14,7 +14,8 @@ import { formatMoney, formatPercent } from '@/lib/format'
 import { Badge, Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
 import { SkeletonCartoes } from '@/components/ui/Skeleton'
 import { Button, ButtonLink } from '@/components/ui/Button'
-import { IconBox, IconPlus, IconSearch, IconUpload } from '@/components/Icons'
+import FotoDoProduto from '@/components/arquivos/FotoDoProduto'
+import { IconPlus, IconSearch, IconUpload } from '@/components/Icons'
 import { COMANDOS_PRODUTOS } from '@/lib/comandos'
 import ComandosWhatsApp from '@/components/app/ComandosWhatsApp'
 import ImportarPlanilha from '@/components/app/ImportarPlanilha'
@@ -331,10 +332,8 @@ export default function ProdutosLista() {
                 return (
                   <li key={produto.id}>
                     <Link href={`/app/produtos/${produto.id}`} className={styles.card}>
-                      {/* Sem imagem cadastrada, mostra o icone em vez de um
-                          quadrado vazio */}
                       <span className={styles.imagem} aria-hidden="true">
-                        <IconBox size={22} />
+                        <FotoDoProduto fotoId={produto.fotoId} icone={22} />
                       </span>
 
                       <span className={styles.info}>

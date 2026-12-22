@@ -1,4 +1,5 @@
 import { chamarApi, type Resposta } from './api'
+import type { Arquivo } from './arquivos-api'
 
 /**
  * Chamados de suporte — NR-082, US-062.
@@ -50,7 +51,7 @@ export type MensagemChamado = {
   autorNome: string
   texto: string
   /** Nome do arquivo anexado, quando houver. */
-  anexo: string | null
+  anexo: Arquivo | null
   data: string
 }
 
@@ -83,7 +84,7 @@ type MensagemDaApi = {
   author: 'cliente' | 'suporte'
   authorName: string
   body: string
-  attachment: string | null
+  attachment: Arquivo | null
   createdAt: string
 }
 
@@ -174,16 +175,11 @@ export type DadosChamado = {
   assunto: string
   categoria: CategoriaChamado
   descricao: string
+  /** O id do arquivo ja enviado. */
+  anexo: string | null
 }
 
-/**
- * Abre o chamado — US-062.
- *
- * Sem `attachment`, que o contrato aceita: mandar anexo exige seletor de
- * arquivo e um lugar para o arquivo ficar, e o campo do contrato guarda apenas
- * o NOME. Enviar um nome sem o arquivo faria o suporte procurar um anexo que
- * nao existe — pior que nao oferecer.
- */
+/** Abre o chamado — US-062. O anexo sobe antes, por `enviarArquivo`. */
 export async function abrirChamado(dados: DadosChamado): Promise<Resposta<Chamado>> {
   const r = await chamarApi<ChamadoDaApi>('/suporte/chamados', {
     method: 'POST',
@@ -191,6 +187,7 @@ export async function abrirChamado(dados: DadosChamado): Promise<Resposta<Chamad
       subject: dados.assunto.trim(),
       category: dados.categoria,
       body: dados.descricao.trim(),
+      ...(dados.anexo === null ? {} : { attachmentId: dados.anexo }),
     },
   })
 
@@ -201,10 +198,14 @@ export async function abrirChamado(dados: DadosChamado): Promise<Resposta<Chamad
 export async function responderChamado(
   chamadoId: string,
   texto: string,
+  anexo: string | null,
 ): Promise<Resposta<Chamado>> {
   const r = await chamarApi<ChamadoDaApi>(
     `/suporte/chamados/${encodeURIComponent(chamadoId)}/mensagens`,
-    { method: 'POST', body: { body: texto.trim() } },
+    {
+      method: 'POST',
+      body: { body: texto.trim(), ...(anexo === null ? {} : { attachmentId: anexo }) },
+    },
   )
 
   return r.ok ? { ok: true, dados: paraChamado(r.dados) } : r

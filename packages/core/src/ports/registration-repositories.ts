@@ -279,6 +279,8 @@ export type NewProduct = {
   readonly taxSituationCode: string | null
   /** NBS do servico (9 digitos), para a NFS-e — DEC-031. */
   readonly nbsCode: string | null
+  /** Foto ja enviada — NR-285. */
+  readonly photoId: string | null
 }
 
 /**
@@ -304,6 +306,8 @@ export type ProductPatch = {
   readonly taxSituationCode?: string | undefined
   /** `null` tira o NBS — DEC-031. */
   readonly nbsCode?: string | null | undefined
+  /** `null` tira a foto — NR-285. */
+  readonly photoId?: string | null | undefined
 }
 
 export type ProductRepository = {

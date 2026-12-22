@@ -49,7 +49,7 @@ describe.skipIf(!DATABASE_URL)('suporte — NR-080', () => {
       subject: assunto,
       category: 'tecnico',
       body: 'Descricao do que aconteceu, com detalhe suficiente.',
-      attachment: null,
+      attachmentId: null,
       authorName: 'Dona Marina',
       createdBy: usuario,
       createdAt: quando,
@@ -206,7 +206,7 @@ describe.skipIf(!DATABASE_URL)('suporte — NR-080', () => {
         companyId: empresaA,
         ticketId: c.id,
         body: 'O problema voltou.',
-        attachment: null,
+        attachmentId: null,
         authorName: 'Dona Marina',
         createdAt: new Date('2026-09-08T09:00:00.000Z'),
       })
@@ -222,7 +222,7 @@ describe.skipIf(!DATABASE_URL)('suporte — NR-080', () => {
         companyId: empresaA,
         ticketId: randomUUID(),
         body: 'Ninguem vai ler.',
-        attachment: null,
+        attachmentId: null,
         authorName: 'Dona Marina',
         createdAt: AGORA,
       })
@@ -246,7 +246,7 @@ describe.skipIf(!DATABASE_URL)('suporte — NR-080', () => {
         companyId: empresaA,
         ticketId: daOutra.id,
         body: 'Nao deveria entrar.',
-        attachment: null,
+        attachmentId: null,
         authorName: 'Invasora',
         createdAt: AGORA,
       })
