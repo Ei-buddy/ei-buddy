@@ -1,5 +1,6 @@
 import {
   type CancelInvoiceRequest,
+  ErroDeIntegracao,
   type InvoiceCancellation,
   type InvoiceIssueResult,
   cancelInvoiceRequestSchema,
@@ -8,7 +9,12 @@ import {
   LOCAL_REJECTION_CODES,
   separarOrigem,
 } from '@na-regua/contracts'
-import { criarChamadaFocus, referenciaFocus } from './focusnfe-http.js'
+import {
+  criarChamadaFocus,
+  falhaDoProvedor,
+  provedorIndisponivel,
+  referenciaFocus,
+} from './focusnfe-http.js'
 import type { InvoiceStore, NotaGuardada } from './invoice-store.js'
 
 /**
@@ -319,6 +325,73 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
     }
   }
 
+  /**
+   * O desfecho do envio, conferido quando a resposta nao e da SEFAZ — NR-265.
+   *
+   * Sem `status` no corpo, quem respondeu foi a API do provedor, e uma das
+   * razoes e a referencia ja ter sido usada: o envio anterior autorizou e a
+   * resposta se perdeu no caminho (a rede caiu, o worker reiniciou). Gravar
+   * isso como rejeicao diria ao lojista que a nota nao saiu, com ela valendo na
+   * SEFAZ. Entao pergunta-se pela nota antes de acreditar na recusa.
+   */
+  async function desfechoDe(
+    token: string,
+    corpo: RespostaDeNota,
+    request: IssueInvoiceRequest,
+  ): Promise<InvoiceIssueResult> {
+    if (corpo.status === undefined) {
+      const existente = await consultar(token, request.saleId)
+      if (existente === 'processando') throw aindaProcessando(request.saleId)
+      if (existente !== undefined && existente.status !== 'rejected') return existente
+    }
+    if (corpo.status === 'processando_autorizacao') throw aindaProcessando(request.saleId)
+    return paraResultado(corpo, request)
+  }
+
+  /** Nem saiu nem foi recusada: a fila espera e pergunta de novo. */
+  const aindaProcessando = (saleId: string) =>
+    new ErroDeIntegracao('A SEFAZ ainda esta processando a nota.', {
+      provedor: 'focusnfe',
+      operacao: `GET /nfce/${referenciaFocus(saleId)}`,
+    })
+
+  async function consultar(
+    token: string,
+    saleId: string,
+  ): Promise<InvoiceIssueResult | 'processando' | undefined> {
+    const caminho = `/nfce/${referenciaFocus(saleId)}`
+    const { status, corpo } = await chamar(caminho, { method: 'GET', token })
+
+    /* 404: o provedor nao conhece esta referencia. Nao e erro — e "essa venda
+       nunca foi transmitida". */
+    if (status === 404) return undefined
+    if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `GET ${caminho}`, corpo)
+
+    const resposta = corpo as RespostaDeNota
+
+    /* Ainda processando nao e desfecho: devolver `rejected` aqui marcaria como
+       recusada uma nota que talvez autorize em segundos. */
+    if (resposta.status === 'processando_autorizacao') return 'processando'
+
+    /*
+     * Ja cancelada tambem nao e desfecho de EMISSAO.
+     *
+     * Sem isto, a consulta a uma nota cancelada caia na rejeicao generica e
+     * voltava como `rejected`. Na reconciliacao de contingencia (RF-053) isso
+     * TRAVA a fila: o laco para na primeira nao autorizada, e uma cancelada
+     * ficaria ali para sempre, impedindo todas as posteriores de serem
+     * reconhecidas. `undefined` e "esta venda nao tem nota valendo", que e a
+     * verdade — e quem cuida de cancelamento e a guarda, nao a emissao.
+     */
+    if (resposta.status === 'cancelado') return undefined
+
+    return paraResultado(resposta, {
+      saleId,
+      series: Number(resposta.serie) || 1,
+      requestedAt: new Date().toISOString(),
+    } as IssueInvoiceRequest)
+  }
+
   return {
     async issue(request: IssueInvoiceRequest): Promise<InvoiceIssueResult> {
       /*
@@ -355,13 +428,21 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
 
       const { token, cnpj } = await credenciais(request.companyId)
 
-      const { corpo } = await chamar(`/nfce?ref=${referenciaFocus(request.saleId)}`, {
+      const caminho = `/nfce?ref=${referenciaFocus(request.saleId)}`
+      const { status, corpo } = await chamar(caminho, {
         method: 'POST',
         token,
         body: corpoDaNota(request, cnpj),
       })
 
-      const resultado = paraResultado(corpo as RespostaDeNota, request)
+      /*
+       * Provedor fora do ar NAO e nota rejeitada — NR-265. Um 503 com corpo
+       * JSON virava "a SEFAZ recusou" gravado na venda, e ninguem tentava de
+       * novo. Lancar devolve o pedido para a fila, que espera e repete.
+       */
+      if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `POST ${caminho}`, corpo)
+
+      const resultado = await desfechoDe(token, corpo as RespostaDeNota, request)
 
       /*
        * Guarda ate a REJEICAO, e nao so o sucesso.
@@ -408,40 +489,8 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
       saleId: string
     }): Promise<InvoiceIssueResult | undefined> {
       const { token } = await credenciais(request.companyId)
-
-      const { status, corpo } = await chamar(`/nfce/${referenciaFocus(request.saleId)}`, {
-        method: 'GET',
-        token,
-      })
-
-      /* 404: o provedor nao conhece esta referencia. Nao e erro — e "essa venda
-         nunca foi transmitida". */
-      if (status === 404) return undefined
-
-      const resposta = corpo as RespostaDeNota
-
-      /* Ainda processando nao e desfecho: devolver `rejected` aqui marcaria como
-         recusada uma nota que talvez autorize em segundos. */
-      if (resposta.status === 'processando_autorizacao') return undefined
-
-      /*
-       * Ja cancelada tambem nao e desfecho de EMISSAO.
-       *
-       * Sem isto, a consulta a uma nota cancelada caia na rejeicao generica e
-       * voltava como `rejected`. Na reconciliacao de contingencia (RF-053) isso
-       * TRAVA a fila: o laco para na primeira nao autorizada, e uma cancelada
-       * ficaria ali para sempre, impedindo todas as posteriores de serem
-       * reconhecidas. `undefined` e "esta venda nao tem nota valendo", que e a
-       * verdade — e quem cuida de cancelamento e a guarda, nao a emissao.
-       */
-      if (resposta.status === 'cancelado') return undefined
-
-      return paraResultado(resposta, {
-        companyId: request.companyId,
-        saleId: request.saleId,
-        series: Number(resposta.serie) || 1,
-        requestedAt: new Date().toISOString(),
-      } as IssueInvoiceRequest)
+      const r = await consultar(token, request.saleId)
+      return r === 'processando' ? undefined : r
     },
 
     async cancel(request: CancelInvoiceRequest): Promise<InvoiceCancellation> {
@@ -488,11 +537,14 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
 
       const { token } = await credenciais(request.companyId)
 
-      const { corpo } = await chamar(`/nfce/${referenciaFocus(guardada.saleId)}`, {
+      const caminho = `/nfce/${referenciaFocus(guardada.saleId)}`
+      const { status, corpo } = await chamar(caminho, {
         method: 'DELETE',
         token,
         body: { justificativa: request.reason },
       })
+      /* Aqui quem espera e a tela, e nao a fila: ela mostra "tente de novo". */
+      if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `DELETE ${caminho}`, corpo)
 
       const resposta = corpo as RespostaDeCancelamento
 

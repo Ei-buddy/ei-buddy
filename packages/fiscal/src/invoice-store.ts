@@ -74,6 +74,12 @@ export type InvoiceStore = {
    */
   markAuthorized(companyId: string, saleId: string, resultado: InvoiceIssueResult): Promise<void>
 
+  /**
+   * Tira a nota REJEITADA do caminho, para a venda ser pedida de novo — NR-265.
+   * So mexe em rejeitada: autorizada e contingencia sao documento.
+   */
+  discardRejected(companyId: string, saleId: string): Promise<void>
+
   /** Marca a nota como cancelada, guardando o XML do evento — RF-050. */
   markCancelled(
     companyId: string,
@@ -118,6 +124,11 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     }
 
     return nota
+  }
+
+  async discardRejected(companyId: string, saleId: string): Promise<void> {
+    const chave = InMemoryInvoiceStore.chaveDaVenda(companyId, saleId)
+    if (this.porVenda.get(chave)?.resultado.status === 'rejected') this.porVenda.delete(chave)
   }
 
   async listContingency(companyId: string): Promise<readonly NotaGuardada[]> {

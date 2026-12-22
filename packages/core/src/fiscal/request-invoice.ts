@@ -1,8 +1,14 @@
-import type { InvoiceItem, IssueInvoiceRequest } from '@na-regua/contracts'
+import { foiDenegada, type InvoiceItem, type IssueInvoiceRequest } from '@na-regua/contracts'
 import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
-import type { InvoiceQueue, ItemFiscalDaVenda, SaleFiscalReader } from '../ports/sale-fiscal.js'
+import type {
+  FiscalReadiness,
+  InvoiceQueue,
+  ItemFiscalDaVenda,
+  SaleFiscalReader,
+  SaleInvoiceState,
+} from '../ports/sale-fiscal.js'
 
 /**
  * Pedir a nota de uma venda — NR-042, RF-045, RF-046.
@@ -26,11 +32,24 @@ import type { InvoiceQueue, ItemFiscalDaVenda, SaleFiscalReader } from '../ports
  * abrir um por um; "Cafe torrado 500g e Refrigerante 2L precisam de NCM" manda
  * ele direto aos dois. O cadastro deixa esses campos opcionais justamente
  * porque este momento existe.
+ *
+ * ## Pedir de novo — NR-265
+ *
+ * A nota recusada e pedida de novo depois da correcao, na MESMA venda: a SEFAZ
+ * nao registrou documento nenhum, e o provedor aceita a mesma referencia. Sem
+ * isso, um CSC errado no primeiro teste deixava a venda sem nota para sempre.
+ *
+ * A autorizada nao sai outra vez, a cancelada tambem nao (a referencia fica
+ * presa a ela no provedor), e a denegada menos ainda: reenviar nao resolve
+ * irregularidade cadastral.
  */
 
 export type RequestInvoiceDeps = {
   readonly sales: SaleFiscalReader
   readonly queue: InvoiceQueue
+  readonly store: SaleInvoiceState
+  /** Ausente quando o servidor nao fala com o provedor (emissor falso). */
+  readonly readiness?: FiscalReadiness
 }
 
 /** A serie das notas de balcao. Uma so, ate haver motivo para mais. */
@@ -76,6 +95,23 @@ export async function requestInvoice(
     ])
   }
 
+  const situacao = await deps.store.situationOf(ctx.companyId, venda.saleId)
+  if (situacao?.status === 'authorized' || situacao?.status === 'contingency') {
+    /* Ja tem nota: a tela pergunta o estado e a encontra. */
+    return { status: 'queued', saleId: venda.saleId }
+  }
+  if (situacao?.status === 'cancelled') {
+    throw AppError.conflict(
+      'A NFC-e desta venda foi cancelada. Uma venda não emite uma segunda NFC-e. Nada foi alterado.',
+    )
+  }
+  if (situacao?.status === 'rejected' && foiDenegada(situacao.rejection)) {
+    throw AppError.conflict(situacao.rejection.message)
+  }
+
+  const falta = await deps.readiness?.blockedBecause(ctx.companyId)
+  if (falta !== undefined) throw AppError.conflict(falta)
+
   /*
    * O desconto da venda e no TOTAL — NR-243. A NFS-e leva a parte dos
    * servicos (na proporcao do valor deles, como `montarServico` calcula), e a
@@ -102,6 +138,11 @@ export async function requestInvoice(
     requestedAt: ctx.now.toISOString(),
   }
 
+  /* A recusa sai ANTES do pedido novo: com ela la, o emissor devolveria a
+     resposta antiga e a tela mostraria o erro ja corrigido. */
+  if (situacao?.status === 'rejected') {
+    await deps.store.discardRejected(ctx.companyId, venda.saleId)
+  }
   await deps.queue.enqueue(request)
 
   /*

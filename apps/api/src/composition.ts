@@ -158,6 +158,7 @@ import {
 import { createFileStatementReader } from '@na-regua/banking'
 import {
   createFakeInvoiceIssuer,
+  criarEmissorFalsoComGuarda,
   criarCadastroDeEmpresasFocus,
   criarEmissorFocusNfe,
   criarEmissorNfsenFocus,
@@ -1321,7 +1322,39 @@ export function buildEmissaoDeps(): EmissaoDeps {
     invoices: montarEmissorDaApi(sql, store),
     /* O cancelamento da nota (RF-050) entra na trilha. */
     audit: createAuditTrail(sql),
+    ...montarProntidaoFiscal(sql),
   }
+}
+
+/**
+ * A loja pode emitir? — NR-265. So existe quando o servidor fala com a Focus.
+ *
+ * O token de emissao nasce do cadastro aceito na Focus. Sem ele o worker
+ * LANCAVA, tentava cinco vezes e desistia, com a tela dizendo "a nota ainda esta
+ * sendo processada". Aqui o lojista le na hora o que a Focus disse, que ja estava
+ * guardado e so aparecia em Empresa.
+ */
+function montarProntidaoFiscal(sql: ReturnType<typeof getClient>): Pick<EmissaoDeps, 'readiness'> {
+  if (env.FISCAL_PROVIDER === 'fake' || env.SECRETS_KEY === undefined) return {}
+  const credenciais = createFiscalCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY), {
+    ambiente: env.FISCAL_AMBIENTE,
+  })
+  return {
+    readiness: {
+      blockedBecause: async (companyId) => {
+        const s = await credenciais.situacao(companyId)
+        return s.temToken ? undefined : motivoDeNaoEmitir(s.focusErro)
+      },
+    },
+  }
+}
+
+export function motivoDeNaoEmitir(focusErro: string | null): string {
+  const oQueFazer =
+    focusErro ??
+    'O cadastro fiscal da loja ainda não foi feito: envie o certificado digital A1 e confira o ' +
+      'endereço (para NFC-e, também o CSC).'
+  return `A emissão de notas ainda não está liberada. ${oQueFazer} Resolva em Empresa e peça a nota de novo.`
 }
 
 /**
@@ -1339,6 +1372,10 @@ function montarEmissorDaApi(
   sql: ReturnType<typeof getClient>,
   store: ReturnType<typeof createInvoiceStore>,
 ): InvoiceIssuer {
+  /* `fake`: a nota que o worker emitiu esta no banco, e e la que se consulta e
+     cancela. Ir a Focus por ela era um erro 500 na tela — o mesmo que a NR-246
+     corrigiu na NFS-e. */
+  if (env.FISCAL_PROVIDER === 'fake') return criarEmissorFalsoComGuarda(store)
   if (env.SECRETS_KEY === undefined) return createFakeInvoiceIssuer()
 
   return criarEmissorFocusNfe({
@@ -1366,6 +1403,7 @@ export function buildNfseDeps(): NfseDeps {
     cities: createBrasilApiIbgeLookup(),
     issuer: montarEmissorNfsenDaApi(sql),
     audit: createAuditTrail(sql),
+    ...montarProntidaoFiscal(sql),
     ...montarGatilhoDaNfse(sql),
   }
 }

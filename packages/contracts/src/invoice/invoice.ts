@@ -283,9 +283,27 @@ export const LOCAL_REJECTION_CODES = {
   validation: 'LOCAL-VALIDACAO',
   /** Chave desconhecida, ou de outra empresa. Nunca "proibido" — RF-122. */
   notFound: 'LOCAL-NOTA-NAO-ENCONTRADA',
+  /** O pedido nao chegou ao provedor, e ja passou da hora — NR-265. */
+  notSent: 'LOCAL-NAO-ENVIADA',
 } as const
 
 export type LocalRejectionCode = (typeof LOCAL_REJECTION_CODES)[keyof typeof LOCAL_REJECTION_CODES]
+
+/**
+ * Denegacao: a SEFAZ recusou por irregularidade cadastral do emitente ou do
+ * destinatario, e CONSUMIU o numero. Ao contrario da rejeicao comum, reenviar
+ * nao resolve — por isso ela nao pode ser pedida de novo (NR-265).
+ */
+const CODIGOS_DE_DENEGACAO: ReadonlySet<string> = new Set([
+  '110',
+  '205',
+  '301',
+  '302',
+  '303',
+  'SEFAZ-DENEGADA',
+])
+
+export const foiDenegada = (r: InvoiceRejection): boolean => CODIGOS_DE_DENEGACAO.has(r.code)
 
 /**
  * Resultado da emissao.

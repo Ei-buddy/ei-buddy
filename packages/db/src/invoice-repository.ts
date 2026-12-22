@@ -1,4 +1,5 @@
 import type { AmbienteFiscal, InvoiceIssueResult } from '@na-regua/contracts'
+import type { SaleInvoiceState } from '@na-regua/core'
 import type { InvoiceStore, NotaGuardada } from '@na-regua/fiscal'
 import type { Sql } from 'postgres'
 import { withTenant } from './tenant.js'
@@ -73,8 +74,48 @@ const paraNota = (companyId: string, l: LinhaNota): NotaGuardada => ({
   resultado: paraResultado(l),
 })
 
-export function createInvoiceStore(sql: Sql, ambiente: AmbienteFiscal): InvoiceStore {
+export function createInvoiceStore(
+  sql: Sql,
+  ambiente: AmbienteFiscal,
+): InvoiceStore & SaleInvoiceState {
   return {
+    /**
+     * O que existe para a venda, a CANCELADA inclusive — NR-265. E o unico
+     * lugar que a mostra: quem pede a nota precisa saber que ela ja saiu e foi
+     * desfeita, e as outras buscas so falam de nota valendo.
+     */
+    situationOf: async (companyId, saleId) => {
+      const [linha] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<LinhaNota[]>`
+          SELECT * FROM invoices WHERE sale_id = ${saleId} AND environment = ${ambiente}
+        `,
+      )
+      if (linha === undefined) return undefined
+      if (linha.status === 'cancelled') return { status: 'cancelled' }
+      const r = paraResultado(linha)
+      return r.status === 'rejected'
+        ? { status: 'rejected', rejection: r.rejection }
+        : { status: r.status }
+    },
+
+    /*
+     * Apaga, e nao marca: a rejeitada nao e documento fiscal (nao tem chave nem
+     * numero), e a linha precisa sair para o indice `invoices_uma_por_venda`
+     * aceitar a nota de verdade.
+     */
+    discardRejected: async (companyId, saleId) => {
+      await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          DELETE FROM invoices
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'rejected'
+        `,
+      )
+    },
+
     findBySale: async (companyId, saleId) => {
       const [linha] = await withTenant(
         sql,

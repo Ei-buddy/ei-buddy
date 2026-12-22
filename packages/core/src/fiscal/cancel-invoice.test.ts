@@ -1,4 +1,4 @@
-import type { InvoiceIssueResult } from '@na-regua/contracts'
+import { ErroDeIntegracao, type InvoiceIssueResult } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import type { ExecutionContext } from '../context.js'
 import { cancelSaleInvoice } from './cancel-invoice.js'
@@ -54,6 +54,23 @@ function cenario(nota: InvoiceIssueResult | undefined, sefazRecusa = false) {
 const pedido = { saleId: 'v-1', reason: 'Cliente desistiu da compra no caixa' }
 
 describe('cancelar a nota da venda — RF-050, RF-051', () => {
+  it('emissor fora do ar vira uma frase, e nao um erro interno — NR-265', async () => {
+    const c = cenario(autorizada(10))
+    const invoices = {
+      cancel: async () => {
+        throw new ErroDeIntegracao('Focus NFe respondeu 503', {
+          provedor: 'focusnfe',
+          operacao: 'DELETE',
+        })
+      },
+    }
+    await expect(cancelSaleInvoice({ ...c.deps, invoices }, ctx, pedido)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringMatching(/não respondeu agora/),
+    })
+    expect(c.feito.trilha).toBe(0)
+  })
+
   it('cancela dentro do prazo e registra na trilha', async () => {
     const c = cenario(autorizada(10))
     const r = await cancelSaleInvoice(c.deps, ctx, pedido)

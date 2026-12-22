@@ -257,6 +257,51 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     expect(await store.findByAccessKey(empresaA, chave)).toBeUndefined()
   })
 
+  /* Pedir de novo depois da recusa — NR-265. */
+  it('a recusada sai do caminho e a venda recebe a nota de verdade', async () => {
+    const venda = await criarVenda(empresaA)
+    await store.save({
+      companyId: empresaA,
+      saleId: venda,
+      resultado: { status: 'rejected', rejection: { code: '462', message: 'CSC invalido' } },
+    })
+    expect(await store.situationOf(empresaA, venda)).toEqual({
+      status: 'rejected',
+      rejection: { code: '462', message: 'CSC invalido' },
+    })
+
+    /* Outra empresa nao descarta a recusa desta. */
+    await store.discardRejected(empresaB, venda)
+    expect((await store.situationOf(empresaA, venda))?.status).toBe('rejected')
+
+    await store.discardRejected(empresaA, venda)
+    expect(await store.situationOf(empresaA, venda)).toBeUndefined()
+
+    const gravada = await store.save({
+      companyId: empresaA,
+      saleId: venda,
+      resultado: autorizada(chaveDe(13), 80),
+    })
+    expect(gravada.resultado.status).toBe('authorized')
+  })
+
+  it('descartar so vale para a recusada, e a cancelada aparece como cancelada', async () => {
+    const venda = await criarVenda(empresaA)
+    const chave = chaveDe(14)
+    await store.save({ companyId: empresaA, saleId: venda, resultado: autorizada(chave, 81) })
+
+    await store.discardRejected(empresaA, venda)
+    expect(await store.situationOf(empresaA, venda)).toEqual({ status: 'authorized' })
+
+    await store.markCancelled(empresaA, chave, {
+      protocol: 'PROT-3',
+      xml: '<x/>',
+      cancelledAt: '2026-09-02T13:30:00.000Z',
+    })
+    await store.discardRejected(empresaA, venda)
+    expect(await store.situationOf(empresaA, venda)).toEqual({ status: 'cancelled' })
+  })
+
   /*
    * A virada para producao — NR-264. A nota de homologacao e um teste: ela nao
    * pode ocupar o lugar da de verdade, nem ser cancelada em producao.

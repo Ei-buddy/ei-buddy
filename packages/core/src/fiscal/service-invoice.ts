@@ -1,5 +1,6 @@
 import {
   ErroDeIntegracao,
+  LOCAL_REJECTION_CODES,
   type SaleServiceInvoiceOutput,
   type ServiceInvoiceRequest,
   type ServiceInvoiceResult,
@@ -10,6 +11,8 @@ import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { AuditTrail } from '../ports/audit-trail.js'
+import type { FiscalReadiness } from '../ports/sale-fiscal.js'
+import { comProvedor } from './cancel-invoice.js'
 import type {
   CityCodeLookup,
   ItemDaVendaParaNfse,
@@ -44,6 +47,13 @@ export function esperaDaConsulta(n: number): number {
 
 /** A tela so pede uma consulta nova ao provedor depois deste intervalo. */
 export const INTERVALO_DA_CONSULTA_NA_TELA_MS = 20_000
+
+/**
+ * Quanto o envio pode demorar antes de a tela concluir que ele nao saiu —
+ * NR-265. As cinco tentativas da fila cabem em menos de tres minutos, entao em
+ * dez um pedido que a Focus ainda nao conhece nao vai mais chegar.
+ */
+export const PRAZO_DO_ENVIO_MS = 10 * 60_000
 
 const FUSO_DA_COMPETENCIA = 'America/Sao_Paulo'
 
@@ -127,6 +137,8 @@ export type RequestServiceInvoiceDeps = {
   readonly nfse: ServiceInvoiceRepository
   readonly queue: Pick<ServiceInvoiceQueue, 'enqueueIssue'>
   readonly cities: CityCodeLookup
+  /** Ausente quando o servidor nao fala com o provedor (emissor falso). */
+  readonly readiness?: FiscalReadiness
 }
 
 /**
@@ -172,6 +184,9 @@ export async function requestServiceInvoice(
       [{ path: 'nationalServiceCode', message: 'Código de Tributação Nacional não informado.' }],
     )
   }
+
+  const falta = await deps.readiness?.blockedBecause(ctx.companyId)
+  if (falta !== undefined) throw AppError.conflict(falta)
 
   const cityIbgeCode = await codigoDaCidade(deps, ctx, empresa)
 
@@ -356,6 +371,14 @@ export async function checkServiceInvoiceJob(
   return r
 }
 
+const NAO_ENVIADA: ServiceInvoiceResult = {
+  status: 'rejected',
+  rejection: {
+    code: LOCAL_REJECTION_CODES.notSent,
+    message: 'O pedido não chegou ao emissor de notas. Nada foi emitido: peça a NFS-e de novo.',
+  },
+}
+
 export type GetServiceInvoiceDeps = {
   readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'record'>
   readonly issuer?: Pick<ServiceInvoiceIssuer, 'consult'>
@@ -379,8 +402,20 @@ export async function getSaleServiceInvoice(
 
   try {
     const r = await deps.issuer.consult({ companyId: ctx.companyId, saleId: input.saleId })
-    if (r === undefined) return paraTela(nota)
-    await deps.nfse.record(ctx.companyId, input.saleId, r, ctx.now)
+    if (r === undefined) {
+      /*
+       * A Focus nao conhece a nota, e ja passou da hora — NR-265: as tentativas
+       * do envio acabaram (o provedor ficou fora do ar). Nada foi emitido. Sem
+       * isto a nota ficava "processando" para sempre, o pedido novo era
+       * recusado por ja haver um, e o estorno da venda tambem.
+       */
+      if (ctx.now.getTime() - Date.parse(nota.requestedAt) < PRAZO_DO_ENVIO_MS) {
+        return paraTela(nota)
+      }
+      await deps.nfse.record(ctx.companyId, input.saleId, NAO_ENVIADA, ctx.now)
+    } else {
+      await deps.nfse.record(ctx.companyId, input.saleId, r, ctx.now)
+    }
   } catch (erro) {
     /* Provedor fora do ar nao derruba a tela: ela mostra o que ja sabe. */
     if (!(erro instanceof ErroDeIntegracao)) throw erro
@@ -416,11 +451,13 @@ export async function cancelSaleServiceInvoice(
     )
   }
 
-  const r = await deps.issuer.cancel({
-    companyId: ctx.companyId,
-    saleId: input.saleId,
-    reason: input.reason,
-  })
+  const r = await comProvedor(() =>
+    deps.issuer.cancel({
+      companyId: ctx.companyId,
+      saleId: input.saleId,
+      reason: input.reason,
+    }),
+  )
 
   if (r.status === 'rejected') {
     throw AppError.validation(r.rejection.message, [

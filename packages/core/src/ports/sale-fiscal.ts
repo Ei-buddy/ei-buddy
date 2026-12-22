@@ -1,4 +1,9 @@
-import type { InvoiceItem, IssueInvoiceRequest, PaymentMethod } from '@na-regua/contracts'
+import type {
+  InvoiceItem,
+  InvoiceRejection,
+  IssueInvoiceRequest,
+  PaymentMethod,
+} from '@na-regua/contracts'
 import type { CompanyId } from '../context.js'
 
 /**
@@ -52,9 +57,39 @@ export type SaleFiscalReader = {
  */
 export type InvoiceQueue = {
   /**
-   * Idempotente por `saleId`: pedir a nota da mesma venda duas vezes nao gera
-   * dois jobs. Nota duplicada e problema fiscal, e a defesa comeca aqui — antes
-   * ainda do `ref` do provedor e da guarda em `db`.
+   * Idempotente enquanto o pedido anda: pedir a nota da mesma venda duas vezes
+   * nao gera dois jobs. Nota duplicada e problema fiscal, e a defesa comeca
+   * aqui — antes ainda do `ref` do provedor e da guarda em `db`.
+   *
+   * O pedido que ja TERMINOU, com nota ou sem, nao segura o proximo: e assim que
+   * a nota recusada sai depois de corrigida (NR-265).
    */
   enqueue(request: IssueInvoiceRequest): Promise<void>
+}
+
+/**
+ * O que ja existe de NFC-e para a venda, no ambiente em uso — NR-265.
+ *
+ * A cancelada entra aqui, e nao em `findBySale`: ela nao e uma nota valendo, mas
+ * decide se a venda ainda pode ter outra.
+ */
+export type SituacaoDaNfce =
+  | { readonly status: 'authorized' | 'contingency' | 'cancelled' }
+  | { readonly status: 'rejected'; readonly rejection: InvoiceRejection }
+
+export type SaleInvoiceState = {
+  situationOf(companyId: CompanyId, saleId: string): Promise<SituacaoDaNfce | undefined>
+  /** Tira a recusa do caminho para a venda ser pedida de novo. So mexe em `rejected`. */
+  discardRejected(companyId: CompanyId, saleId: string): Promise<void>
+}
+
+/**
+ * A loja pode emitir agora? — NR-265. Devolve o que falta, ja em portugues, ou
+ * `undefined` quando esta tudo pronto.
+ *
+ * Sem o cadastro aceito na Focus nao ha token, e o pedido so morreria na fila:
+ * cinco tentativas depois, com a tela dizendo "ainda processando".
+ */
+export type FiscalReadiness = {
+  blockedBecause(companyId: CompanyId): Promise<string | undefined>
 }
