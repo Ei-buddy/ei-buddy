@@ -67,7 +67,6 @@ describe('a previsao do PDV usa a tabela da loja', () => {
     const pagamentos: Pagamento[] = [
       { id: 'a', forma: 'pix', valor: 100, status: 'confirmado' },
       { id: 'b', forma: 'credito', valor: 100, status: 'confirmado', parcelas: 2 },
-      { id: 'c', forma: 'debito', valor: 100, status: 'pendente' },
     ]
     expect(taxaDoPagamento(pagamentos[1]!, DA_LOJA)).toBeCloseTo(4.5)
     expect(valorLiquido(pagamentos, DA_LOJA)).toBeCloseTo(200 - 0.99 - 4.5)

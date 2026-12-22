@@ -549,6 +549,21 @@ describe('Asaas com problema — NR-261', () => {
     await expect(p.createSubscription(pedidoDeAssinatura())).rejects.toMatchObject({ status: 400 })
   })
 
+  /* RF-113: quem corrige o CNPJ e o lojista; quem corrige a chave somos nos. */
+  it.each([
+    [400, 'O CPF/CNPJ informado é inválido.', 'O CPF/CNPJ informado é inválido.'],
+    [401, 'A chave de API fornecida é inválida', undefined],
+    [500, 'Erro interno', undefined],
+  ])('HTTP %i: o motivo que vai para a tela', async (status, description, motivo) => {
+    const { p } = comFalha(
+      (m, c) => m === 'POST' && c === '/subscriptions',
+      () => new Response(JSON.stringify({ errors: [{ code: 'x', description }] }), { status }),
+    )
+    const erro = await p.createSubscription(pedidoDeAssinatura()).catch((e: unknown) => e)
+    expect(erro).toMatchObject({ name: 'ErroDeIntegracao', status })
+    expect((erro as { motivo?: string }).motivo).toBe(motivo)
+  })
+
   it('o cupom espera a primeira fatura aparecer', async () => {
     let consultas = 0
     const { p, pausas } = comFalha(

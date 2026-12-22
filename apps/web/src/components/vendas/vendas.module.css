@@ -901,22 +901,6 @@
   line-height: 1.5;
 }
 
-.demoBotao {
-  padding: 9px;
-  border: 1px dashed var(--app-border);
-  border-radius: var(--radius-sm);
-  color: var(--app-muted);
-  font-size: 12.5px;
-  transition:
-    color var(--transition),
-    border-color var(--transition);
-}
-
-.demoBotao:hover {
-  color: var(--app-accent);
-  border-color: var(--app-accent);
-}
-
 /* ===================== Etapa 4: fiscal ===================== */
 
 .fiscalGrid {

@@ -1,22 +1,14 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
-import {
-  criarCobrancaVenda,
-  FORMAS,
-  statusCobrancaVenda,
-  taxaDoPagamento,
-  valorLiquido,
-  type Pagamento,
-} from '@/lib/vendas-api'
+import { useMemo, useRef, useState } from 'react'
+import { FORMAS, taxaDoPagamento, valorLiquido, type Pagamento } from '@/lib/vendas-api'
 import type { FormaPagamento } from '@/lib/types'
 import { formatMoney } from '@/lib/format'
 import { Badge, Card } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import { Spinner } from '@/components/auth/Fields'
-import CobrancaPix from '@/components/app/CobrancaPix'
-import { IconCheck, IconClose, IconTrash } from '@/components/Icons'
+import { IconCheck, IconTrash } from '@/components/Icons'
 import styles from './vendas.module.css'
 import { reaisDoTexto } from '@/lib/valor'
 import { parcelasOferecidas, rotuloDaTaxa, taxaDaForma } from '@/lib/taxas-api'
@@ -48,7 +40,6 @@ export default function EtapaPagamento({
   const [forma, setForma] = useState<FormaPagamento>('dinheiro')
   const [valorParcial, setValorParcial] = useState('')
   const [parcelas, setParcelas] = useState(1)
-  const [cobrando, setCobrando] = useState<Pagamento | null>(null)
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null)
   const formasRef = useRef<HTMLDivElement>(null)
   /* A tabela da loja (DEC-027): a mesma que o servidor usa no fechamento. */
@@ -73,9 +64,6 @@ export default function EtapaPagamento({
     .reduce((acc, p) => acc + taxaDoPagamento(p, tabela), 0)
 
   const formaAtual = useMemo(() => FORMAS.find((f) => f.valor === forma)!, [forma])
-
-  /* Estavel: o CobrancaPix usa como dependencia de efeito. */
-  const criarCobranca = useCallback((valor: number) => criarCobrancaVenda(valor), [])
 
   /* ---------------------------------------------------------------- *
    * Lancar pagamento
@@ -108,7 +96,7 @@ export default function EtapaPagamento({
       id: `pg-${Date.now()}`,
       forma,
       valor,
-      status: formaAtual.online ? 'pendente' : 'confirmado',
+      status: 'confirmado',
       ...(forma === 'credito' && parcelasValidas > 1 ? { parcelas: parcelasValidas } : {}),
     }
 
@@ -116,27 +104,15 @@ export default function EtapaPagamento({
     setValorParcial('')
     setParcelas(1)
 
-    /* Dinheiro, cartao (na maquininha) e carteira sao confirmados na hora.
-       So o Pix abre a cobranca para o cliente pagar. */
-    if (formaAtual.online) {
-      setCobrando(novo)
-    } else {
-      setToast({
-        msg:
-          trocoDeste > 0.009
-            ? `Dinheiro: ${formatMoney(valor)} recebido. Troco: ${formatMoney(trocoDeste)}.`
-            : forma === 'carteira'
-              ? `Fiado: ${formatMoney(valor)} fica em aberto no contas a receber.`
-              : `${formaAtual.rotulo}${novo.parcelas ? ` em ${novo.parcelas}x` : ''}: ${formatMoney(valor)} recebido.`,
-        tone: 'success',
-      })
-    }
-  }
-
-  function confirmarCobranca(id: string) {
-    onPagamentos(pagamentos.map((p) => (p.id === id ? { ...p, status: 'confirmado' } : p)))
-    setCobrando(null)
-    setToast({ msg: 'Pagamento confirmado.', tone: 'success' })
+    setToast({
+      msg:
+        trocoDeste > 0.009
+          ? `Dinheiro: ${formatMoney(valor)} recebido. Troco: ${formatMoney(trocoDeste)}.`
+          : forma === 'carteira'
+            ? `Fiado: ${formatMoney(valor)} fica em aberto no contas a receber.`
+            : `${formaAtual.rotulo}${novo.parcelas ? ` em ${novo.parcelas}x` : ''}: ${formatMoney(valor)} recebido.`,
+      tone: 'success',
+    })
   }
 
   function remover(id: string) {
@@ -149,9 +125,6 @@ export default function EtapaPagamento({
    * entravam confirmados e TRAVADOS: a linha nao tinha nem a lixeira, e a
    * venda quitada escondia o lancador. Corrigir tira a linha e devolve forma,
    * valor e parcelas ao lancador, para trocar a forma e confirmar de novo.
-   *
-   * Forma `online` (cobranca confirmada pelo provedor, quando existir) continua
-   * travada depois de confirmada: ali o dinheiro ja entrou de verdade.
    */
   function corrigir(p: Pagamento) {
     const restanteDepois = Math.max(0, total - (confirmado - p.valor))
@@ -234,11 +207,9 @@ export default function EtapaPagamento({
               ) : null}
 
               <Button block onClick={lancar}>
-                {formaAtual.online
-                  ? `Gerar cobranca em ${formaAtual.rotulo}`
-                  : forma === 'carteira'
-                    ? 'Lançar no fiado'
-                    : `Confirmar recebimento em ${formaAtual.rotulo}`}
+                {forma === 'carteira'
+                  ? 'Lançar no fiado'
+                  : `Confirmar recebimento em ${formaAtual.rotulo}`}
               </Button>
 
               {forma === 'carteira' ? (
@@ -299,54 +270,28 @@ export default function EtapaPagamento({
                       ) : null}
                     </span>
 
-                    {p.status === 'confirmado' ? (
-                      <Badge tone="success">Confirmado</Badge>
-                    ) : p.status === 'falhou' ? (
-                      <Badge tone="danger">Falhou</Badge>
-                    ) : (
-                      <Badge tone="warning">Aguardando</Badge>
-                    )}
+                    <Badge tone="success">Confirmado</Badge>
 
                     <span className={styles.pagamentoValor}>{formatMoney(p.valor)}</span>
 
-                    {p.status === 'confirmado' && !f.online ? (
-                      <span className={styles.pagamentoAcoes}>
-                        <button
-                          type="button"
-                          className={styles.pagamentoBotao}
-                          onClick={() => corrigir(p)}
-                          aria-label={`Corrigir ${rotuloNoPdv(f)} de ${formatMoney(p.valor)}`}
-                        >
-                          Corrigir
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.pagamentoExcluir}
-                          onClick={() => remover(p.id)}
-                          aria-label="Remover pagamento"
-                        >
-                          <IconTrash size={14} />
-                        </button>
-                      </span>
-                    ) : p.status !== 'confirmado' ? (
-                      <span className={styles.pagamentoAcoes}>
-                        <button
-                          type="button"
-                          className={styles.pagamentoBotao}
-                          onClick={() => setCobrando(p)}
-                        >
-                          Abrir
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.pagamentoExcluir}
-                          onClick={() => remover(p.id)}
-                          aria-label="Remover pagamento"
-                        >
-                          <IconTrash size={14} />
-                        </button>
-                      </span>
-                    ) : null}
+                    <span className={styles.pagamentoAcoes}>
+                      <button
+                        type="button"
+                        className={styles.pagamentoBotao}
+                        onClick={() => corrigir(p)}
+                        aria-label={`Corrigir ${rotuloNoPdv(f)} de ${formatMoney(p.valor)}`}
+                      >
+                        Corrigir
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.pagamentoExcluir}
+                        onClick={() => remover(p.id)}
+                        aria-label="Remover pagamento"
+                      >
+                        <IconTrash size={14} />
+                      </button>
+                    </span>
                   </li>
                 )
               })}
@@ -382,60 +327,6 @@ export default function EtapaPagamento({
           </div>
         </Card>
       </div>
-
-      {/* ============ Cobranca online ============ */}
-      {cobrando ? (
-        <div className={styles.dialogRoot}>
-          <button
-            type="button"
-            className={styles.dialogBackdrop}
-            onClick={() => setCobrando(null)}
-            aria-label="Fechar"
-          />
-
-          <div className={styles.dialogPainel} role="dialog" aria-modal="true">
-            <header className={styles.dialogCabecalho}>
-              <h2 className={styles.dialogTitulo}>
-                Cobranca em {FORMAS.find((f) => f.valor === cobrando.forma)?.rotulo}
-              </h2>
-              <button
-                type="button"
-                className={styles.dialogFechar}
-                onClick={() => setCobrando(null)}
-                aria-label="Fechar"
-              >
-                <IconClose size={18} />
-              </button>
-            </header>
-
-            <CobrancaPix
-              titulo={`Venda · ${formatMoney(cobrando.valor)}`}
-              subtitulo="Mostre ao cliente"
-              amount={cobrando.valor}
-              criarCobranca={criarCobranca}
-              consultarStatus={statusCobrancaVenda}
-              onPago={() => confirmarCobranca(cobrando.id)}
-              textoSucesso="Pagamento recebido. Voltando para a venda..."
-            />
-
-            {/* ----------------------------------------------------------
-                APOIO A DEMONSTRACAO — so fora de producao.
-                Sem provedor real o polling nunca confirma. Em producao este
-                botao deixava qualquer operador marcar um Pix como pago sem
-                dinheiro nenhum ter entrado.
-               ---------------------------------------------------------- */}
-            {process.env.NODE_ENV !== 'production' ? (
-              <button
-                type="button"
-                className={styles.demoBotao}
-                onClick={() => confirmarCobranca(cobrando.id)}
-              >
-                Simular pagamento confirmado (demonstração)
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
 
       {toast ? (
         <Toast message={toast.msg} tone={toast.tone} onClose={() => setToast(null)} />

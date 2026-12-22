@@ -135,9 +135,14 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
 }
 
 /**
- * Provedor fora do ar ou recusando e INDISPONIBILIDADE, nao bug nosso: 502
- * com uma mensagem que diz o que fazer, e o detalhe so no log. O resto (erro
- * de regra, validacao) segue para o tratador de erros como sempre.
+ * Provedor fora do ar e INDISPONIBILIDADE, nao bug nosso: 502 com uma mensagem
+ * que diz o que fazer, e o detalhe so no log.
+ *
+ * Provedor que RECUSOU o pedido dizendo por que e outra coisa — RF-113: ate a
+ * NR-274 os dois diziam "tente de novo em alguns minutos", e quem tinha o CNPJ
+ * recusado tentaria para sempre. O motivo dele chega a tela.
+ *
+ * O resto (erro de regra, validacao) segue para o tratador de erros.
  */
 async function comProvedor(
   request: FastifyRequest,
@@ -149,6 +154,14 @@ async function comProvedor(
   } catch (erro) {
     if (!(erro instanceof ErroDeIntegracao)) throw erro
     request.log.warn({ err: erro }, 'provedor da assinatura recusou ou nao respondeu')
+    if (erro.motivo !== undefined) {
+      return reply.code(422).send({
+        error: {
+          code: 'PROVIDER_REFUSED',
+          message: `O sistema de cobrança recusou: ${comPonto(erro.motivo)} Nada foi cobrado. Confira os dados da loja em Empresa e tente de novo.`,
+        },
+      })
+    }
     return reply.code(502).send({
       error: {
         code: 'PROVIDER_UNAVAILABLE',
@@ -158,3 +171,5 @@ async function comProvedor(
     })
   }
 }
+
+const comPonto = (texto: string): string => (/[.!?]$/.test(texto) ? texto : `${texto}.`)

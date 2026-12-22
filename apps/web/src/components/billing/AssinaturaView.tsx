@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import type { PixCharge, PixChargeStatus } from '@/lib/auth-api'
+import { ErroDaCobranca, type PixCharge, type PixChargeStatus } from '@/lib/cobranca-pix'
 import CobrancaPix from '@/components/app/CobrancaPix'
 import { Card, EmptyState, Field, Input, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
@@ -114,7 +114,7 @@ export default function AssinaturaView() {
   const criarCobranca = useCallback(async (): Promise<PixCharge> => {
     const f = await faturaEmAberto()
     if (f === null || f.pix === null) {
-      throw new Error('Esta fatura não tem Pix disponível agora. Fale com o suporte.')
+      throw new ErroDaCobranca('Esta fatura não tem Pix disponível agora. Fale com o suporte.')
     }
     return {
       chargeId: f.invoiceId,
