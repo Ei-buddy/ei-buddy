@@ -212,7 +212,7 @@ describe('planos e fatura da mensalidade (NR-063, NR-075)', () => {
     expect(reaisDeCentavos(8900).replace(/\s/gu, ' ')).toBe('R$ 89,00')
   })
 
-  it('resumo da fatura: atrasada avisa, em aberto manda pagar pelo site', () => {
+  it('resumo da fatura: atrasada avisa, em aberto diz o vencimento', () => {
     const f: Fatura = {
       invoiceId: 'pay_1',
       amountCents: 7900,
@@ -223,7 +223,6 @@ describe('planos e fatura da mensalidade (NR-063, NR-075)', () => {
     expect(resumoDaFatura(f)).toMatchObject({ tom: 'warning' })
     expect(resumoDaFatura(f).titulo).toContain('venceu em 05/01/2027')
     expect(resumoDaFatura({ ...f, status: 'pending' }).titulo).toContain('vence em 05/01/2027')
-    expect(resumoDaFatura({ ...f, status: 'pending' }).detalhe).toContain('site')
   })
 })
 
@@ -269,9 +268,21 @@ describe('o aviso de hoje — RF-111, RF-116, NR-262', () => {
     expect(t?.detalhe).toBe('Venceu em 06/01/2027. A loja continua funcionando até 20/01/2027.')
   })
 
-  it('bloqueada sem nunca ter escolhido plano e mandada escolher, e nao pagar', () => {
-    const t = comAviso({ kind: 'restricted', date: null, daysLeft: 0 }, {}, 'restricted')
-    expect([t?.acao, t?.urgente]).toEqual(['Escolher plano', true])
+  /* Google e Apple reprovam o app que manda comprar fora da loja deles. */
+  it('nenhuma frase manda escolher plano, pagar ou ir ao site', () => {
+    const proibido = /site|escolh|pague|pagar|assine|contrat|pix/iu
+    const fatura = { invoiceId: 'pay_1', amountCents: 7900, dueDate: '2027-01-05', pix: null }
+    const frases = [
+      ...subscriptionNoticeKindSchema.options.flatMap((kind) =>
+        [null, '2027-01-06'].map((nextDueDate) =>
+          comAviso({ kind, date: '2027-01-20', daysLeft: 2 }, { nextDueDate }, 'overdue'),
+        ),
+      ),
+      ...(['pending', 'overdue', 'paid'] as const).map((status) =>
+        resumoDaFatura({ ...fatura, status } as Fatura),
+      ),
+    ]
+    for (const t of frases) expect(`${t?.titulo} ${t?.detalhe}`).not.toMatch(proibido)
   })
 
   it('sem aviso, em dia ou em teste nao mostra nada', () => {

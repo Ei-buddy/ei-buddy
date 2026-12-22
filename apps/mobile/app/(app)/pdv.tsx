@@ -417,7 +417,7 @@ export default function Pdv() {
       .join(' + ')
 
     const linhas = [
-      `${quantidade} item(ns) · ${formatMoney(total)}`,
+      `${quantidade} ${quantidade === 1 ? 'item' : 'itens'} · ${formatMoney(total)}`,
       descontoCentavos > 0 ? `Desconto de ${formatMoney(descontoCentavos / 100)}.` : null,
       cliente ? `Cliente: ${cliente.nome}.` : null,
       `Pagamento em ${formas}.`,
@@ -450,7 +450,7 @@ export default function Pdv() {
         subtitulo={
           quantidade === 0
             ? 'Carrinho vazio'
-            : `${quantidade} item(ns)${orcamento ? ` · orçamento nº ${orcamento.number}` : ''}`
+            : `${quantidade} ${quantidade === 1 ? 'item' : 'itens'}${orcamento ? ` · orçamento nº ${orcamento.number}` : ''}`
         }
         acao={
           <View style={estilos.cabecalhoAcoes}>
