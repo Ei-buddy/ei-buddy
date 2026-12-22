@@ -46,6 +46,7 @@ import {
 } from './clientes-api'
 import { listarHistoricoDeVendas, type ResumoDoHistorico, type VendaHistorico } from './vendas-api'
 import { daysUntil, diaLocal, formatMoney } from './format'
+import { plural, quantos } from './plural'
 
 /* -------------------------------------------------------------------------- */
 /* Modelo de conversa                                                         */
@@ -501,7 +502,7 @@ export async function responder(
       'vendas_estornadas',
       desfeitas.length === 0
         ? 'Nenhuma venda cancelada ou devolvida nos últimos 30 dias.'
-        : `${desfeitas.length} venda(s) cancelada(s) ou com devolução nos últimos 30 dias:`,
+        : `${quantos(desfeitas.length, 'venda cancelada', 'vendas canceladas')} ou com devolução nos últimos 30 dias:`,
       desfeitas.length === 0
         ? []
         : [
@@ -773,7 +774,7 @@ export async function responder(
         ? t.includes('vencido')
           ? 'Nada vencido a receber.'
           : 'Não há nada a receber em aberto.'
-        : `${lista.length} título(s) ${t.includes('vencido') ? 'vencido(s)' : 'em aberto'}, somando ${centavos(total)}.`,
+        : `${quantos(lista.length, 'título')} ${t.includes('vencido') ? plural(lista.length, 'vencido') : 'em aberto'}, somando ${centavos(total)}.`,
       lista.length === 0
         ? []
         : [
@@ -825,7 +826,7 @@ export async function responder(
       'clientes_inativos',
       c.dados.length === 0
         ? 'Nenhum cliente sem comprar há mais de 60 dias.'
-        : `${c.dados.length} cliente(s) sem comprar há mais de 60 dias.`,
+        : `${quantos(c.dados.length, 'cliente')} sem comprar há mais de 60 dias.`,
       c.dados.length === 0
         ? []
         : [
@@ -903,7 +904,7 @@ export async function responder(
       'produtos_parados',
       parados.length === 0
         ? 'Todo produto com estoque vendeu nos últimos 60 dias.'
-        : `${parados.length} produto(s) com estoque e sem venda nos últimos 60 dias.`,
+        : `${quantos(parados.length, 'produto')} com estoque e sem venda nos últimos 60 dias.`,
       parados.length === 0
         ? []
         : [
@@ -930,7 +931,7 @@ export async function responder(
       'reposicao',
       c.dados.length === 0
         ? 'Nenhum produto precisa de reposição: o estoque cobre a média de venda do mês.'
-        : `${c.dados.length} produto(s) para repor, pela média de venda dos últimos 6 meses.`,
+        : `${quantos(c.dados.length, 'produto')} para repor, pela média de venda dos últimos 6 meses.`,
       c.dados.length === 0
         ? []
         : [
@@ -976,7 +977,7 @@ export async function responder(
           tipo: 'indicador',
           rotulo: 'Total a pagar',
           valor: centavos(total),
-          apoio: `${abertas.length} conta(s) · ${centavos(totalVencido)} vencido`,
+          apoio: `${quantos(abertas.length, 'conta')} · ${centavos(totalVencido)} vencido`,
         },
       ])
     }
@@ -989,7 +990,7 @@ export async function responder(
       'contas_pagar',
       noPeriodo.length === 0
         ? `Nada vencendo ${periodo}.`
-        : `${noPeriodo.length} conta(s) vencendo ${periodo}, somando ${centavos(total)}.`,
+        : `${quantos(noPeriodo.length, 'conta')} vencendo ${periodo}, somando ${centavos(total)}.`,
       [
         ...(noPeriodo.length > 0
           ? [{ tipo: 'lista' as const, titulo: `Vence ${periodo}`, itens: itens(noPeriodo) }]

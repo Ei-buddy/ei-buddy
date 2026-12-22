@@ -63,6 +63,7 @@ import {
   type IconProps,
 } from '../Icons'
 import styles from './AppShell.module.css'
+import { quantos } from '@/lib/plural'
 
 type NavItem = {
   href: string
@@ -542,7 +543,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 <span className={styles.navLabel}>{item.label}</span>
                 {/* Respostas de suporte que a pessoa ainda nao viu */}
                 {item.href === '/app/suporte' && naoLidas > 0 ? (
-                  <span className={styles.navBadge} aria-label={`${naoLidas} resposta(s) nova(s)`}>
+                  <span
+                    className={styles.navBadge}
+                    aria-label={`${quantos(naoLidas, 'resposta nova', 'respostas novas')}`}
+                  >
                     {naoLidas}
                   </span>
                 ) : null}
@@ -658,8 +662,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   avisos.length === 0
                     ? 'Notificações — nada pendente'
                     : novos.length === 0
-                      ? `Notificações — nada novo, ${avisos.length} pendente(s)`
-                      : `Notificações — ${novos.length} nova(s)`
+                      ? `Notificações — nada novo, ${quantos(avisos.length, 'pendente')}`
+                      : `Notificações — ${quantos(novos.length, 'nova')}`
                 }
                 aria-expanded={avisosAbertos}
                 onClick={alternarAvisos}

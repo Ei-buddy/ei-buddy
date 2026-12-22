@@ -44,6 +44,7 @@ import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import CustosVariaveis from './CustosVariaveis'
 import styles from './financeiro.module.css'
 import { reaisDoTexto } from '@/lib/valor'
+import { plural, quantos } from '@/lib/plural'
 
 export default function PlanoDeContasView() {
   const [contas, setContas] = useState<ContaContabil[]>([])
@@ -191,8 +192,8 @@ export default function PlanoDeContasView() {
     setToast({
       msg:
         r.dados.jaExistiam > 0
-          ? `${r.dados.geradas} conta(s) gerada(s) para ${quando}. ${r.dados.jaExistiam} já existiam nesse mês e foram puladas.`
-          : `${r.dados.geradas} conta(s) a pagar gerada(s) para ${quando}.`,
+          ? `${quantos(r.dados.geradas, 'conta gerada', 'contas geradas')} para ${quando}. ${r.dados.jaExistiam} ${plural(r.dados.jaExistiam, 'já existia nesse mês e foi pulada', 'já existiam nesse mês e foram puladas')}.`
+          : `${quantos(r.dados.geradas, 'conta a pagar gerada', 'contas a pagar geradas')} para ${quando}.`,
       tone: 'success',
     })
   }

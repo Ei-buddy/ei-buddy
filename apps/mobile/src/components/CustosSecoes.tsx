@@ -29,6 +29,7 @@ import Campo from '@/components/ui/Campo'
 import Sanfona from '@/components/ui/Sanfona'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { plural, quantos } from '@/lib/plural'
 
 /**
  * Custos fixos — NR-110, como no web.
@@ -67,8 +68,8 @@ export function CustosFixos({ contas }: { contas: ContaContabil[] }) {
     Alert.alert(
       'Contas a pagar',
       r.dados.jaExistiam > 0
-        ? `${r.dados.geradas} conta(s) gerada(s) para ${quando}. ${r.dados.jaExistiam} já existiam nesse mês e foram puladas.`
-        : `${r.dados.geradas} conta(s) a pagar gerada(s) para ${quando}.`,
+        ? `${quantos(r.dados.geradas, 'conta gerada', 'contas geradas')} para ${quando}. ${r.dados.jaExistiam} ${plural(r.dados.jaExistiam, 'já existia nesse mês e foi pulada', 'já existiam nesse mês e foram puladas')}.`
+        : `${quantos(r.dados.geradas, 'conta a pagar gerada', 'contas a pagar geradas')} para ${quando}.`,
     )
   }
 

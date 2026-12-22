@@ -24,6 +24,7 @@ import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import { IconClose, IconPlus } from '@/components/Icons'
 import styles from './agenda.module.css'
 import { useDialogo } from '@/components/app/useDialogo'
+import { plural, quantos } from '@/lib/plural'
 
 export default function AgendaView() {
   /*
@@ -212,7 +213,7 @@ export default function AgendaView() {
                     d.hoje ? styles.diaHoje : ''
                   } ${selecionado ? styles.diaSelecionado : ''}`}
                   onClick={() => setDiaSelecionado(d.data)}
-                  aria-label={`${d.dia} — ${doDiaLista.length} compromisso(s)`}
+                  aria-label={`${d.dia} — ${quantos(doDiaLista.length, 'compromisso')}`}
                   aria-pressed={selecionado}
                 >
                   <span className={styles.diaNumero}>{d.dia}</span>
@@ -286,10 +287,10 @@ export default function AgendaView() {
         </Card>
 
         {/* --- Proximos --- */}
-        <Card title="Próximos compromissos" className={styles.proximosCard}>
+        <Card title="Próximos compromissos">
           {eventosHoje.length > 0 ? (
             <p className={styles.destaqueHoje}>
-              <strong>{eventosHoje.length}</strong> compromisso(s) hoje
+              <strong>{eventosHoje.length}</strong> {plural(eventosHoje.length, 'compromisso')} hoje
             </p>
           ) : null}
 

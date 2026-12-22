@@ -16,6 +16,7 @@ import {
 import { formatDateTime } from '@/lib/format'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * Auditoria — RNF-031, a mesma tela do web.
@@ -64,7 +65,7 @@ export default function Auditoria() {
     <SafeAreaView style={estilos.tela} edges={['top']}>
       <Cabecalho
         titulo={pessoa ? (pessoa.actorName ?? 'Sem nome') : 'Auditoria'}
-        subtitulo={pessoa ? `${total} registro(s)` : 'Quem fez o quê na loja'}
+        subtitulo={pessoa ? quantos(total, 'registro') : 'Quem fez o quê na loja'}
         acao={
           pessoa ? (
             <Botao variante="secundario" onPress={() => setPessoa(null)}>
@@ -92,7 +93,7 @@ export default function Auditoria() {
               >
                 <Text style={estilos.nome}>{p.actorName ?? 'Sem nome'}</Text>
                 <Text style={estilos.apoio}>
-                  {p.entries} registro(s) · último em {formatDateTime(p.lastActionAt)}
+                  {quantos(p.entries, 'registro')} · último em {formatDateTime(p.lastActionAt)}
                 </Text>
               </Pressable>
             ))

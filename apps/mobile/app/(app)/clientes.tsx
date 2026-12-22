@@ -35,6 +35,7 @@ import BotoesExportar from '@/components/BotoesExportar'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 import { documentoFormatado } from '@/lib/validation'
+import { quantos } from '@/lib/plural'
 
 /** Sem comprar ha mais que isto = cliente inativo. */
 const INATIVO_APOS_DIAS = 60
@@ -359,13 +360,13 @@ function LinhaInadimplente({
             {cliente.nome}
           </Text>
           <Text style={estilos.clienteDoc}>
-            {cliente.titulos} título(s) · venceu em {formatDate(cliente.venceuEm)}
+            {quantos(cliente.titulos, 'título')} · venceu em {formatDate(cliente.venceuEm)}
           </Text>
         </View>
         <Etiqueta tom="erro">{formatMoney(cliente.vencido)}</Etiqueta>
       </View>
       <View style={estilos.clienteRodape}>
-        <Text style={estilos.clienteUltima}>{cliente.diasDeAtraso} dia(s) de atraso</Text>
+        <Text style={estilos.clienteUltima}>{quantos(cliente.diasDeAtraso, 'dia')} de atraso</Text>
         {/* Sem telefone o botao tambem aparece: a tela seguinte diz o que falta
             e leva ao cadastro. */}
         <Pressable

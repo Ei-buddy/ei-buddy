@@ -24,6 +24,7 @@ import { CAMPOS_PRODUTOS, validarProduto } from '@/lib/campos-de-importacao'
 import BotoesExportar from '@/components/BotoesExportar'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /** Espera a pessoa parar de digitar antes de ir ao servidor. */
 const ESPERA_DA_BUSCA_MS = 400
@@ -156,7 +157,7 @@ export default function Catalogo() {
       {resumo !== null ? (
         <View style={estilos.resumo}>
           <Text style={estilos.resumoTexto}>
-            {resumo.abaixoDoMinimo} abaixo do mínimo · {resumo.esgotados} esgotado(s) ·{' '}
+            {resumo.abaixoDoMinimo} abaixo do mínimo · {quantos(resumo.esgotados, 'esgotado')} ·{' '}
             {formatMoney(resumo.valorEmEstoque)} em estoque
           </Text>
         </View>
@@ -240,21 +241,31 @@ export default function Catalogo() {
             />
           )}
           ListEmptyComponent={
-            <Vazio
-              titulo="Produto não encontrado"
-              descricao="Nenhum item com esse termo, código ou filtro."
-              acao={
-                <Botao
-                  variante="secundario"
-                  onPress={() => {
-                    setBusca('')
-                    setEstoque('todos')
-                  }}
-                >
-                  Limpar
-                </Botao>
-              }
-            />
+            busca.trim() === '' && estoque === 'todos' ? (
+              <Vazio
+                titulo="Nenhum produto cadastrado"
+                descricao="Cadastre o primeiro produto ou traga o catálogo de uma planilha."
+                acao={
+                  <Botao onPress={() => router.push('/produto-novo')}>Cadastrar o primeiro</Botao>
+                }
+              />
+            ) : (
+              <Vazio
+                titulo="Produto não encontrado"
+                descricao="Nenhum item com esse termo, código ou filtro."
+                acao={
+                  <Botao
+                    variante="secundario"
+                    onPress={() => {
+                      setBusca('')
+                      setEstoque('todos')
+                    }}
+                  >
+                    Limpar
+                  </Botao>
+                }
+              />
+            )
           }
         />
       )}
@@ -351,6 +362,7 @@ const estilos = criarEstilos(() => ({
   },
   busca: {
     flex: 1,
+    minWidth: 0,
     minHeight: 48,
     paddingHorizontal: espaco.lg,
     borderWidth: 1,

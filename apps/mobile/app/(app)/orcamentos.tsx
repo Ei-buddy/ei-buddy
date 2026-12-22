@@ -601,7 +601,7 @@ function FormOrcamento({
               setListaAberta(true)
             }}
             placeholder="Nome ou CPF/CNPJ"
-            dica="Enter mostra os cadastrados"
+            dica="Buscar, no teclado, mostra os cadastrados"
             aoConfirmar={mostrarClientes}
           />
         )}
@@ -642,7 +642,7 @@ function FormOrcamento({
             if (v.trim().length < 2) setAchados([])
           }}
           placeholder="Nome, código ou código de barras"
-          dica="Enter mostra a lista"
+          dica="Buscar, no teclado, mostra a lista"
           aoConfirmar={() => void listarProdutos()}
           refDaEntrada={buscaRef}
         />

@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import { IconUpload } from '@/components/Icons'
 import styles from './conciliacao.module.css'
+import { quantos } from '@/lib/plural'
 
 /**
  * Conciliacao bancaria — NR-076, RF-076 a RF-080.
@@ -466,7 +467,9 @@ function ConciliarDialog({
                     <div className={styles.sugestaoDados}>
                       <span>vence {formatDate(s.entry.dueDate)}</span>
                       <span>
-                        {s.daysApart === 0 ? 'mesmo dia' : `${s.daysApart} dia(s) de diferença`}
+                        {s.daysApart === 0
+                          ? 'mesmo dia'
+                          : `${quantos(s.daysApart, 'dia')} de diferença`}
                       </span>
                       {/* So quando difere: o liquido explica por que o extrato
                           traz menos que o titulo (taxa da adquirente, RF-036).

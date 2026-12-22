@@ -86,7 +86,7 @@ export default function CampoFornecedor({
             ? 'Fornecedor do cadastro'
             : doCadastro === false && limpo !== '' && buscando === null
               ? 'Fora do cadastro de fornecedores'
-              : 'Enter mostra os cadastrados'
+              : 'Buscar, no teclado, mostra os cadastrados'
         }
         aoConfirmar={() => {
           if (lista.length === 1 && buscando !== null) return escolher(lista[0]!)

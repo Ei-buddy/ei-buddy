@@ -31,6 +31,7 @@ import CorrecaoTitulo from './CorrecaoTitulo'
 import EstornoDialog from './EstornoDialog'
 import FormularioTitulo from './FormularioTitulo'
 import styles from './financeiro.module.css'
+import { plural } from '@/lib/plural'
 
 /** Forma comum entre conta a pagar e a receber, para a lista trabalhar. */
 /**
@@ -410,7 +411,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
         <Stat
           label={pagar ? 'Total a pagar' : 'Total a receber'}
           value={formatCentavos(totalAberto)}
-          hint={`${emAberto.length} título(s)`}
+          hint={`${emAberto.length} ${plural(emAberto.length, 'título')}`}
         />
         <Stat
           label="Vencido"
@@ -424,7 +425,11 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
              vencimento no mes — que a lista nem traz (so vem o que esta em
              aberto), e o cartao marcava zero com o caixa cheio. */
           value={quitadoNoMes === null ? '—' : formatCentavos(quitadoNoMes.totalCents)}
-          hint={quitadoNoMes === null ? undefined : `${quitadoNoMes.count} título(s)`}
+          hint={
+            quitadoNoMes === null
+              ? undefined
+              : `${quitadoNoMes.count} ${plural(quitadoNoMes.count, 'título')}`
+          }
           tone="positive"
         />
       </div>

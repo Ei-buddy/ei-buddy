@@ -1,4 +1,5 @@
 import { pedir } from './http'
+import { plural } from './plural'
 
 /**
  * O que precisa da atencao do lojista agora — NR-013.
@@ -62,8 +63,6 @@ type ContasAgrupadas = {
 type ChamadosDaApi = { unread: number }
 type ClientesInativos = { total: number }
 type ConexoesPendentes = { count: number }
-
-const plural = (n: number, um: string, muitos: string) => (n === 1 ? um : muitos)
 
 /**
  * Busca os sinais em paralelo e ignora quem falhar.

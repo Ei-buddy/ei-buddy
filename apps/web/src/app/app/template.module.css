@@ -34,6 +34,15 @@
     transform 120ms ease-in;
 }
 
+/*
+ * Cartao embaixo de cartao, com respiro — NR-311. Dez telas os mostravam
+ * colados: cada uma precisava lembrar da propria margem. As margens de blocos
+ * vizinhos se fundem, entao quem ja tem a sua nao soma com esta.
+ */
+.pagina > section + section {
+  margin-top: 14px;
+}
+
 @keyframes entradaDaTela {
   from {
     opacity: 0;
