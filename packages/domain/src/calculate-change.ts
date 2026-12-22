@@ -16,7 +16,7 @@ import type { PaymentInput } from './types/payment-input.js'
  */
 export function calculateChange(total: Money, payments: readonly PaymentInput[]): Money {
   if (total.isNegative()) {
-    throw new DomainError('INVALID_CHANGE', 'O total da venda nao pode ser negativo')
+    throw new DomainError('INVALID_CHANGE', 'O total da venda não pode ser negativo')
   }
 
   const cashAmount = Money.sum(
@@ -37,7 +37,7 @@ export function calculateChange(total: Money, payments: readonly PaymentInput[])
   if (remaining.isNegative()) {
     throw new DomainError(
       'PAYMENT_TOTAL_MISMATCH',
-      `As formas sem troco (${otherAmount.format()}) ja passam do total (${total.format()})`,
+      `As formas sem troco (${otherAmount.format()}) já passam do total (${total.format()})`,
     )
   }
 

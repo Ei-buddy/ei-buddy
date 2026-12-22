@@ -56,7 +56,7 @@ describe('criarBaixadorDeXmlFocus', () => {
 
   it('rede caida e loja sem token lancam, sem pedido no segundo caso', async () => {
     const rede = baixador(() => Promise.reject(new TypeError('fetch failed')))
-    await expect(rede.baixador.download('e1', '/a.xml')).rejects.toThrow(/nao respondeu/)
+    await expect(rede.baixador.download('e1', '/a.xml')).rejects.toThrow(/não respondeu/)
 
     const semToken = criarBaixadorDeXmlFocus({
       ambiente: 'producao',

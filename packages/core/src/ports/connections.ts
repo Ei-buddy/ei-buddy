@@ -81,7 +81,7 @@ export class TargetCompanyUnavailableError extends Error {}
 /** Ja ha pedido pendente ou aceito entre as duas empresas — regra de negocio 2. */
 export class ConnectionAlreadyExistsError extends Error {
   constructor() {
-    super('Ja existe um pedido de conexao ativo com esta empresa.')
+    super('Já existe um pedido de conexão ativo com esta empresa.')
   }
 }
 

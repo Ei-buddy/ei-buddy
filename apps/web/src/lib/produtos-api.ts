@@ -165,7 +165,7 @@ export async function salvarProduto(
       },
     )
   } catch {
-    return { ok: false, error: 'Sem conexao. Verifique sua internet.', campos: {} }
+    return { ok: false, error: 'Sem conexão. Verifique sua internet.', campos: {} }
   }
 
   const corpo = (await resposta.json().catch(() => ({}))) as {
@@ -187,7 +187,7 @@ export async function salvarProduto(
     const primeiro = Object.values(campos)[0]
     return {
       ok: false,
-      error: primeiro ?? corpo.error?.message ?? 'Nao foi possivel salvar. Tente de novo.',
+      error: primeiro ?? corpo.error?.message ?? 'Não foi possível salvar. Tente de novo.',
       campos,
     }
   }
@@ -230,7 +230,7 @@ export async function atualizarProduto(
       body: JSON.stringify(body),
     })
   } catch {
-    return { ok: false, error: 'Sem conexao. Verifique sua internet.', campos: {} }
+    return { ok: false, error: 'Sem conexão. Verifique sua internet.', campos: {} }
   }
 
   const corpo = (await resposta.json().catch(() => ({}))) as {
@@ -251,7 +251,7 @@ export async function atualizarProduto(
     const primeiro = Object.values(mapa)[0]
     return {
       ok: false,
-      error: primeiro ?? corpo.error?.message ?? 'Nao foi possivel salvar. Tente de novo.',
+      error: primeiro ?? corpo.error?.message ?? 'Não foi possível salvar. Tente de novo.',
       campos: mapa,
     }
   }
@@ -313,11 +313,11 @@ export async function confirmarImportacaoProdutos(
     const descricao = (r.descricao ?? '').trim()
 
     if (descricao === '') {
-      recusadas.push({ index, description: descricao, reason: 'Descricao vazia.' })
+      recusadas.push({ index, description: descricao, reason: 'Descrição vazia.' })
       return
     }
     if (venda === null) {
-      recusadas.push({ index, description: descricao, reason: 'Preco de venda ilegivel.' })
+      recusadas.push({ index, description: descricao, reason: 'Preço de venda ilegível.' })
       return
     }
 

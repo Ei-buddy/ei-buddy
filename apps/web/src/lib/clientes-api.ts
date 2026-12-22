@@ -185,7 +185,7 @@ export async function salvarCliente(
   }
 
   if (!resposta.ok) {
-    return { ok: false, error: corpo.error?.message ?? 'Nao foi possivel salvar. Tente de novo.' }
+    return { ok: false, error: corpo.error?.message ?? 'Não foi possível salvar. Tente de novo.' }
   }
 
   return { ok: true, id: corpo.id! }

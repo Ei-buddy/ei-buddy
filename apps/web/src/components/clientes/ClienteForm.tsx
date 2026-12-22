@@ -318,7 +318,7 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteDaFicha } = 
         : {
             cep: validateCEP(campos.cep),
             logradouro: validateRequired(campos.logradouro, 'o logradouro'),
-            numero: validateRequired(campos.numero, 'o numero'),
+            numero: validateRequired(campos.numero, 'o número'),
             bairro: validateRequired(campos.bairro, 'o bairro'),
             cidade: validateRequired(campos.cidade, 'a cidade'),
             uf: validateRequired(campos.uf, 'a UF'),

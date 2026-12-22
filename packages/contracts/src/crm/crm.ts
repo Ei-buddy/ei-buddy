@@ -17,8 +17,8 @@ export type CrmColumn = z.infer<typeof crmColumnSchema>
 
 export const createCrmCardInputSchema = z
   .object({
-    title: z.string().trim().min(2, 'Titulo muito curto.').max(140, 'Titulo muito longo.'),
-    description: z.string().trim().max(500, 'Descricao muito longa.').optional(),
+    title: z.string().trim().min(2, 'Título muito curto.').max(140, 'Título muito longo.'),
+    description: z.string().trim().max(500, 'Descrição muito longa.').optional(),
     kind: crmCardKindSchema,
     /** Ausente = card sobre um contato que ainda nao virou cadastro. */
     customerId: idSchema.optional(),
@@ -45,7 +45,7 @@ export type MoveCrmCardInput = z.infer<typeof moveCrmCardInputSchema>
 
 export const crmCommentInputSchema = z
   .object({
-    text: z.string().trim().min(1, 'Escreva o comentario.').max(1000, 'Comentario muito longo.'),
+    text: z.string().trim().min(1, 'Escreva o comentário.').max(1000, 'Comentário muito longo.'),
   })
   .strict()
 

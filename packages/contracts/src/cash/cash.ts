@@ -12,7 +12,7 @@ import { paymentMethodSchema } from '../sale/sale.js'
 
 export const openCashInputSchema = z
   .object({
-    openingCents: moneyCentsSchema.min(0, 'O troco inicial nao pode ser negativo.'),
+    openingCents: moneyCentsSchema.min(0, 'O troco inicial não pode ser negativo.'),
     notes: z.string().trim().max(500).optional(),
   })
   .strict()
@@ -34,7 +34,7 @@ export type CashMovementInput = z.infer<typeof cashMovementInputSchema>
 
 export const closeCashInputSchema = z
   .object({
-    countedCents: moneyCentsSchema.min(0, 'A contagem nao pode ser negativa.'),
+    countedCents: moneyCentsSchema.min(0, 'A contagem não pode ser negativa.'),
     notes: z.string().trim().max(500).optional(),
   })
   .strict()

@@ -113,7 +113,7 @@ export async function settleCustomerCharge(
 
   return {
     status: 'settled',
-    motivo: 'Titulos baixados pelo pagamento do link.',
+    motivo: 'Títulos baixados pelo pagamento do link.',
     titulosBaixados: cobranca.titulos.length,
   }
 }

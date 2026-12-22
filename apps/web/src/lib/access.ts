@@ -44,7 +44,7 @@ export const MODULOS_BLOQUEADOS = [
  * modal de bloqueio, para o usuario entender o que ainda pode fazer.
  */
 export const ACOES_LIBERADAS = [
-  'Consultar os dados que voce ja cadastrou',
+  'Consultar os dados que você já cadastrou',
   'Acessar faturas e regularizar o pagamento',
   'Falar com o suporte',
 ]
@@ -53,7 +53,7 @@ export const ACOES_BLOQUEADAS = [
   'Registrar novas vendas e emitir nota fiscal',
   'Cadastrar ou editar clientes e produtos',
   'Lançar e dar baixa em contas',
-  'Usar o assistente e gerar relatorios',
+  'Usar o assistente e gerar relatórios',
 ]
 
 export function isRotaBloqueada(pathname: string): boolean {

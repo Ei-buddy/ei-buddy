@@ -135,20 +135,20 @@ export async function anonymizeCustomer(
         what: 'vendas',
         rows: contagens.salesPreserved,
         because:
-          'A venda e registro fiscal e contabil: a lei obriga a guardar por cinco anos, e ' +
-          'apagar mudaria os totais de periodos ja fechados.',
+          'A venda é registro fiscal e contábil: a lei obriga a guardar por cinco anos, e ' +
+          'apagar mudaria os totais de períodos já fechados.',
       },
       {
-        what: 'titulos a receber',
+        what: 'títulos a receber',
         rows: contagens.receivablesPreserved,
-        because: 'Registro contabil da divida, sem os dados pessoais de quem devia.',
+        because: 'Registro contábil da dívida, sem os dados pessoais de quem devia.',
       },
       {
         what: 'documentos fiscais',
         rows: contagens.fiscalDocumentsPreserved,
         because:
-          'O XML da nota e assinado: alterar invalida a assinatura e destroi o documento ' +
-          'que a lei obriga a reter. O CPF nele tem base legal de obrigacao legal.',
+          'O XML da nota é assinado: alterar invalida a assinatura e destrói o documento ' +
+          'que a lei obriga a reter. O CPF nele tem base legal de obrigação legal.',
       },
     ],
     deleted: [{ what: 'conversas de WhatsApp', rows: contagens.messagesDeleted }],
@@ -171,7 +171,7 @@ export async function anonymizeCustomer(
 function recusaSeDeve(cliente: CustomerPersonalData): void {
   if (cliente.walletBalanceCents > 0) {
     throw AppError.conflict(
-      'Este cliente tem fiado em aberto. Receba o valor ou baixe a divida como perda antes de ' +
+      'Este cliente tem fiado em aberto. Receba o valor ou baixe a dívida como perda antes de ' +
         'anonimizar — depois disso não haverá mais como identificar quem devia.',
     )
   }

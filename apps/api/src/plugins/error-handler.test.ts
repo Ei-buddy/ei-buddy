@@ -20,7 +20,7 @@ function buildApp(): FastifyInstance {
   })
   app.get('/invalido', async () => {
     throw AppError.validation('Confira os campos indicados e tente de novo.', [
-      { path: 'items.0.quantity', message: 'Quantidade minima e 1.' },
+      { path: 'items.0.quantity', message: 'Quantidade mínima é 1.' },
     ])
   })
   app.get('/explode', async () => {
@@ -65,7 +65,7 @@ describe('erro esperado', () => {
     const res = await app.inject({ method: 'GET', url: '/invalido' })
 
     expect(res.json().error.fields).toEqual([
-      { path: 'items.0.quantity', message: 'Quantidade minima e 1.' },
+      { path: 'items.0.quantity', message: 'Quantidade mínima é 1.' },
     ])
   })
 

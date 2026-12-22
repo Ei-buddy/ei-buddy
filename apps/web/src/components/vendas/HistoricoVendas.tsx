@@ -260,7 +260,7 @@ export default function HistoricoVendas() {
                     <span className={styles.vendaPrincipal}>
                       {/* Venda de balcao vem sem cliente — RF-033. O rotulo diz
                           isso; um nome inventado faria parecer identificada. */}
-                      <strong>{v.clienteNome ?? 'Venda de balcao'}</strong>
+                      <strong>{v.clienteNome ?? 'Venda de balcão'}</strong>
                       <span>
                         {formatDateTime(v.data)}
                         {v.pagamentos.length > 0

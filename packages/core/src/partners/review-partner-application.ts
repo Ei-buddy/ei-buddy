@@ -23,7 +23,7 @@ export type ReviewPartnerApplicationDeps = {
   readonly applicantNotice?: PartnerApplicantNotice
 }
 
-const MSG_NAO_E_ADMIN = 'Esta conta nao tem acesso de Super Admin.'
+const MSG_NAO_E_ADMIN = 'Esta conta não tem acesso de Super Admin.'
 
 async function exigirSuperAdmin(deps: ReviewPartnerApplicationDeps, userId: UserId): Promise<void> {
   if (!(await deps.platformAdmin.isPlatformAdmin(userId))) {

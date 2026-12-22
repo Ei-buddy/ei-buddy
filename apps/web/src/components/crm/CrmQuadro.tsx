@@ -194,7 +194,7 @@ export default function CrmQuadro() {
                 >
                   <option value="">Pendências e contatos</option>
                   <option value="pendencia">Só pendências</option>
-                  <option value="contato">So contatos</option>
+                  <option value="contato">Só contatos</option>
                 </select>
 
                 <select

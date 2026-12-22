@@ -30,7 +30,7 @@ export async function lookupAddressByCep(deps: LookupCepDeps, cep: string): Prom
   const digitos = cep.replace(/\D/g, '')
 
   if (digitos.length !== 8) {
-    throw AppError.validation('Informe o CEP completo, com oito digitos.', [
+    throw AppError.validation('Informe o CEP completo, com oito dígitos.', [
       { path: 'cep', message: 'CEP incompleto.' },
     ])
   }
@@ -55,7 +55,7 @@ export async function lookupCompanyByCnpj(
   const digitos = cnpj.replace(/\D/g, '')
 
   if (digitos.length !== 14) {
-    throw AppError.validation('Informe o CNPJ completo, com quatorze digitos.', [
+    throw AppError.validation('Informe o CNPJ completo, com quatorze dígitos.', [
       { path: 'documento', message: 'CNPJ incompleto.' },
     ])
   }

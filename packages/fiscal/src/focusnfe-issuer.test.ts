@@ -318,7 +318,7 @@ describe('o que so o adapter Focus NFe faz', () => {
      * de erro" e isso. Traduzir para rejeicao faria o job desistir de uma nota
      * que talvez tenha sido autorizada do outro lado.
      */
-    await expect(c.emissor.issue(pedidoValido())).rejects.toThrow(/ilegivel/i)
+    await expect(c.emissor.issue(pedidoValido())).rejects.toThrow(/ilegível/i)
   })
 
   /*
@@ -361,7 +361,7 @@ describe('o que so o adapter Focus NFe faz', () => {
 
   it('ainda processando lanca, para a fila perguntar de novo, e nao vira recusa', async () => {
     const e = emissor({ processando: true })
-    await expect(e.emissor.issue(pedidoValido())).rejects.toThrow(/ainda esta processando/)
+    await expect(e.emissor.issue(pedidoValido())).rejects.toThrow(/ainda está processando/)
   })
 
   it('empresa sem emissao habilitada lanca, em vez de rejeitar a nota', async () => {
@@ -370,7 +370,7 @@ describe('o que so o adapter Focus NFe faz', () => {
     /* Falta de credencial e configuracao, nao recusa da SEFAZ. Devolver
        "rejeitada" mandaria o lojista procurar erro no cadastro do produto. */
     await expect(c.emissor.issue(pedidoValido({ companyId: 'empresa-3' }))).rejects.toThrow(
-      /emissao fiscal/i,
+      /emissão fiscal/i,
     )
   })
 
@@ -429,7 +429,7 @@ describe('os cinco status que a SEFAZ devolve — RF-047', () => {
      * Mandar o lojista "tentar de novo" numa denegacao e mande-lo repetir uma
      * operacao impossivel em vez de regularizar o cadastro.
      */
-    expect(r.rejection.message).toContain('numero foi consumido')
+    expect(r.rejection.message).toContain('número foi consumido')
     expect(r.rejection.message).toContain('Regularize')
   })
 

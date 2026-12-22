@@ -155,7 +155,7 @@ export default function SignupFlow() {
       confirmacao: validatePasswordConfirm(senha, confirmacao),
       /* A loja entra no MESMO portao: deixar passar aqui adiaria a recusa de
          CNPJ para depois do pagamento, que e o pior momento possivel. */
-      razaoSocial: validateRequired(razaoSocial, 'a razao social'),
+      razaoSocial: validateRequired(razaoSocial, 'a razão social'),
       cnpj: validateCNPJ(cnpj),
       /* So valem quando a pessoa escolheu ser Parceiro — mesmo portao. */
       pixKey: tipoDeConta === 'parceiro' ? validatePixKey(pixKey, pixKeyType) : null,
@@ -270,9 +270,9 @@ export default function SignupFlow() {
               value={razaoSocial}
               onChange={(v) => {
                 setRazaoSocial(v)
-                if (razaoSocialError) setRazaoSocialError(validateRequired(v, 'a razao social'))
+                if (razaoSocialError) setRazaoSocialError(validateRequired(v, 'a razão social'))
               }}
-              onBlur={() => setRazaoSocialError(validateRequired(razaoSocial, 'a razao social'))}
+              onBlur={() => setRazaoSocialError(validateRequired(razaoSocial, 'a razão social'))}
               error={razaoSocialError}
               placeholder="Mercearia Sol Nascente LTDA"
               autoComplete="organization"

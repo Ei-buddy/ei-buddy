@@ -39,7 +39,7 @@ describe('pagamento', () => {
   it('recusa parcelamento fora do credito', () => {
     const r = paymentInputSchema.safeParse({ method: 'pix', amountCents: 100, installments: 3 })
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('Parcelamento so vale para credito.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('Parcelamento só vale para crédito.')
   })
 
   it.each([

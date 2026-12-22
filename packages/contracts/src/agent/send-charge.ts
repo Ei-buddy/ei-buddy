@@ -15,7 +15,7 @@ export const sendChargeInputSchema = z
   })
   .strict()
   .refine((v) => v.customerId !== undefined || v.phone !== undefined, {
-    message: 'Informe o cliente ou o telefone para enviar a cobranca.',
+    message: 'Informe o cliente ou o telefone para enviar a cobrança.',
   })
 
 export type SendChargeInput = z.infer<typeof sendChargeInputSchema>

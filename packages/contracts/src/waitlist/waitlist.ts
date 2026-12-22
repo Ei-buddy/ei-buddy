@@ -87,12 +87,12 @@ export const PAGINA_MAXIMA_DA_LISTA_VIP = 100
 export const listWaitlistEntriesQuerySchema = z
   .object({
     q: z.string().trim().max(120).optional(),
-    page: z.coerce.number().int().min(1, 'A primeira pagina e a 1.').default(1),
+    page: z.coerce.number().int().min(1, 'A primeira página é a 1.').default(1),
     pageSize: z.coerce
       .number()
       .int()
       .min(1)
-      .max(PAGINA_MAXIMA_DA_LISTA_VIP, `A pagina vai ate ${PAGINA_MAXIMA_DA_LISTA_VIP} itens.`)
+      .max(PAGINA_MAXIMA_DA_LISTA_VIP, `A página vai até ${PAGINA_MAXIMA_DA_LISTA_VIP} itens.`)
       .default(PAGINA_PADRAO_DA_LISTA_VIP),
   })
   .strict()

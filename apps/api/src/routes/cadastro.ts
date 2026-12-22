@@ -151,7 +151,7 @@ export function registerCadastroRoutes(app: FastifyInstance, deps: CadastroDeps)
         error: {
           code: 'CONFLICT',
           message:
-            'Ja existe cliente com este telefone ou documento. ' +
+            'Já existe cliente com este telefone ou documento. ' +
             'Reenvie com ?duplicado=permitir para cadastrar mesmo assim.',
         },
         /* Os candidatos vao FORA do envelope de erro: eles nao sao detalhe do

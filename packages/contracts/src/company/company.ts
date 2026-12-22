@@ -23,14 +23,14 @@ import { issRatePercentSchema, nationalServiceCodeSchema } from '../invoice/invo
 export const stateRegistrationSchema = z
   .string()
   .trim()
-  .min(2, 'Inscricao estadual muito curta.')
-  .max(20, 'Inscricao estadual muito longa.')
+  .min(2, 'Inscrição estadual muito curta.')
+  .max(20, 'Inscrição estadual muito longa.')
 
 export const municipalRegistrationSchema = z
   .string()
   .trim()
-  .min(2, 'Inscricao municipal muito curta.')
-  .max(20, 'Inscricao municipal muito longa.')
+  .min(2, 'Inscrição municipal muito curta.')
+  .max(20, 'Inscrição municipal muito longa.')
 
 /**
  * Ramo de atividade — RF-003.

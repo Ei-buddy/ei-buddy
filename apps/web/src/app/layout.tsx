@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     template: `%s — ${NOME_NA_ABA}`,
   },
   description:
-    'Modulos integrados de vendas, financeiro, estoque e fiscal, com um assistente que responde em linguagem natural.',
+    'Módulos integrados de vendas, financeiro, estoque e fiscal, com um assistente que responde em linguagem natural.',
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

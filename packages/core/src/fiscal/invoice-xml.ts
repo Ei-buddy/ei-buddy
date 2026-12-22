@@ -51,7 +51,7 @@ async function guardar(
   const xml = await deps.downloader.download(companyId, item.path)
   if (xml === undefined) return undefined
   if (!eOXmlDaNota(xml, item.accessKey)) {
-    throw new ErroDeIntegracao('O arquivo baixado nao e o XML desta nota.', {
+    throw new ErroDeIntegracao('O arquivo baixado não é o XML desta nota.', {
       provedor: 'focusnfe',
       operacao: `GET ${item.path}`,
     })

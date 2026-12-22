@@ -22,13 +22,13 @@ describe('visoes base', () => {
   })
 
   it('erroHumano usa a mensagem do AppError e nunca o path', () => {
-    const erro = AppError.validation('Preco de venda menor que o custo. Confira os valores.', [
+    const erro = AppError.validation('Preço de venda menor que o custo. Confira os valores.', [
       { path: 'salePriceCents', message: 'menor que o custo' },
     ])
     const saida = erroHumano(erro)
     expect(saida).toEqual({
       status: 'recusado',
-      mensagem: 'Preco de venda menor que o custo. Confira os valores.',
+      mensagem: 'Preço de venda menor que o custo. Confira os valores.',
     })
     expect(JSON.stringify(saida)).not.toContain('salePriceCents')
   })

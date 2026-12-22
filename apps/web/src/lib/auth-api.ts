@@ -168,7 +168,7 @@ export async function createAccount(
       }),
     })
   } catch {
-    return { ok: false, error: 'Sem conexao. Verifique sua internet.' }
+    return { ok: false, error: 'Sem conexão. Verifique sua internet.' }
   }
 
   const corpo = (await resposta.json().catch(() => ({}))) as {
@@ -182,7 +182,7 @@ export async function createAccount(
     const doCampo = corpo.error?.fields?.[0]?.message
     return {
       ok: false,
-      error: doCampo ?? corpo.error?.message ?? 'Nao foi possivel criar a conta.',
+      error: doCampo ?? corpo.error?.message ?? 'Não foi possível criar a conta.',
     }
   }
 

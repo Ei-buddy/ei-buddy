@@ -127,7 +127,7 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
 
     const descricao = editDescricao.trim()
     if (descricao.length < 2 || descricao.length > 200) {
-      setToast({ msg: 'Descricao precisa ter entre 2 e 200 caracteres.', tone: 'error' })
+      setToast({ msg: 'Descrição precisa ter entre 2 e 200 caracteres.', tone: 'error' })
       return
     }
     const precoVenda = Number(editVenda.replace(',', '.'))
@@ -138,7 +138,7 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
       !Number.isFinite(precoCusto) ||
       precoCusto < 0
     ) {
-      setToast({ msg: 'Informe preco de venda e custo validos.', tone: 'error' })
+      setToast({ msg: 'Informe preço de venda e custo válidos.', tone: 'error' })
       return
     }
 
@@ -259,7 +259,7 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
         <Card title="Ficha do produto">
           <div className={styles.ajusteCampos}>
             <label className={styles.ajusteCampo}>
-              <span>Descricao</span>
+              <span>Descrição</span>
               <input
                 className={styles.ajusteInput}
                 value={editDescricao}
@@ -268,7 +268,7 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
               />
             </label>
             <label className={styles.ajusteCampo}>
-              <span>Preco de venda (R$)</span>
+              <span>Preço de venda (R$)</span>
               <input
                 className={styles.ajusteInput}
                 value={editVenda}
@@ -277,7 +277,7 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
               />
             </label>
             <label className={styles.ajusteCampo}>
-              <span>Preco de custo (R$)</span>
+              <span>Preço de custo (R$)</span>
               <input
                 className={styles.ajusteInput}
                 value={editCusto}
@@ -382,7 +382,7 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
                 className={styles.ajusteInput}
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
-                placeholder="Contagem de inventario"
+                placeholder="Contagem de inventário"
               />
             </label>
           </div>
@@ -414,7 +414,7 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
                   Entradas <strong className={styles.entrada}>+{entradas}</strong>
                 </span>
                 <span>
-                  Saidas <strong className={styles.saida}>-{saidas}</strong>
+                  Saídas <strong className={styles.saida}>-{saidas}</strong>
                 </span>
                 <span>
                   Saldo atual <strong>{produto.estoque}</strong>

@@ -3,7 +3,7 @@ import ContasView from '@/components/financeiro/ContasView'
 
 export const metadata: Metadata = {
   title: 'Contas a pagar',
-  description: 'Titulos, vencimentos e baixas.',
+  description: 'Títulos, vencimentos e baixas.',
 }
 
 export default function ContasPagarPage() {

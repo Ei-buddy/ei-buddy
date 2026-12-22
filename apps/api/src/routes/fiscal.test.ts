@@ -476,7 +476,7 @@ describe('cadastro na Focus como revenda — NR-183', () => {
     })
 
     expect(focus.chamadas).toHaveLength(0)
-    expect(r.json().focus.error).toMatch(/endereco completo/)
+    expect(r.json().focus.error).toMatch(/endereço completo/)
   })
 
   it('loja so de servico se cadastra sem CSC, com a NFS-e nacional ligada — NR-240', async () => {

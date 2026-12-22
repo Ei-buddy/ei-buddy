@@ -44,7 +44,7 @@ export function lookupCardFeeRate(
   if (worst === undefined) {
     throw new DomainError(
       'CARD_FEE_NOT_FOUND',
-      `Nao ha tarifa configurada para ${requested} em ${installments}x`,
+      `Não há tarifa configurada para ${requested} em ${installments}x`,
     )
   }
   return worst

@@ -230,7 +230,7 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
             ? `${cliente.nome}${itens.length ? ` · ${itens.length} item(ns) · ${formatMoney(total)}` : ''}`
             : orcamento
               ? `Orçamento nº ${orcamento.number}`
-              : 'Balcao'
+              : 'Balcão'
         }
         actions={
           <ButtonLink href="/app/vendas" variant="secondary">

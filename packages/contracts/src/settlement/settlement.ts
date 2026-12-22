@@ -26,7 +26,7 @@ export const settlePayableInputSchema = z
     /** Parcial e o caso normal, nao a excecao — RF-059. */
     amountCents: moneyCentsSchema.min(1, 'A baixa precisa ter valor.'),
     settledOn: dateSchema,
-    bankAccount: z.string().trim().min(1, 'Informe a conta bancaria.').max(140),
+    bankAccount: z.string().trim().min(1, 'Informe a conta bancária.').max(140),
     notes: z.string().trim().max(280).optional(),
   })
   .strict()

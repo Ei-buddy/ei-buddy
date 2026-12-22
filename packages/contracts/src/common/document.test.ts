@@ -26,7 +26,7 @@ describe('CPF', () => {
   it('devolve mensagem em pt-br quando recusa', () => {
     const r = cpfSchema.safeParse('11111111111')
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('CPF invalido. Confira os numeros.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('CPF inválido. Confira os números.')
   })
 })
 

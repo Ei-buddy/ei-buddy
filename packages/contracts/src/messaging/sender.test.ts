@@ -47,7 +47,7 @@ describe('numero de WhatsApp', () => {
     const r = whatsappNumberSchema.safeParse(entrada)
     expect(r.success).toBe(false)
     if (!r.success) {
-      expect(r.error.issues[0]?.message).toBe('Numero de WhatsApp invalido. Use DDD e numero.')
+      expect(r.error.issues[0]?.message).toBe('Número de WhatsApp inválido. Use DDD e número.')
     }
   })
 })
@@ -139,7 +139,7 @@ describe('pedido de midia', () => {
   it('recusa URL que nao e URL — o provedor baixa dela', () => {
     const r = sendMediaRequestSchema.safeParse({ ...midia, url: '/local/nota.pdf' })
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('Link da midia invalido.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('Link da mídia inválido.')
   })
 
   it.each([['video'], ['audio'], ['sticker']])('recusa midia do tipo %s no MVP', (kind) => {

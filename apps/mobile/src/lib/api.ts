@@ -41,7 +41,7 @@ export type Resposta<T> =
  * fala de conexao, e nao de erro do sistema, porque a acao de quem le e
  * diferente — esperar e tentar de novo, nao chamar o suporte.
  */
-const SEM_CONEXAO = 'Sem conexao com o servidor. Verifique a internet e tente de novo.'
+const SEM_CONEXAO = 'Sem conexão com o servidor. Verifique a internet e tente de novo.'
 
 export async function chamarApi<T>(
   caminho: string,

@@ -167,7 +167,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
 
     if (token === undefined || cnpj === undefined) {
       throw new Error(
-        `Empresa ${companyId} nao tem emissao fiscal habilitada (token ou CNPJ ausente).`,
+        `Empresa ${companyId} não tem emissão fiscal habilitada (token ou CNPJ ausente).`,
       )
     }
 
@@ -243,7 +243,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
           corpo.mensagem_sefaz ??
           corpo.mensagem ??
           corpo.erros?.[0]?.mensagem ??
-          'A SEFAZ recusou a nota e nao explicou o motivo.',
+          'A SEFAZ recusou a nota e não explicou o motivo.',
       },
     })
 
@@ -271,9 +271,9 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
           code: corpo.status_sefaz ?? 'SEFAZ-DENEGADA',
           message:
             (corpo.mensagem_sefaz ?? 'A SEFAZ denegou a nota.') +
-            ' Denegacao e irregularidade cadastral do emitente ou do destinatario: ' +
-            'o numero foi consumido, a nota nao pode ser reemitida nem cancelada, ' +
-            'e reenviar nao resolve. Regularize a situacao fiscal antes de emitir de novo.',
+            ' Denegação é irregularidade cadastral do emitente ou do destinatário: ' +
+            'o número foi consumido, a nota não pode ser reemitida nem cancelada, ' +
+            'e reenviar não resolve. Regularize a situação fiscal antes de emitir de novo.',
         },
       }
     }
@@ -295,7 +295,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
         status: 'rejected',
         rejection: {
           code: 'FOCUS-RESPOSTA-INCOMPLETA',
-          message: 'O provedor autorizou a nota mas nao devolveu chave e numero.',
+          message: 'O provedor autorizou a nota mas não devolveu chave e número.',
         },
       }
     }
@@ -310,7 +310,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
         series: Number.isInteger(serie) && serie > 0 ? serie : request.series,
         xml: corpo.caminho_xml_nota_fiscal ?? '',
         issuedAt: request.requestedAt,
-        reason: corpo.mensagem_sefaz ?? 'SEFAZ indisponivel; nota emitida em contingencia.',
+        reason: corpo.mensagem_sefaz ?? 'SEFAZ indisponível; nota emitida em contingência.',
       }
     }
 
@@ -350,7 +350,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
 
   /** Nem saiu nem foi recusada: a fila espera e pergunta de novo. */
   const aindaProcessando = (saleId: string) =>
-    new ErroDeIntegracao('A SEFAZ ainda esta processando a nota.', {
+    new ErroDeIntegracao('A SEFAZ ainda está processando a nota.', {
       provedor: 'focusnfe',
       operacao: `GET /nfce/${referenciaFocus(saleId)}`,
     })
@@ -421,7 +421,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.validation,
-            message: `${primeiro?.message ?? 'Dados fiscais invalidos.'} (${onde})`,
+            message: `${primeiro?.message ?? 'Dados fiscais inválidos.'} (${onde})`,
           },
         }
       }
@@ -510,7 +510,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.validation,
-            message: `${primeiro?.message ?? 'Pedido de cancelamento invalido.'} (${onde})`,
+            message: `${primeiro?.message ?? 'Pedido de cancelamento inválido.'} (${onde})`,
           },
         }
       }
@@ -530,7 +530,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.notFound,
-            message: 'Nota nao encontrada para esta empresa.',
+            message: 'Nota não encontrada para esta empresa.',
           },
         }
       }
@@ -556,7 +556,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
             message:
               resposta.mensagem_sefaz ??
               resposta.mensagem ??
-              'A SEFAZ recusou o cancelamento e nao explicou o motivo.',
+              'A SEFAZ recusou o cancelamento e não explicou o motivo.',
           },
         }
       }
@@ -574,7 +574,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
           status: 'rejected',
           rejection: {
             code: 'FOCUS-CANCELAMENTO-SEM-PROTOCOLO',
-            message: 'O provedor cancelou a nota mas nao devolveu o protocolo.',
+            message: 'O provedor cancelou a nota mas não devolveu o protocolo.',
           },
         }
       }

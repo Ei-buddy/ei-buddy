@@ -98,7 +98,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       /* Rede fora e demora sao falha do PROVEDOR, e nao nossa: sem esta
          traducao, a tela recebia um 500 generico em vez de "o provedor de
          cobranca nao respondeu". */
-      throw new ErroDeIntegracao('O Asaas nao respondeu.', {
+      throw new ErroDeIntegracao('O Asaas não respondeu.', {
         provedor: 'asaas',
         operacao: `${init.method} ${semIds(caminho)}`,
         resposta: erro instanceof Error ? erro.message : String(erro),
@@ -400,7 +400,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       const { ok, status, corpo } = await chamar(`/payments/${encodeURIComponent(invoiceId)}`)
       if (status === 404) return NAO_E_DESTA
       if (!ok) {
-        throw new ErroDeIntegracao(`O Asaas nao informou a fatura (HTTP ${status}).`, {
+        throw new ErroDeIntegracao(`O Asaas não informou a fatura (HTTP ${status}).`, {
           provedor: 'asaas',
           operacao: 'consultar fatura',
           status,
@@ -427,7 +427,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       )
       if (status === 404) return null
       if (!ok) {
-        throw new ErroDeIntegracao(`O Asaas nao informou a assinatura (HTTP ${status}).`, {
+        throw new ErroDeIntegracao(`O Asaas não informou a assinatura (HTTP ${status}).`, {
           provedor: 'asaas',
           operacao: 'consultar assinatura',
           status,
@@ -449,7 +449,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
     ): Promise<void> => {
       const primeira = await primeiraFatura(providerSubscriptionId)
       if (primeira === undefined) {
-        throw new ErroDeIntegracao('A primeira fatura da assinatura nao apareceu no Asaas.', {
+        throw new ErroDeIntegracao('A primeira fatura da assinatura não apareceu no Asaas.', {
           provedor: 'asaas',
           operacao: 'aplicar cupom',
         })

@@ -123,7 +123,7 @@ export type SelectCompanyInput = z.infer<typeof selectCompanyInputSchema>
  * papel e a RF-131, que e outra regra.
  */
 export const grantableRoleSchema = z.enum(['owner', 'staff', 'accountant'], {
-  error: 'Papel invalido. Use owner, staff ou accountant.',
+  error: 'Papel inválido. Use owner, staff ou accountant.',
 })
 
 export type GrantableRole = z.infer<typeof grantableRoleSchema>
@@ -139,12 +139,12 @@ export type GrantableRole = z.infer<typeof grantableRoleSchema>
 export const inviteUserInputSchema = z
   .object({
     name: nameSchema,
-    email: z.string().trim().toLowerCase().email('E-mail invalido. Confira o endereco.').optional(),
+    email: z.string().trim().toLowerCase().email('E-mail inválido. Confira o endereço.').optional(),
     phone: z
       .string()
       .transform((v) => v.replace(/\D/g, ''))
       .refine((d) => d.length === 10 || d.length === 11, {
-        message: 'Telefone invalido. Use DDD e numero.',
+        message: 'Telefone inválido. Use DDD e número.',
       })
       .optional(),
     role: grantableRoleSchema,
@@ -218,7 +218,7 @@ export const signupInputSchema = z
     secret: z.string().min(8, 'A senha precisa de ao menos 8 caracteres.').max(200),
 
     /* A loja. */
-    legalName: z.string().trim().min(2, 'Informe a razao social.').max(200),
+    legalName: z.string().trim().min(2, 'Informe a razão social.').max(200),
     cnpj: cnpjSchema,
 
     /**
@@ -249,7 +249,7 @@ export const signupInputSchema = z
      * a que ele tem como vigente (ver `aceiteLegalInputSchema`).
      */
     acceptedLegalTerms: z.literal(true, {
-      message: 'E preciso aceitar os Termos de Uso e a Politica de Privacidade.',
+      message: 'É preciso aceitar os Termos de Uso e a Política de Privacidade.',
     }),
   })
   .strict()
@@ -296,7 +296,7 @@ export const enterCompanyInputSchema = z
     justification: z
       .string()
       .trim()
-      .min(10, 'Explique em poucas palavras por que esta entrando nesta empresa.')
+      .min(10, 'Explique em poucas palavras por que está entrando nesta empresa.')
       .max(500, 'Justificativa muito longa.'),
   })
   .strict()
@@ -356,7 +356,7 @@ export const platformUserQuerySchema = z
   .object({
     /** Busca livre por nome ou e-mail. */
     q: z.string().trim().max(120).optional(),
-    page: z.coerce.number().int().min(1, 'A primeira pagina e a 1.').default(1),
+    page: z.coerce.number().int().min(1, 'A primeira página é a 1.').default(1),
     pageSize: z.coerce
       .number()
       .int()

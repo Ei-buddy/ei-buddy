@@ -21,11 +21,11 @@ type Civil = { readonly ano: number; readonly mes: number; readonly dia: number 
 
 function decompor(data: string): Civil {
   if (!FORMATO.test(data)) {
-    throw new DomainError('INVALID_DATE', `Data invalida: "${data}". Use AAAA-MM-DD.`)
+    throw new DomainError('INVALID_DATE', `Data inválida: "${data}". Use AAAA-MM-DD.`)
   }
   const [ano, mes, dia] = data.split('-').map(Number) as [number, number, number]
   if (mes < 1 || mes > 12 || dia < 1 || dia > diasNoMes(ano, mes)) {
-    throw new DomainError('INVALID_DATE', `Data invalida: "${data}".`)
+    throw new DomainError('INVALID_DATE', `Data inválida: "${data}".`)
   }
   return { ano, mes, dia }
 }
@@ -100,12 +100,12 @@ export function ocorrenciasDaRecorrencia(
   quantidade: number,
 ): readonly string[] {
   if (!Number.isInteger(quantidade) || quantidade < 1) {
-    throw new DomainError('INVALID_RECURRENCE', 'A recorrencia precisa de ao menos uma ocorrencia.')
+    throw new DomainError('INVALID_RECURRENCE', 'A recorrência precisa de ao menos uma ocorrência.')
   }
   if (quantidade > 120) {
     /* Dez anos de conta mensal. Acima disso quase sempre e engano de digitacao,
        e gerar mil linhas por engano e mais caro de desfazer que de recusar. */
-    throw new DomainError('INVALID_RECURRENCE', 'A recorrencia nao pode passar de 120 ocorrencias.')
+    throw new DomainError('INVALID_RECURRENCE', 'A recorrência não pode passar de 120 ocorrências.')
   }
 
   const inicio = decompor(primeiroVencimento)

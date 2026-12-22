@@ -23,7 +23,7 @@ export type WaitlistAdminDeps = {
   readonly platformAdmin: PlatformAdminAccess
 }
 
-const MSG_NAO_E_ADMIN = 'Esta conta nao tem acesso de Super Admin.'
+const MSG_NAO_E_ADMIN = 'Esta conta não tem acesso de Super Admin.'
 
 async function exigirSuperAdmin(deps: WaitlistAdminDeps, userId: UserId): Promise<void> {
   if (!(await deps.platformAdmin.isPlatformAdmin(userId))) {

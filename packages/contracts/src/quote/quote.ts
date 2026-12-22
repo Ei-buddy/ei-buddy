@@ -18,9 +18,9 @@ export const quoteItemInputSchema = z
     productId: idSchema,
     quantity: z
       .number()
-      .int('A quantidade deve ser um numero inteiro.')
+      .int('A quantidade deve ser um número inteiro.')
       .min(1, 'A quantidade deve ser maior que zero.')
-      .max(100_000, 'Quantidade alta demais. Confira o numero.'),
+      .max(100_000, 'Quantidade alta demais. Confira o número.'),
     unitPriceCents: moneyCentsSchema,
   })
   .strict()
@@ -36,13 +36,13 @@ const quoteFieldsSchema = z
     items: z
       .array(quoteItemInputSchema)
       .min(1, 'Inclua pelo menos um produto.')
-      .max(200, 'Orcamento com itens demais.')
+      .max(200, 'Orçamento com itens demais.')
       .refine((itens) => new Set(itens.map((i) => i.productId)).size === itens.length, {
         message: 'O mesmo produto aparece duas vezes. Junte as quantidades numa linha.',
       }),
     validUntil: dateSchema,
     discountCents: moneyCentsSchema.optional(),
-    notes: z.string().trim().max(500, 'Observacao muito longa.').optional(),
+    notes: z.string().trim().max(500, 'Observação muito longa.').optional(),
   })
   .strict()
 
@@ -127,20 +127,20 @@ export const quoteListInputSchema = z
     /** Dia em que o orcamento foi feito, no fuso da loja. */
     from: dateSchema.optional(),
     to: dateSchema.optional(),
-    page: z.coerce.number().int().min(1, 'A primeira pagina e a 1.').default(1),
+    page: z.coerce.number().int().min(1, 'A primeira página é a 1.').default(1),
     pageSize: z.coerce
       .number()
       .int()
       .min(1)
       .max(
         PAGINA_MAXIMA_DE_ORCAMENTOS,
-        `A pagina vai ate ${PAGINA_MAXIMA_DE_ORCAMENTOS} orcamentos.`,
+        `A página vai até ${PAGINA_MAXIMA_DE_ORCAMENTOS} orcamentos.`,
       )
       .default(PAGINA_PADRAO_DE_ORCAMENTOS),
   })
   .strict()
   .refine((p) => p.from === undefined || p.to === undefined || p.from <= p.to, {
-    message: 'O inicio do periodo nao pode ser depois do fim.',
+    message: 'O início do período não pode ser depois do fim.',
     path: ['from'],
   })
 

@@ -13,9 +13,9 @@ export const purchaseItemInputSchema = z
     productId: idSchema,
     quantity: z
       .number()
-      .int('A quantidade deve ser um numero inteiro de unidades.')
+      .int('A quantidade deve ser um número inteiro de unidades.')
       .min(1, 'A quantidade deve ser maior que zero.')
-      .max(1_000_000, 'Quantidade alta demais. Confira o numero.'),
+      .max(1_000_000, 'Quantidade alta demais. Confira o número.'),
     /** Custo de UMA unidade nesta compra. */
     unitCostCents: moneyCentsSchema,
   })
@@ -46,12 +46,12 @@ export const createPurchaseInputSchema = z
     supplier: z.string().trim().min(2, 'Informe o fornecedor.').max(120, 'Nome muito longo.'),
     /** O fornecedor do cadastro — NR-191. Opcional: da para lancar so com o nome. */
     supplierId: idSchema.optional(),
-    invoiceNumber: z.string().trim().max(60, 'Numero da nota muito longo.').optional(),
-    notes: z.string().trim().max(500, 'Observacao muito longa.').optional(),
+    invoiceNumber: z.string().trim().max(60, 'Número da nota muito longo.').optional(),
+    notes: z.string().trim().max(500, 'Observação muito longa.').optional(),
     items: z
       .array(purchaseItemInputSchema)
       .min(1, 'Inclua pelo menos um produto.')
-      .max(100, 'No maximo 100 produtos por compra.')
+      .max(100, 'No máximo 100 produtos por compra.')
       .refine((itens) => new Set(itens.map((i) => i.productId)).size === itens.length, {
         message: 'O mesmo produto aparece duas vezes. Junte as quantidades numa linha.',
       }),
@@ -60,9 +60,9 @@ export const createPurchaseInputSchema = z
     /** Parcelas mensais. 1 = a vista ou boleto unico. */
     installments: z
       .number()
-      .int('O numero de parcelas deve ser inteiro.')
+      .int('O número de parcelas deve ser inteiro.')
       .min(1, 'Pelo menos uma parcela.')
-      .max(12, 'No maximo 12 parcelas.')
+      .max(12, 'No máximo 12 parcelas.')
       .default(1),
     /**
      * As parcelas uma a uma, com vencimento e valor — quando vem, manda: a
@@ -71,7 +71,7 @@ export const createPurchaseInputSchema = z
     parcels: z
       .array(purchaseParcelInputSchema)
       .min(1, 'Pelo menos uma parcela.')
-      .max(12, 'No maximo 12 parcelas.')
+      .max(12, 'No máximo 12 parcelas.')
       .optional(),
   })
   .strict()

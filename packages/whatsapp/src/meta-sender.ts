@@ -67,15 +67,15 @@ const RECUSAS: Record<number, { razao: SendRejectionReason; mensagem: string }> 
   131047: {
     razao: 'outside_service_window',
     mensagem:
-      'Passaram mais de 24 horas desde a ultima mensagem do cliente. Sem modelo aprovado, o WhatsApp nao entrega.',
+      'Passaram mais de 24 horas desde a última mensagem do cliente. Sem modelo aprovado, o WhatsApp não entrega.',
   },
   131026: {
     razao: 'not_on_whatsapp',
-    mensagem: 'Este numero nao tem WhatsApp.',
+    mensagem: 'Este número não tem WhatsApp.',
   },
   131051: {
     razao: 'invalid_number',
-    mensagem: 'Numero invalido para WhatsApp.',
+    mensagem: 'Número inválido para WhatsApp.',
   },
   130429: {
     razao: 'rate_limited',
@@ -289,7 +289,7 @@ function traduzirErro(dados: Record<string, unknown>, status: number): SendResul
 
   if (recusa === undefined) {
     throw new ErroDeIntegracao(
-      `A Meta recusou o envio (codigo ${codigo || '?'}): ${String(erro.message ?? 'sem detalhe')}`,
+      `A Meta recusou o envio (código ${codigo || '?'}): ${String(erro.message ?? 'sem detalhe')}`,
       { provedor: 'meta', operacao: 'enviar mensagem', status, resposta: dados },
     )
   }

@@ -1,3 +1,4 @@
+import { ConnectionActionRefusedError } from '@na-regua/core'
 import { randomInt, randomUUID } from 'node:crypto'
 import postgres, { type Sql } from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -389,6 +390,20 @@ describe.skipIf(!DATABASE_URL)('conexao entre usuarios — NR-107', () => {
       await expect(
         sql`SELECT company_connections_respond(${conexaoId}, ${donoB.id}, true)`,
       ).rejects.toThrow(/ja foi respondido/i)
+      /* Pelo repositorio, a frase chega escrita para a tela — NR-277. */
+      await expect(
+        createConnectionRequests(sql).respond(conexaoId, donoB.id, true),
+      ).rejects.toThrow(new ConnectionActionRefusedError('Este pedido já foi respondido.'))
+    })
+
+    it('erro que nao e recusa da funcao nao vira frase para a tela', async () => {
+      const { donoB } = await cenarioComPedido()
+
+      const erro: unknown = await createConnectionRequests(sql)
+        .respond('isto-nao-e-uuid', donoB.id, true)
+        .catch((e: unknown) => e)
+      expect(erro).not.toBeInstanceOf(ConnectionActionRefusedError)
+      expect(erro).toMatchObject({ code: '22P02' })
     })
 
     it('quem pediu pode cancelar enquanto pendente; a outra parte nao', async () => {

@@ -53,7 +53,7 @@ describe('estado de cobranca', () => {
        codigo a esperar por ele. */
     const r = chargeStatusSchema.safeParse('approved')
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('Estado de cobranca invalido.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('Estado de cobrança inválido.')
   })
 })
 
@@ -90,7 +90,7 @@ describe('pedido de cobranca Pix', () => {
     const r = pixChargeRequestSchema.safeParse({ ...pedidoPix, amountCents: 0 })
     expect(r.success).toBe(false)
     if (!r.success) {
-      expect(r.error.issues[0]?.message).toBe('O valor da cobranca precisa ser maior que zero.')
+      expect(r.error.issues[0]?.message).toBe('O valor da cobrança precisa ser maior que zero.')
     }
   })
 
@@ -130,7 +130,7 @@ describe('cobranca Pix', () => {
     const r = pixChargeSchema.safeParse({ ...cobranca, qrCodePayload: '' })
     expect(r.success).toBe(false)
     if (!r.success) {
-      expect(r.error.issues[0]?.message).toBe('Cobranca Pix sem copia-e-cola nao serve.')
+      expect(r.error.issues[0]?.message).toBe('Cobrança Pix sem copia-e-cola não serve.')
     }
   })
 
@@ -173,7 +173,7 @@ describe('link de pagamento', () => {
       dueDate: null,
     })
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('Link de pagamento invalido.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('Link de pagamento inválido.')
   })
 })
 

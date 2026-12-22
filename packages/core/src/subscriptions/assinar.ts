@@ -157,7 +157,7 @@ export async function assinar(
   })
 
   const gravada = await deps.subscriptions.findByCompany(ctx.companyId)
-  if (gravada === undefined) throw new Error('A assinatura nao ficou gravada.')
+  if (gravada === undefined) throw new Error('A assinatura não ficou gravada.')
   return gravada
 }
 

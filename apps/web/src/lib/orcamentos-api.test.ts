@@ -136,14 +136,14 @@ describe('carregarOrcamentos', () => {
       'fetch',
       vi.fn(async () =>
         Response.json(
-          { error: { message: 'O inicio do periodo nao pode ser depois do fim.' } },
+          { error: { message: 'O início do período não pode ser depois do fim.' } },
           { status: 400 },
         ),
       ),
     )
     expect(await carregarOrcamentos(filtro())).toEqual({
       ok: false,
-      erro: 'O inicio do periodo nao pode ser depois do fim.',
+      erro: 'O início do período não pode ser depois do fim.',
     })
   })
 })

@@ -40,7 +40,7 @@ import {
  */
 export const subscriptionStatusSchema = z.enum(
   ['trial', 'active', 'overdue', 'restricted', 'cancelled'],
-  { error: 'Estado de assinatura invalido.' },
+  { error: 'Estado de assinatura inválido.' },
 )
 export type SubscriptionStatus = z.infer<typeof subscriptionStatusSchema>
 
@@ -77,11 +77,11 @@ export const planSchema = z
     code: z
       .string()
       .trim()
-      .min(1, 'Codigo do plano obrigatorio.')
-      .max(40, 'Codigo do plano muito longo.'),
-    name: z.string().trim().min(1, 'Nome do plano obrigatorio.').max(80, 'Nome muito longo.'),
+      .min(1, 'Código do plano obrigatório.')
+      .max(40, 'Código do plano muito longo.'),
+    name: z.string().trim().min(1, 'Nome do plano obrigatório.').max(80, 'Nome muito longo.'),
     monthlyPriceCents: moneyCentsSchema.refine((v) => v > 0, {
-      message: 'Plano sem preco nao e plano. Para liberar sem cobrar, use o periodo de teste.',
+      message: 'Plano sem preço não é plano. Para liberar sem cobrar, use o período de teste.',
     }),
   })
   .strict()
@@ -99,7 +99,7 @@ export type Plan = z.infer<typeof planSchema>
  * Lido da FK preenchida no banco, nunca de um campo que quem cadastra escolhe.
  */
 export const couponReferrerKindSchema = z.enum(['partner', 'lojista'], {
-  error: 'Tipo de cupom invalido.',
+  error: 'Tipo de cupom inválido.',
 })
 export type CouponReferrerKind = z.infer<typeof couponReferrerKindSchema>
 
@@ -310,7 +310,7 @@ export type SubscriptionViewOutput = z.infer<typeof subscriptionViewOutputSchema
  * codigo livre vindo da tela seria um preco escolhido pelo cliente.
  */
 export const planCodeSchema = z.enum(['completo', 'uma-nota', 'sem-nota'], {
-  error: 'Plano invalido.',
+  error: 'Plano inválido.',
 })
 export type PlanCode = z.infer<typeof planCodeSchema>
 
@@ -445,7 +445,7 @@ export const createSubscriptionRequestSchema = z
      * da mercearia.
      */
     customerReference: idSchema,
-    planCode: z.string().trim().min(1, 'Plano obrigatorio.').max(40),
+    planCode: z.string().trim().min(1, 'Plano obrigatório.').max(40),
     /**
      * O valor JA com o desconto do cupom aplicado.
      *
@@ -454,7 +454,7 @@ export const createSubscriptionRequestSchema = z
      * prometeria um numero e a fatura traria outro.
      */
     amountCents: moneyCentsSchema.refine((v) => v > 0, {
-      message: 'Recorrencia de zero nao existe.',
+      message: 'Recorrência de zero não existe.',
     }),
     /** Primeiro vencimento. Os seguintes o provedor gera mensalmente. */
     firstDueDate: dateSchema,
@@ -504,7 +504,7 @@ export const ensureCustomerRequestSchema = z
     companyId: idSchema,
     name: z.string().trim().min(1).max(120),
     /** So digitos. */
-    cpfCnpj: z.string().regex(/^\d{11}$|^\d{14}$/, 'CPF ou CNPJ invalido.'),
+    cpfCnpj: z.string().regex(/^\d{11}$|^\d{14}$/, 'CPF ou CNPJ inválido.'),
     email: z.string().email().nullable(),
     mobilePhone: z.string().nullable(),
   })

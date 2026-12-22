@@ -89,7 +89,7 @@ export function criarChamadaFocus(opcoes: {
         corpo = texto === '' ? {} : (JSON.parse(texto) as Record<string, unknown>)
       } catch {
         throw new ErroDeIntegracao(
-          `Focus NFe respondeu ${resposta.status} com corpo ilegivel em ${caminho}.`,
+          `Focus NFe respondeu ${resposta.status} com corpo ilegível em ${caminho}.`,
           {
             provedor: 'focusnfe',
             operacao: `${init.method} ${caminho}`,

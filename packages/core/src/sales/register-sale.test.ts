@@ -224,7 +224,7 @@ describe('o limite do fiado — RF-013', () => {
       customerId: 'cli-2',
     }).catch((e) => e)
 
-    expect(String(erro.message)).toContain('nao tem fiado liberado')
+    expect(String(erro.message)).toContain('não tem fiado liberado')
   })
 
   it('cliente que nao existe da 404, nao 500', async () => {

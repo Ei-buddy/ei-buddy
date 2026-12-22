@@ -404,7 +404,7 @@ describe('boleto no Asaas — NR-044', () => {
        vazio no lugar do unico dado que o cliente precisa digitar. */
     await expect(
       gateway({ fetchFalso: semLinha }).createBoletoCharge(pedidoDeBoleto()),
-    ).rejects.toThrow(/linha digitavel/i)
+    ).rejects.toThrow(/linha digitável/i)
   })
 })
 

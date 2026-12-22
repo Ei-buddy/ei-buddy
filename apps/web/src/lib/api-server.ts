@@ -65,7 +65,7 @@ export type Resposta<T> =
  * Generica de proposito: "ECONNREFUSED 127.0.0.1:3333" na tela nao ajuda o
  * lojista e conta a topologia interna para quem estiver olhando.
  */
-const INDISPONIVEL = 'Nao conseguimos falar com o servidor. Tente de novo em instantes.'
+const INDISPONIVEL = 'Não conseguimos falar com o servidor. Tente de novo em instantes.'
 
 /**
  * Em producao a mensagem fica generica; fora dela, diz o endereco.

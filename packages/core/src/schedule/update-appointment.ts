@@ -46,7 +46,7 @@ export async function updateAppointment(
     if (fireAt.getTime() <= ctx.now.getTime()) {
       throw AppError.validation(
         'O lembrete cairia no passado. Escolha uma antecedência menor ou outro horário.',
-        [{ path: 'reminderMinutesBefore', message: 'Antecedencia maior que o tempo restante.' }],
+        [{ path: 'reminderMinutesBefore', message: 'Antecedência maior que o tempo restante.' }],
       )
     }
   }

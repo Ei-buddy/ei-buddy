@@ -5,6 +5,7 @@ import type {
   PixKeyType,
 } from '@na-regua/contracts'
 import type { Sql } from 'postgres'
+import { mensagemDoBanco } from './mensagem-do-banco.js'
 
 /**
  * Implementacao de `PartnerApplicationRepository` — NR-115, ADR-0013.
@@ -88,26 +89,26 @@ function traduzirErroDeEscrita(erro: unknown): never {
   if (ehErroDoPostgres(erro)) {
     if (erro.code === VIOLACAO_DE_UNICIDADE) {
       if (erro.constraint_name === 'partners_owner_company_unique') {
-        throw AppError.conflict('Esta empresa ja tem uma candidatura de Parceiro.')
+        throw AppError.conflict('Esta empresa já tem uma candidatura de Parceiro.')
       }
       if (erro.constraint_name === 'coupons_code_unique') {
         throw AppError.conflict('Este nome de cupom já está em uso. Escolha outro.')
       }
     }
 
-    if (erro.message.includes('e obrigatoria') || erro.message.includes('Conte um pouco')) {
-      throw AppError.validation(erro.message)
+    if (erro.message.includes('e obrigatoria') || erro.message.includes('Conte o motivo')) {
+      throw AppError.validation(mensagemDoBanco(erro.message))
     }
 
-    if (erro.message.includes('nao encontrada')) {
-      throw AppError.notFound(erro.message)
+    if (/nao encontrada|Nenhuma candidatura/.test(erro.message)) {
+      throw AppError.notFound(mensagemDoBanco(erro.message))
     }
 
     if (
       erro.message.includes('So e possivel reenviar') ||
       erro.message.includes('ja foi revisada')
     ) {
-      throw AppError.conflict(erro.message)
+      throw AppError.conflict(mensagemDoBanco(erro.message))
     }
   }
 
