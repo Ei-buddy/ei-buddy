@@ -10,6 +10,7 @@ import { generateRequestId } from '../plugins/logging.js'
 import { registerSession } from '../plugins/session.js'
 import { registerAuthRoutes } from '../routes/auth.js'
 import {
+  FRASE_DE_PEDIDO_PERDIDO,
   FRASE_PEDIDO_DE_TEXTO_WHATSAPP,
   registerWhatsAppWebhookRoutes,
 } from '../routes/whatsapp-webhook.js'
@@ -36,6 +37,7 @@ const WHATSAPP = {
 }
 
 const MINUTE_MS = 60_000
+const DAY_MS = 24 * 60 * MINUTE_MS
 const SHORT_PAUSE_FACTOR = 0.1
 
 function validCnpj(base12: string): string {
@@ -356,6 +358,114 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-319', () => 
       expect(limited.status).toBe(200)
       expect(received(owner)).toEqual(['Segunda.'])
       expect(refusals()).toMatchObject([{ reason: 'rate_limited', companyId }])
+    })
+  })
+
+  describe('queda do envio', () => {
+    it('a pergunta feita na queda e respondida na volta, sem pensar de novo', async () => {
+      const { owner } = await newShop()
+      modelAnswers({ texto: 'Você tem 7 cafés.' }, { texto: 'OUTRA RESPOSTA' })
+      const callsBefore = model.chamadas.length
+
+      await fake.goDown()
+      const failed = await fake.sendText({ from: owner, text: 'quanto tenho de café?' })
+      const health = await app.inject({ method: 'GET', url: '/webhooks/whatsapp' })
+      const stillDown = await fake.redeliver(failed.messageId)
+      await fake.comeBack()
+
+      /* Fora do 200, a Meta entrega de novo por ate 7 dias. */
+      expect([failed.status, stillDown.status]).toEqual([500, 500])
+      expect(health.statusCode).toBe(403)
+      expect(await isProcessed([failed.messageId])).toEqual([false])
+
+      /* Bem depois do limite de 3 minutos da mensagem atrasada. */
+      clockOffsetMs = 30 * MINUTE_MS
+      expect((await fake.redeliver(failed.messageId)).status).toBe(200)
+      expect((await fake.redeliver(failed.messageId)).status).toBe(200)
+
+      expect(received(owner)).toEqual(['Você tem 7 cafés.'])
+      expect(model.chamadas).toHaveLength(callsBefore + 1)
+      expect(await isProcessed([failed.messageId])).toEqual([true])
+    })
+
+    it('queda depois de gravar: a reentrega so responde, e nao aceita outra proposta', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
+      await fake.sendText({ from: owner, text: 'cadastra caneca, custo 20, vende a 49,90' })
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, caneca cadastrada.' })
+      await fake.goDown()
+      const accepted = await fake.sendText({ from: owner, text: 'pode' })
+      await fake.comeBack()
+      expect(accepted.status).toBe(500)
+      expect(await productsOf(companyId)).toEqual(['caneca'])
+
+      modelAnswers(proposeProduct('boné'), { texto: 'Vou cadastrar o boné. Posso?' })
+      await fake.sendText({ from: owner, text: 'cadastra boné, custo 20, vende a 49,90' })
+
+      /* O "pode" era da caneca. Lido de novo, ele aceitaria o boné. */
+      modelAnswers(acceptProposal, { texto: 'Pronto, boné cadastrado.' })
+      expect((await fake.redeliver(accepted.messageId)).status).toBe(200)
+
+      expect(await productsOf(companyId)).toEqual(['caneca'])
+      expect(received(owner)).toEqual([
+        'Vou cadastrar a caneca. Posso?',
+        'Vou cadastrar o boné. Posso?',
+        'Pronto, caneca cadastrada.',
+      ])
+    })
+
+    it('proposta que ela nao leu nao chega depois de outra: um "pode" valeria pela outra', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
+      await fake.goDown()
+      const lost = await fake.sendText({ from: owner, text: 'cadastra caneca, custo 20, a 49,90' })
+      await fake.comeBack()
+
+      modelAnswers(proposeProduct('boné'), { texto: 'Vou cadastrar o boné. Posso?' })
+      await fake.sendText({ from: owner, text: 'cadastra boné, custo 20, vende a 49,90' })
+      expect((await fake.redeliver(lost.messageId)).status).toBe(200)
+
+      expect(received(owner)).toEqual(['Vou cadastrar o boné. Posso?', FRASE_DE_PEDIDO_PERDIDO])
+      expect(await productsOf(companyId)).toEqual([])
+    })
+
+    it('lote na queda: so quem ficou sem resposta e atendido na reentrega', async () => {
+      const [first, second] = [await newShop(), await newShop()]
+      modelAnswers({ texto: 'Tudo certo.' }, { texto: 'Tudo certo.' })
+
+      await fake.goDown()
+      const batch = await fake.sendBatch([
+        { from: first.owner, text: 'oi' },
+        { from: second.owner, text: 'oi' },
+      ])
+      await fake.comeBack()
+      expect(batch.status).toBe(500)
+
+      const statuses = await Promise.all(
+        batch.messageIds.map((messageId) => fake.redeliver(messageId)),
+      )
+      expect(statuses.map(({ status }) => status)).toEqual([200, 200])
+      expect(received(first.owner)).toEqual(['Tudo certo.'])
+      expect(received(second.owner)).toEqual(['Tudo certo.'])
+    })
+
+    it('volta depois de 24 horas: a janela fechou, e a recusa fica no log', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers({ texto: 'Você tem 7 cafés.' })
+      await fake.goDown()
+      const { messageId } = await fake.sendText({ from: owner, text: 'quanto tenho de café?' })
+      await fake.comeBack()
+
+      fake.advanceTime(DAY_MS + MINUTE_MS)
+      const redelivered = await fake.redeliver(messageId)
+      fake.advanceTime(-(DAY_MS + MINUTE_MS))
+
+      expect(redelivered.status).toBe(200)
+      expect(received(owner)).toEqual([])
+      expect(await isProcessed([messageId])).toEqual([true])
+      expect(logs.join('')).toContain('outside_service_window')
+      expect(logs.join('')).toContain(companyId)
     })
   })
 })

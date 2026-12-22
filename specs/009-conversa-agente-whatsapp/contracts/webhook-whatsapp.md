@@ -49,7 +49,15 @@ Não é rota. É a porta `MessageSender.sendText` já existente.
 | `consent.inboundAt` | instante recebido na mensagem                                        |
 | `idempotencyKey`    | id da mensagem de entrada                                            |
 
+Toda recusa vai para o log com motivo, `requestId` e `companyId`, sem telefone nem texto. Limite de envio também vai ao Sentry, no máximo uma vez a cada 10 minutos (NR-319).
+
 Recusa `outside_service_window` não vira novo tipo de mensagem nem template. O pedido HTTP do webhook continua 200: a entrada foi aceita; o provedor é que não entregou a saída.
+
+## Provedor de envio fora do ar
+
+A api responde 500, e a Meta entrega a mensagem de novo por até 7 dias. O turno não se repete: a resposta pronta fica guardada por 24 horas no processo e sai na reentrega, mesmo depois do limite de 3 minutos da mensagem atrasada. Se a api reiniciar nesse meio tempo, a resposta se perde; o que o assistente gravou continua gravado.
+
+Proposta que a dona não recebeu e que a conversa já deixou para trás não sai: no lugar vai um aviso para ela pedir de novo.
 
 ## Fora deste contrato
 
