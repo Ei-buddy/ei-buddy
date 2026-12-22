@@ -32,7 +32,9 @@ export type TipoDeDocumentoLegal = z.infer<typeof tipoDeDocumentoLegalSchema>
  * MUDE ISTO NO MESMO COMMIT EM QUE MUDAR O TEXTO.
  */
 export const VERSOES_LEGAIS = {
-  privacy: '2026-09-09',
+  /* 2026-12-22: a politica passou a declarar o envio de erros (Sentry) e a
+     medicao de uso (PostHog) — NR-302. */
+  privacy: '2026-12-22',
   /* 2026-09-24: o escopo do produto nos Termos passou a dizer "comercio
      enquadrado como MEI", em vez de "comercio". Mudanca de texto obriga
      reaceite (RF-03), e por isso a data sobe junto. */

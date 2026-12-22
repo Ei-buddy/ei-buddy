@@ -35,6 +35,19 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
+    "@na-regua/web#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/apps/mobile/app/**",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/docs/decisoes/README.md"
+      ],
+      "outputs": []
+    },
     "clean": {
       "cache": false
     }
