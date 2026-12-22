@@ -696,19 +696,31 @@ jobs:
         run: |
           # `set +e` para LER o codigo do deploy.sh antes de falhar o passo.
           set +e
+          # O `git fetch` insiste: em 22/12 a VM da dev alcancava a porta 22 do
+          # GitHub uma vez sim, outra nao, e o deploy desistia na primeira. O
+          # segundo caminho e HTTPS sem credencial: o repositorio e publico. Sem o
+          # commit baixado nada foi trocado — por isso o 3, que nao manda reverter
+          # (NR-291).
           ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" \
-            "cd '$CAMINHO' \
-             && git fetch --prune --tags origin \
-             && git checkout --detach '$COMMIT' \
-             && DEPLOY_TAG='$COMMIT' bash infra/deploy.sh"
+            "cd '$CAMINHO' || exit 1
+             for vez in 1 2 3 4 5; do
+               timeout 60 git fetch --prune --tags origin && break
+               timeout 60 git fetch 'https://github.com/$GITHUB_REPOSITORY' '$COMMIT' && break
+               echo \"sem resposta do GitHub (tentativa \$vez de 5)\"
+               [ \"\$vez\" = 5 ] && exit 3
+               sleep 20
+             done
+             git checkout --detach '$COMMIT' || exit 3
+             DEPLOY_TAG='$COMMIT' bash infra/deploy.sh"
           codigo=$?
           # 3 = o deploy parou ANTES de trocar qualquer coisa (NR-227, NR-229,
           # NR-236): faltou espaco, o Redis no ar ja estava doente, a reescrita
-          # do log dele falhou, a imagem base nao desceu ou o build falhou. Sem
-          # migration, sem container novo: nao ha o que reverter.
+          # do log dele falhou, o GitHub nao respondeu, a imagem base nao desceu ou
+          # o build falhou. Sem migration, sem container novo: nao ha o que
+          # reverter.
           if [ "$codigo" -eq 3 ]; then
             echo "intocado=sim" >> "$GITHUB_OUTPUT"
-            echo "::error title=Deploy parou antes de trocar nada::O motivo esta no log acima (espaco em disco, Redis, imagem base ou build). A versao no ar nao foi tocada. Espaco: workflow Diagnostico — VPS. Redis: workflow Recuperar Redis — VPS. Imagem base ou rede: rodar o deploy de novo."
+            echo "::error title=Deploy parou antes de trocar nada::O motivo esta no log acima (espaco em disco, Redis, rede, imagem base ou build). A versao no ar nao foi tocada. Espaco: workflow Diagnostico — VPS. Redis: workflow Recuperar Redis — VPS. Imagem base ou rede: rodar o deploy de novo."
           fi
           exit "$codigo"
 

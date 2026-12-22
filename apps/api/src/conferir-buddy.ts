@@ -16,6 +16,24 @@ type Buscar = typeof fetch
 
 const ESPERA_MS = 20_000
 
+/**
+ * Por que o pedido nao chegou — NR-291. VPS sem saida, nome que nao resolve e
+ * chave com caractere invalido davam a mesma frase, e pedem consertos diferentes.
+ *
+ * So o CODIGO do erro, nunca a mensagem: a do `fetch` para cabecalho invalido
+ * traz o valor inteiro, e o valor aqui e a chave. Este texto vai para o log do
+ * GitHub Actions, que e publico.
+ */
+function porQueNaoRespondeu(erro: unknown): string {
+  if (!(erro instanceof Error)) return 'motivo desconhecido'
+  if (erro.name === 'TimeoutError') return `tempo esgotado em ${ESPERA_MS / 1000} s`
+  const codigo = (erro.cause as { code?: unknown } | undefined)?.code
+  if (typeof codigo === 'string') return codigo
+  return erro instanceof TypeError && erro.cause === undefined
+    ? 'a chave cadastrada tem caractere invalido'
+    : erro.name
+}
+
 export type SituacaoDoModelo =
   | { readonly situacao: 'responde' }
   | { readonly situacao: 'chave-recusada' | 'sem-credito' | 'modelo-indisponivel' }
@@ -60,8 +78,11 @@ export function criarConsultaDoModelo(
           }),
           signal: AbortSignal.timeout(ESPERA_MS),
         })
-      } catch {
-        return { situacao: 'nao-conferido', motivo: 'a OpenAI nao respondeu' }
+      } catch (erro) {
+        return {
+          situacao: 'nao-conferido',
+          motivo: `a OpenAI nao respondeu (${porQueNaoRespondeu(erro)})`,
+        }
       }
 
       if (r.ok) return { situacao: 'responde' }
@@ -94,8 +115,11 @@ export function criarConsultaDoNumero(
           signal: AbortSignal.timeout(ESPERA_MS),
         },
       )
-    } catch {
-      return { situacao: 'nao-conferido', motivo: 'a Meta nao respondeu' }
+    } catch (erro) {
+      return {
+        situacao: 'nao-conferido',
+        motivo: `a Meta nao respondeu (${porQueNaoRespondeu(erro)})`,
+      }
     }
 
     const corpo = (await r.json().catch(() => null)) as {

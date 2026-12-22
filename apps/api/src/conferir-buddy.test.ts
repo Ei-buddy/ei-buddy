@@ -38,6 +38,22 @@ describe('o modelo', () => {
     expect((await perguntar(fora)).situacao).toBe('nao-conferido')
   })
 
+  it.each([
+    [new DOMException('x', 'TimeoutError'), 'tempo esgotado em 20 s'],
+    [new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }), 'ENOTFOUND'],
+    /* A frase real do Node, que traz o cabecalho inteiro. */
+    [
+      new TypeError('Headers.append: "Bearer sk-segredo" is an invalid header value.'),
+      'a chave cadastrada tem caractere invalido',
+    ],
+  ])('diz por que nao respondeu, sem repetir a mensagem do erro', async (erro, motivo) => {
+    const r = await perguntar(vi.fn(async () => Promise.reject(erro)))
+    expect(r).toEqual({
+      situacao: 'nao-conferido',
+      motivo: `a OpenAI nao respondeu (${motivo})`,
+    })
+  })
+
   it('outro provedor nao recebe a chave da OpenAI', async () => {
     const buscar = responder(200)
     expect((await perguntar(buscar, 'outro/modelo')).situacao).toBe('nao-conferido')
