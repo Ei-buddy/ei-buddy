@@ -14,6 +14,7 @@ import {
 } from '@/lib/connections-api'
 import type { Resultado } from '@/lib/http'
 import styles from './conexoes.module.css'
+import { telefoneFormatado } from '@/lib/validation'
 
 const CABECALHO = (
   <PageHeader
@@ -184,7 +185,7 @@ export default function ConexoesView() {
                   <span className={styles.linhaTitulo}>{c.otherCompanyName}</span>
                   {c.contact !== null ? (
                     <div className={styles.contato}>
-                      <span>{c.contact.phone}</span>
+                      <span>{telefoneFormatado(c.contact.phone)}</span>
                       {enderecoDe(c.contact) !== null ? <span>{enderecoDe(c.contact)}</span> : null}
                     </div>
                   ) : null}

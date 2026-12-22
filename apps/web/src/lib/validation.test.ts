@@ -8,6 +8,8 @@ import {
   validateDocumentoDoCliente,
   validatePixKey,
   type TipoDeChavePix,
+  documentoFormatado,
+  telefoneFormatado,
 } from './validation'
 
 /**
@@ -152,5 +154,26 @@ describe('documento do cliente: CPF opcional, CNPJ obrigatorio', () => {
     expect(validateDocumentoDoCliente('529.982.247-25', 'fisica')).toBeNull()
     expect(validateDocumentoDoCliente('529.982.247-26', 'fisica')).toBe('CPF inválido.')
     expect(validateDocumentoDoCliente('529.982', 'fisica')).toBe('CPF incompleto.')
+  })
+})
+
+describe('mostrar documento e telefone — NR-304', () => {
+  it('poe a pontuacao de cada um', () => {
+    expect(documentoFormatado('52998224725')).toBe('529.982.247-25')
+    expect(documentoFormatado('11222333000181')).toBe('11.222.333/0001-81')
+    expect(telefoneFormatado('41998765432')).toBe('(41) 99876-5432')
+    expect(telefoneFormatado('4133334444')).toBe('(41) 3333-4444')
+  })
+
+  it('aceita o que ja vem pontuado e tira o 55 do WhatsApp', () => {
+    expect(documentoFormatado('529.982.247-25')).toBe('529.982.247-25')
+    expect(telefoneFormatado('+55 (41) 99876-5432')).toBe('(41) 99876-5432')
+  })
+
+  it('sem valor vira texto vazio; fora do padrao volta como veio', () => {
+    expect(documentoFormatado(null)).toBe('')
+    expect(telefoneFormatado(null)).toBe('')
+    expect(documentoFormatado('123')).toBe('123')
+    expect(telefoneFormatado('190')).toBe('190')
   })
 })

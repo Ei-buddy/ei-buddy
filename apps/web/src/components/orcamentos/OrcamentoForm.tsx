@@ -12,7 +12,7 @@ import {
 } from '@/lib/orcamentos-api'
 import { diaLocal, formatCentavos } from '@/lib/format'
 import { centavosDoTexto, inteiroDoTexto } from '@/lib/valor'
-import { maskDocumento } from '@/lib/validation'
+import { documentoFormatado, telefoneFormatado } from '@/lib/validation'
 import { Card, Field, FormGrid, Input, LegendaObrigatorio, Textarea } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
 import styles from './orcamentos.module.css'
@@ -282,12 +282,9 @@ export default function OrcamentoForm({
                   >
                     <span>{c.nome}</span>
                     <small>
-                      {c.documento
-                        ? maskDocumento(
-                            c.documento,
-                            c.documento.length > 11 ? 'juridica' : 'fisica',
-                          )
-                        : (c.celular ?? 'sem documento')}
+                      {documentoFormatado(c.documento) ||
+                        telefoneFormatado(c.celular) ||
+                        'sem documento'}
                     </small>
                   </button>
                 </li>

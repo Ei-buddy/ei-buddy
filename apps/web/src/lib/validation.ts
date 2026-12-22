@@ -274,3 +274,27 @@ export function validateCouponName(value: string): FieldError {
   if (!/^[a-zA-Z0-9]+$/.test(v)) return 'Use só letras e números, sem espaço.'
   return null
 }
+
+/* -------------------------------------------------------------------------- */
+/* Para MOSTRAR o que veio do servidor, que guarda so os digitos (NR-304)     */
+/* -------------------------------------------------------------------------- */
+
+/** `11222333000181` → `11.222.333/0001-81`; CPF com a mascara dele. Nulo vira ''. */
+export function documentoFormatado(d: string | null): string {
+  const n = (d ?? '').replace(/\D/g, '')
+  if (n.length === 14) return n.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+  if (n.length === 11) return n.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+  /* Comprimento fora do padrao volta como veio: mascara em cima de um numero que
+     nao e CPF nem CNPJ desenharia pontos onde nao ha nada. */
+  return d ?? ''
+}
+
+/** `41998765432` → `(41) 99876-5432`; o fixo tem um digito a menos. Nulo vira ''. */
+export function telefoneFormatado(t: string | null): string {
+  const lido = (t ?? '').replace(/\D/g, '')
+  /* O numero que vem do WhatsApp traz o 55 do pais. */
+  const n = lido.length >= 12 && lido.startsWith('55') ? lido.slice(2) : lido
+  if (n.length === 11) return n.replace(/^(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3')
+  if (n.length === 10) return n.replace(/^(\d{2})(\d{4})(\d{4})$/, '($1) $2-$3')
+  return t ?? ''
+}

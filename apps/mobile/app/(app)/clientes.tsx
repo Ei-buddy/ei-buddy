@@ -34,6 +34,7 @@ import { CAMPOS_CLIENTES, validarCliente } from '@/lib/campos-de-importacao'
 import BotoesExportar from '@/components/BotoesExportar'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { documentoFormatado } from '@/lib/validation'
 
 /** Sem comprar ha mais que isto = cliente inativo. */
 const INATIVO_APOS_DIAS = 60
@@ -396,7 +397,9 @@ function LinhaCliente({ cliente, onAbrir }: { cliente: ClienteDaLista; onAbrir: 
           <Text style={estilos.clienteNome} numberOfLines={1}>
             {cliente.nome}
           </Text>
-          {cliente.documento ? <Text style={estilos.clienteDoc}>{cliente.documento}</Text> : null}
+          {cliente.documento ? (
+            <Text style={estilos.clienteDoc}>{documentoFormatado(cliente.documento)}</Text>
+          ) : null}
           {/* Cliente de antes da DEC-025 pode estar sem celular ou endereco. */}
           {cliente.faltando.length > 0 ? (
             <Text style={estilos.incompleto}>Cadastro incompleto</Text>
