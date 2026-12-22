@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { chamarApi } from './api'
+import { plural } from './plural'
 
 /**
  * O sino de avisos do app — NR-162, o mesmo do web (`lib/avisos-api` e
@@ -14,8 +15,6 @@ export type Aviso = {
   /** Quantos itens o aviso representa — o numero do badge. */
   readonly contagem: number
 }
-
-const plural = (n: number, um: string, muitos: string) => (n === 1 ? um : muitos)
 
 /** Busca os sinais em paralelo e ignora quem falhar — o sino e acessorio. */
 async function buscarAvisos(): Promise<Aviso[]> {

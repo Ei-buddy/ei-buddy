@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/UI'
 import { IconArrowLeft } from '@/components/Icons'
 import styles from './auditoria.module.css'
+import { quantos } from '@/lib/plural'
 
 const TAMANHO_DA_PAGINA = 50
 
@@ -225,7 +226,7 @@ export default function TrilhaDaPessoa({
               Anterior
             </button>
             <span className={styles.paginacaoInfo}>
-              Página {paginaAtual} de {ultimaPagina} · {pagina.total} registro(s)
+              Página {paginaAtual} de {ultimaPagina} · {quantos(pagina.total, 'registro')}
             </span>
             <button
               type="button"

@@ -23,6 +23,7 @@ import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import EntrarDialog from './EntrarDialog'
 import styles from './admin.module.css'
 import stylesUsuarios from './usuarios.module.css'
+import { quantos } from '@/lib/plural'
 
 const TAMANHO_DA_PAGINA = 50
 const EMPRESAS_POR_VEZ = 20
@@ -413,7 +414,7 @@ export default function AdminCargosView() {
               Anterior
             </button>
             <span className={stylesUsuarios.paginacaoInfo}>
-              Página {paginaAtual} de {ultimaPagina} · {pagina.total} usuário(s)
+              Página {paginaAtual} de {ultimaPagina} · {quantos(pagina.total, 'usuário')}
             </span>
             <button
               type="button"

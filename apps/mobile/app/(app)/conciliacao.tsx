@@ -24,6 +24,7 @@ import { listarContasBancarias, type ContaBancaria } from '@/lib/contas-bancaria
 import ConferenciaDoExtrato from '@/components/ConferenciaDoExtrato'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /** O motivo do desfazer vai para a trilha; o contrato pede 3 caracteres. */
 const MOTIVO_MINIMO = 3
@@ -101,7 +102,7 @@ export default function Conciliacao() {
     }
     Alert.alert(
       'Extrato importado',
-      `${r.dados.imported} transação(ões) nova(s)` +
+      `${quantos(r.dados.imported, 'transação nova', 'transações novas')}` +
         (r.dados.ignored > 0 ? `, ${r.dados.ignored} já estavam aqui.` : '.'),
     )
     setRecorte('pending')
@@ -119,7 +120,7 @@ export default function Conciliacao() {
     <SafeAreaView style={estilos.tela} edges={['top']}>
       <Cabecalho
         titulo="Conciliação"
-        subtitulo={`${pendentes} transação(ões) por conciliar`}
+        subtitulo={`${quantos(pendentes, 'transação', 'transações')} por conciliar`}
         acao={
           <Botao onPress={() => void importar()} carregando={importando}>
             Importar
@@ -200,7 +201,7 @@ export default function Conciliacao() {
           <Vazio titulo="Carregando" descricao="Buscando as transações do extrato." />
         ) : transacoes.length === 0 ? (
           <Vazio
-            titulo={recorte === 'pending' ? 'Tudo conciliado' : 'Nada conciliado ainda'}
+            titulo={recorte === 'pending' ? 'Nada para conferir' : 'Nada conciliado ainda'}
             descricao={
               recorte === 'pending'
                 ? 'Importe o extrato do banco (OFX ou CSV) para conferir com os lançamentos.'
@@ -344,7 +345,7 @@ function PainelDeConciliacao({
             </Text>
             <Text style={estilos.apoio}>
               {formatMoney(s.expectedAmountCents / 100)}
-              {s.daysApart > 0 ? ` · ${s.daysApart} dia(s) de diferença` : ' · mesmo dia'}
+              {s.daysApart > 0 ? ` · ${quantos(s.daysApart, 'dia')} de diferença` : ' · mesmo dia'}
             </Text>
           </View>
           <Botao variante="secundario" onPress={() => void aceitar(s)} desabilitado={processando}>

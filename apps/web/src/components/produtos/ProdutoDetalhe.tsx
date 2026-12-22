@@ -167,9 +167,9 @@ export default function ProdutoDetalhe({ produtoId }: { produtoId: string }) {
             title="Não foi possível abrir a ficha"
             description={erro ?? 'Este produto não existe ou não é da sua loja.'}
             action={
-              <Link href="/app/produtos" className={styles.verMais}>
+              <ButtonLink href="/app/produtos" variant="secondary">
                 Voltar ao catálogo
-              </Link>
+              </ButtonLink>
             }
           />
         </Card>

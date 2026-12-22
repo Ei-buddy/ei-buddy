@@ -14,6 +14,7 @@ import {
 } from '@/lib/avisos-api'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * Cabecalho das telas do app.
@@ -117,7 +118,9 @@ export default function Cabecalho({
             onPress={abrirAvisos}
             style={estilos.atalho}
             accessibilityRole="button"
-            accessibilityLabel={novos > 0 ? `Notificações: ${novos} nova(s)` : 'Notificações'}
+            accessibilityLabel={
+              novos > 0 ? `Notificações: ${quantos(novos, 'nova')}` : 'Notificações'
+            }
             hitSlop={4}
           >
             <View style={estilos.sinoCorpo} />

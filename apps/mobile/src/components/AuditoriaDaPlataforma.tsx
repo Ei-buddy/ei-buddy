@@ -14,6 +14,7 @@ import {
 import { formatDateTime } from '@/lib/format'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * Auditoria de todas as lojas — NR-251, DEC-033, o par da tela do web.
@@ -85,8 +86,8 @@ export default function AuditoriaDaPlataforma() {
               >
                 <Text style={estilos.nome}>{p.actorName ?? 'Usuário removido'}</Text>
                 <Text style={estilos.apoio}>
-                  {p.entries} registro(s) em {p.companies} {p.companies === 1 ? 'loja' : 'lojas'} ·
-                  último em {formatDateTime(p.lastActionAt)}
+                  {quantos(p.entries, 'registro')} em {quantos(p.companies, 'loja')} · último em{' '}
+                  {formatDateTime(p.lastActionAt)}
                 </Text>
               </Pressable>
             ))
@@ -97,7 +98,7 @@ export default function AuditoriaDaPlataforma() {
           <View style={estilos.topo}>
             <View style={estilos.topoTexto}>
               <Text style={estilos.titulo}>{pessoa.actorName ?? 'Usuário removido'}</Text>
-              <Text style={estilos.apoio}>{total} registro(s) em todas as lojas</Text>
+              <Text style={estilos.apoio}>{quantos(total, 'registro')} em todas as lojas</Text>
             </View>
             <Botao variante="secundario" onPress={() => setPessoa(null)}>
               Pessoas

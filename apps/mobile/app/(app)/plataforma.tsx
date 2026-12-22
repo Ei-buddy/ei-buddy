@@ -44,6 +44,7 @@ import { formatDateTime } from '@/lib/format'
 import { maskCNPJ, maskPhone } from '@/lib/validation'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 type Aba =
   | 'empresas'
@@ -245,7 +246,7 @@ function Empresas({ onEntrou }: { onEntrou: (empresa: EmpresaListada) => Promise
   return (
     <>
       <Busca valor={busca} onChange={setBusca} placeholder="Nome ou CNPJ" />
-      <Text style={estilos.apoio}>{empresas.length} empresa(s)</Text>
+      <Text style={estilos.apoio}>{quantos(empresas.length, 'empresa')}</Text>
       {visiveis.map((e) => (
         <View key={e.id} style={estilos.cartao}>
           <View style={estilos.linha}>
@@ -412,7 +413,7 @@ function Usuarios() {
         <Vazio titulo="Carregando" />
       ) : (
         <>
-          <Text style={estilos.apoio}>{total} usuário(s)</Text>
+          <Text style={estilos.apoio}>{quantos(total, 'usuário')}</Text>
           {usuarios.map((u) => (
             <View key={u.userId} style={estilos.cartao}>
               <View style={estilos.linha}>
@@ -570,7 +571,7 @@ function ListaDeEspera() {
     <>
       {resumo !== null ? (
         <>
-          <Text style={estilos.nome}>{resumo.total} pessoa(s) na lista</Text>
+          <Text style={estilos.nome}>{quantos(resumo.total, 'pessoa')} na lista</Text>
           <Contagens
             titulo="Maior dificuldade"
             itens={resumo.painPoints}

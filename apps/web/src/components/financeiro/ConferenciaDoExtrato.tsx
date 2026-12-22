@@ -15,6 +15,7 @@ import { Badge, Card, EmptyState } from '@/components/ui/UI'
 import { SkeletonLinhas } from '@/components/ui/Skeleton'
 import { Button } from '@/components/ui/Button'
 import styles from './conciliacao.module.css'
+import { quantos } from '@/lib/plural'
 
 const emReais = (centavos: number) => centavos / 100
 
@@ -158,11 +159,13 @@ export default function ConferenciaDoExtrato({
                       <Badge
                         tone={s.daysApart === 0 && s.alternatives === 0 ? 'success' : 'warning'}
                       >
-                        {s.daysApart === 0 ? 'mesmo dia' : `${s.daysApart} dia(s) de diferença`}
+                        {s.daysApart === 0
+                          ? 'mesmo dia'
+                          : `${quantos(s.daysApart, 'dia')} de diferença`}
                       </Badge>
                       {s.alternatives > 0 ? (
                         <Badge tone="warning">
-                          {s.alternatives} outra(s) do mesmo valor — confira
+                          {quantos(s.alternatives, 'outra')} do mesmo valor — confira
                         </Badge>
                       ) : null}
                     </span>

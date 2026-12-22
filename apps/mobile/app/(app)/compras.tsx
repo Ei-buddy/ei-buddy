@@ -327,7 +327,11 @@ function NovaEntrada({ aoRegistrar }: { aoRegistrar: () => Promise<void> }) {
             if (v.trim().length >= 2) void mostrarFornecedores(v)
           }}
           placeholder="Busque ou digite o nome"
-          dica={fornecedorId !== null ? 'Fornecedor do cadastro' : 'Enter mostra os cadastrados'}
+          dica={
+            fornecedorId !== null
+              ? 'Fornecedor do cadastro'
+              : 'Buscar, no teclado, mostra os cadastrados'
+          }
           aoConfirmar={() => void mostrarFornecedores(fornecedor)}
         />
         {fornecedores !== null && fornecedorId === null
@@ -357,7 +361,7 @@ function NovaEntrada({ aoRegistrar }: { aoRegistrar: () => Promise<void> }) {
             if (v.trim().length < 2) setAchados([])
           }}
           placeholder="Nome, código ou código de barras"
-          dica="Enter mostra a lista"
+          dica="Buscar, no teclado, mostra a lista"
           aoConfirmar={() => void listarProdutos()}
         />
         {achados.map((p) => (

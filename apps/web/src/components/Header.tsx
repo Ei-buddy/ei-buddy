@@ -117,11 +117,7 @@ export default function Header({ comVoltar = false }: HeaderProps) {
       </div>
 
       {comVoltar ? null : (
-        <div
-          id="menu-mobile"
-          className={`${styles.mobilePanel} ${open ? styles.mobileOpen : ''}`}
-          hidden={!open}
-        >
+        <div id="menu-mobile" className={styles.mobilePanel} hidden={!open}>
           <nav className={styles.mobileNav} aria-label="Seções do site">
             {nav.map((item) => (
               <a

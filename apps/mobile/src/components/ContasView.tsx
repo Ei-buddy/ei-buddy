@@ -26,6 +26,7 @@ import Sanfona from '@/components/ui/Sanfona'
 import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * Forma comum entre conta a pagar e a receber — vem pronta de `financeiro-api`.
@@ -298,7 +299,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
 
             <Sanfona
               titulo={pagar ? 'Pagos' : 'Recebidos'}
-              resumo={`${grupos.quitados.length} título(s)`}
+              resumo={quantos(grupos.quitados.length, 'título')}
             >
               {grupos.quitados.length === 0 ? (
                 <Text style={estilos.vazioTexto}>Nada baixado ainda.</Text>

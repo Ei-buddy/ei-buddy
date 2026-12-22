@@ -231,7 +231,7 @@ export default function EtapaCatalogo({
     <>
       <div className={styles.pdvGrid}>
         {/* ============ Catalogo ============ */}
-        <Card className={styles.catalogoCard}>
+        <Card>
           <div className={styles.catalogoBarra}>
             <label className={styles.busca}>
               <IconSearch size={17} />

@@ -25,6 +25,7 @@ import type { Resposta } from '@/lib/api'
 import { type ArquivoLocal, caminhoDoArquivo, enviarArquivo } from '@/lib/arquivos-api'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 const TOM_STATUS: Record<StatusChamado, 'neutro' | 'sucesso' | 'atencao' | 'erro'> = {
   open: 'atencao',
@@ -314,7 +315,9 @@ export default function Suporte() {
               resumo={`${c.protocolo} · ${rotuloDaCategoria(c.categoria)} · ${formatDate(c.atualizadoEm)}`}
               etiqueta={
                 <View style={estilos.etiquetas}>
-                  {c.naoLidas > 0 ? <Etiqueta tom="sucesso">{c.naoLidas} nova(s)</Etiqueta> : null}
+                  {c.naoLidas > 0 ? (
+                    <Etiqueta tom="sucesso">{quantos(c.naoLidas, 'nova')}</Etiqueta>
+                  ) : null}
                   <Etiqueta tom={TOM_STATUS[c.status]}>{ROTULO_STATUS[c.status]}</Etiqueta>
                 </View>
               }

@@ -30,6 +30,7 @@ import { iniciarTutorial, tutorialJaVisto } from '@/lib/tutorial'
 import { centavosDoTexto } from '@/lib/valor'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 /**
  * Tela principal — NR-013.
@@ -183,7 +184,7 @@ export default function Inicio() {
               apoio={
                 r?.vendasHoje === null
                   ? undefined
-                  : `${r?.vendasHoje ?? 0} vendas${
+                  : `${quantos(r?.vendasHoje ?? 0, 'venda')}${
                       r?.liquidoCents == null
                         ? ''
                         : ` · líquido ${formatMoney(emReais(r.liquidoCents))}`
@@ -219,7 +220,7 @@ export default function Inicio() {
                 r === null || r.contasVencidas === null
                   ? undefined
                   : r.contasVencidas > 0
-                    ? `${r.contasVencidas} vencida(s)`
+                    ? quantos(r.contasVencidas, 'vencida')
                     : 'nada vencido'
               }
               alerta={(r?.contasVencidas ?? 0) > 0}
@@ -328,10 +329,10 @@ export default function Inicio() {
 
         <Sanfona
           titulo="Precisa de reposição"
-          resumo={estado.repor === null ? '—' : `${estado.repor.length} produto(s)`}
+          resumo={estado.repor === null ? '—' : quantos(estado.repor.length, 'produto')}
           etiqueta={
             (r?.produtosEsgotados ?? 0) > 0 ? (
-              <Etiqueta tom="erro">{r?.produtosEsgotados} esgotado(s)</Etiqueta>
+              <Etiqueta tom="erro">{quantos(r?.produtosEsgotados ?? 0, 'esgotado')}</Etiqueta>
             ) : (estado.repor?.length ?? 0) > 0 ? (
               <Etiqueta tom="atencao">estoque baixo</Etiqueta>
             ) : undefined

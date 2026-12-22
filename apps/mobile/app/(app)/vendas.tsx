@@ -29,6 +29,7 @@ import DevolverItensModal from '@/components/DevolverItensModal'
 import BotoesExportar from '@/components/BotoesExportar'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
+import { quantos } from '@/lib/plural'
 
 type Periodo = 'hoje' | '7d' | '30d' | 'tudo'
 
@@ -136,7 +137,7 @@ export default function Vendas() {
     <SafeAreaView style={estilos.tela} edges={['top']}>
       <Cabecalho
         titulo="Vendas"
-        subtitulo={resumo ? `${resumo.quantidade} venda(s) no período` : undefined}
+        subtitulo={resumo ? `${quantos(resumo.quantidade, 'venda')} no período` : undefined}
         acao={
           <View style={estilos.topo}>
             {/* Exportar — NR-155, o mesmo periodo e busca da lista. */}
