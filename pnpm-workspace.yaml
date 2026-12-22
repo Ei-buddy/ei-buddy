@@ -80,6 +80,13 @@ overrides:
   # O seletor so pega a linha 7 vulneravel: o `ws` 8 de quem pede 8 fica como
   # esta, e o teto <8 nao deixa o override trocar de major.
   'ws@>=7 <7.5.14': '>=7.5.14 <8'
+  # GHSA-rwwr-mcmf-whxp (alta, publicado em 21/12): o leitor de plist binario
+  # do `plist` <5.0.1 recorre sem limite. Chega por `@expo/config-plugins` >
+  # `xcode` > `simple-plist`, que pede `plist ^3` — ferramenta de build do iOS,
+  # fora de producao, mas o gate barra severidade alta (RNF-029). A serie 5 e so
+  # ESM; o `simple-plist` (CommonJS) a carrega por `require()` no Node >=22.12,
+  # e `parse`/`build` respondem igual. Teto na fronteira do major.
+  'plist@<5.0.1': '>=5.0.1 <6'
 
 # Excecoes de auditoria — RNF-029. So para aviso SEM versao corrigida
 # alcancavel, e com prazo no comentario da propria linha (`# prazo AAAA-MM-DD`).
