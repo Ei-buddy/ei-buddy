@@ -114,6 +114,7 @@ import {
   createSupportAlertDirectory,
   createSupportInboxRepository,
   createPlatformAuditQueries,
+  createPlatformMetrics,
   createSessionIssuer,
   createSettlementQueries,
   createSettlementTotals,
@@ -470,6 +471,13 @@ export function buildAuthDeps(): AuthRouteDeps {
     storage: buildArquivosEmDisco(),
     /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
     platformAudit: createPlatformAuditQueries(sql),
+    /* Metricas do produto e funil por loja — NR-310. */
+    platformMetrics: createPlatformMetrics(sql),
+    metricsSettings: {
+      timeZone: env.TZ,
+      brlMicrosPerUsd:
+        env.USD_BRL_RATE === undefined ? undefined : Math.round(env.USD_BRL_RATE * 1_000_000),
+    },
     /* O que falhou nas filas do worker — RNF-062, NR-275. */
     queues: montarFilasDaPlataforma(),
     /*
