@@ -1,4 +1,8 @@
-import type { CreateSaleInput, PaymentMethod } from '@na-regua/contracts'
+import {
+  type CreateSaleInput,
+  type PaymentMethod,
+  PREFIXO_RECEBIVEL_DE_CARTAO,
+} from '@na-regua/contracts'
 import {
   applyDiscount,
   calculateCardFeeAmount,
@@ -26,13 +30,6 @@ import type {
   SaleProductSnapshot,
   UnitOfWork,
 } from '../ports/sale-writers.js'
-
-/**
- * Todo recebivel de cartao comeca assim. Quem deve esse dinheiro e a
- * OPERADORA, e nao o cliente, que ja pagou no balcao — a ficha do cliente usa
- * este prefixo para nao listar parcela de cartao como divida dele.
- */
-export const PREFIXO_RECEBIVEL_DE_CARTAO = 'Cartao de '
 
 export type RegisterSaleDeps = {
   readonly unitOfWork: UnitOfWork

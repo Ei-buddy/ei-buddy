@@ -227,6 +227,7 @@ describe('cliente citado na pergunta', () => {
               vencimento: '2026-10-02',
               valor: 16.98,
               status: 'aberto',
+              ultimaCobranca: null,
             },
           ],
         }),

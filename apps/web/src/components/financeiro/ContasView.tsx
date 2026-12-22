@@ -14,6 +14,7 @@ import {
   situacaoDoTitulo,
   type SituacaoVisual,
 } from '@/lib/financeiro-api'
+import { daParaCobrar, descreverUltimaCobranca } from '@/lib/cobranca-api'
 import type { StatusTitulo } from '@/lib/types'
 import { daysUntil, describeDueDate, formatCentavos, formatDate, formatMoney } from '@/lib/format'
 import { Badge, Card, EmptyState, PageHeader, Stat } from '@/components/ui/UI'
@@ -24,6 +25,7 @@ import { IconFilter, IconPlus, IconUpload } from '@/components/Icons'
 import { COMANDOS_PAGAR, COMANDOS_RECEBER } from '@/lib/comandos'
 import ComandosWhatsApp from '@/components/app/ComandosWhatsApp'
 import BaixaDialog from './BaixaDialog'
+import CobrancaDialog from './CobrancaDialog'
 import CorrecaoTitulo from './CorrecaoTitulo'
 import EstornoDialog from './EstornoDialog'
 import FormularioTitulo from './FormularioTitulo'
@@ -63,6 +65,8 @@ function paraLinhaAPagar(c: ContaAPagar, nomeDaConta: (accountId: string | null)
     accountId: c.accountId,
     emissao: c.createdAt,
     mutavel: c.settledAmountCents === 0,
+    cobrarDe: null,
+    ultimaCobranca: null,
   }
 }
 
@@ -97,6 +101,8 @@ function paraLinhaAReceber(c: ContaAReceber): Linha {
     emissao: c.createdAt,
     /* O que veio de venda se resolve na venda (cancelar ou devolver). */
     mutavel: c.saleId === null && c.settledAmountCents === 0,
+    cobrarDe: daParaCobrar(c) ? c.customerId : null,
+    ultimaCobranca: descreverUltimaCobranca(c),
   }
 }
 
@@ -125,6 +131,10 @@ type Linha = {
   emissao: string
   /** Pode corrigir e cancelar — NR-150. Sem baixa e, no a receber, avulso. */
   mutavel: boolean
+  /** O cliente a cobrar — US-033. Nulo: a pagar, sem cliente ou parcela de cartao. */
+  cobrarDe: string | null
+  /** "Cobrado hoje às 14:32 pelo WhatsApp da loja" — RF-069. */
+  ultimaCobranca: string | null
 }
 
 const TOM_SITUACAO: Record<SituacaoVisual, 'neutral' | 'warning' | 'danger' | 'success' | 'info'> =
@@ -237,6 +247,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
   const [lancando, setLancando] = useState(false)
   const [baixando, setBaixando] = useState<Linha | null>(null)
   const [estornando, setEstornando] = useState<Linha | null>(null)
+  const [cobrando, setCobrando] = useState<{ linha: Linha; clienteId: string } | null>(null)
   const [mudando, setMudando] = useState<{
     linha: Linha
     modo: 'corrigir' | 'cancelar' | 'classificar'
@@ -386,7 +397,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
         <Stat
           label={pagar ? 'Total a pagar' : 'Total a receber'}
           value={formatCentavos(totalAberto)}
-          hint={`${emAberto.length} titulo(s)`}
+          hint={`${emAberto.length} título(s)`}
         />
         <Stat
           label="Vencido"
@@ -395,12 +406,12 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
           tone={totalVencido > 0 ? 'warning' : 'positive'}
         />
         <Stat
-          label={pagar ? 'Pago no mes' : 'Recebido no mes'}
+          label={pagar ? 'Pago no mês' : 'Recebido no mês'}
           /* Do servidor, pela data da BAIXA. Antes saia dos titulos pagos com
              vencimento no mes — que a lista nem traz (so vem o que esta em
              aberto), e o cartao marcava zero com o caixa cheio. */
           value={quitadoNoMes === null ? '—' : formatCentavos(quitadoNoMes.totalCents)}
-          hint={quitadoNoMes === null ? undefined : `${quitadoNoMes.count} titulo(s)`}
+          hint={quitadoNoMes === null ? undefined : `${quitadoNoMes.count} título(s)`}
           tone="positive"
         />
       </div>
@@ -532,6 +543,9 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                     <span className={styles.tituloEmissao}>
                       Emissão {formatDate(l.emissao.slice(0, 10))}
                     </span>
+                    {l.ultimaCobranca !== null && !quitado ? (
+                      <span className={styles.tituloEmissao}>{l.ultimaCobranca}</span>
+                    ) : null}
                   </div>
 
                   <div className={styles.tituloVencimento}>
@@ -585,6 +599,15 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                     {quitado || l.valorBaixadoCents > 0 ? (
                       <Button variant="secondary" size="sm" onClick={() => setEstornando(l)}>
                         Estornar
+                      </Button>
+                    ) : null}
+                    {l.cobrarDe !== null ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setCobrando({ linha: l, clienteId: l.cobrarDe! })}
+                      >
+                        Cobrar
                       </Button>
                     ) : null}
                     {!quitado ? (
@@ -657,6 +680,20 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
             void carregar()
           }}
           onCancelar={() => setEstornando(null)}
+        />
+      ) : null}
+
+      {cobrando ? (
+        <CobrancaDialog
+          clienteId={cobrando.clienteId}
+          clienteNome={cobrando.linha.contraparte}
+          tituloId={cobrando.linha.id}
+          onCobrado={(msg) => {
+            setCobrando(null)
+            setToast({ msg, tone: 'success' })
+            void carregar()
+          }}
+          onFechar={() => setCobrando(null)}
         />
       ) : null}
 

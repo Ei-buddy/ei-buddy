@@ -1,4 +1,4 @@
-import { PREFIXO_RECEBIVEL_DE_CARTAO } from '../sales/register-sale.js'
+import { PREFIXO_RECEBIVEL_DE_CARTAO } from '@na-regua/contracts'
 import type { ReceivableOutput } from '@na-regua/contracts'
 import { type FaixaDeVencimento, faixaDeVencimento } from '@na-regua/domain'
 import type { ExecutionContext } from '../context.js'

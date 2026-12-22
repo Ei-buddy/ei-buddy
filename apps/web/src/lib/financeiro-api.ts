@@ -13,6 +13,7 @@
  */
 
 import { pedir, type Resultado } from './http'
+import type { UltimaCobranca } from './cobranca-api'
 import type { StatusTitulo } from './types'
 
 /* -------------------------------------------------------------------------- */
@@ -292,7 +293,7 @@ export const lancarContaAPagar = (entrada: {
  * interface dizendo qual era qual. A rota `GET /contas-a-receber` existe desde
  * a NR-074; faltava o cliente.
  */
-export type ContaAReceber = {
+export type ContaAReceber = UltimaCobranca & {
   id: string
   saleId: string | null
   customerId: string | null

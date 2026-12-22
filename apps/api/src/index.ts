@@ -25,6 +25,7 @@ import {
   buildNfseDeps,
   buildFocusWebhookDeps,
   buildFiscalDeps,
+  buildCobrancasDeps,
   buildContasDeps,
   buildCrmDeps,
   buildBaixasDeps,
@@ -72,6 +73,7 @@ import { registerWebhookRoutes } from './routes/webhooks.js'
 import { registerFocusWebhookRoutes } from './routes/focus-webhook.js'
 import { registerWhatsAppWebhookRoutes } from './routes/whatsapp-webhook.js'
 import { registerBaixasRoutes } from './routes/baixas.js'
+import { registerCobrancasRoutes } from './routes/cobrancas.js'
 import { registerContasRoutes } from './routes/contas.js'
 import { registerComprasRoutes } from './routes/compras.js'
 import { registerOrcamentosRoutes } from './routes/orcamentos.js'
@@ -172,6 +174,7 @@ async function registrarRotas(): Promise<void> {
   registerCadastroRoutes(app, buildCadastroDeps())
   registerConnectionsRoutes(app, buildConnectionsDeps())
   registerContasRoutes(app, buildContasDeps())
+  registerCobrancasRoutes(app, buildCobrancasDeps())
   registerBaixasRoutes(app, buildBaixasDeps())
   registerConciliacaoRoutes(app, buildConciliacaoDeps())
   registerContabilidadeRoutes(app, buildContabilidadeDeps())

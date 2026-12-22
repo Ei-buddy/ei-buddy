@@ -64,6 +64,7 @@ import type {
   IdentityPhoneChanger,
   IdentityProvider,
   IdentityRegistrar,
+  ManualChargeDeps,
   PartnerApplicantNotice,
   PartnerApplicationAlert,
   PasswordSetter,
@@ -81,6 +82,7 @@ import {
   closeConnection,
   createAppointmentRepository,
   createBankTransactionWriter,
+  createChargeLog,
   createChartOfAccountsRepository,
   createFixedCostPayableGenerator,
   createFixedCostRepository,
@@ -1529,6 +1531,18 @@ function montarEmissorNfsenDaApi(
   })
 }
 
+/** Cobrar o cliente pelo WhatsApp da loja — US-033, NR-271. */
+export function buildCobrancasDeps(): ManualChargeDeps {
+  const sql = getClient(env.DATABASE_URL)
+  return {
+    receivables: createReceivableRepository(sql),
+    customers: createCustomerRepository(sql),
+    consents: createWhatsappConsentRepository(sql),
+    companies: createCompanyRepository(sql),
+    chargeLog: createChargeLog(sql),
+  }
+}
+
 export function buildContasDeps(): ContasDeps {
   const sql = getClient(env.DATABASE_URL)
   return {
@@ -1875,6 +1889,9 @@ export function buildAgentUseCases(): AgentUseCases {
              cliente identificado: o bloqueio de `sendCustomerCharge` rodava
              contra um leitor que nunca dizia nao. */
           consents: cadastro.consents,
+          /* Data e canal em cada titulo cobrado — RF-069. */
+          chargeLog: createChargeLog(getClient(env.DATABASE_URL)),
+          companies: cadastro.companies,
         },
         ctx,
         input,

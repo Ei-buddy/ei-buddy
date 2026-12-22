@@ -20,6 +20,7 @@ import { IconArrowRight, IconCalendar, IconPlus, IconReceipt } from '@/component
 import AnonimizarCliente from './AnonimizarCliente'
 import ConsentimentoWhatsapp from './ConsentimentoWhatsapp'
 import ExcluirCliente from './ExcluirCliente'
+import CobrancaDialog from '@/components/financeiro/CobrancaDialog'
 import NovaPendencia from './NovaPendencia'
 import NovoContato from './NovoContato'
 import styles from './detalhe.module.css'
@@ -83,6 +84,7 @@ export default function ClienteDetalhe({ clienteId }: { clienteId: string }) {
   const [contatos, setContatos] = useState<ContatoCliente[]>([])
   const [lancandoContato, setLancandoContato] = useState(false)
   const [lancandoPendencia, setLancandoPendencia] = useState(false)
+  const [cobrando, setCobrando] = useState(false)
 
   /* Compras e pendencias vem da api. Falha em uma delas deixa a secao vazia,
      e nao derruba a ficha — mesmo criterio dos contatos. */
@@ -354,6 +356,7 @@ export default function ClienteDetalhe({ clienteId }: { clienteId: string }) {
                   <span className={styles.linhaPrincipal}>
                     <strong>{p.referente}</strong>
                     <span>{describeDueDate(p.vencimento)}</span>
+                    {p.ultimaCobranca !== null ? <span>{p.ultimaCobranca}</span> : null}
                   </span>
                   {p.status === 'vencido' ? (
                     <Badge tone="warning">Vencido</Badge>
@@ -367,6 +370,13 @@ export default function ClienteDetalhe({ clienteId }: { clienteId: string }) {
               ))}
             </ul>
           )}
+
+          {/* Cobra tudo o que esta em aberto numa mensagem so. */}
+          {pendencias.length > 0 && !lancandoPendencia && cliente.anonimizadoEm === null ? (
+            <Button variant="secondary" size="sm" onClick={() => setCobrando(true)}>
+              Cobrar no WhatsApp
+            </Button>
+          ) : null}
         </Card>
 
         {/* --- Historico de compras --- */}
@@ -491,6 +501,20 @@ export default function ClienteDetalhe({ clienteId }: { clienteId: string }) {
           onAnonimizado={() => void carregar()}
         />
       </div>
+
+      {cobrando ? (
+        <CobrancaDialog
+          clienteId={cliente.id}
+          clienteNome={cliente.nome}
+          naFicha
+          onCobrado={(msg) => {
+            setCobrando(false)
+            setToast(msg)
+            void carregarPendencias()
+          }}
+          onFechar={() => setCobrando(false)}
+        />
+      ) : null}
 
       {toast ? <Toast message={toast} tone="success" onClose={() => setToast(null)} /> : null}
     </>

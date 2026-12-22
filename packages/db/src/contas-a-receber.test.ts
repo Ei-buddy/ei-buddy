@@ -3,6 +3,7 @@ import postgres, { type Sql } from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { migrate } from './migrate.js'
 import {
+  createChargeLog,
   createManualReceivableUnitOfWork,
   createReceivableRepository,
 } from './receivable-repository.js'
@@ -128,6 +129,62 @@ describe.skipIf(!DATABASE_URL)('contas a receber — NR-074', () => {
     }
     await aplicacao.encerrar()
     await admin.end({ timeout: 5 })
+  })
+
+  it('a ultima cobranca fica no titulo, e so no da propria loja — RF-069', async () => {
+    const cobrado = await criarRecebivel(empresaA, {
+      vencimento: '2026-09-01',
+      clienteId: clienteA,
+    })
+    const quieto = await criarRecebivel(empresaA, {
+      vencimento: '2026-09-02',
+      clienteId: clienteA,
+    })
+    const deOutraLoja = await criarRecebivel(empresaB, { vencimento: '2026-09-03' })
+    const registro = createChargeLog(sql)
+    const quando = new Date('2026-12-22T14:32:00.000Z')
+
+    await registro.recordCharge({
+      companyId: empresaA,
+      receivableIds: [cobrado, deOutraLoja],
+      channel: 'whatsapp_loja',
+      at: quando,
+    })
+
+    const daA = await emAberto(empresaA)
+    expect(daA.find((r) => r.id === cobrado)).toMatchObject({
+      lastChargedAt: quando.toISOString(),
+      lastChargeChannel: 'whatsapp_loja',
+    })
+    expect(daA.find((r) => r.id === quieto)).toMatchObject({
+      lastChargedAt: null,
+      lastChargeChannel: null,
+    })
+    expect((await emAberto(empresaB)).find((r) => r.id === deOutraLoja)?.lastChargedAt).toBeNull()
+
+    /* A segunda cobranca substitui a primeira: o que se guarda e a ULTIMA. */
+    const depois = new Date('2026-12-23T09:00:00.000Z')
+    await registro.recordCharge({
+      companyId: empresaA,
+      receivableIds: [cobrado],
+      channel: 'whatsapp_eibuddy',
+      at: depois,
+    })
+    expect((await emAberto(empresaA)).find((r) => r.id === cobrado)).toMatchObject({
+      lastChargedAt: depois.toISOString(),
+      lastChargeChannel: 'whatsapp_eibuddy',
+    })
+  })
+
+  it('data sem canal o banco recusa: e metade da resposta', async () => {
+    const id = await criarRecebivel(empresaA, { vencimento: '2026-09-04' })
+    await expect(
+      withTenant(
+        sql,
+        empresaA,
+        (tx) => tx`UPDATE receivables SET last_charged_at = now() WHERE id = ${id}`,
+      ),
+    ).rejects.toThrow(/receivables_ultima_cobranca_inteira/)
   })
 
   it('traz o nome do cliente junto, sem uma segunda consulta', async () => {

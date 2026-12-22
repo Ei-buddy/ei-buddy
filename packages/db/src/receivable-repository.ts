@@ -1,6 +1,7 @@
 import { gravarTrilha } from './audit-repository.js'
 import type { ReceivableOutput } from '@na-regua/contracts'
 import type {
+  ChargeLog,
   ManualReceivableTransaction,
   ManualReceivableUnitOfWork,
   NewManualReceivable,
@@ -38,6 +39,8 @@ type Linha = {
   installment_count: number
   status: string
   created_at: Date
+  last_charged_at: Date | null
+  last_charge_channel: string | null
 }
 
 const numero = (valor: unknown): number => Number(valor)
@@ -56,6 +59,8 @@ const paraSaida = (l: Linha): ReceivableOutput => ({
   installmentCount: l.installment_count,
   status: l.status as ReceivableOutput['status'],
   createdAt: l.created_at.toISOString(),
+  lastChargedAt: l.last_charged_at?.toISOString() ?? null,
+  lastChargeChannel: l.last_charge_channel as ReceivableOutput['lastChargeChannel'],
 })
 
 /**
@@ -93,7 +98,9 @@ export function createReceivableRepository(sql: Sql): ReceivableQueries {
                  r.installment_number,
                  r.installment_count,
                  r.status,
-                 r.created_at
+                 r.created_at,
+                 r.last_charged_at,
+                 r.last_charge_channel
           FROM receivables r
           LEFT JOIN customers c ON c.id = r.customer_id
           WHERE TRUE
@@ -116,11 +123,38 @@ export function createReceivableRepository(sql: Sql): ReceivableQueries {
   }
 }
 
+/**
+ * A ultima cobranca do titulo — RF-069.
+ *
+ * Um UPDATE so para todos os titulos da mensagem: carimbar metade deles faria a
+ * lista dizer que parte da mesma conversa nao aconteceu. O filtro por empresa e
+ * da RLS, e id de outra loja simplesmente nao casa.
+ */
+export function createChargeLog(sql: Sql): ChargeLog {
+  return {
+    recordCharge: async ({ companyId, receivableIds, channel, at }) => {
+      if (receivableIds.length === 0) return
+      await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          UPDATE receivables
+             SET last_charged_at = ${at},
+                 last_charge_channel = ${channel},
+                 updated_at = ${at}
+           WHERE id = ANY(${receivableIds as string[]}::uuid[])
+        `,
+      )
+    },
+  }
+}
+
 const colunas = (tx: TransactionSql) => tx`
   r.id, r.sale_id, r.customer_id, c.name AS customer_name, r.description,
   r.amount_cents, r.net_amount_cents, r.settled_amount_cents,
   to_char(r.due_date, 'YYYY-MM-DD') AS due_date,
-  r.installment_number, r.installment_count, r.status, r.created_at
+  r.installment_number, r.installment_count, r.status, r.created_at,
+  r.last_charged_at, r.last_charge_channel
 `
 
 async function relido(tx: TransactionSql, id: string): Promise<ReceivableOutput> {
