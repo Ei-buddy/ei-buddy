@@ -967,6 +967,58 @@ describe('POST /webhooks/whatsapp — digitando', () => {
     expect(enviado).not.toContain(FROM)
   })
 
+  it('limite de envio vai ao Sentry uma vez, e recusa do destinatario nao vai', async () => {
+    const sentry = createCapturingTransport()
+    const { reporter } = await createErrorReporter({
+      service: 'api',
+      dsn: FAKE_DSN,
+      environment: 'staging',
+      release: undefined,
+      transport: sentry.transport,
+    })
+    const { deps, remetente } = montar({
+      processMessage: async () => ({ kind: 'answer', text: LISTA_EM_ABERTO }),
+    })
+    app = await buildApp(deps, reporter)
+
+    remetente.configurar({ recusas: { [FROM]: 'not_on_whatsapp' } })
+    await postarMensagem(app, remetente, corpoTexto('oi', 'wamid.sem'))
+    await reporter.flush(1_000)
+    expect(sentry.events()).toHaveLength(0)
+
+    remetente.configurar({ recusas: { [FROM]: 'rate_limited' } })
+    const limitada = await postarMensagem(app, remetente, corpoTexto('oi', 'wamid.lim1'))
+    await postarMensagem(app, remetente, corpoTexto('oi', 'wamid.lim2'))
+    await reporter.flush(1_000)
+
+    expect(limitada.statusCode).toBe(200)
+    expect(sentry.events()).toHaveLength(1)
+    expect(sentry.events()[0]).toMatchObject({
+      transaction: 'POST /webhooks/whatsapp',
+      tags: { companyId: EMPRESA, requestId: expect.any(String) },
+      exception: { values: [{ type: 'ErroDeIntegracao', value: 'provider=meta status=429' }] },
+    })
+    expect(sentry.envelopes.join('')).not.toMatch(/Ana|Bruno|5541988887777/)
+  })
+
+  it('primeiro balao recusado: os outros nao saem sem ele', async () => {
+    const { deps, remetente } = montar({
+      processMessage: async () => ({ kind: 'answer', text: LISTA_EM_ABERTO }),
+    })
+    remetente.configurar({ recusas: { [FROM]: 'rate_limited' } })
+    const sendText = deps.meta!.remetente.sendText
+    deps.meta!.remetente.sendText = async (pedido) => {
+      const resultado = await sendText(pedido)
+      remetente.configurar({ recusas: {} })
+      return resultado
+    }
+    app = await buildApp(deps)
+
+    await postarMensagem(app, remetente, corpoTexto('quem me deve?'))
+
+    expect(remetente.entregues).toEqual([])
+  })
+
   it('falha do digitando ainda envia a resposta de verdade', async () => {
     const { deps, remetente, sendText, processMessage } = montar()
     remetente.configurar({ falhaDePresenca: true })

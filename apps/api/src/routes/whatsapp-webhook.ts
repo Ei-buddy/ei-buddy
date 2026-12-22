@@ -5,7 +5,13 @@ import {
   type IncomingMessage,
   type PeerDirectory,
 } from '@na-regua/agent'
-import type { AgentReply, InboundMessage, SendTextRequest } from '@na-regua/contracts'
+import {
+  ErroDeIntegracao,
+  type AgentReply,
+  type InboundMessage,
+  type SendResult,
+  type SendTextRequest,
+} from '@na-regua/contracts'
 import type { WebhookInbox } from '@na-regua/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
@@ -53,7 +59,7 @@ export type WhatsAppWebhookRouteDeps = {
     esperar(ms: number): Promise<void>
   }
   /**
-   * Relógio de “agora” para decidir se o carimbo da Meta está atrasado.
+   * Relógio de “agora”: diz se o carimbo da Meta está atrasado e data o envio.
    * Ausente: `new Date()`. Teste injeta o instante do cenário.
    */
   readonly agora?: () => Date
@@ -88,6 +94,9 @@ const RENOVACAO_DIGITANDO_MS = 20_000
  * Entrega ao vivo chegou em ~6 s; as de “Oi” reentregues tinham 22–100 min.
  */
 const ATRASO_MAXIMO_MS = 3 * 60_000
+
+/** O limite e do numero, que e um so: numa rajada, toda loja bateria nele. */
+const INTERVALO_DO_AVISO_DE_LIMITE_MS = 10 * 60_000
 
 type MetaPronta = NonNullable<WhatsAppWebhookRouteDeps['meta']>
 
@@ -140,6 +149,8 @@ export function registerWhatsAppWebhookRoutes(
       }),
   }
 
+  const relogio = deps.agora ?? (() => new Date())
+
   /*
    * A rajada vive neste processo, como o mapa de idempotencia do envio.
    * Duas instancias nao juntam textos uma da outra.
@@ -147,6 +158,7 @@ export function registerWhatsAppWebhookRoutes(
   const porChave = new Map<string, EstadoDaConversa>()
   /** Por id de mensagem, enquanto ela esta em andamento. */
   const recebimentos = new Map<string, Promise<Recebimento>>()
+  let limiteAvisadoEm = Number.NEGATIVE_INFINITY
 
   void app.register(
     async (escopo) => {
@@ -294,7 +306,6 @@ export function registerWhatsAppWebhookRoutes(
     })
     if (situacao === 'processado') return CONCLUIDO
 
-    const relogio = deps.agora ?? (() => new Date())
     const enviadaEm = Date.parse(inbound.receivedAt)
     const idadeMs = Number.isFinite(enviadaEm) ? relogio().getTime() - enviadaEm : 0
     if (idadeMs > ATRASO_MAXIMO_MS) {
@@ -316,12 +327,13 @@ export function registerWhatsAppWebhookRoutes(
          sem reiniciar a rajada que já esteja esperando. */
       await chamarPresenca(() => meta.remetente.showTyping(inbound.providerMessageId))
       await enviarTexto(meta, {
+        requestId,
         companyId: vinculo.companyId,
         to: inbound.from,
         body: FRASE_PEDIDO_DE_TEXTO_WHATSAPP,
         inboundAt: inbound.receivedAt,
         idempotencyKey: `${inbound.providerMessageId}:1`,
-        requestedAt: agora.toISOString(),
+        requestedAt: relogio().toISOString(),
       })
       await marcarProcessado(meta, vinculo.companyId, [inbound.providerMessageId])
       return CONCLUIDO
@@ -449,12 +461,13 @@ export function registerWhatsAppWebhookRoutes(
         app.log.error({ requestId, companyId, tipo }, 'turno do assistente no WhatsApp falhou')
         reportError(app, erro, { route: ROTA_DO_WEBHOOK, method: 'POST', requestId, companyId })
         await enviarTexto(meta, {
-          companyId: primeiro.companyId,
+          requestId,
+          companyId,
           to: primeiro.from,
           body: FRASE_DE_FALHA_WHATSAPP,
           inboundAt: primeiro.receivedAt,
           idempotencyKey: `${primeiro.id}:1`,
-          requestedAt: new Date().toISOString(),
+          requestedAt: relogio().toISOString(),
         })
         await marcarProcessado(
           meta,
@@ -465,7 +478,7 @@ export function registerWhatsAppWebhookRoutes(
       }
     }
 
-    const pedidoEm = new Date().toISOString()
+    const pedidoEm = relogio().toISOString()
     for (let indice = 0; indice < partes.length; indice += 1) {
       const parte = partes[indice]
       if (parte === undefined || parte.trim() === '') continue
@@ -473,7 +486,8 @@ export function registerWhatsAppWebhookRoutes(
         await chamarPresenca(() => meta.remetente.showTyping(ultimo.id))
         await scheduler.esperar(INTERVALO_ENTRE_BALOES_MS)
       }
-      await enviarTexto(meta, {
+      const resultado = await enviarTexto(meta, {
+        requestId: primeiro.requestId,
         companyId: primeiro.companyId,
         to: primeiro.from,
         body: parte,
@@ -481,6 +495,8 @@ export function registerWhatsAppWebhookRoutes(
         idempotencyKey: `${primeiro.id}:${indice + 1}`,
         requestedAt: pedidoEm,
       })
+      /* O resto sairia sem o comeco, ou seria recusado pelo mesmo motivo. */
+      if (resultado.status === 'rejected') break
     }
 
     await marcarProcessado(
@@ -488,6 +504,55 @@ export function registerWhatsAppWebhookRoutes(
       primeiro.companyId,
       fragmentos.map((fragmento) => fragmento.id),
     )
+  }
+
+  async function enviarTexto(
+    meta: MetaPronta,
+    pedido: {
+      requestId: string
+      companyId: string
+      to: string
+      body: string
+      inboundAt: string
+      idempotencyKey: string
+      requestedAt: string
+    },
+  ): Promise<SendResult> {
+    const mensagem: SendTextRequest = {
+      companyId: pedido.companyId,
+      to: pedido.to,
+      body: pedido.body,
+      consent: { basis: 'service_reply', inboundAt: pedido.inboundAt },
+      idempotencyKey: pedido.idempotencyKey,
+      requestedAt: pedido.requestedAt,
+    }
+    const resultado = await meta.remetente.sendText(mensagem)
+    if (resultado.status === 'rejected') registrarRecusa(pedido, resultado.reason)
+    return resultado
+  }
+
+  /**
+   * A lojista ficou sem resposta, e so nos sabemos — NR-319.
+   *
+   * Recusa pelo destinatario e resultado esperado e fica no log. Limite de envio
+   * cala todas as lojas de uma vez, e por isso tambem vai ao Sentry.
+   */
+  function registrarRecusa(
+    { requestId, companyId }: { readonly requestId: string; readonly companyId: string },
+    reason: Extract<SendResult, { status: 'rejected' }>['reason'],
+  ): void {
+    app.log.warn({ requestId, companyId, reason }, 'resposta recusada pelo WhatsApp')
+    if (reason !== 'rate_limited') return
+
+    const agora = Date.now()
+    if (agora - limiteAvisadoEm < INTERVALO_DO_AVISO_DE_LIMITE_MS) return
+    limiteAvisadoEm = agora
+    const erro = new ErroDeIntegracao('O WhatsApp limitou o envio.', {
+      provedor: PROVEDOR,
+      operacao: 'enviar mensagem',
+      status: 429,
+    })
+    reportError(app, erro, { route: ROTA_DO_WEBHOOK, method: 'POST', requestId, companyId })
   }
 
   async function renovarDigitando<T>(
@@ -569,28 +634,6 @@ async function chamarPresenca(acao: () => Promise<void>): Promise<void> {
     /* Lido e digitando não podem segurar a resposta nem o turno seguinte. */
     void erro
   }
-}
-
-async function enviarTexto(
-  meta: MetaPronta,
-  pedido: {
-    companyId: string
-    to: string
-    body: string
-    inboundAt: string
-    idempotencyKey: string
-    requestedAt: string
-  },
-): Promise<void> {
-  const mensagem: SendTextRequest = {
-    companyId: pedido.companyId,
-    to: pedido.to,
-    body: pedido.body,
-    consent: { basis: 'service_reply', inboundAt: pedido.inboundAt },
-    idempotencyKey: pedido.idempotencyKey,
-    requestedAt: pedido.requestedAt,
-  }
-  await meta.remetente.sendText(mensagem)
 }
 
 async function marcarProcessado(

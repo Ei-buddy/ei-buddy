@@ -319,4 +319,43 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-319', () => 
       expect(await isProcessed([delivery.messageId])).toEqual([undefined])
     })
   })
+
+  describe('recusa', () => {
+    const refusals = () =>
+      logs
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .filter((line) => line['reason'] !== undefined)
+
+    it('numero sem WhatsApp: ela nao recebe, e a recusa aparece no log', async () => {
+      const { owner, companyId } = await newShop()
+      fake.removeFromWhatsApp(owner)
+      modelAnswers({ texto: 'Você vendeu R$ 10,00.' })
+
+      const { status, messageId } = await fake.sendText({ from: owner, text: 'quanto vendi?' })
+
+      expect(status).toBe(200)
+      expect(received(owner)).toEqual([])
+      expect(await isProcessed([messageId])).toEqual([true])
+      expect(refusals()).toMatchObject([
+        { reason: 'not_on_whatsapp', companyId, requestId: expect.any(String) },
+      ])
+      const raw = logs.join('')
+      expect(raw).not.toContain(owner.slice(2))
+      expect(raw).not.toMatch(/quanto vendi|Você vendeu/)
+    })
+
+    it('limite de envio: a resposta se perde com registro, e a proxima sai', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers({ texto: 'Primeira.' }, { texto: 'Segunda.' })
+
+      fake.limitSends(0)
+      const limited = await fake.sendText({ from: owner, text: 'oi' })
+      fake.limitSends(undefined)
+      await fake.sendText({ from: owner, text: 'oi de novo' })
+
+      expect(limited.status).toBe(200)
+      expect(received(owner)).toEqual(['Segunda.'])
+      expect(refusals()).toMatchObject([{ reason: 'rate_limited', companyId }])
+    })
+  })
 })
