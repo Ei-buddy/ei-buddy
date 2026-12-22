@@ -246,14 +246,14 @@ entre lojista e funcionário, que é exatamente o motivo de ela existir.
 
 ## Retenção e expurgo
 
-| Dado                                     | Retenção                      | Base                                                                 |
-| ---------------------------------------- | ----------------------------- | -------------------------------------------------------------------- |
-| XML de nota fiscal                       | ≥ 5 anos                      | [RNF-037](../produto/requisitos-nao-funcionais.md) — obrigação legal |
-| Vendas e financeiro                      | Vida da conta + 5 anos        | Obrigação fiscal                                                     |
-| Auditoria                                | ≥ 5 anos                      | Prova em disputa                                                     |
-| Mensagens do WhatsApp                    | Prazo mínimo declarado        | [RNF-035](../produto/requisitos-nao-funcionais.md) — LGPD            |
-| Contexto de conversa                     | Curto, expira por inatividade | [RF-106](../produto/requisitos-funcionais.md)                        |
-| Dados de cliente após pedido de exclusão | Anonimizados                  | [RF-127](../produto/requisitos-funcionais.md)                        |
+| Dado                                     | Retenção                              | Base                                                                 |
+| ---------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
+| XML de nota fiscal                       | ≥ 5 anos                              | [RNF-037](../produto/requisitos-nao-funcionais.md) — obrigação legal |
+| Vendas e financeiro                      | Vida da conta + 5 anos                | Obrigação fiscal                                                     |
+| Auditoria                                | ≥ 5 anos                              | Prova em disputa                                                     |
+| Mensagens do WhatsApp                    | 30 dias, com expurgo todo dia às 4h41 | [RNF-035](../produto/requisitos-nao-funcionais.md) — LGPD            |
+| Contexto de conversa                     | Curto, expira por inatividade         | [RF-106](../produto/requisitos-funcionais.md)                        |
+| Dados de cliente após pedido de exclusão | Anonimizados                          | [RF-127](../produto/requisitos-funcionais.md)                        |
 
 **Anonimização, não exclusão:** apagar o cliente destruiria os totais das vendas
 dele e quebraria relatório e obrigação fiscal. Os campos pessoais são

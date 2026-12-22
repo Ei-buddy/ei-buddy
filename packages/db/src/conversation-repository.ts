@@ -153,7 +153,8 @@ function jsonOuNulo(tx: TransactionSql, valor: unknown) {
  * Expurgo de 30 dias — NR-062 US5.
  *
  * Cada metodo roda em `withTenant`: o `companyId` da assinatura e o tenant.
- * DELETE real de `messages` (a linha some, nao `body = ''`). Conversa orfa
+ * DELETE real de `messages` (a linha some, nao `body = ''`), inclusive das que
+ * ja tinham exclusao logica: o texto delas continuava no banco. Conversa orfa
  * ganha `deleted_at` — NAO `DELETE FROM conversations` (FK confirmations
  * RESTRICT). `now` e injetado; a comparacao nao usa `now()` do banco.
  */
@@ -164,8 +165,7 @@ export function createConversationPurgeRepository(sql: Sql): ConversationPurgeRe
       return withTenant(sql, companyId, async (tx) => {
         const apagadas = await tx`
           DELETE FROM messages
-          WHERE deleted_at IS NULL
-            AND created_at <= ${corte}
+          WHERE created_at <= ${corte}
         `
         return apagadas.count
       })

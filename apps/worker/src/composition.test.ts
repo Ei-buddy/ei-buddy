@@ -24,6 +24,8 @@ vi.mock('@na-regua/db', () => ({
   createFiscalCredentials: vi.fn(),
   createInvoiceStore: vi.fn(),
   createInvoiceXmlArchive: vi.fn(),
+  createLowStockNotices: vi.fn(() => ({})),
+  createSubscriptionNotices: vi.fn(() => ({})),
   createServiceInvoiceRepository: vi.fn(() => ({})),
   lerChaveDeSegredo: vi.fn(),
   withPlatformScope: vi.fn(async () => {

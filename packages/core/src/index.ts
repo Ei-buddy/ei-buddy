@@ -160,6 +160,9 @@ export { avisoDoDia } from './subscriptions/aviso-do-dia.js'
 export { hojeDaLoja } from './subscriptions/hoje.js'
 export type { AvisarLojistaDeps, DesfechoDoAviso } from './subscriptions/avisar-lojista.js'
 export type { SubscriptionNotices } from './ports/subscription-notices.js'
+export type { LowStockNotices, ProdutoAbaixoDoMinimo } from './ports/low-stock.js'
+export { sendLowStockDigest } from './inventory/low-stock-digest.js'
+export type { LowStockDigestDeps, LowStockDigestResult } from './inventory/low-stock-digest.js'
 export type {
   AssinaturaParaDecidir,
   EventoDaAssinatura,
