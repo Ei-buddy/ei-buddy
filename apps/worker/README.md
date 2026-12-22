@@ -91,8 +91,8 @@ fora, a nota entra em contingência e a venda continua válida.
 
 ## Variáveis de ambiente
 
-`REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT` e as dos
-adapters.
+`REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
+`DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG` e as dos adapters.
 
 ## Desenvolvimento
 

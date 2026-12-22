@@ -25,7 +25,13 @@ import { createFakeMessageSender } from '@na-regua/whatsapp'
 import type { Queue } from 'bullmq'
 import type { ConsumerDeps, OverdueReader } from './consumers/types.js'
 import { loadWorkerEnv, sentryEnvironment } from '@na-regua/env'
-import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
+import {
+  createErrorReporter,
+  createTeamAlerts,
+  type ErrorReporting,
+  type TeamAlerts,
+  type TeamAlertsConfig,
+} from '@na-regua/observability/node'
 import { log } from './logging.js'
 import { QUEUES, type QueueName } from './queues.js'
 
@@ -75,6 +81,23 @@ export function buildErrorReporting(): Promise<ErrorReporting> {
     dsn: env.SENTRY_DSN,
     environment: sentryEnvironment(env),
     release: env.DEPLOY_TAG,
+  })
+}
+
+/** Os alertas imediatos no Discord — NR-305. Sem webhook, nenhum. */
+export function buildTeamAlerts(
+  sentry: ErrorReporting,
+  store: TeamAlertsConfig['store'],
+): TeamAlerts {
+  return createTeamAlerts({
+    service: 'worker',
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    webhookUrl: env.DISCORD_ALERTS_WEBHOOK_URL,
+    webUrl: env.WEB_URL,
+    sentryOrgSlug: sentry.offReason === undefined ? env.SENTRY_ORG_SLUG : undefined,
+    store,
+    log,
   })
 }
 
