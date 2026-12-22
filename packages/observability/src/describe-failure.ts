@@ -1,0 +1,148 @@
+/**
+ * O que se pode dizer de um erro sem repetir o que ele diz — RNF-034, FR-003.
+ *
+ * A mensagem de um erro e texto livre: "CPF 529... ja cadastrado", `Key
+ * (email)=(maria@...)`, o corpo que o provedor devolveu. Nao ha como limpar isso
+ * procurando o que esconder. Entao ela NUNCA sai. O que sai e montado aqui, a
+ * partir de codigos conhecidos, e o texto completo continua no log, achado pelo
+ * `requestId`.
+ */
+
+const OMITTED = 'Mensagem omitida: o texto completo está no log.'
+
+/** As classes do SQLSTATE. A lista evita que um texto de 5 letras passe por codigo. */
+const SQLSTATE_CLASSES = new Set(
+  (
+    '03 08 09 0A 0B 0F 0L 0P 0Z 20 21 22 23 24 25 26 27 28 2B 2D 2F 34 38 39 3B 3D 3F ' +
+    '40 42 44 53 54 55 57 58 72 F0 HV P0 XX'
+  ).split(' '),
+)
+
+const KNOWN_CODES = new Set([
+  /* Rede e sistema (Node). */
+  'EACCES',
+  'EADDRINUSE',
+  'EAI_AGAIN',
+  'ECONNABORTED',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EEXIST',
+  'EHOSTUNREACH',
+  'EMFILE',
+  'ENETUNREACH',
+  'ENOENT',
+  'ENOSPC',
+  'ENOTFOUND',
+  'EPERM',
+  'EPIPE',
+  'ETIMEDOUT',
+  /* O driver do Postgres. */
+  'CONNECT_TIMEOUT',
+  'CONNECTION_CLOSED',
+  'CONNECTION_DESTROYED',
+  'CONNECTION_ENDED',
+  /* `AppErrorCode`: erro esperado que escapou para onde nao era esperado. */
+  'CONFLICT',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'RATE_LIMITED',
+  'UNAUTHORIZED',
+  'VALIDATION_FAILED',
+])
+
+/** Codigo de biblioteca: o prefixo e dela, e o resto e constante no codigo dela. */
+const LIBRARY_CODE = /^(ERR|FST|UND_ERR)_[A-Z_]{3,60}$/
+
+/**
+ * As mensagens do proprio motor de JavaScript. Sai o texto DAQUI, e nao o trecho
+ * casado: `reading 'x'` traz o nome da chave, e chave pode ser dado.
+ */
+const ENGINE_MESSAGES: readonly (readonly [RegExp, string])[] = [
+  [/^Cannot read propert(y|ies) of undefined/, 'Cannot read properties of undefined'],
+  [/^Cannot read propert(y|ies) of null/, 'Cannot read properties of null'],
+  [/^Cannot set propert(y|ies) of (undefined|null)/, 'Cannot set properties of undefined or null'],
+  [/ is not a function$/, 'Value is not a function'],
+  [/ is not iterable/, 'Value is not iterable'],
+  [/ is not defined$/, 'Identifier is not defined'],
+  [/^Cannot access .* before initialization$/, 'Identifier used before initialization'],
+  [/^Maximum call stack size exceeded$/, 'Maximum call stack size exceeded'],
+  [/^Invalid time value$/, 'Invalid time value'],
+  [/^fetch failed$/, 'fetch failed'],
+  [/^Unexpected (token|end of JSON)|is not valid JSON$/, 'Invalid JSON'],
+  [/^The operation was aborted/, 'The operation was aborted'],
+]
+
+const CATALOG_NAME = /^[a-z][a-z0-9_]{0,62}$/
+
+function property(error: object, name: string): unknown {
+  return (error as Record<string, unknown>)[name]
+}
+
+function isSqlState(code: string): boolean {
+  return /^[0-9A-Z]{5}$/.test(code) && SQLSTATE_CLASSES.has(code.slice(0, 2))
+}
+
+/**
+ * Tabela, coluna e restricao vem do catalogo do banco: sao nomes do nosso
+ * schema. O VALOR da linha fica em `detail`, `where` e `parameters`, que nao
+ * sao lidos.
+ */
+function describeDatabaseError(error: object, code: string): string {
+  const names = (['table_name', 'column_name', 'constraint_name'] as const)
+    .map((key) => [key.replace('_name', ''), property(error, key)] as const)
+    .filter(([, name]) => typeof name === 'string' && CATALOG_NAME.test(name))
+    .map(([label, name]) => `${label}=${String(name)}`)
+  return [`sqlstate=${code}`, ...names].join(' ')
+}
+
+/** `ErroDeIntegracao`: provedor e status. A resposta dele fica no log. */
+function describeIntegrationError(error: object): string | undefined {
+  const provider = property(error, 'provedor')
+  if (typeof provider !== 'string' || !/^[a-z]{2,20}$/.test(provider)) return undefined
+  const status = property(error, 'status')
+  const isHttpStatus = typeof status === 'number' && status >= 100 && status <= 599
+  return `provider=${provider} status=${isHttpStatus ? status : 'none'}`
+}
+
+/** O texto que vai no lugar da mensagem do erro. */
+export function describeFailure(error: unknown): string {
+  if (typeof error !== 'object' || error === null) return OMITTED
+
+  const code = property(error, 'code')
+  if (typeof code === 'string') {
+    if (isSqlState(code)) return describeDatabaseError(error, code)
+    if (KNOWN_CODES.has(code) || LIBRARY_CODE.test(code)) return `code=${code}`
+  }
+
+  const integration = describeIntegrationError(error)
+  if (integration !== undefined) return integration
+
+  const message = property(error, 'message')
+  if (typeof message !== 'string') return OMITTED
+  return ENGINE_MESSAGES.find(([pattern]) => pattern.test(message))?.[1] ?? OMITTED
+}
+
+/**
+ * O nome da CLASSE, e nao `error.name`: a classe e escrita no codigo, e `name` e
+ * um campo que qualquer um preenche.
+ */
+export function failureType(error: unknown): string {
+  if (typeof error !== 'object' || error === null) return 'NonError'
+  const prototype = Object.getPrototypeOf(error) as { constructor?: { name?: unknown } } | null
+  const name = prototype?.constructor?.name
+  return typeof name === 'string' && /^[A-Za-z_$][\w$]{0,60}$/.test(name) ? name : 'Error'
+}
+
+const MAX_CAUSES = 5
+
+/** O erro e as causas dele, de fora para dentro. */
+export function causeChain(error: unknown): readonly unknown[] {
+  const chain = [error]
+  while (chain.length < MAX_CAUSES) {
+    const last = chain.at(-1)
+    const cause = typeof last === 'object' && last !== null ? property(last, 'cause') : undefined
+    if (cause === undefined || cause === null || chain.includes(cause)) break
+    chain.push(cause)
+  }
+  return chain
+}

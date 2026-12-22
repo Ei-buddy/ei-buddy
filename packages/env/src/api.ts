@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia, providerSchema } from './base.js'
 import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
+import { observabilityEnvShape } from './observability.js'
 import { parseEnv } from './parse.js'
 
 /** Caminho default relativo a raiz do repo. Ausente/vazio no .env cai aqui. */
@@ -295,6 +296,8 @@ export const apiEnvSchema = baseEnvSchema.extend({
   WHATSAPP_PHONE_NUMBER_ID: opcionalNaoVazia,
   WHATSAPP_WEBHOOK_SECRET: opcionalNaoVazia,
   WHATSAPP_VERIFY_TOKEN: opcionalNaoVazia,
+
+  ...observabilityEnvShape,
 })
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>

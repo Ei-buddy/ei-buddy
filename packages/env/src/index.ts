@@ -22,4 +22,6 @@ export type { MigrationEnv } from './migration.js'
 export { loadWorkerEnv, workerEnvSchema } from './worker.js'
 export type { WorkerEnv } from './worker.js'
 
+export { observabilityEnvShape, sentryEnvironment } from './observability.js'
+
 export { parseEnv } from './parse.js'

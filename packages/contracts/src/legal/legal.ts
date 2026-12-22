@@ -39,6 +39,15 @@ export const VERSOES_LEGAIS = {
   terms: '2026-09-24',
 } as const satisfies Record<TipoDeDocumentoLegal, string>
 
+/**
+ * Os operadores de dados que a Politica de Privacidade no ar cita pelo nome.
+ *
+ * O envio de erros em producao so liga com `Sentry` aqui (spec 014, FR-035).
+ * MUDE ISTO NO MESMO COMMIT EM QUE MUDAR O TEXTO: um teste do web compara os
+ * dois, nos dois sentidos.
+ */
+export const OPERADORES_DECLARADOS: readonly string[] = []
+
 /** Os dois documentos, para quem precisa percorrer sem repetir a lista. */
 export const DOCUMENTOS_LEGAIS = ['privacy', 'terms'] as const
 

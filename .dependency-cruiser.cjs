@@ -65,6 +65,24 @@ module.exports = {
       to: { path: '^packages/(core|db|domain)' },
     },
     {
+      name: 'nucleo-nao-conhece-observabilidade',
+      comment:
+        'Quem relata erro e o app, na borda. `core` lanca e pronto: se ele ' +
+        'soubesse para onde o erro vai, todo teste de regra carregaria o SDK — spec 014.',
+      severity: 'error',
+      from: { path: '^packages/', pathNot: '^packages/observability/' },
+      to: { path: '^packages/observability' },
+    },
+    {
+      name: 'observabilidade-nao-importa-nucleo',
+      comment:
+        'Ela recebe um erro e ids soltos. Conhecer venda ou cliente e o primeiro ' +
+        'passo para mandar venda e cliente para fora.',
+      severity: 'error',
+      from: { path: '^packages/observability' },
+      to: { path: '^packages/(core|db|domain|agent)' },
+    },
+    {
       name: 'sem-ciclo',
       comment: 'Dependencia circular entre modulos.',
       severity: 'error',
