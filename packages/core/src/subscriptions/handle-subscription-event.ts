@@ -1,7 +1,7 @@
 import type { SubscriptionEvent, SubscriptionStatus } from '@na-regua/contracts'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
-import { umMesDepois } from './assinar.js'
 import { avancar, type EventoDaAssinatura, type PoliticaDeAssinatura } from './estado.js'
+import { vencimentoDepoisDeAtrasar, vencimentoDepoisDePagar } from './vencimento.js'
 
 export type HandleSubscriptionEventDeps = {
   readonly subscriptions: SubscriptionRepository
@@ -64,6 +64,21 @@ export async function handleSubscriptionEvent(
     return { status: null, mudou: false, motivo: 'Empresa sem assinatura.' }
   }
 
+  /*
+   * So a recorrencia ATUAL da loja move a assinatura dela — NR-261. A antiga,
+   * que alguem cancelou no painel do provedor depois de a loja assinar de
+   * novo, ainda manda aviso com a mesma referencia: sem esta conferencia, o
+   * cancelamento da velha encerraria a nova.
+   */
+  const vinculo = await deps.subscriptions.providerSubscriptionIdOf(companyId)
+  if (vinculo !== null && vinculo !== evento.providerSubscriptionId) {
+    return {
+      status: assinatura.status,
+      mudou: false,
+      motivo: 'Aviso de outra recorrencia desta empresa.',
+    }
+  }
+
   const transicao = avancar(
     {
       status: assinatura.status,
@@ -98,7 +113,14 @@ export async function handleSubscriptionEvent(
   if (vencimento !== null && evento.type !== 'subscription.cancelled') {
     await deps.subscriptions.setNextDueDate({
       companyId,
-      nextDueDate: evento.type === 'subscription.paid' ? umMesDepois(vencimento) : vencimento,
+      nextDueDate:
+        evento.type === 'subscription.paid'
+          ? vencimentoDepoisDePagar(assinatura.nextDueDate, vencimento)
+          : vencimentoDepoisDeAtrasar(
+              assinatura.nextDueDate,
+              vencimento,
+              assinatura.status === 'overdue' || assinatura.status === 'restricted',
+            ),
       updatedAt: new Date(evento.occurredAt),
     })
   }

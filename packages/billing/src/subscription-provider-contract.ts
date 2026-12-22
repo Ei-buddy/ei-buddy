@@ -5,8 +5,8 @@ import {
   type CreateSubscriptionRequest,
   type EnsureCustomerRequest,
   type ProviderInvoice,
+  type ProviderInvoiceStatus,
   type ProviderSubscription,
-  type SubscriptionInvoiceStatus,
   type SubscriptionWebhookResult,
 } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
@@ -34,10 +34,8 @@ export type ProvedorSobTeste = {
   readWebhook(rawBody: string, signature: string): SubscriptionWebhookResult
   ensureCustomer(request: EnsureCustomerRequest): Promise<string>
   openInvoice(providerSubscriptionId: string): Promise<ProviderInvoice | null>
-  invoiceStatus(
-    providerSubscriptionId: string,
-    invoiceId: string,
-  ): Promise<SubscriptionInvoiceStatus>
+  invoiceStatus(providerSubscriptionId: string, invoiceId: string): Promise<ProviderInvoiceStatus>
+  referenceOf(providerSubscriptionId: string): Promise<string | null>
   discountFirstInvoice(providerSubscriptionId: string, finalCents: number): Promise<void>
   changePlan(
     providerSubscriptionId: string,
@@ -196,9 +194,9 @@ export function verificarContratoDeAssinatura(nome: string, criar: () => Provedo
       expect(fatura).toMatchObject({ amountCents: 8900, dueDate: '2026-10-05', status: 'pending' })
       /* O BR Code vem do provedor; a tela nunca monta este texto. */
       expect(fatura?.pix?.payload.length).toBeGreaterThan(0)
-      expect(await provedor.invoiceStatus(criada.providerSubscriptionId, fatura!.invoiceId)).toBe(
-        'pending',
-      )
+      expect(
+        await provedor.invoiceStatus(criada.providerSubscriptionId, fatura!.invoiceId),
+      ).toEqual({ status: 'pending', dueDate: '2026-10-05' })
     })
 
     it('o cupom muda so a primeira fatura (ADR-0013: um ciclo)', async () => {
@@ -223,9 +221,9 @@ export function verificarContratoDeAssinatura(nome: string, criar: () => Provedo
     it('fatura que nao existe e cancelada, e nao erro', async () => {
       const provedor = criar()
       const criada = await provedor.createSubscription(pedidoDeAssinatura())
-      expect(await provedor.invoiceStatus(criada.providerSubscriptionId, 'pay_inexistente')).toBe(
-        'cancelled',
-      )
+      expect(
+        await provedor.invoiceStatus(criada.providerSubscriptionId, 'pay_inexistente'),
+      ).toEqual({ status: 'cancelled', dueDate: null })
     })
 
     it('fatura de OUTRA assinatura nao se le por esta', async () => {
@@ -238,7 +236,25 @@ export function verificarContratoDeAssinatura(nome: string, criar: () => Provedo
       /* Ler "paga" pela fatura de outra loja liberaria o acesso errado. */
       expect(
         await provedor.invoiceStatus(minha.providerSubscriptionId, faturaDaOutra!.invoiceId),
-      ).toBe('cancelled')
+      ).toEqual({ status: 'cancelled', dueDate: null })
+    })
+
+    it('voltar com OUTRO plano acerta o preco da recorrencia que ja existe', async () => {
+      const provedor = criar()
+      const primeira = await provedor.createSubscription(pedidoDeAssinatura({ amountCents: 8900 }))
+      /* A primeira tentativa parou antes de a nossa tabela saber dela. */
+      const segunda = await provedor.createSubscription(
+        pedidoDeAssinatura({ planCode: 'sem-nota', amountCents: 6900 }),
+      )
+      expect(segunda.providerSubscriptionId).toBe(primeira.providerSubscriptionId)
+      expect((await provedor.openInvoice(segunda.providerSubscriptionId))?.amountCents).toBe(6900)
+    })
+
+    it('diz de quem e a recorrencia, e nulo para a que nao existe', async () => {
+      const provedor = criar()
+      const criada = await provedor.createSubscription(pedidoDeAssinatura())
+      expect(await provedor.referenceOf(criada.providerSubscriptionId)).toBe('assinatura-1')
+      expect(await provedor.referenceOf('sub_inexistente')).toBeNull()
     })
 
     it('recusa webhook sem assinatura nenhuma', () => {

@@ -109,6 +109,12 @@ function asaasFalso() {
     }
 
     const uma = /^\/subscriptions\/([^/]+)$/.exec(caminho)
+    if (uma && metodo === 'GET') {
+      const assinatura = assinaturas.get(uma[1]!)
+      return assinatura === undefined
+        ? json({ errors: [{ code: 'not_found' }] }, 404)
+        : json(assinatura)
+    }
     if (uma && metodo === 'POST') {
       const assinatura = assinaturas.get(uma[1]!)
       if (assinatura === undefined) return json({ errors: [{ code: 'not_found' }] }, 404)
@@ -429,7 +435,10 @@ describe('fatura da mensalidade — NR-063', () => {
     const { p } = comCobrancas([
       { id: 'pay_1', subscription: 'sub_1', status, value: 89, dueDate: '2026-12-05' },
     ])
-    expect(await p.invoiceStatus('sub_1', 'pay_1')).toBe(esperado)
+    expect(await p.invoiceStatus('sub_1', 'pay_1')).toEqual({
+      status: esperado,
+      dueDate: '2026-12-05',
+    })
   })
 
   it('o cliente vai com o CNPJ da loja, a referencia dela e sem os avisos do Asaas', async () => {
@@ -474,5 +483,92 @@ describe('fatura da mensalidade — NR-063', () => {
     const r = provedor().readWebhook(corpo, TOKEN)
     if (r.status !== 'accepted') throw new Error('esperava aceito')
     expect(r.event.dueDate).toBe('2026-11-05')
+  })
+})
+
+/*
+ * "Nao consegui perguntar" nunca e "nao existe" — NR-261.
+ *
+ * O adapter lia o corpo sem olhar o codigo da resposta: um 500 na busca virava
+ * lista vazia, e lista vazia tem consequencia — criar OUTRA mensalidade para a
+ * mesma loja, ou dizer a quem deve que nao ha nada a pagar.
+ */
+describe('Asaas com problema — NR-261', () => {
+  /** O Asaas falso, com uma resposta trocada para o caminho que casar. */
+  function comFalha(
+    quando: (metodo: string, caminho: string) => boolean,
+    resposta: () => Response | Promise<Response> = () => new Response('{}', { status: 500 }),
+  ) {
+    const { fetchFalso, assinaturas } = asaasFalso()
+    const pausas: number[] = []
+    const p = criarProvedorDeAssinaturaAsaas({
+      ambiente: 'sandbox',
+      apiKey: 'chave-da-conta-pai',
+      webhookAuthToken: TOKEN,
+      esperar: async (ms) => void pausas.push(ms),
+      fetch: async (entrada, init) => {
+        const caminho = new URL(String(entrada)).pathname.replace('/v3', '')
+        return quando(init?.method ?? 'GET', caminho) ? resposta() : fetchFalso(entrada, init)
+      },
+    })
+    return { p, assinaturas, pausas }
+  }
+
+  it('busca que falha nao cria uma segunda mensalidade', async () => {
+    const { p, assinaturas } = comFalha((m, c) => m === 'GET' && c === '/subscriptions')
+    await expect(p.createSubscription(pedidoDeAssinatura())).rejects.toThrow(/HTTP 500/)
+    expect(assinaturas.size).toBe(0)
+  })
+
+  it('fatura que nao deu para ler e erro, e nao "nada a pagar"', async () => {
+    const { p } = comFalha((m, c) => m === 'GET' && c.endsWith('/payments'))
+    await expect(p.openInvoice('sub_1')).rejects.toThrow(/HTTP 500/)
+  })
+
+  it('situacao que nao deu para ler e erro, e nao "cancelada"', async () => {
+    const { p } = comFalha((_m, c) => c === '/payments/pay_1')
+    await expect(p.invoiceStatus('sub_1', 'pay_1')).rejects.toThrow(/HTTP 500/)
+  })
+
+  it('rede fora vira erro de integracao, que a tela sabe explicar', async () => {
+    const { p } = comFalha(
+      () => true,
+      () => Promise.reject(new TypeError('fetch failed')),
+    )
+    const erro = await p.openInvoice('sub_1').catch((e: unknown) => e)
+    expect(erro).toMatchObject({ name: 'ErroDeIntegracao', provedor: 'asaas' })
+    /* A operacao vai para o log sem o identificador da loja. */
+    expect((erro as { operacao: string }).operacao).toBe('GET /subscriptions/sub_…/payments')
+  })
+
+  it('recusa do Asaas ao criar traz o codigo da resposta', async () => {
+    const { p } = comFalha(
+      (m, c) => m === 'POST' && c === '/subscriptions',
+      () => new Response(JSON.stringify({ errors: [{ code: 'invalid_value' }] }), { status: 400 }),
+    )
+    await expect(p.createSubscription(pedidoDeAssinatura())).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('o cupom espera a primeira fatura aparecer', async () => {
+    let consultas = 0
+    const { p, pausas } = comFalha(
+      (m, c) => m === 'GET' && c.endsWith('/payments') && (consultas += 1) <= 2,
+      () => new Response(JSON.stringify({ data: [] })),
+    )
+    const criada = await p.createSubscription(pedidoDeAssinatura())
+    await p.discountFirstInvoice(criada.providerSubscriptionId, 6230)
+    expect((await p.openInvoice(criada.providerSubscriptionId))?.amountCents).toBe(6230)
+    expect(pausas).toEqual([500, 1000])
+  })
+
+  it('o primeiro vencimento e o pedido, e nao o do ciclo seguinte', async () => {
+    /* O Asaas devolve em `nextDueDate` a proxima fatura a GERAR. Guardar essa
+       data daria um mes a mais de tolerancia a quem nao pagou a primeira. */
+    const { p } = comFalha(
+      (m, c) => m === 'POST' && c === '/subscriptions',
+      () =>
+        new Response(JSON.stringify({ id: 'sub_9', status: 'ACTIVE', nextDueDate: '2026-11-05' })),
+    )
+    expect((await p.createSubscription(pedidoDeAssinatura())).nextDueDate).toBe('2026-10-05')
   })
 })

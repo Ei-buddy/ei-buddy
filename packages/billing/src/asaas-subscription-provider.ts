@@ -8,6 +8,7 @@ import type {
   CreateSubscriptionRequest,
   EnsureCustomerRequest,
   ProviderInvoice,
+  ProviderInvoiceStatus,
   ProviderSubscription,
   SubscriptionEventType,
   SubscriptionInvoiceStatus,
@@ -53,6 +54,8 @@ export type AsaasSubscriptionOptions = {
   /** Injetavel para teste. Sem isto, o teste falaria com o Asaas de verdade. */
   readonly fetch?: typeof globalThis.fetch
   readonly timeoutMs?: number
+  /** A espera entre tentativas. Injetavel para o teste nao dormir. */
+  readonly esperar?: (ms: number) => Promise<void>
 }
 
 const URLS: Record<AmbienteAsaas, string> = {
@@ -66,22 +69,107 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
   const buscar = opcoes.fetch ?? globalThis.fetch
   const base = URLS[opcoes.ambiente]
   const timeoutMs = opcoes.timeoutMs ?? TIMEOUT_PADRAO_MS
+  const esperar = opcoes.esperar ?? ((ms) => new Promise<void>((ok) => setTimeout(ok, ms)))
 
   async function chamar(
     caminho: string,
     init: { method: string; body?: unknown } = { method: 'GET' },
   ): Promise<{ ok: boolean; status: number; corpo: Record<string, unknown> }> {
-    const resposta = await buscar(`${base}${caminho}`, {
-      method: init.method,
-      headers: { access_token: opcoes.apiKey, 'content-type': 'application/json' },
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      /* `AbortSignal.timeout` e nao um setTimeout solto: o segundo deixa a
-         requisicao correndo depois de a promessa rejeitar. */
-      signal: AbortSignal.timeout(timeoutMs),
-    })
+    let resposta: Response
+    try {
+      resposta = await buscar(`${base}${caminho}`, {
+        method: init.method,
+        headers: { access_token: opcoes.apiKey, 'content-type': 'application/json' },
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+        /* `AbortSignal.timeout` e nao um setTimeout solto: o segundo deixa a
+           requisicao correndo depois de a promessa rejeitar. */
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch (erro) {
+      /* Rede fora e demora sao falha do PROVEDOR, e nao nossa: sem esta
+         traducao, a tela recebia um 500 generico em vez de "o provedor de
+         cobranca nao respondeu". */
+      throw new ErroDeIntegracao('O Asaas nao respondeu.', {
+        provedor: 'asaas',
+        operacao: `${init.method} ${semIds(caminho)}`,
+        resposta: erro instanceof Error ? erro.message : String(erro),
+      })
+    }
 
     const corpo = (await resposta.json().catch(() => ({}))) as Record<string, unknown>
     return { ok: resposta.ok, status: resposta.status, corpo }
+  }
+
+  /**
+   * Uma lista do Asaas — ou uma excecao, nunca uma lista vazia no lugar do
+   * erro (NR-261).
+   *
+   * Antes, um 500 na busca virava "nao existe nenhuma". Na recorrencia, isso
+   * criaria uma SEGUNDA mensalidade para a mesma loja; na fatura, diria a quem
+   * deve que nao ha nada a pagar.
+   */
+  async function listar(caminho: string): Promise<Record<string, unknown>[]> {
+    const { ok, status, corpo } = await chamar(caminho)
+    if (!ok || !Array.isArray(corpo.data)) {
+      throw new ErroDeIntegracao(`O Asaas recusou a consulta (HTTP ${status}).`, {
+        provedor: 'asaas',
+        operacao: `GET ${semIds(caminho)}`,
+        status,
+        resposta: corpo,
+      })
+    }
+    return corpo.data as Record<string, unknown>[]
+  }
+
+  const faturasDe = (providerSubscriptionId: string) =>
+    listar(`/subscriptions/${encodeURIComponent(providerSubscriptionId)}/payments?limit=100`)
+
+  /** Da mais antiga para a mais nova: e a mais antiga que segura o acesso. */
+  const emAberto = (faturas: readonly Record<string, unknown>[]) =>
+    faturas
+      .filter((p) => p.deleted !== true)
+      .filter((p) => ['pending', 'overdue'].includes(situacaoDaFatura(p)))
+      .sort((a, b) => String(a.dueDate ?? '').localeCompare(String(b.dueDate ?? '')))
+
+  /**
+   * A primeira fatura de uma recorrencia recem-criada. O Asaas a gera em
+   * seguida, e nao necessariamente antes de responder o POST: perguntar uma
+   * vez so faria o cupom falhar por uma questao de instantes.
+   */
+  async function primeiraFatura(
+    providerSubscriptionId: string,
+  ): Promise<Record<string, unknown> | undefined> {
+    for (const pausa of [0, 500, 1_000, 2_000]) {
+      if (pausa > 0) await esperar(pausa)
+      const primeira = emAberto(await faturasDe(providerSubscriptionId))[0]
+      if (primeira !== undefined) return primeira
+    }
+    return undefined
+  }
+
+  async function trocarPlano(
+    providerSubscriptionId: string,
+    plano: { readonly planCode: string; readonly amountCents: number },
+  ): Promise<void> {
+    const { ok, status, corpo } = await chamar(
+      `/subscriptions/${encodeURIComponent(providerSubscriptionId)}`,
+      {
+        method: 'POST',
+        body: {
+          value: centavosParaDecimal(plano.amountCents),
+          description: `EiBuddy — plano ${plano.planCode}`,
+          updatePendingPayments: true,
+        },
+      },
+    )
+    if (!ok) {
+      throw new ErroDeIntegracao(`O Asaas recusou a troca de plano (HTTP ${status}).`, {
+        provedor: 'asaas',
+        operacao: 'trocar plano',
+        status,
+        resposta: corpo,
+      })
+    }
   }
 
   /**
@@ -95,13 +183,12 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
   async function porReferencia(
     externalReference: string,
   ): Promise<Record<string, unknown> | undefined> {
-    const { corpo } = await chamar(
+    const lista = await listar(
       `/subscriptions?externalReference=${encodeURIComponent(externalReference)}`,
     )
-    const lista = Array.isArray(corpo.data) ? (corpo.data as Record<string, unknown>[]) : []
     /* Cancelada nao serve como "ja existe": o lojista que encerrou e voltou
        precisa de uma recorrencia nova, nao da carcaca da antiga. */
-    return lista.find((s) => String(s.status ?? '') !== 'INACTIVE')
+    return lista.find((s) => s.deleted !== true && String(s.status ?? '') === 'ACTIVE')
   }
 
   return {
@@ -119,34 +206,51 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       const validado = createSubscriptionRequestSchema.parse(request)
 
       const existente = await porReferencia(validado.externalReference)
+      if (existente !== undefined) {
+        /*
+         * Uma tentativa anterior criou a recorrencia e parou antes de a nossa
+         * tabela saber dela. Quem voltou pode ter escolhido OUTRO plano: sem
+         * acertar o valor, a tela diria um preco e a fatura cobraria o antigo.
+         */
+        const id = String(existente.id ?? '')
+        if (decimalParaCentavos(existente.value) !== validado.amountCents) {
+          await trocarPlano(id, validado)
+        }
+        /* O vencimento e o da fatura em aberto: o `nextDueDate` do Asaas ja
+           anda para o ciclo seguinte quando a primeira fatura e gerada. */
+        const aberta = emAberto(await faturasDe(id))[0]
+        return {
+          providerSubscriptionId: id,
+          externalReference: validado.externalReference,
+          providerStatus: String(existente.status ?? 'PENDING'),
+          nextDueDate: dataOuNulo(aberta?.dueDate) ?? validado.firstDueDate,
+        }
+      }
 
-      const assinatura =
-        existente ??
-        (
-          await chamar('/subscriptions', {
-            method: 'POST',
-            body: {
-              customer: validado.customerReference,
-              /* `UNDEFINED` deixa o lojista escolher Pix, boleto ou cartao na
-                 hora de pagar. Fixar um meio aqui decidiria por ele, e o
-                 recorte da DEC-010 e "mensalidade", nao "mensalidade no
-                 cartao". */
-              billingType: 'UNDEFINED',
-              cycle: 'MONTHLY',
-              value: centavosParaDecimal(validado.amountCents),
-              nextDueDate: validado.firstDueDate,
-              description: `EiBuddy — plano ${validado.planCode}`,
-              externalReference: validado.externalReference,
-            },
-          })
-        ).corpo
+      const { ok, status, corpo } = await chamar('/subscriptions', {
+        method: 'POST',
+        body: {
+          customer: validado.customerReference,
+          /* `UNDEFINED` deixa o lojista escolher Pix, boleto ou cartao na
+             hora de pagar. Fixar um meio aqui decidiria por ele, e o
+             recorte da DEC-010 e "mensalidade", nao "mensalidade no
+             cartao". */
+          billingType: 'UNDEFINED',
+          cycle: 'MONTHLY',
+          value: centavosParaDecimal(validado.amountCents),
+          nextDueDate: validado.firstDueDate,
+          description: `EiBuddy — plano ${validado.planCode}`,
+          externalReference: validado.externalReference,
+        },
+      })
 
-      const id = String(assinatura.id ?? '')
-      if (id === '') {
-        throw new ErroDeIntegracao('O Asaas nao devolveu id da assinatura.', {
+      const id = String(corpo.id ?? '')
+      if (!ok || id === '') {
+        throw new ErroDeIntegracao(`O Asaas recusou a assinatura (HTTP ${status}).`, {
           provedor: 'asaas',
           operacao: 'criar assinatura',
-          resposta: assinatura,
+          status,
+          resposta: corpo,
         })
       }
 
@@ -156,8 +260,10 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
         /* Cru, como o provedor escreve — vai para `provider_status`. Traduzir
            aqui daria a impressao de que o estado DELE manda no acesso do
            lojista, e quem manda e a nossa tabela. */
-        providerStatus: String(assinatura.status ?? 'PENDING'),
-        nextDueDate: String(assinatura.nextDueDate ?? validado.firstDueDate),
+        providerStatus: String(corpo.status ?? 'PENDING'),
+        /* O que PEDIMOS, e nao o que voltou: o `nextDueDate` da resposta e o
+           do proximo ciclo a gerar, e a tolerancia conta da primeira fatura. */
+        nextDueDate: validado.firstDueDate,
       }
     },
 
@@ -206,10 +312,9 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
      */
     ensureCustomer: async (request: EnsureCustomerRequest): Promise<string> => {
       const dados = ensureCustomerRequestSchema.parse(request)
-      const { corpo: busca } = await chamar(
+      const existentes = await listar(
         `/customers?externalReference=${encodeURIComponent(dados.companyId)}`,
       )
-      const existentes = Array.isArray(busca.data) ? (busca.data as Record<string, unknown>[]) : []
       const vivo = existentes.find((c) => c.deleted !== true)
       if (vivo !== undefined && String(vivo.id ?? '') !== '') return String(vivo.id)
 
@@ -249,18 +354,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
      * ele, e a tela diz para falar com o suporte em vez de mostrar QR falso.
      */
     openInvoice: async (providerSubscriptionId: string): Promise<ProviderInvoice | null> => {
-      const { corpo } = await chamar(
-        `/subscriptions/${encodeURIComponent(providerSubscriptionId)}/payments`,
-      )
-      const lista = Array.isArray(corpo.data) ? (corpo.data as Record<string, unknown>[]) : []
-      const abertas = lista
-        .filter((p) => p.deleted !== true)
-        .filter((p) => {
-          const situacao = situacaoDaFatura(p)
-          return situacao === 'pending' || situacao === 'overdue'
-        })
-        .sort((a, b) => String(a.dueDate ?? '').localeCompare(String(b.dueDate ?? '')))
-      const fatura = abertas[0]
+      const fatura = emAberto(await faturasDe(providerSubscriptionId))[0]
       if (fatura === undefined) return null
 
       const id = String(fatura.id ?? '')
@@ -288,14 +382,44 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
     invoiceStatus: async (
       providerSubscriptionId: string,
       invoiceId: string,
-    ): Promise<SubscriptionInvoiceStatus> => {
-      const { ok, corpo } = await chamar(`/payments/${encodeURIComponent(invoiceId)}`)
-      if (!ok || corpo.deleted === true) return 'cancelled'
+    ): Promise<ProviderInvoiceStatus> => {
+      const { ok, status, corpo } = await chamar(`/payments/${encodeURIComponent(invoiceId)}`)
+      if (status === 404) return NAO_E_DESTA
+      if (!ok) {
+        throw new ErroDeIntegracao(`O Asaas nao informou a fatura (HTTP ${status}).`, {
+          provedor: 'asaas',
+          operacao: 'consultar fatura',
+          status,
+          resposta: corpo,
+        })
+      }
       /* A fatura tem de ser DESTA assinatura. Sem a conferencia, uma loja
          informaria o id de uma fatura paga por outra e leria "paga" — e quem
          usa esta resposta para liberar acesso liberaria o errado. */
-      if (String(corpo.subscription ?? '') !== providerSubscriptionId) return 'cancelled'
-      return situacaoDaFatura(corpo)
+      if (corpo.deleted === true || String(corpo.subscription ?? '') !== providerSubscriptionId) {
+        return NAO_E_DESTA
+      }
+      return { status: situacaoDaFatura(corpo), dueDate: dataOuNulo(corpo.dueDate) }
+    },
+
+    /**
+     * A quem a recorrencia pertence — NR-261. Perguntado so quando o aviso de
+     * pagamento chega sem a referencia.
+     */
+    referenceOf: async (providerSubscriptionId: string): Promise<string | null> => {
+      const { ok, status, corpo } = await chamar(
+        `/subscriptions/${encodeURIComponent(providerSubscriptionId)}`,
+      )
+      if (status === 404) return null
+      if (!ok) {
+        throw new ErroDeIntegracao(`O Asaas nao informou a assinatura (HTTP ${status}).`, {
+          provedor: 'asaas',
+          operacao: 'consultar assinatura',
+          status,
+          resposta: corpo,
+        })
+      }
+      return textoOuNulo(corpo.externalReference)
     },
 
     /**
@@ -307,18 +431,11 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       providerSubscriptionId: string,
       finalCents: number,
     ): Promise<void> => {
-      const { corpo } = await chamar(
-        `/subscriptions/${encodeURIComponent(providerSubscriptionId)}/payments`,
-      )
-      const lista = Array.isArray(corpo.data) ? (corpo.data as Record<string, unknown>[]) : []
-      const primeira = lista
-        .filter((p) => p.deleted !== true && situacaoDaFatura(p) === 'pending')
-        .sort((a, b) => String(a.dueDate ?? '').localeCompare(String(b.dueDate ?? '')))[0]
+      const primeira = await primeiraFatura(providerSubscriptionId)
       if (primeira === undefined) {
         throw new ErroDeIntegracao('A primeira fatura da assinatura nao apareceu no Asaas.', {
           provedor: 'asaas',
           operacao: 'aplicar cupom',
-          resposta: corpo,
         })
       }
       const atualizada = await chamar(`/payments/${encodeURIComponent(String(primeira.id))}`, {
@@ -347,30 +464,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
      * aberto (`updatePendingPayments`). Sem isso, quem desce de plano pagaria
      * a fatura deste mes pelo preco antigo.
      */
-    changePlan: async (
-      providerSubscriptionId: string,
-      plano: { readonly planCode: string; readonly amountCents: number },
-    ): Promise<void> => {
-      const { ok, status, corpo } = await chamar(
-        `/subscriptions/${encodeURIComponent(providerSubscriptionId)}`,
-        {
-          method: 'POST',
-          body: {
-            value: centavosParaDecimal(plano.amountCents),
-            description: `EiBuddy — plano ${plano.planCode}`,
-            updatePendingPayments: true,
-          },
-        },
-      )
-      if (!ok) {
-        throw new ErroDeIntegracao(`O Asaas recusou a troca de plano (HTTP ${status}).`, {
-          provedor: 'asaas',
-          operacao: 'trocar plano',
-          status,
-          resposta: corpo,
-        })
-      }
-    },
+    changePlan: trocarPlano,
 
     readWebhook: (rawBody: string, signature: string): SubscriptionWebhookResult => {
       /* Token ausente recusa TUDO. Aceitar sem conferir seria transformar
@@ -469,6 +563,14 @@ function decimalParaCentavos(valor: unknown): number {
 
 function centavosParaDecimal(centavos: number): number {
   return centavos / 100
+}
+
+/** A resposta para fatura que nao existe, foi removida ou e de outra assinatura. */
+const NAO_E_DESTA: ProviderInvoiceStatus = { status: 'cancelled', dueDate: null }
+
+/** O caminho sem identificadores nem busca, para o log nao carregar dado de loja. */
+function semIds(caminho: string): string {
+  return (caminho.split('?')[0] ?? '').replace(/\/(sub|pay|cus)_[^/]+/gu, '/$1_…')
 }
 
 /** String nao vazia do provedor, ou `null`. Campo ausente nao vira `"undefined"`. */

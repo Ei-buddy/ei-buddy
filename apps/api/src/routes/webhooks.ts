@@ -18,6 +18,11 @@ export type WebhookRouteDeps = {
     | (HandleSubscriptionEventDeps & {
         readonly readWebhook: (rawBody: string, signature: string) => SubscriptionWebhookResult
         readonly inbox: WebhookInbox
+        /**
+         * De quem e a recorrencia, perguntado ao provedor — NR-261. So quando
+         * o aviso de pagamento chega sem a referencia da assinatura.
+         */
+        readonly referenceOf: (providerSubscriptionId: string) => Promise<string | null>
       })
     | undefined
 
@@ -39,6 +44,8 @@ export type WebhookRouteDeps = {
 /** Cabecalho em que o Asaas repete o `authToken` que cadastramos. */
 const CABECALHO = 'asaas-access-token'
 const PROVEDOR = 'asaas'
+/** A referencia que damos a recorrencia e o `company_id`, sempre um uuid. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 
 /**
  * Webhooks — RNF-028, NR-063.
@@ -109,21 +116,32 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
           return reply.code(200).send({ ok: true, ignorado: leitura.reason })
         }
 
-        const evento = leitura.event
-        const companyId = evento.externalReference
+        /*
+         * De qual loja o aviso fala. A cobranca PODE vir sem a referencia da
+         * assinatura (a documentacao do Asaas nao promete que ela a herda), e
+         * ai quem sabe e a propria recorrencia. Provedor fora do ar LANCA: o
+         * 5xx faz o Asaas entregar de novo, e um 200 aqui seria um pagamento
+         * que nunca liberou a loja — NR-261.
+         */
+        const companyId =
+          leitura.event.externalReference ??
+          (await assinatura.referenceOf(leitura.event.providerSubscriptionId))
 
-        if (companyId === null) {
-          /* Aviso legitimo que nao aponta para assinatura nossa. Nao entra na
-             caixa: sem empresa nao ha onde grava-lo. */
+        if (companyId === null || !UUID.test(companyId)) {
+          /* Aviso legitimo que nao aponta para assinatura nossa — inclusive a
+             recorrencia criada a mao no painel, com outra referencia. Nao
+             entra na caixa: sem empresa nao ha onde grava-lo. E 200, porque
+             insistir nao mudaria nada e pausaria a fila das outras lojas. */
           return reply.code(200).send({ ok: true, ignorado: 'Aviso sem empresa associada.' })
         }
 
+        const evento = { ...leitura.event, externalReference: companyId }
         const agora = new Date()
         const situacao = await assinatura.inbox.registrar({
           provider: PROVEDOR,
           eventId: evento.eventId,
           companyId,
-          payload: leitura.event,
+          payload: evento,
           receivedAt: agora,
         })
 

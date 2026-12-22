@@ -9,7 +9,8 @@ import type {
 } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import type { ExecutionContext } from '../context.js'
-import { assinar, faturaEmAberto, situacaoDaFatura, umMesDepois } from './assinar.js'
+import { assinar, faturaEmAberto, situacaoDaFatura } from './assinar.js'
+import { umMesDepois, vencimentoDepoisDeAtrasar, vencimentoDepoisDePagar } from './vencimento.js'
 import type { PoliticaDeAssinatura } from './estado.js'
 import { InMemorySubscriptionRepository } from './fakes.js'
 
@@ -52,6 +53,8 @@ function provedorFalso() {
   const trocas: { sub: string; planCode: string; amountCents: number }[] = []
   const situacoes = new Map<string, SubscriptionInvoiceStatus>()
   let fatura: ProviderInvoice | null = null
+  /** O vencimento da fatura consultada. */
+  const vencimento = '2026-12-20'
   return {
     pedidos,
     clientes,
@@ -83,7 +86,9 @@ function provedorFalso() {
       },
       openInvoice: async () => fatura,
       invoiceStatus: async (sub: string, id: string) =>
-        sub === 'sub_1' ? (situacoes.get(id) ?? 'cancelled') : 'cancelled',
+        sub === 'sub_1' && situacoes.has(id)
+          ? { status: situacoes.get(id)!, dueDate: vencimento }
+          : { status: 'cancelled' as const, dueDate: null },
     },
   }
 }
@@ -275,6 +280,17 @@ describe('fatura em aberto e pagamento — NR-063', () => {
     expect(await situacaoDaFatura(deps, ctx(), 'pay_1')).toBe('paid')
     const gravada = await subscriptions.findByCompany(EMPRESA)
     expect([gravada?.status, gravada?.restrictedAt]).toEqual(['active', null])
+    /* E o proximo vencimento ja e o do mes seguinte — NR-261. Sem isto, a tela
+       diria "em dia" com o vencimento de um mes que acabou de ser pago. */
+    expect(gravada?.nextDueDate).toBe('2027-01-20')
+  })
+
+  it('a tela pergunta varias vezes, e o vencimento anda uma vez so', async () => {
+    const { deps, p, subscriptions } = cenario(emTeste())
+    await assinar(deps, ctx(), { planCode: 'completo' })
+    p.situacoes.set('pay_1', 'paid')
+    for (let i = 0; i < 3; i += 1) await situacaoDaFatura(deps, ctx(), 'pay_1')
+    expect((await subscriptions.findByCompany(EMPRESA))?.nextDueDate).toBe('2027-01-20')
   })
 
   it('fatura pendente nao muda nada', async () => {
@@ -304,5 +320,21 @@ describe('umMesDepois', () => {
     ['2026-08-31', '2026-09-30'],
   ])('%s -> %s', (de, para) => {
     expect(umMesDepois(de)).toBe(para)
+  })
+})
+
+describe('o vencimento depois de pagar ou atrasar — NR-261', () => {
+  it('pagar uma fatura antiga nao puxa o vencimento para tras', () => {
+    expect(vencimentoDepoisDePagar('2027-01-05', '2026-11-05')).toBe('2027-01-05')
+    expect(vencimentoDepoisDePagar('2026-11-05', '2026-11-05')).toBe('2026-12-05')
+    expect(vencimentoDepoisDePagar(null, '2026-11-05')).toBe('2026-12-05')
+  })
+
+  it('quem ja devia conta da divida mais antiga', () => {
+    /* Senao cada mensalidade vencida recomecaria a tolerancia, e quem mais
+       deve nunca seria bloqueado. */
+    expect(vencimentoDepoisDeAtrasar('2026-11-05', '2026-12-05', true)).toBe('2026-11-05')
+    expect(vencimentoDepoisDeAtrasar('2026-12-05', '2026-11-05', false)).toBe('2026-11-05')
+    expect(vencimentoDepoisDeAtrasar(null, '2026-11-05', true)).toBe('2026-11-05')
   })
 })

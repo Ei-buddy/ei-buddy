@@ -2,8 +2,8 @@ import type {
   CreateSubscriptionRequest,
   EnsureCustomerRequest,
   ProviderInvoice,
+  ProviderInvoiceStatus,
   ProviderSubscription,
-  SubscriptionInvoiceStatus,
   SubscriptionWebhookResult,
 } from '@na-regua/contracts'
 
@@ -85,13 +85,21 @@ export type SubscriptionProvider = {
   openInvoice(providerSubscriptionId: string): Promise<ProviderInvoice | null>
 
   /**
-   * A situacao de uma fatura DESTA assinatura. Fatura de outra assinatura, ou
-   * que nao existe, e `cancelled`.
+   * A situacao de uma fatura DESTA assinatura, com o vencimento dela. Fatura
+   * de outra assinatura, ou que nao existe, e `cancelled`.
+   *
+   * Provedor fora do ar LANCA: "nao consegui perguntar" nao e "cancelada".
    */
-  invoiceStatus(
-    providerSubscriptionId: string,
-    invoiceId: string,
-  ): Promise<SubscriptionInvoiceStatus>
+  invoiceStatus(providerSubscriptionId: string, invoiceId: string): Promise<ProviderInvoiceStatus>
+
+  /**
+   * A referencia que demos a recorrencia (o `company_id`), perguntada ao
+   * provedor — NR-261. `null` quando ela nao existe ou nao tem referencia.
+   *
+   * Existe porque o aviso de PAGAMENTO pode chegar sem a referencia da
+   * ASSINATURA: a documentacao do Asaas nao promete que a cobranca a herde.
+   */
+  referenceOf(providerSubscriptionId: string): Promise<string | null>
 
   /** O desconto do cupom, so na primeira fatura (ADR-0013: um ciclo). */
   discountFirstInvoice(providerSubscriptionId: string, finalCents: number): Promise<void>

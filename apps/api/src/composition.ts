@@ -1644,6 +1644,7 @@ export function buildWebhookDeps(): WebhookRouteDeps {
       subscriptions: inicio.subscriptions,
       politica: inicio.politica,
       readWebhook: provedor.readWebhook,
+      referenceOf: provedor.referenceOf,
       inbox: createWebhookInbox(getClient(env.DATABASE_URL)),
     },
     ...(cobranca === undefined ? {} : { cobranca }),
