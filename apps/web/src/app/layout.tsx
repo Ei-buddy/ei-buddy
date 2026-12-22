@@ -1,24 +1,37 @@
 import type { Metadata } from 'next'
-import { Poppins, Inter } from 'next/font/google'
+import localFont from 'next/font/local'
 import AvisoDeCookies from '@/components/AvisoDeCookies'
 import ScrollRestoration from '@/components/ScrollRestoration'
 import { NOME_NA_ABA } from '@/content/site'
 import { SCRIPT_TEMA_INICIAL } from '@/lib/tema-painel'
 import './globals.css'
 
+/*
+ * As fontes moram no repositorio (`fontes/`, com a licenca OFL de cada uma), e nao
+ * em `next/font/google` — NR-307. O navegador nunca buscou nada no Google, mas o
+ * BUILD buscava: um soluco de rede na VPS nessa hora derrubava o deploy inteiro.
+ * Sao os mesmos arquivos que o Google serve, no recorte latino.
+ */
+
 /* Fonte de marca/destaque: geometrica e arredondada, no espirito da
    tipografia do rebranding (a original nao tem licenca aberta). */
-const poppins = Poppins({
+const poppins = localFont({
   variable: '--font-poppins',
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  src: [
+    { path: './fontes/poppins-latin-400.woff2', weight: '400', style: 'normal' },
+    { path: './fontes/poppins-latin-500.woff2', weight: '500', style: 'normal' },
+    { path: './fontes/poppins-latin-600.woff2', weight: '600', style: 'normal' },
+    { path: './fontes/poppins-latin-700.woff2', weight: '700', style: 'normal' },
+  ],
   display: 'swap',
 })
 
-/* Fonte de apoio: neutra e legivel para texto corrido, UI e painel. */
-const inter = Inter({
+/* Fonte de apoio: neutra e legivel para texto corrido, UI e painel. Variavel: um
+   arquivo so para todos os pesos. */
+const inter = localFont({
   variable: '--font-inter',
-  subsets: ['latin'],
+  src: './fontes/inter-latin.woff2',
+  weight: '100 900',
   display: 'swap',
 })
 
@@ -40,6 +53,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="pt-BR"
+      /* A rolagem suave e para os links da propria pagina. Entre telas ela faria a
+         pessoa ver a lista subir correndo a cada clique no menu. */
+      data-scroll-behavior="smooth"
       className={`${poppins.variable} ${inter.variable}`}
       /*
        * O script logo abaixo escreve `data-theme` neste elemento ANTES da

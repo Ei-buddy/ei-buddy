@@ -199,7 +199,7 @@ montar() {
       rm -f "$registro"
       return 0
     fi
-    grep -qE 'EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|TLS handshake timeout|i/o timeout|Temporary failure' "$registro" || break
+    grep -qE 'EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|TLS handshake timeout|i/o timeout|Temporary failure|[Tt]imed out|socket hang up|Error while requesting resource' "$registro" || break
     [ "$vez" -lt 3 ] || break
     echo "falha de rede no build de $1 (tentativa ${vez} de 3): de novo em 20 s"
     sleep 20

@@ -72,14 +72,20 @@ export async function buscarVenda(id: string): Promise<VendaDoHistorico | null> 
   const r = await chamarApi<VendaDaApi>(`/sales/${encodeURIComponent(id)}`, { token })
 
   /*
-   * Qualquer falha vira `null`, e a pagina responde 404.
+   * O que a api RECUSOU (4xx) vira `null`, e a pagina diz "nao encontrada".
    *
    * Venda de outra loja ja volta 404 da api — um 403 confirmaria que ela existe
-   * em algum lugar, e o numero e sequencial por empresa. Distinguir aqui os
-   * outros erros daria uma pagina de erro tecnica para quem so digitou um
-   * endereco errado.
+   * em algum lugar, e o numero e sequencial por empresa. Endereco digitado errado
+   * cai aqui tambem.
+   *
+   * Servidor fora do ar (5xx) e outra coisa: "nao encontrada" faria o lojista
+   * achar que a venda sumiu. Lanca, e o `error.tsx` do painel oferece tentar de
+   * novo — NR-308.
    */
-  if (!r.ok) return null
+  if (!r.ok) {
+    if (r.status >= 500) throw new Error(`A venda não respondeu (HTTP ${r.status}).`)
+    return null
+  }
 
   const v = r.dados
 
