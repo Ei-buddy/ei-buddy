@@ -48,6 +48,21 @@ Refs: NR-042
 O **título do PR** segue o formato de commit — usamos squash merge, então é ele
 que vira o commit na `main`. Uma aprovação. Alvo de ≤ 400 linhas de diff.
 
+### Segunda leitura do CodeRabbit
+
+O CodeRabbit comenta o PR em português, de olho nas cinco regras abaixo. Ele **não
+bloqueia**: fora do ar ou no limite de uso, o merge segue. Responda ou resolva o que
+fizer sentido e ignore o resto.
+
+Se o PR não receber comentário, peça num comentário do próprio PR:
+
+```
+@coderabbitai review        # só o que mudou desde a última leitura
+@coderabbitai full review   # o PR inteiro
+```
+
+O que ele olha está em [`.coderabbit.yaml`](.coderabbit.yaml).
+
 ## As cinco regras que mais importam
 
 1. **Regra de negócio vive em `core` ou `domain`, nunca em `apps/*`.**
