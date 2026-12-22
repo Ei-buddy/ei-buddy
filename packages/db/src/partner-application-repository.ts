@@ -1,11 +1,13 @@
 import { AppError, type PartnerApplicationRepository } from '@na-regua/core'
 import type {
   MyPartnerApplicationOutput,
+  MyPartnerCommission,
   PendingPartnerApplication,
   PixKeyType,
 } from '@na-regua/contracts'
 import type { Sql } from 'postgres'
-import { mensagemDoBanco } from './mensagem-do-banco.js'
+import { ehRecusaDaFuncao, mensagemDoBanco } from './mensagem-do-banco.js'
+import { withTenant } from './tenant.js'
 
 /**
  * Implementacao de `PartnerApplicationRepository` — NR-115, ADR-0013.
@@ -27,6 +29,34 @@ function ehErroDoPostgres(
 ): erro is { code: string; message: string; constraint_name?: string } {
   return typeof erro === 'object' && erro !== null && 'code' in erro
 }
+
+/** `bigint` e `numeric` voltam STRING no driver. */
+type LinhaDeTotais = {
+  commission_percent: string | number
+  referred_count: string | number
+  earned_cents: string | number
+  paid_cents: string | number
+  last_payout_at: Date | null
+}
+
+type LinhaDeComissao = LinhaDeTotais & {
+  partner_id: string
+  company_name: string
+  company_phone: string
+  company_email: string
+  pix_key: string
+  pix_key_type: string
+  coupon_code: string | null
+}
+
+const paraTotais = (l: LinhaDeTotais): MyPartnerCommission => ({
+  commissionPercent: Number(l.commission_percent),
+  referredCount: Number(l.referred_count),
+  earnedCents: Number(l.earned_cents),
+  paidCents: Number(l.paid_cents),
+  balanceCents: Number(l.earned_cents) - Number(l.paid_cents),
+  lastPayoutAt: l.last_payout_at === null ? null : l.last_payout_at.toISOString(),
+})
 
 type LinhaDeSubmit = { partner_id: string; coupon_id: string; coupon_code: string }
 type LinhaDeMinha = {
@@ -143,7 +173,7 @@ export function createPartnerApplicationRepository(sql: Sql): PartnerApplication
       try {
         await sql`
           SELECT partner_application_resend(
-            ${input.ownerCompanyId}, ${input.pixKey}, ${input.message}
+            ${input.ownerCompanyId}, ${input.pixKey}, ${input.message}, ${input.pixKeyType}
           )
         `
       } catch (erro) {
@@ -178,6 +208,50 @@ export function createPartnerApplicationRepository(sql: Sql): PartnerApplication
         `
       } catch (erro) {
         traduzirErroDeEscrita(erro)
+      }
+    },
+
+    listCommissions: async (requestedBy) => {
+      const linhas = await sql<LinhaDeComissao[]>`
+        SELECT * FROM partner_commission_list(${requestedBy})
+      `
+      return linhas.map((l) => ({
+        partnerId: l.partner_id,
+        companyName: l.company_name,
+        companyPhone: l.company_phone,
+        companyEmail: l.company_email,
+        pixKey: l.pix_key,
+        pixKeyType: l.pix_key_type as PixKeyType,
+        couponCode: l.coupon_code,
+        ...paraTotais(l),
+      }))
+    },
+
+    /* No contexto da empresa, e nao por parametro: a funcao le
+       `current_company_id()`, entao nao ha como perguntar por outra. */
+    commissionOf: async (companyId) => {
+      const [linha] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<LinhaDeTotais[]>`SELECT * FROM partner_commission_of_company()`,
+      )
+      return linha === undefined ? undefined : paraTotais(linha)
+    },
+
+    recordPayout: async (input) => {
+      try {
+        await sql`
+          SELECT partner_payout_record(
+            ${input.requestedBy}, ${input.payoutId}, ${input.partnerId},
+            ${input.amountCents}, ${input.note ?? null}
+          )
+        `
+      } catch (erro) {
+        if (!ehRecusaDaFuncao(erro)) throw erro
+        const frase = mensagemDoBanco(erro.message)
+        throw erro.message.includes('nao encontrado')
+          ? AppError.notFound(frase)
+          : AppError.conflict(frase)
       }
     },
   }

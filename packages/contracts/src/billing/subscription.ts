@@ -541,6 +541,23 @@ export const providerInvoiceStatusSchema = z
 export type ProviderInvoiceStatus = z.infer<typeof providerInvoiceStatusSchema>
 
 /**
+ * Uma mensalidade que ja foi paga — NR-279.
+ *
+ * `refunded` e a que voltou (estorno, contestacao): continua na lista, porque e
+ * assim que quem registrou o pagamento fica sabendo que ele nao vale mais.
+ */
+export const settledInvoiceSchema = z
+  .object({
+    invoiceId: idSchema,
+    amountCents: moneyCentsSchema,
+    dueDate: dateSchema,
+    paidOn: dateSchema,
+    refunded: z.boolean(),
+  })
+  .strict()
+export type SettledInvoice = z.infer<typeof settledInvoiceSchema>
+
+/**
  * O que o provedor avisa sobre a mensalidade.
  *
  * So os tipos que movem o estado da assinatura. `paid` ativa (RF-112 — e

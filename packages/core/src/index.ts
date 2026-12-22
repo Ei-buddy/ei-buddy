@@ -753,6 +753,11 @@ export type { ReviewPartnerApplicationDeps } from './partners/review-partner-app
 export { resendPartnerApplication } from './partners/resend-partner-application.js'
 export type { ResendPartnerApplicationDeps } from './partners/resend-partner-application.js'
 export { getMyPartnerApplication } from './partners/my-partner-application.js'
+export {
+  getMyPartnerCommission,
+  listPartnerCommissions,
+  recordPartnerPayout,
+} from './partners/partner-commission.js'
 export type { MyPartnerApplicationDeps } from './partners/my-partner-application.js'
 export type {
   PartnerApplicantNotice,

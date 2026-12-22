@@ -301,6 +301,13 @@ recorrente; crédito do lojista é período grátis cumulativo, não percentual.
 Emitido por autocadastro, com o cupom de Parceiro só ativando após aprovação
 de um Super Admin. Ver ADR-0013 para o desenho completo.
 
+**A conta da comissão** (NR-279, aberta na ADR-0013): o percentual do Parceiro
+incide sobre o que a loja indicada **pagou**, mensalidade a mensalidade — a
+primeira, com o desconto do cupom, rende menos. Mensalidade estornada sai da
+conta. O repasse é um Pix feito por fora, e o Super Admin registra. O crédito de
+mês grátis do lojista continua só gravado: o produto ainda não oferece cupom de
+lojista em tela nenhuma.
+
 ---
 
 ### DEC-013 — Idioma da descrição dos commits

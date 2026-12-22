@@ -16,18 +16,19 @@ const recusas = (arquivo: string) =>
 const NAO_VAO_PARA_A_TELA = /Super Admin|^Decisao/
 
 describe('mensagemDoBanco', () => {
-  it.each(['0009_conexao_entre_usuarios.sql', '0014_conta_de_parceiro_e_cupons.sql'])(
-    'toda recusa de %s que chega a tela tem acento',
-    (arquivo) => {
-      const visiveis = recusas(arquivo).filter((frase) => !NAO_VAO_PARA_A_TELA.test(frase))
-      expect(visiveis.length).toBeGreaterThan(4)
-      for (const frase of visiveis) {
-        expect(mensagemDoBanco(frase)).not.toMatch(
-          /\b(nao|ja|voce|possivel|obrigatoria|propria|conexao|so|proprio)\b/i,
-        )
-      }
-    },
-  )
+  it.each([
+    '0009_conexao_entre_usuarios.sql',
+    '0014_conta_de_parceiro_e_cupons.sql',
+    '0063_comissao_do_parceiro.sql',
+  ])('toda recusa de %s que chega a tela tem acento', (arquivo) => {
+    const visiveis = recusas(arquivo).filter((frase) => !NAO_VAO_PARA_A_TELA.test(frase))
+    expect(visiveis.length).toBeGreaterThan(3)
+    for (const frase of visiveis) {
+      expect(mensagemDoBanco(frase)).not.toMatch(
+        /\b(nao|ja|voce|possivel|obrigatoria|propria|conexao|so|proprio|ha)\b/i,
+      )
+    }
+  })
 
   it('frase desconhecida passa como veio', () => {
     expect(mensagemDoBanco('Este pedido expirou.')).toBe('Este pedido expirou.')

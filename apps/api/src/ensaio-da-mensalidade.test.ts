@@ -83,6 +83,7 @@ describe('ensaio da mensalidade', () => {
       readWebhook: (c, s) => base.deps.provider.readWebhook(c, s),
       invoiceStatus: async () => ({ status: 'pending', dueDate: null }),
       referenceOf: (id) => base.deps.provider.referenceOf(id),
+      settledInvoices: (id) => base.deps.provider.settledInvoices(id),
       discountFirstInvoice: async () => {
         throw new Error('HTTP 400')
       },

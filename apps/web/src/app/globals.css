@@ -619,6 +619,11 @@ svg {
   margin-bottom: 18px;
 }
 
+/* Cartoes um embaixo do outro, com respiro entre eles — NR-279. */
+.cardStack > section + section {
+  margin-top: 16px;
+}
+
 /* Celula de tabela com titulo e um dado secundario embaixo */
 .cellStack {
   display: grid;

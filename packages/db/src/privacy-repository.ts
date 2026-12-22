@@ -171,7 +171,11 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
     'Plano e vencimento da mensalidade da loja com a EiBuddy (NR-063) — a loja le na tela de Assinatura; exportacao ainda nao ligada, fast-follow.',
   subscription_notices:
     'Registro de que um aviso da mensalidade ja saiu (NR-262), para nao repetir. Nao tem texto nem destinatario.',
-  subscription_cycles: 'Billing SaaS ainda sem caso de uso ligado — tabela vazia no baseline.',
+  subscription_cycles:
+    'Mensalidades que a loja pagou a EiBuddy (NR-279) — a loja le na tela de Assinatura; exportacao ainda nao ligada, fast-follow.',
+  partner_commissions:
+    'Comissao de Parceiro por mensalidade paga (NR-279) — cross-tenant; o Parceiro ve o total dele, sem saber quem pagou.',
+  partner_payouts: 'Repasse feito a um Parceiro pela EiBuddy (NR-279) — registro da plataforma.',
   attachments: 'Anexo de arquivo; object storage de producao e NR-015 (ADR-0015).',
   idempotency_keys: 'Controle de reenvio, nao dado do titular.',
   company_connections:
