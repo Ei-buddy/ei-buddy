@@ -9,6 +9,7 @@ import {
   CONTEXTO_VAZIO,
   ENVIAR_AO_AGENTE,
   enviarMensagem,
+  linhasDaTabela,
   RESPOSTA_NAO,
   RESPOSTA_SIM,
   responder,
@@ -494,5 +495,33 @@ describe('enviarMensagem — o agente primeiro', () => {
       method: 'POST',
       body: { text: 'oi' },
     })
+  })
+})
+
+describe('a tabela na largura do celular — NR-290', () => {
+  /* "Faturamento mes a mes" mostrava so mes e quantidade de vendas: a coluna do
+     dinheiro era do meio, e a tela so desenhava a primeira e a ultima. */
+  it('as colunas do meio descem com nome, e nenhuma some', () => {
+    expect(
+      linhasDaTabela({
+        tipo: 'tabela',
+        titulo: 'Faturamento por mês',
+        colunas: ['Mês', 'Bruto', 'Líquido', 'Vendas'],
+        linhas: [['dez/2026', 'R$ 3.487,30', 'R$ 3.446,86', '17']],
+      }),
+    ).toEqual([
+      { rotulo: 'dez/2026', apoio: 'Bruto R$ 3.487,30 · Líquido R$ 3.446,86', valor: '17' },
+    ])
+  })
+
+  it('com duas colunas nao ha linha de apoio', () => {
+    expect(
+      linhasDaTabela({
+        tipo: 'tabela',
+        titulo: 'Quem deve',
+        colunas: ['Cliente', 'Em aberto'],
+        linhas: [['Ana', 'R$ 10,00']],
+      }),
+    ).toEqual([{ rotulo: 'Ana', apoio: null, valor: 'R$ 10,00' }])
   })
 })
