@@ -79,6 +79,52 @@ de webhook. Local não precisa de nenhum dos três.
 
 ---
 
+## Ligar o número: passo a passo
+
+O código está pronto. O que falta é cadastro na Meta, e só quem responde pela
+empresa consegue fazer. Leva um dia, mais o tempo da verificação da empresa.
+
+1. **Empresa na Meta.** Em [business.facebook.com](https://business.facebook.com),
+   criar o portfólio com o CNPJ e pedir a verificação em _Central de segurança_.
+   Sem ela o número funciona com limite baixo e sem o nome aprovado.
+2. **App.** Em [developers.facebook.com](https://developers.facebook.com), criar um
+   app do tipo _Empresa_ nesse portfólio e adicionar o produto **WhatsApp**.
+3. **Número.** Em _WhatsApp → Configuração da API_, adicionar o número da EiBuddy.
+   Ele **não pode** estar em uso no aplicativo do WhatsApp, e precisa receber SMS ou
+   ligação na hora. Copiar o **Phone Number ID** (não é o número).
+4. **Token que não vence.** Em _Configurações da empresa → Usuários do sistema_,
+   criar um usuário administrador, dar a ele acesso ao app e à conta do WhatsApp, e
+   gerar um token sem validade com as permissões `whatsapp_business_messaging` e
+   `whatsapp_business_management`. O token da tela de testes vence em 24 horas.
+5. **Segredo do app.** Em _Configurações do app → Básico_, copiar a **Chave secreta**.
+6. **Forma de pagamento.** Cadastrar um cartão na conta do WhatsApp. Sem ele a Meta
+   para de entregar quando a franquia acaba.
+7. **GitHub.** No Environment `production`: secrets `WHATSAPP_API_TOKEN` (passo 4),
+   `WHATSAPP_WEBHOOK_SECRET` (passo 5) e `WHATSAPP_VERIFY_TOKEN` (uma senha inventada
+   por nós, por exemplo com `openssl rand -hex 24`); variable
+   `WHATSAPP_PHONE_NUMBER_ID` (passo 3). Conferir se há `OPENAI_API_KEY`: sem ela o
+   número recebe e ninguém responde.
+8. **Deploy de produção.** Ele grava os valores e confere o número com a Meta.
+9. **Webhook.** Só depois do deploy, porque a Meta testa o endereço na hora: em
+   _WhatsApp → Configuração_, URL `https://api.eibuddy.com.br/webhooks/whatsapp`, o
+   mesmo verify token, e assinar o campo `messages`.
+10. **Aceite.** A [seção 3 do quickstart](../../../specs/009-conversa-agente-whatsapp/quickstart.md#3-aceite-no-número-de-teste-manual),
+    do celular do dono de uma loja. É o que fecha a NR-046 e a NR-123.
+
+### Quanto custa cada resposta
+
+**A conferir na [tabela oficial](https://developers.facebook.com/docs/whatsapp/pricing)
+antes de abrir para os lojistas.** Provedores que revendem a API publicaram que, desde
+1º de outubro de 2026, a Meta cobra também as mensagens de atendimento, que são as
+respostas do Buddy: cerca de US$ 0,0068 cada no Brasil, depois de 1.000 por mês por
+número. Se for assim, pesa em duas escolhas nossas:
+
+- o número é **um só** para todas as lojas, então a franquia também é uma só;
+- resposta longa sai dividida em várias mensagens, e cada uma conta.
+
+Cem lojas com 300 respostas por mês dariam perto de US$ 200, ou R$ 11 por loja, acima
+do teto de 8% da mensalidade ([RNF-074](../../produto/requisitos-nao-funcionais.md)).
+
 ## Documentos relacionados
 
 - [ADR-0014](../../decisoes/adr/0014-meta-cloud-api.md) — por que não BSP

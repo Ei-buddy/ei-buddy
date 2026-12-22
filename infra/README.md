@@ -350,6 +350,23 @@ mostra.
 O clone na VM precisa conseguir `git fetch` sozinho — deploy key de leitura no
 repositório, ou credencial já configurada na máquina.
 
+### O Buddy e o WhatsApp (NR-286)
+
+Os dois ligam por secret do Environment `production` mais um deploy, sem ninguém
+editar o servidor:
+
+| O quê         | O que cadastrar                                                                                                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buddy (IA)    | secret `OPENAI_API_KEY`. Opcionais: variables `AGENT_MODEL` e `AGENT_MONTHLY_BUDGET_CENTS`                                                                                                                                  |
+| WhatsApp Meta | secrets `WHATSAPP_API_TOKEN`, `WHATSAPP_WEBHOOK_SECRET` e `WHATSAPP_VERIFY_TOKEN`, e a variable `WHATSAPP_PHONE_NUMBER_ID`. [Passo a passo](../docs/arquitetura/integracoes/meta-cloud-api.md#ligar-o-número-passo-a-passo) |
+
+O secret ausente não apaga o que já está no servidor. O WhatsApp só é gravado com os
+quatro valores juntos; faltando um, o deploy avisa qual.
+
+Depois de subir, a conferência pergunta de verdade ao modelo e à Meta, e diz a causa:
+chave recusada, conta sem crédito, modelo sem acesso, token vencido. Vale também sem
+deploy, pelo workflow **Conferir integracoes — VPS**.
+
 ### Cobrança da mensalidade (Asaas)
 
 A mensalidade da EiBuddy (NR-063, NR-075) é cobrada pela **nossa** conta no
@@ -369,7 +386,7 @@ O resto o deploy faz, e o resumo dele diz como ficou:
 | Chave Pix         | se a conta não tem nenhuma ativa, uma aleatória é criada                                                                                                                                                                                          |
 | Prazos da QST-002 | 16 dias de teste, aviso 6 antes, tolerância de 8 e mais 6 de aviso: o bloqueio vem 14 dias depois do vencimento                                                                                                                                   |
 
-O último passo, **Conferir e-mail e cobrança**, fala com o Asaas e com o Gmail de
+O último passo, **Conferir e-mail, Buddy, WhatsApp e cobrança**, fala com o Asaas e com o Gmail de
 verdade. Tudo certo aparece como "Cobranca da mensalidade ligada". Para repetir
 sem subir versão nova (depois de mexer no painel do Asaas, por exemplo), use o
 workflow **Conferir integracoes — VPS**.

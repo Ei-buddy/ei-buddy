@@ -1,6 +1,7 @@
 import { ErroDeIntegracao, motivoDoErro } from '@na-regua/contracts'
 import type { ContaAsaas } from '@na-regua/billing'
 import type { EnvioDeEmail } from '@na-regua/email'
+import type { ConsultaDoModelo, SituacaoDoNumero } from './conferir-buddy.js'
 
 /**
  * O que depende de TERCEIROS esta de pe? — NR-263.
@@ -25,6 +26,10 @@ export type Achado = {
 export type ConferenciaDeps = {
   readonly producao: boolean
   readonly email: Pick<EnvioDeEmail, 'mode' | 'conferir'>
+  /** `null` sem OPENAI_API_KEY no servidor. */
+  readonly assistente: ConsultaDoModelo | null
+  /** `null` com o WhatsApp em modo falso; o texto diz o que falta. */
+  readonly whatsapp: (() => Promise<SituacaoDoNumero>) | { readonly falta: string }
   readonly mensalidade:
     | { readonly ligada: false; readonly falta: string }
     | {
@@ -44,7 +49,13 @@ export type ConferenciaDeps = {
 }
 
 export async function conferirIntegracoes(deps: ConferenciaDeps): Promise<readonly Achado[]> {
-  return [await conferirEmail(deps), ...(await conferirMensalidade(deps))]
+  const [email, assistente, whatsapp, mensalidade] = await Promise.all([
+    conferirEmail(deps),
+    conferirAssistente(deps),
+    conferirWhatsapp(deps),
+    conferirMensalidade(deps),
+  ])
+  return [email, assistente, whatsapp, ...mensalidade]
 }
 
 async function conferirEmail(deps: ConferenciaDeps): Promise<Achado> {
@@ -67,6 +78,78 @@ async function conferirEmail(deps: ConferenciaDeps): Promise<Achado> {
     titulo: deps.email.mode === 'log' ? 'E-mail desligado' : 'E-mail nao conecta',
     detalhe: r.reason,
   }
+}
+
+async function conferirAssistente({ assistente }: ConferenciaDeps): Promise<Achado> {
+  if (assistente === null) {
+    return {
+      nivel: 'aviso',
+      titulo: 'Buddy desligado',
+      detalhe:
+        'Falta o secret OPENAI_API_KEY no Environment: a tela Assistente cai nas perguntas prontas, ' +
+        'e o WhatsApp nao teria quem responda.',
+    }
+  }
+
+  const r = await assistente.perguntar()
+  switch (r.situacao) {
+    case 'responde':
+      return { nivel: 'ok', titulo: 'Buddy', detalhe: `O modelo ${assistente.modelo} respondeu.` }
+    case 'chave-recusada':
+      return {
+        nivel: 'erro',
+        titulo: 'Chave do Buddy recusada',
+        detalhe:
+          'A OpenAI nao aceitou a chave: o assistente responde erro a todo lojista. Troque o secret ' +
+          'OPENAI_API_KEY do Environment e rode o deploy de novo.',
+      }
+    case 'sem-credito':
+      return {
+        nivel: 'erro',
+        titulo: 'Buddy sem credito',
+        detalhe:
+          'A chave vale, mas a conta da OpenAI esta sem credito: o assistente responde erro a todo ' +
+          'lojista. Ponha credito em platform.openai.com, em Billing. Nao precisa de deploy.',
+      }
+    case 'modelo-indisponivel':
+      return {
+        nivel: 'erro',
+        titulo: 'Modelo do Buddy indisponivel',
+        detalhe:
+          `A conta da OpenAI nao tem acesso ao modelo ${assistente.modelo}. Libere no painel dela, ` +
+          'ou troque a variable AGENT_MODEL do Environment e rode o deploy de novo.',
+      }
+    case 'nao-conferido':
+      return {
+        nivel: 'aviso',
+        titulo: 'Buddy nao conferido',
+        detalhe: `Sem resposta: ${r.motivo}.`,
+      }
+  }
+}
+
+async function conferirWhatsapp({ whatsapp }: ConferenciaDeps): Promise<Achado> {
+  if (typeof whatsapp !== 'function') {
+    return { nivel: 'aviso', titulo: 'WhatsApp desligado', detalhe: `Falta ${whatsapp.falta}.` }
+  }
+
+  const r = await whatsapp()
+  if (r.situacao === 'no-ar') {
+    return {
+      nivel: 'ok',
+      titulo: 'WhatsApp',
+      detalhe: `A Meta reconhece o numero${r.qualidade === null ? '' : ` (qualidade ${r.qualidade})`}.`,
+    }
+  }
+  return r.situacao === 'recusado'
+    ? {
+        nivel: 'erro',
+        titulo: 'WhatsApp recusado pela Meta',
+        detalhe:
+          `Nenhuma mensagem sai: ${r.motivo}. Confira os secrets WHATSAPP_API_TOKEN e a variable ` +
+          'WHATSAPP_PHONE_NUMBER_ID do Environment e rode o deploy de novo.',
+      }
+    : { nivel: 'aviso', titulo: 'WhatsApp nao conferido', detalhe: `Sem resposta: ${r.motivo}.` }
 }
 
 async function conferirMensalidade(deps: ConferenciaDeps): Promise<readonly Achado[]> {
