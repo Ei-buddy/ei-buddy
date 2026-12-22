@@ -12,7 +12,10 @@ import { formatDate } from '@/lib/format'
 import { Badge } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/auth/Fields'
-import { IconClose, IconUpload } from '@/components/Icons'
+import { IconClose } from '@/components/Icons'
+import AnexoDaMensagem from '@/components/arquivos/AnexoDaMensagem'
+import CampoDoAnexo, { enviarAnexo } from '@/components/arquivos/CampoDoAnexo'
+import { urlDoArquivo } from '@/lib/arquivos-api'
 import styles from './suporte.module.css'
 import { useDialogo } from '@/components/app/useDialogo'
 
@@ -33,6 +36,7 @@ export default function ChamadoDetalhe({
   onAtualizar: (chamado: Chamado) => void
 }) {
   const [resposta, setResposta] = useState('')
+  const [anexo, setAnexo] = useState<File | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
@@ -77,7 +81,9 @@ export default function ChamadoDetalhe({
     setErro(null)
     setEnviando(true)
 
-    const r = await responderChamado(chamado.id, resposta, null)
+    /* O anexo primeiro: se ele nao subir, a mensagem nao sai sem ele. */
+    const enviado = await enviarAnexo(anexo)
+    const r = enviado.ok ? await responderChamado(chamado.id, resposta, enviado.dados) : enviado
     setEnviando(false)
 
     if (!r.ok) {
@@ -95,6 +101,7 @@ export default function ChamadoDetalhe({
      */
     onAtualizar(r.dados)
     setResposta('')
+    setAnexo(null)
   }
 
   const encerrado = chamado.status === 'closed'
@@ -154,10 +161,7 @@ export default function ChamadoDetalhe({
                 </span>
                 <p className={styles.balaoTexto}>{m.texto}</p>
                 {m.anexo ? (
-                  <span className={styles.balaoAnexo}>
-                    <IconUpload size={13} />
-                    {m.anexo}
-                  </span>
+                  <AnexoDaMensagem anexo={m.anexo} url={urlDoArquivo(m.anexo.id)} />
                 ) : null}
               </div>
             </li>
@@ -184,8 +188,7 @@ export default function ChamadoDetalhe({
           />
 
           <div className={styles.respostaBarra}>
-            {/* Sem anexo: so o nome do arquivo viajava, e o arquivo nao. */}
-            <span />
+            <CampoDoAnexo anexo={anexo} onChange={setAnexo} desabilitado={enviando} />
 
             <Button type="submit" disabled={enviando || !resposta.trim()}>
               {enviando ? (

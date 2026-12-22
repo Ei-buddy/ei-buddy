@@ -113,6 +113,8 @@ export type DadosProduto = {
   /** Saldo inicial — so no cadastro; depois, estoque muda por ajuste ou venda. */
   estoque: number
   estoqueMinimo: number
+  /** A foto ja enviada; `null` = sem foto — NR-285. */
+  fotoId: string | null
 }
 
 type ProdutoDaApi = {
@@ -181,6 +183,8 @@ export async function salvarProduto(
           : editando
             ? { nbsCode: null }
             : {}),
+        /* O cadastro novo nao tem foto para tirar. */
+        ...(dados.fotoId === null && !editando ? {} : { photoId: dados.fotoId }),
       },
     },
   )
@@ -223,6 +227,7 @@ export type ProdutoDaFicha = {
   estoqueMinimo: number
   /** Inativo sai do PDV, mas fica no historico — NR-151. */
   ativo: boolean
+  fotoId: string | null
 }
 
 export async function buscarProduto(
@@ -245,6 +250,7 @@ export async function buscarProduto(
     stock: number
     minStock: number
     isActive: boolean
+    photoId: string | null
   }>(`/produtos/${encodeURIComponent(produtoId)}`)
   if (!r.ok) return { ok: false, erro: r.message }
 
@@ -268,6 +274,7 @@ export async function buscarProduto(
       estoque: p.stock,
       estoqueMinimo: p.minStock,
       ativo: p.isActive,
+      fotoId: p.photoId,
     },
   }
 }
@@ -420,6 +427,7 @@ export type ProdutoDoCatalogo = {
   estoque: number
   estoqueMinimo: number
   ativo: boolean
+  fotoId: string | null
 }
 
 export type FiltroDeEstoque = 'todos' | 'baixo' | 'esgotado'
@@ -452,6 +460,7 @@ export async function listarCatalogo(opcoes: {
       minStock: number
       category: string | null
       isActive: boolean
+      photoId: string | null
     })[]
     total: number
   }>(`/produtos/catalogo?${query.toString()}`)
@@ -471,6 +480,7 @@ export async function listarCatalogo(opcoes: {
         estoque: p.stock,
         estoqueMinimo: p.minStock,
         ativo: p.isActive,
+        fotoId: p.photoId,
       })),
     },
   }

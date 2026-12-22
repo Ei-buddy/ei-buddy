@@ -1,3 +1,4 @@
+import type { Arquivo } from './arquivos-api'
 import { chamarApi } from './api'
 import type { EstadoDaAssinatura } from './assinatura-api'
 import type { TipoDeChave, TotaisDoParceiro } from './parceiro-api'
@@ -254,6 +255,7 @@ export type ChamadoAberto = ChamadoDaFila & {
     author: 'cliente' | 'suporte'
     authorName: string
     body: string
+    attachment: Arquivo | null
     createdAt: string
   }[]
 }

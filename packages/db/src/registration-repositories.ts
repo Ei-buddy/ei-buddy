@@ -667,6 +667,7 @@ type LinhaProduto = {
   cfop: string | null
   tax_situation_code: string | null
   nbs_code: string | null
+  photo_id: string | null
 }
 
 const paraProduto = (l: LinhaProduto): ProductOutput => ({
@@ -688,6 +689,7 @@ const paraProduto = (l: LinhaProduto): ProductOutput => ({
   minStock: l.min_stock,
   category: l.category,
   supplier: l.supplier,
+  photoId: l.photo_id,
   isActive: l.is_active,
 })
 
@@ -701,13 +703,13 @@ export function createProductRepository(sql: Sql): ProductRepository {
           INSERT INTO products
             (company_id, description, barcode, internal_code, unit_of_measure,
              sale_price_cents, cost_price_cents, tax_rate, min_stock, category,
-             supplier, ncm, cfop, tax_situation_code, nbs_code,
+             supplier, ncm, cfop, tax_situation_code, nbs_code, photo_id,
              created_by, created_at)
           VALUES (${p.companyId}, ${p.description}, ${p.barcode ?? null}, ${p.internalCode},
                   ${p.unitOfMeasure}, ${p.salePriceCents}, ${p.costPriceCents},
                   ${p.taxRate ?? null}, ${p.minStock}, ${p.category ?? null},
                   ${p.supplier ?? null},
-                  ${p.ncm}, ${p.cfop}, ${p.taxSituationCode}, ${p.nbsCode},
+                  ${p.ncm}, ${p.cfop}, ${p.taxSituationCode}, ${p.nbsCode}, ${p.photoId},
                   ${p.createdBy}, ${p.createdAt})
           RETURNING *
         `,
@@ -918,6 +920,8 @@ export function createProductRepository(sql: Sql): ProductRepository {
                                                tax_situation_code),
                  nbs_code          = CASE WHEN ${patch.nbsCode !== undefined}::boolean
                                           THEN ${patch.nbsCode ?? null} ELSE nbs_code END,
+                 photo_id          = CASE WHEN ${patch.photoId !== undefined}::boolean
+                                          THEN ${patch.photoId ?? null}::uuid ELSE photo_id END,
                  updated_by        = ${updatedBy},
                  updated_at        = now()
            WHERE id = ${productId} AND deleted_at IS NULL

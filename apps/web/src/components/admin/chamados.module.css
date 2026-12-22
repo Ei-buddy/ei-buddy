@@ -142,12 +142,6 @@
   font-size: 14px;
 }
 
-.anexo {
-  color: var(--app-muted);
-  font-size: 12px;
-  font-style: italic;
-}
-
 .campo {
   display: grid;
   gap: 6px;

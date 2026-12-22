@@ -2,6 +2,7 @@ import { fetch } from 'expo/fetch'
 import { File, Paths } from 'expo-file-system'
 import { isAvailableAsync, shareAsync } from 'expo-sharing'
 import { API_URL } from './api'
+import type { Arquivo } from './arquivos-api'
 import { lerToken } from './session'
 
 /**
@@ -60,6 +61,21 @@ export function compartilharXmlDaNota(
     mimeType: 'application/xml',
     titulo: 'XML da nota',
     erro: 'O XML desta nota ainda não está disponível. Tente de novo em alguns minutos.',
+  })
+}
+
+/** Abre um anexo de chamado pelo compartilhar do celular — NR-285. */
+export function compartilharArquivo(
+  caminho: string,
+  arquivo: Pick<Arquivo, 'fileName' | 'contentType'>,
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  return baixarECompartilhar({
+    caminho,
+    /* O nome vem de quem enviou: barra nele viraria pasta no aparelho. */
+    nome: arquivo.fileName.replace(/[\\/:*?"<>|]/g, '-'),
+    mimeType: arquivo.contentType,
+    titulo: 'Anexo do chamado',
+    erro: 'Não foi possível abrir o anexo. Confira a conexão e tente de novo.',
   })
 }
 

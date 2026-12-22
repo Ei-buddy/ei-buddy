@@ -7,6 +7,8 @@ import type {
 import { AppError } from '../app-error.js'
 import type { UserId } from '../context.js'
 import type { PlatformAdminAccess } from '../ports/platform-admin.js'
+import type { FileContent } from '../files/files.js'
+import type { FileStorage } from '../ports/files.js'
 import type { SupportInbox } from '../ports/support-inbox.js'
 
 /**
@@ -63,6 +65,21 @@ export async function getSupportInboxTicket(
   const chamado = await deps.inbox.find(requestedBy, ticketId)
   if (chamado === undefined) throw AppError.notFound('Chamado não encontrado.')
   return chamado
+}
+
+/** O anexo de um chamado, de qualquer loja — NR-285. */
+export async function openSupportAttachment(
+  deps: PlatformInboxDeps & { readonly storage: FileStorage },
+  requestedBy: UserId,
+  fileId: string,
+): Promise<FileContent> {
+  await exigirSuperAdmin(deps, requestedBy)
+  const anexo = await deps.inbox.attachment(requestedBy, fileId)
+  const bytes = anexo && (await deps.storage.get(anexo.storagePath))
+  if (anexo === undefined || bytes === undefined) {
+    throw AppError.notFound('Arquivo não encontrado.')
+  }
+  return { fileName: anexo.fileName, contentType: anexo.contentType, bytes }
 }
 
 /** Responde como "Suporte EiBuddy". Reabre o chamado encerrado. */

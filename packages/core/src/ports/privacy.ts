@@ -48,6 +48,8 @@ export type ExportSource = {
 export type ExportSink = {
   /** Grava uma pagina. Chamado varias vezes por colecao. */
   writeRows(collection: ExportCollection, rows: readonly Record<string, unknown>[]): Promise<void>
+  /** Grava uma foto ou anexo, com o nome que ele tem dentro do pacote. */
+  writeFile(name: string, bytes: Uint8Array): Promise<void>
   /** Fecha o pacote. O manifesto e a ultima coisa a entrar nele. */
   finish(manifest: unknown): Promise<void>
 }

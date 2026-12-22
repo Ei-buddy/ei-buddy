@@ -79,6 +79,7 @@ function produtoBusca(over: Partial<ProductOutput> = {}): ProductOutput {
     cfop: null,
     taxSituationCode: null,
     nbsCode: null,
+    photoId: null,
     stock: 20,
     minStock: 5,
     category: null,

@@ -295,6 +295,7 @@ function cadastroEmMemoria() {
         cfop: p.cfop,
         taxSituationCode: p.taxSituationCode,
         nbsCode: p.nbsCode,
+        photoId: p.photoId,
         stock: 0,
         minStock: p.minStock,
         category: p.category ?? null,

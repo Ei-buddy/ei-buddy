@@ -14,6 +14,8 @@ import { Spinner } from '@/components/auth/Fields'
 import { IconBarcode } from '@/components/Icons'
 import LeitorCodigoBarras from '@/components/app/LeitorCodigoBarras'
 import CampoTag from '@/components/app/CampoTag'
+import CampoDaFoto, { type FotoEscolhida } from '@/components/arquivos/CampoDaFoto'
+import { enviarArquivo } from '@/lib/arquivos-api'
 import CampoFornecedor from '@/components/fornecedores/CampoFornecedor'
 import styles from './produtoForm.module.css'
 import { reaisDoTexto } from '@/lib/valor'
@@ -55,6 +57,7 @@ export default function ProdutoForm({ produtoId }: { produtoId?: string } = {}) 
   const [precoVenda, setPrecoVenda] = useState('')
   const [estoque, setEstoque] = useState('0')
   const [estoqueMinimo, setEstoqueMinimo] = useState('0')
+  const [foto, setFoto] = useState<FotoEscolhida>({ tipo: 'nenhuma' })
 
   /* Na edicao, os campos nascem com o produto como ele esta. */
   useEffect(() => {
@@ -79,6 +82,7 @@ export default function ProdutoForm({ produtoId }: { produtoId?: string } = {}) 
       setPrecoVenda(p.precoVenda.toFixed(2).replace('.', ','))
       setEstoque(String(p.estoque))
       setEstoqueMinimo(String(p.estoqueMinimo))
+      if (p.fotoId !== null) setFoto({ tipo: 'atual', id: p.fotoId })
     })()
   }, [produtoId])
 
@@ -139,6 +143,21 @@ export default function ProdutoForm({ produtoId }: { produtoId?: string } = {}) 
 
     setSalvando(true)
 
+    /* A foto primeiro: se ela nao subir, nada foi gravado e da para tentar de
+       novo. Depois de subir ela vira `atual`, para uma segunda tentativa de
+       salvar nao mandar a mesma foto outra vez. */
+    let fotoId = foto.tipo === 'atual' ? foto.id : null
+    if (foto.tipo === 'nova') {
+      const enviada = await enviarArquivo('product', foto.conteudo, foto.nome)
+      if (!enviada.ok) {
+        setSalvando(false)
+        setToast({ msg: enviada.erro, tone: 'error' })
+        return
+      }
+      fotoId = enviada.dados.id
+      setFoto({ tipo: 'atual', id: fotoId })
+    }
+
     const r = await salvarProduto({
       ...(produtoId === undefined ? {} : { id: produtoId }),
       descricao,
@@ -153,6 +172,7 @@ export default function ProdutoForm({ produtoId }: { produtoId?: string } = {}) 
       precoVenda: venda,
       estoque: Number(estoque) || 0,
       estoqueMinimo: Number(estoqueMinimo) || 0,
+      fotoId,
     })
     setSalvando(false)
 
@@ -439,23 +459,11 @@ export default function ProdutoForm({ produtoId }: { produtoId?: string } = {}) 
           </FormGrid>
         </Card>
 
-        {/*
-          A IMAGEM DO PRODUTO saiu daqui — RF-017, NR-015.
-
-          Havia um cartao "Imagem do produto" com upload, previa e botao de
-          remover. O arquivo virava data URL, ia junto no `salvarProduto` — e a
-          funcao NAO o enviava. O lojista escolhia a foto, via a previa, lia
-          "Produto cadastrado." e a foto sumia; reabrir o produto nao mostrava
-          nada.
-
-          Guardar de verdade depende de armazenamento de objeto, que e a
-          NR-015: a tabela `attachments` ja existe e guarda `storage_path` —
-          um caminho, nao bytes —, e nenhum repositorio escreve nela.
-
-          Campo que finge funcionar e pior que campo ausente: o primeiro faz o
-          lojista acreditar que cadastrou, o segundo so nao existe ainda.
-          Quando a NR-015 fechar, isto volta com o upload de verdade atras.
-        */}
+        {/* ---------------- Foto ---------------- */}
+        <Card title="Foto">
+          <CampoDaFoto foto={foto} onChange={setFoto} />
+          {erroDe('fotoId')}
+        </Card>
 
         <div className={styles.rodape}>
           <ButtonLink href={voltarPara} variant="secondary">

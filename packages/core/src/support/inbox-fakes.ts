@@ -5,6 +5,7 @@ import type {
   SupportInboxSituation,
 } from '@na-regua/contracts'
 import type { UserId } from '../context.js'
+import type { StoredFile } from '../ports/files.js'
 import type { SupportInbox } from '../ports/support-inbox.js'
 
 /**
@@ -14,6 +15,8 @@ import type { SupportInbox } from '../ports/support-inbox.js'
 export class InMemorySupportInbox implements SupportInbox {
   private readonly chamados = new Map<string, SupportInboxDetail>()
   private seq = 0
+  /** Os anexos citados por alguma mensagem. */
+  readonly anexos: StoredFile[] = []
 
   constructor(private readonly admins: ReadonlySet<string> = new Set()) {}
 
@@ -68,6 +71,11 @@ export class InMemorySupportInbox implements SupportInbox {
   async find(requestedBy: UserId, ticketId: string) {
     this.conferir(requestedBy)
     return this.chamados.get(ticketId)
+  }
+
+  async attachment(requestedBy: UserId, fileId: string) {
+    this.conferir(requestedBy)
+    return this.anexos.find((a) => a.id === fileId)
   }
 
   async reply(requestedBy: UserId, ticketId: string, body: string) {

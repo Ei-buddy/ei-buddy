@@ -84,6 +84,7 @@ describe.skipIf(!DATABASE_URL)('campos da NFS-e — NR-222', () => {
       cfop: null,
       taxSituationCode: null,
       nbsCode: '101011000',
+      photoId: null,
       createdBy: u!.id,
       createdAt: new Date(),
     })

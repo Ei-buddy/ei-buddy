@@ -137,5 +137,21 @@ const CABECALHOS_DO_ARQUIVO = [
   'content-type',
   'content-disposition',
   'cache-control',
+  'content-security-policy',
+  'x-content-type-options',
   'x-exportacao-conteudo',
 ]
+
+/**
+ * O caminho inverso: o corpo do pedido e um arquivo, e a resposta e JSON —
+ * NR-285. Quem confere tipo e tamanho e a api.
+ */
+export async function encaminharEnvio(caminho: string, request: Request): Promise<NextResponse> {
+  return encaminhar(caminho, {
+    method: 'POST',
+    body: await request.arrayBuffer(),
+    headers: { 'content-type': request.headers.get('content-type') ?? 'application/octet-stream' },
+    /* O servidor grava em disco, que na VPS e lento. */
+    timeoutMs: 30_000,
+  })
+}

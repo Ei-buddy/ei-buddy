@@ -76,6 +76,9 @@ export const exportCollectionSchema = z.enum([
   'cash_movements',
   /* NFS-e nacional da venda — NR-241. */
   'service_invoices',
+  /* Foto de produto e anexo de chamado — NR-285. O registro sai aqui, e o
+     arquivo vai junto na pasta `arquivos/` do pacote. */
+  'attachments',
 ])
 
 export type ExportCollection = z.infer<typeof exportCollectionSchema>
@@ -119,6 +122,7 @@ export const NOME_DA_COLECAO: Readonly<Record<ExportCollection, string>> = {
   cash_sessions: 'Caixas abertos e fechados',
   cash_movements: 'Movimentos de caixa',
   service_invoices: 'Notas de serviço (NFS-e)',
+  attachments: 'Fotos e anexos',
 }
 
 /**
@@ -148,6 +152,15 @@ export const exportManifestSchema = z.object({
       file: z.string(),
     }),
   ),
+  /** Fotos e anexos, na pasta `arquivos/` do pacote — NR-285. */
+  files: z.object({
+    exported: z.number().int().nonnegative(),
+    /**
+     * Os que tem registro e nao foram achados. Um arquivo perdido nao pode
+     * impedir a pessoa de levar todo o resto — mas tem de ser dito.
+     */
+    missing: z.array(z.string()),
+  }),
 })
 
 export type ExportManifest = z.infer<typeof exportManifestSchema>

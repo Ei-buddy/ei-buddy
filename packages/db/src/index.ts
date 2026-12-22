@@ -120,6 +120,7 @@ export { createRestockQueries } from './restock-queries.js'
 export { createSaleHistoryRepository } from './sale-history-repository.js'
 
 /* Chamados de suporte — NR-080, US-062. */
+export { createFileRepository } from './file-repository.js'
 export { createSupportRepository } from './support-repository.js'
 
 /* Trilha de auditoria — NR-087, RF-123, RF-124, US-061. */

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
 import Sanfona from '@/components/ui/Sanfona'
 import Campo from '@/components/ui/Campo'
+import { AnexoDaMensagem, CampoDoAnexo } from '@/components/AnexoDoChamado'
 import Botao from '@/components/ui/Botao'
 import { Etiqueta, Vazio } from '@/components/ui/Cartao'
 import {
@@ -20,6 +21,8 @@ import {
   type StatusChamado,
 } from '@/lib/suporte-api'
 import { formatDate, formatDateTime } from '@/lib/format'
+import type { Resposta } from '@/lib/api'
+import { type ArquivoLocal, caminhoDoArquivo, enviarArquivo } from '@/lib/arquivos-api'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -108,6 +111,7 @@ export default function Suporte() {
   const [assunto, setAssunto] = useState('')
   const [categoria, setCategoria] = useState<CategoriaChamado>('tecnico')
   const [descricao, setDescricao] = useState('')
+  const [anexo, setAnexo] = useState<ArquivoLocal | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [erroForm, setErroForm] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -135,7 +139,11 @@ export default function Suporte() {
     setEnviando(true)
     setErroForm(null)
 
-    const r = await abrirChamado({ assunto, categoria, descricao })
+    /* O anexo primeiro: se ele nao subir, o chamado nao abre sem ele. */
+    const enviado = await enviarAnexo(anexo)
+    const r = enviado.ok
+      ? await abrirChamado({ assunto, categoria, descricao, anexo: enviado.dados })
+      : enviado
     setEnviando(false)
 
     if (!r.ok) {
@@ -145,6 +153,7 @@ export default function Suporte() {
 
     setAssunto('')
     setDescricao('')
+    setAnexo(null)
     /* O PROTOCOLO e o que a pessoa anota — vem do servidor, nao de
        `Math.random()` como o falso fazia. */
     setAviso(`Chamado ${r.dados.protocolo} aberto. O time responde por aqui.`)
@@ -155,6 +164,8 @@ export default function Suporte() {
   /* --- Detalhe e resposta --- */
   const [carregandoDetalhe, setCarregandoDetalhe] = useState<string | null>(null)
   const [respostas, setRespostas] = useState<Record<string, string>>({})
+  /** O anexo de cada resposta em aberto, como o texto dela. */
+  const [anexos, setAnexos] = useState<Record<string, ArquivoLocal | null>>({})
   const [respondendo, setRespondendo] = useState<string | null>(null)
 
   /** Guarda a conversa no chamado e zera as nao lidas que o servidor zerou. */
@@ -192,7 +203,8 @@ export default function Suporte() {
     if (texto === '') return
 
     setRespondendo(chamadoId)
-    const r = await responderChamado(chamadoId, texto)
+    const enviado = await enviarAnexo(anexos[chamadoId] ?? null)
+    const r = enviado.ok ? await responderChamado(chamadoId, texto, enviado.dados) : enviado
     setRespondendo(null)
 
     if (!r.ok) {
@@ -201,6 +213,7 @@ export default function Suporte() {
     }
 
     setRespostas((atual) => ({ ...atual, [chamadoId]: '' }))
+    setAnexos((atual) => ({ ...atual, [chamadoId]: null }))
     guardarDetalhe(r.dados)
   }
 
@@ -266,6 +279,8 @@ export default function Suporte() {
             editavel={!enviando}
           />
 
+          <CampoDoAnexo anexo={anexo} onChange={setAnexo} desabilitado={enviando} />
+
           {erroForm !== null ? (
             <Text style={estilos.erro} accessibilityRole="alert">
               {erroForm}
@@ -320,7 +335,7 @@ export default function Suporte() {
                     </Text>
                     <Text style={estilos.mensagemTexto}>{m.texto}</Text>
                     {m.anexo !== null ? (
-                      <Text style={estilos.mensagemAnexo}>Anexo: {m.anexo}</Text>
+                      <AnexoDaMensagem anexo={m.anexo} caminho={caminhoDoArquivo(m.anexo.id)} />
                     ) : null}
                   </View>
                 ))
@@ -336,6 +351,11 @@ export default function Suporte() {
                     onChange={(v) => setRespostas((atual) => ({ ...atual, [c.id]: v }))}
                     placeholder="Escreva sua resposta"
                     editavel={respondendo !== c.id}
+                  />
+                  <CampoDoAnexo
+                    anexo={anexos[c.id] ?? null}
+                    onChange={(a) => setAnexos((atual) => ({ ...atual, [c.id]: a }))}
+                    desabilitado={respondendo === c.id}
                   />
                   <Botao
                     onPress={() => void enviarResposta(c.id)}
@@ -362,6 +382,13 @@ export default function Suporte() {
       ) : null}
     </SafeAreaView>
   )
+}
+
+/** Sobe o anexo escolhido, e devolve o id para citar na mensagem. */
+async function enviarAnexo(anexo: ArquivoLocal | null): Promise<Resposta<string | null>> {
+  if (anexo === null) return { ok: true, dados: null }
+  const r = await enviarArquivo('ticket', anexo)
+  return r.ok ? { ok: true, dados: r.dados.id } : r
 }
 
 const estilos = criarEstilos(() => ({
@@ -397,7 +424,6 @@ const estilos = criarEstilos(() => ({
   mensagemSuporte: { backgroundColor: cores.sucessoFundo },
   mensagemDe: { fontSize: 11, fontWeight: peso.forte, color: cores.textoFraco },
   mensagemTexto: { fontSize: fonte.micro, lineHeight: 19, color: cores.texto },
-  mensagemAnexo: { fontSize: 11, color: cores.textoFraco },
 
   erro: {
     padding: espaco.md,

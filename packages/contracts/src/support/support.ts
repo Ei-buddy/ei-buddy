@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { dateTimeSchema, idSchema } from '../common/primitives.js'
+import { fileOutputSchema } from '../file/file.js'
 
 /**
  * Chamados de suporte — NR-080, US-062.
@@ -50,7 +51,8 @@ export const openTicketInputSchema = z
       .trim()
       .min(10, 'Conte o que aconteceu — quanto mais detalhe, mais rápida a resposta.')
       .max(4000, 'Mensagem muito longa.'),
-    attachment: z.string().trim().max(200).optional(),
+    /** Arquivo ja enviado por `POST /arquivos`, com a finalidade `ticket`. */
+    attachmentId: idSchema.optional(),
   })
   .strict()
 
@@ -60,7 +62,8 @@ export const replyToTicketInputSchema = z
   .object({
     ticketId: idSchema,
     body: z.string().trim().min(1, 'Escreva a mensagem.').max(4000, 'Mensagem muito longa.'),
-    attachment: z.string().trim().max(200).optional(),
+    /** Arquivo ja enviado por `POST /arquivos`, com a finalidade `ticket`. */
+    attachmentId: idSchema.optional(),
   })
   .strict()
 
@@ -71,7 +74,7 @@ export const ticketMessageSchema = z.object({
   author: z.enum(['cliente', 'suporte']),
   authorName: z.string(),
   body: z.string(),
-  attachment: z.string().nullable(),
+  attachment: fileOutputSchema.nullable(),
   createdAt: dateTimeSchema,
 })
 

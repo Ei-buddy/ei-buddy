@@ -131,7 +131,12 @@ export async function chamarApi<T>(
            sobrescrever a autorizacao por engano. */
         ...(opcoes.token === undefined ? {} : { authorization: `Bearer ${opcoes.token}` }),
       },
-      ...(opcoes.body === undefined ? {} : { body: JSON.stringify(opcoes.body) }),
+      ...(opcoes.body === undefined
+        ? {}
+        : {
+            /* Arquivo vai como veio; o tipo dele chega em `headers` — NR-285. */
+            body: opcoes.body instanceof ArrayBuffer ? opcoes.body : JSON.stringify(opcoes.body),
+          }),
       /* Sessao nunca vem de cache. */
       cache: 'no-store',
       /*

@@ -1,3 +1,4 @@
+import type { Arquivo } from './arquivos-api'
 import { pedir, type Resultado } from './http'
 
 /**
@@ -37,8 +38,7 @@ export type MensagemChamado = {
   autor: 'cliente' | 'suporte'
   autorNome: string
   texto: string
-  /** Nome do arquivo anexado, quando houver. */
-  anexo: string | null
+  anexo: Arquivo | null
   data: string
 }
 
@@ -73,7 +73,7 @@ type TicketDaApi = {
     author: 'cliente' | 'suporte'
     authorName: string
     body: string
-    attachment: string | null
+    attachment: Arquivo | null
     createdAt: string
   }[]
 }
@@ -146,6 +146,7 @@ export type DadosChamado = {
   assunto: string
   categoria: CategoriaChamado
   descricao: string
+  /** O id do arquivo ja enviado. */
   anexo: string | null
 }
 
@@ -156,7 +157,7 @@ export async function abrirChamado(dados: DadosChamado): Promise<Resultado<Chama
       subject: dados.assunto.trim(),
       category: dados.categoria,
       body: dados.descricao.trim(),
-      ...(dados.anexo === null ? {} : { attachment: dados.anexo }),
+      ...(dados.anexo === null ? {} : { attachmentId: dados.anexo }),
     }),
   })
 
@@ -172,7 +173,7 @@ export async function responderChamado(
     method: 'POST',
     body: JSON.stringify({
       body: texto.trim(),
-      ...(anexo === null ? {} : { attachment: anexo }),
+      ...(anexo === null ? {} : { attachmentId: anexo }),
     }),
   })
 

@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
 import { Spinner } from '@/components/auth/Fields'
 import { IconPlus } from '@/components/Icons'
+import CampoDoAnexo, { enviarAnexo } from '@/components/arquivos/CampoDoAnexo'
 import ChamadoDetalhe from './ChamadoDetalhe'
 import styles from './suporte.module.css'
 
@@ -195,6 +196,7 @@ function FormChamado({
   const [assunto, setAssunto] = useState('')
   const [categoria, setCategoria] = useState<CategoriaChamado>('tecnico')
   const [descricao, setDescricao] = useState('')
+  const [anexo, setAnexo] = useState<File | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
@@ -203,7 +205,11 @@ function FormChamado({
     setErro(null)
     setSalvando(true)
 
-    const r = await abrirChamado({ assunto, categoria, descricao, anexo: null })
+    /* O anexo primeiro: se ele nao subir, o chamado nao abre sem ele. */
+    const enviado = await enviarAnexo(anexo)
+    const r = enviado.ok
+      ? await abrirChamado({ assunto, categoria, descricao, anexo: enviado.dados })
+      : enviado
     setSalvando(false)
 
     if (!r.ok) {
@@ -271,14 +277,7 @@ function FormChamado({
             />
           </label>
 
-          {/*
-            O seletor de anexo saiu. Ele mandava so o NOME do arquivo — o
-            arquivo nunca chegava ao suporte, e a pessoa achava que o print
-            tinha ido. Volta quando houver onde guardar o arquivo.
-          */}
-          <p className={styles.dica}>
-            Precisa mandar um print? Cole o link dele (Drive, WhatsApp Web) na descrição.
-          </p>
+          <CampoDoAnexo anexo={anexo} onChange={setAnexo} desabilitado={salvando} />
 
           {erro ? (
             <p className={styles.erro} role="alert">

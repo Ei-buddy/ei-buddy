@@ -39,6 +39,7 @@ import {
   type PlatformAuditQueries,
   type PlatformQueues,
   type SupportInbox,
+  type FileStorage,
 } from '@na-regua/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { LIMITE_DE_AUTENTICACAO, LIMITE_DE_CONFERENCIA_DO_CADASTRO } from '../plugins/rate-limit.js'
@@ -91,6 +92,8 @@ export type AuthRouteDeps = AuthDeps &
   Pick<TestEmailDeps, 'emailTester'> & {
     /* Fila de chamados do Super Admin (`/admin/chamados`) — NR-215, idem. */
     readonly supportInbox: SupportInbox
+    /* O conteudo dos anexos dos chamados — NR-285, idem. */
+    readonly storage: FileStorage
     /* Auditoria de todas as lojas (`/admin/auditoria`) — NR-251, idem. */
     readonly platformAudit: PlatformAuditQueries
     /* O que falhou nas filas do worker (`/admin/filas`) — NR-275, idem. */

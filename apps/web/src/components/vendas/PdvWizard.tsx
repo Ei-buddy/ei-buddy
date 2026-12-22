@@ -371,7 +371,7 @@ function EtapaCliente({
 
   return (
     <>
-      <Card title="Para quem e a venda">
+      <Card title="Para quem é a venda">
         <label className={styles.busca}>
           <IconSearch size={17} />
           <input

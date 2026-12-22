@@ -62,6 +62,7 @@ export class InMemoryExportSource implements ExportSource {
 
 export class InMemoryExportSink implements ExportSink {
   readonly escritas: { collection: ExportCollection; rows: number }[] = []
+  readonly arquivos: string[] = []
   manifesto: unknown
   /** Liga para simular o destino fora do ar. */
   falhar = false
@@ -72,6 +73,10 @@ export class InMemoryExportSink implements ExportSink {
   ): Promise<void> {
     if (this.falhar) throw new Error('destino indisponivel')
     this.escritas.push({ collection, rows: rows.length })
+  }
+
+  async writeFile(name: string): Promise<void> {
+    this.arquivos.push(name)
   }
 
   async finish(manifest: unknown): Promise<void> {

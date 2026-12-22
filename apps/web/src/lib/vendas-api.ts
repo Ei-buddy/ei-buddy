@@ -131,6 +131,7 @@ export async function buscarPorEan(ean: string): Promise<ProdutoDoCatalogo | nul
     salePriceCents: number
     costPriceCents: number
     stock: number
+    photoId: string | null
   } | null
 
   if (p === null) return null
@@ -143,6 +144,7 @@ export async function buscarPorEan(ean: string): Promise<ProdutoDoCatalogo | nul
     precoVenda: p.salePriceCents / 100,
     precoCusto: p.costPriceCents / 100,
     estoque: p.stock,
+    fotoId: p.photoId,
   }
 }
 
@@ -741,6 +743,8 @@ export type ProdutoDoCatalogo = {
   precoVenda: number
   precoCusto: number
   estoque: number
+  /** O arquivo da foto — NR-285. */
+  fotoId: string | null
 }
 
 /**
@@ -780,6 +784,7 @@ export async function carregarCatalogo(
       salePriceCents: number
       costPriceCents: number
       stock: number
+      photoId: string | null
     }[]
     error?: { message?: string }
   }
@@ -799,6 +804,7 @@ export async function carregarCatalogo(
       precoVenda: p.salePriceCents / 100,
       precoCusto: p.costPriceCents / 100,
       estoque: p.stock,
+      fotoId: p.photoId,
     })),
   }
 }
