@@ -106,6 +106,7 @@ export function montarServico(venda: VendaParaNfse): {
 /** A guarda para o que a tela le. */
 export function paraTela(n: NfseGuardada): SaleServiceInvoiceOutput {
   return {
+    environment: n.environment,
     status: n.status,
     amountCents: n.amountCents,
     discountCents: n.discountCents,
@@ -291,11 +292,28 @@ export type ServiceInvoiceJobDeps = {
  * O trabalho da fila: envia a nota e, se ela ficar "processando", agenda a
  * primeira consulta. Falha de infraestrutura SOBE — o job tenta de novo, e o
  * emissor consulta antes de reenviar.
+ *
+ * ## So envia o pedido que ainda esta de pe — NR-264
+ *
+ * A linha "processando" e aberta ANTES da fila, entao o pedido que vale tem uma
+ * com o mesmo instante. Sem ela, o pedido e de outra hora: de homologacao, que
+ * sobrou na fila quando o ambiente virou (a guarda de producao nao a ve), ou de
+ * antes de o lojista corrigir e pedir de novo. Enviar qualquer um dos dois
+ * criaria uma nota que ninguem pediu.
  */
 export async function issueServiceInvoiceJob(
   deps: ServiceInvoiceJobDeps,
   pedido: ServiceInvoiceRequest,
-): Promise<ServiceInvoiceResult> {
+): Promise<ServiceInvoiceResult | 'nada-a-fazer'> {
+  const atual = await deps.nfse.find(pedido.companyId, pedido.saleId)
+  if (
+    atual === undefined ||
+    atual.status !== 'processing' ||
+    Date.parse(atual.requestedAt) !== Date.parse(pedido.requestedAt)
+  ) {
+    return 'nada-a-fazer'
+  }
+
   const r = await deps.issuer.issue(pedido)
   await deps.nfse.record(pedido.companyId, pedido.saleId, r, deps.now())
   if (r.status === 'processing') {

@@ -1,3 +1,4 @@
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import type {
   RecebivelDaVenda,
   SaleCancellationTransaction,
@@ -19,13 +20,22 @@ import { withTenant } from './tenant.js'
  * Tudo numa transacao so, com o tenant definido (`withTenant`): estoque,
  * recebivel, carteira e status voltam juntos ou nao voltam (RNF-046).
  */
-export function createSaleCancellationUnitOfWork(sql: Sql): SaleCancellationUnitOfWork {
+export function createSaleCancellationUnitOfWork(
+  sql: Sql,
+  /** So a nota deste ambiente trava a venda — NR-264. */
+  ambiente: AmbienteFiscal,
+): SaleCancellationUnitOfWork {
   return {
-    transaction: (companyId, fn) => withTenant(sql, companyId, (tx) => fn(escopo(tx, companyId))),
+    transaction: (companyId, fn) =>
+      withTenant(sql, companyId, (tx) => fn(escopo(tx, companyId, ambiente))),
   }
 }
 
-function escopo(tx: TransactionSql, companyId: string): SaleCancellationTransaction {
+function escopo(
+  tx: TransactionSql,
+  companyId: string,
+  ambiente: AmbienteFiscal,
+): SaleCancellationTransaction {
   return {
     record: (entrada) => gravarTrilha(tx, entrada),
 
@@ -47,15 +57,27 @@ function escopo(tx: TransactionSql, companyId: string): SaleCancellationTransact
       `
 
       /*
-       * `cancelled` nao conta: nota ja cancelada nao trava mais nada. As outras
-       * tres travam, inclusive `rejected` e `contingency` — enquanto o estado
-       * na SEFAZ nao estiver resolvido, estornar aqui cria divergencia.
+       * Trava a venda com documento fiscal VALENDO, ou a caminho de valer —
+       * NFC-e ou NFS-e, no ambiente em uso (NR-264). A de producao trava
+       * sempre: se o servidor voltar para homologacao, ela continua valendo.
+       *
+       * A cancelada nao trava mais nada. A REJEITADA tambem nao: a SEFAZ
+       * recusou, e nao existe documento para cancelar. Enquanto ela travava, a
+       * venda ficava sem saida: o estorno mandava cancelar a nota, e o
+       * cancelamento respondia que nao havia nota valida.
        */
       const [nota] = await tx<{ existe: boolean }[]>`
         SELECT true AS existe
           FROM invoices
          WHERE sale_id = ${saleId}
-           AND status <> 'cancelled'
+           AND environment IN ('producao', ${ambiente})
+           AND status IN ('authorized', 'contingency')
+        UNION ALL
+        SELECT true
+          FROM service_invoices
+         WHERE sale_id = ${saleId}
+           AND environment IN ('producao', ${ambiente})
+           AND status IN ('processing', 'authorized')
          LIMIT 1
       `
 
@@ -184,11 +206,15 @@ async function devolverEstoque(
 /* Devolucao parcial — RF-044, NR-122                                         */
 /* -------------------------------------------------------------------------- */
 
-export function createSaleReturnUnitOfWork(sql: Sql): SaleReturnUnitOfWork {
+export function createSaleReturnUnitOfWork(
+  sql: Sql,
+  /** So a nota deste ambiente trava a devolucao — NR-264. */
+  ambiente: AmbienteFiscal,
+): SaleReturnUnitOfWork {
   return {
     transaction: (companyId, fn) =>
       withTenant(sql, companyId, (tx) => {
-        const base = escopo(tx, companyId)
+        const base = escopo(tx, companyId, ambiente)
         return fn({
           record: base.record,
           restoreStock: (itens, origem) =>

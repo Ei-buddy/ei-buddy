@@ -462,14 +462,25 @@ jobs:
           FOCUS_WEBHOOK_BASE_URL: ${{ vars.FOCUS_WEBHOOK_BASE_URL }}
           AMBIENTE_DO_DEPLOY: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
         run: |
-          if [ -z "$FOCUS_REVENDA_TOKEN" ]; then
-            echo "::notice::Secret FOCUS_REVENDA_TOKEN ausente — emissao fiscal do servidor nao foi alterada."
-            exit 0
-          fi
           case "$FISCAL_AMBIENTE" in
             homologacao|producao) ;;
             *) echo "::error::FISCAL_AMBIENTE deve ser homologacao ou producao (veio '$FISCAL_AMBIENTE')."; exit 1 ;;
           esac
+          # NR-264. Nota de producao e documento de verdade, com imposto. Fora do
+          # Environment production, um teste viraria nota real de um lojista.
+          if [ "$FISCAL_AMBIENTE" = producao ] && [ "$AMBIENTE_DO_DEPLOY" != production ]; then
+            echo "::error title=Emissao fiscal no lugar errado::FISCAL_AMBIENTE=producao no ambiente $AMBIENTE_DO_DEPLOY: um teste sairia como nota de verdade. Use homologacao aqui."
+            exit 1
+          fi
+          if [ -z "$FOCUS_REVENDA_TOKEN" ]; then
+            if [ "$FISCAL_AMBIENTE" = producao ]; then
+              # Senao, a variable diria "producao" e o servidor seguiria em teste.
+              echo "::error title=Falta o token da Focus::FISCAL_AMBIENTE=producao sem o secret FOCUS_REVENDA_TOKEN: o servidor continuaria em homologacao. Cadastre o secret e rode de novo."
+              exit 1
+            fi
+            echo "::notice::Secret FOCUS_REVENDA_TOKEN ausente — emissao fiscal do servidor nao foi alterada."
+            exit 0
+          fi
           case "$FISCAL_PROVIDER" in
             fake|focusnfe) ;;
             *) echo "::error::FISCAL_PROVIDER deve ser fake ou focusnfe (veio '$FISCAL_PROVIDER')."; exit 1 ;;

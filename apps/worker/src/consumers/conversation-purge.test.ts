@@ -37,6 +37,7 @@ function fakePurge(porTenant: Record<string, { messages: number; conversations: 
 function deps(over: Partial<ConsumerDeps> = {}): ConsumerDeps {
   const purge = fakePurge({})
   return {
+    ambienteFiscal: 'homologacao',
     invoices: createFakeInvoiceIssuer(),
     messages: createFakeMessageSender(),
     overdue: { listOverdue: async () => [] },

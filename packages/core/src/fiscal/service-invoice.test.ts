@@ -83,6 +83,7 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
       const atual = notas.get(saleId)
       if (atual !== undefined && atual.status !== 'rejected') return false
       notas.set(saleId, {
+        environment: 'homologacao',
         status: 'processing',
         amountCents: p.amountCents,
         discountCents: p.discountCents,
@@ -381,6 +382,63 @@ describe('worker: enviar e consultar de novo — NR-241', () => {
       { check: { companyId: EMPRESA, saleId: 'venda-1', checks: 0 }, delayMs: 15_000 },
     ])
     expect(g.notas.get('venda-1')?.checks).toBe(1)
+  })
+
+  /*
+   * O pedido que nao vale mais — NR-264. Enviar qualquer um dos tres criaria
+   * uma nota que ninguem pediu.
+   */
+  describe('nao envia o pedido que nao esta mais de pe', () => {
+    async function enviarDepoisDe(
+      mudar: (g: ReturnType<typeof guarda>, pedido: ServiceInvoiceRequest) => void,
+    ) {
+      const { g, f, pedido } = await pedida()
+      mudar(g, pedido)
+      let enviou = 0
+      const r = await issueServiceInvoiceJob(
+        {
+          nfse: g.repo,
+          issuer: {
+            issue: async () => {
+              enviou += 1
+              return AUTORIZADA
+            },
+            consult: async () => undefined,
+          },
+          queue: f.queue,
+          now: () => AGORA,
+        },
+        pedido,
+      )
+      return { r, enviou, nota: g.notas.get('venda-1') }
+    }
+
+    it('de homologacao, na fila quando o ambiente virou: a guarda nao o ve', async () => {
+      const { r, enviou, nota } = await enviarDepoisDe((g) => g.notas.delete('venda-1'))
+      expect(r).toBe('nada-a-fazer')
+      expect(enviou).toBe(0)
+      expect(nota).toBeUndefined()
+    })
+
+    it('de antes da correcao: ja ha outro pedido, com outro instante', async () => {
+      const { r, enviou } = await enviarDepoisDe((g) => {
+        g.notas.set('venda-1', {
+          ...g.notas.get('venda-1')!,
+          requestedAt: '2026-11-20T23:45:00.000Z',
+        })
+      })
+      expect(r).toBe('nada-a-fazer')
+      expect(enviou).toBe(0)
+    })
+
+    it('ja resolvido: o job repetido nao envia de novo', async () => {
+      const { r, enviou, nota } = await enviarDepoisDe((g) => {
+        g.notas.set('venda-1', { ...g.notas.get('venda-1')!, status: 'authorized' })
+      })
+      expect(r).toBe('nada-a-fazer')
+      expect(enviou).toBe(0)
+      expect(nota?.status).toBe('authorized')
+    })
   })
 
   it('consulta que autoriza grava a nota e para de consultar', async () => {

@@ -111,7 +111,7 @@ describe.skipIf(!DATABASE_URL)('historico de vendas — NR-027', () => {
     empresaA = await criarEmpresa(cnpjDeTeste('1'), 'Loja Historico A')
     empresaB = await criarEmpresa(cnpjDeTeste('0'), 'Loja Historico B')
 
-    repo = createSaleHistoryRepository(sql, SP)
+    repo = createSaleHistoryRepository(sql, SP, 'homologacao')
   }, 60_000)
 
   afterAll(async () => {
@@ -294,8 +294,8 @@ describe.skipIf(!DATABASE_URL)('historico de vendas — NR-027', () => {
       sql,
       empresaA,
       (tx) => tx`
-        INSERT INTO invoices (company_id, sale_id, access_key, number, series, status)
-        VALUES (${empresaA}, ${comNota}, ${'3'.repeat(44)}, 1, 1, 'authorized')
+        INSERT INTO invoices (company_id, sale_id, environment, access_key, number, series, status)
+        VALUES (${empresaA}, ${comNota}, 'homologacao', ${'3'.repeat(44)}, 1, 1, 'authorized')
       `,
     )
 

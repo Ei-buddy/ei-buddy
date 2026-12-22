@@ -24,6 +24,7 @@
  * inventario que ninguem consegue explicar depois.
  */
 
+import type { AmbienteFiscal } from '@na-regua/contracts'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { pedir } from './http'
 import type { PixCharge, PixChargeStatus } from './auth-api'
@@ -393,6 +394,18 @@ export type NotaEmitida = {
 export type SituacaoCertificado = 'ausente' | 'valido' | 'expirado'
 
 export async function situacaoCertificado(): Promise<SituacaoCertificado> {
+  return (await prontidaoFiscal()).certificado
+}
+
+/** O que a etapa fiscal precisa saber antes de oferecer a emissao. */
+export type ProntidaoFiscal = {
+  certificado: SituacaoCertificado
+  /** Onde o servidor emite — NR-264. `null` quando nao deu para saber. */
+  ambiente: AmbienteFiscal | null
+}
+
+export async function prontidaoFiscal(): Promise<ProntidaoFiscal> {
+  const semResposta: ProntidaoFiscal = { certificado: 'ausente', ambiente: null }
   let resposta: Response
   try {
     resposta = await fetch('/api/empresa/credenciais-fiscais', {
@@ -404,17 +417,19 @@ export async function situacaoCertificado(): Promise<SituacaoCertificado> {
        certificado que ja existe. Mas deixar emitir tambem nao serve — a
        emissao falharia adiante. Ausente e o menos ruim, e a tela de Empresa
        mostra a verdade. */
-    return 'ausente'
+    return semResposta
   }
 
-  if (!resposta.ok) return 'ausente'
+  if (!resposta.ok) return semResposta
 
   const c = (await resposta.json().catch(() => ({}))) as {
+    environment?: AmbienteFiscal
     hasCertificate?: boolean
     certificateExpiresAt?: string | null
   }
 
-  if (c.hasCertificate !== true) return 'ausente'
+  const ambiente = c.environment ?? null
+  if (c.hasCertificate !== true) return { certificado: 'ausente', ambiente }
 
   /*
    * Comparacao em AAAA-MM-DD, e nao com `Date`: os dois lados sao data pura, e
@@ -425,7 +440,10 @@ export async function situacaoCertificado(): Promise<SituacaoCertificado> {
   const dois = (n: number) => String(n).padStart(2, '0')
   const hojeIso = `${hoje.getFullYear()}-${dois(hoje.getMonth() + 1)}-${dois(hoje.getDate())}`
 
-  return (c.certificateExpiresAt ?? '') < hojeIso ? 'expirado' : 'valido'
+  return {
+    certificado: (c.certificateExpiresAt ?? '') < hojeIso ? 'expirado' : 'valido',
+    ambiente,
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -501,6 +519,8 @@ export type VendaDoHistorico = {
   pagamentos: PagamentoDaVenda[]
   notaNumero: number | null
   notaChave: string | null
+  /** Onde a nota saiu — NR-264. `null` sem nota. */
+  notaAmbiente: AmbienteFiscal | null
 }
 
 export type ResumoDoHistorico = {
@@ -550,6 +570,7 @@ type VendaDaApi = {
   payments: { method: FormaPagamento; amountCents: number; installments: number | null }[]
   invoiceNumber: number | null
   invoiceAccessKey: string | null
+  invoiceEnvironment?: AmbienteFiscal | null
 }
 
 const reais = (centavos: number) => centavos / 100
@@ -586,6 +607,7 @@ const vendaParaTela = (v: VendaDaApi): VendaDoHistorico => ({
   })),
   notaNumero: v.invoiceNumber,
   notaChave: v.invoiceAccessKey,
+  notaAmbiente: v.invoiceEnvironment ?? null,
 })
 
 export type FiltroDoHistorico = {
@@ -900,6 +922,8 @@ export async function reconciliarContingencia(): Promise<void> {
  * Nacional responder.
  */
 export type NfseDaVenda = {
+  /** Onde a nota saiu — NR-264. */
+  environment: AmbienteFiscal
   status: 'processing' | 'authorized' | 'rejected' | 'cancelled'
   amountCents: number
   discountCents: number

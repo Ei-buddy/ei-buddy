@@ -90,7 +90,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
 
     empresaA = await criarEmpresa(cnpjDeTeste('6'), 'Barbearia A')
     empresaB = await criarEmpresa(cnpjDeTeste('7'), 'Barbearia B')
-    repo = createServiceInvoiceRepository(sql)
+    repo = createServiceInvoiceRepository(sql, 'homologacao')
   }, 60_000)
 
   afterAll(async () => {
@@ -197,6 +197,31 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
     await repo.open(empresaA, venda, pedido)
     expect(await repo.saleForNfse(empresaB, venda)).toBeUndefined()
     expect(await repo.find(empresaB, venda)).toBeUndefined()
+  })
+
+  it('a nota de teste nao impede a de producao da mesma venda — NR-264', async () => {
+    const producao = createServiceInvoiceRepository(sql, 'producao')
+    const venda = await criarVenda(empresaA)
+
+    await repo.open(empresaA, venda, pedido)
+    await repo.record(empresaA, venda, AUTORIZADA, new Date())
+    expect(await producao.find(empresaA, venda)).toBeUndefined()
+
+    expect(await producao.open(empresaA, venda, pedido)).toBe(true)
+    await producao.record(empresaA, venda, { ...AUTORIZADA, number: '1' }, new Date())
+
+    /* Cancelar uma nao toca a outra. */
+    await producao.markCancelled(empresaA, venda, 'Venda desfeita pelo cliente', new Date())
+    expect(await repo.find(empresaA, venda)).toMatchObject({
+      environment: 'homologacao',
+      status: 'authorized',
+      number: '74798',
+    })
+    expect(await producao.find(empresaA, venda)).toMatchObject({
+      environment: 'producao',
+      status: 'cancelled',
+      number: '1',
+    })
   })
 
   it('autorizada sem numero e recusada pelo banco', async () => {

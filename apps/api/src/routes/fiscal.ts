@@ -1,4 +1,4 @@
-import type { InvoiceIssueResult } from '@na-regua/contracts'
+import type { AmbienteFiscal, InvoiceIssueResult } from '@na-regua/contracts'
 import {
   cancelSaleInvoiceInputSchema,
   ErroDeIntegracao,
@@ -31,6 +31,8 @@ import { validate } from '../plugins/validate.js'
 export type EmissaoDeps = RequestInvoiceDeps &
   ReconcileContingencyDeps &
   Pick<CancelInvoiceDeps, 'audit'> & {
+    /** Onde este servidor emite — NR-264. A tela avisa quando nao vale. */
+    readonly ambiente: AmbienteFiscal
     /** A nota ja emitida desta venda, para a tela mostrar o estado — RF-054. */
     readonly store: {
       findBySale(
@@ -41,6 +43,8 @@ export type EmissaoDeps = RequestInvoiceDeps &
   }
 
 export type CredenciaisFiscaisDeps = {
+  /** Onde este servidor emite — NR-264. */
+  readonly ambiente: AmbienteFiscal
   readonly fiscalCredentials: {
     salvar(entrada: {
       readonly companyId: string
@@ -193,8 +197,10 @@ async function cadastrarGatilho(
 function paraTela(
   s: Awaited<ReturnType<CredenciaisFiscaisDeps['fiscalCredentials']['situacao']>>,
   focusDisponivel: boolean,
+  ambiente: AmbienteFiscal,
 ) {
   return {
+    environment: ambiente,
     hasToken: s.temToken,
     hasCertificate: s.temCertificado,
     certificateExpiresAt: s.certificadoVenceEm,
@@ -310,7 +316,12 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
 
     const nota = await deps.store.findBySale(ctx.companyId, id)
 
-    return reply.code(200).send(nota === undefined ? { status: 'pending' } : nota.resultado)
+    /* O ambiente vai junto em qualquer estado — NR-264: "autorizada" sozinha,
+       em homologacao, faria o lojista achar que tem uma nota. */
+    return reply.code(200).send({
+      ...(nota === undefined ? { status: 'pending' } : nota.resultado),
+      environment: deps.ambiente,
+    })
   })
 }
 
@@ -349,7 +360,7 @@ export function registerFiscalRoutes(
 
     const s = await deps.fiscalCredentials.situacao(ctx.companyId)
 
-    return reply.code(200).send(paraTela(s, deps.cadastroFocus !== undefined))
+    return reply.code(200).send(paraTela(s, deps.cadastroFocus !== undefined, deps.ambiente))
   })
 
   /**
@@ -424,7 +435,7 @@ export function registerFiscalRoutes(
 
       const s = await deps.fiscalCredentials.situacao(ctx.companyId)
 
-      return reply.code(200).send(paraTela(s, deps.cadastroFocus !== undefined))
+      return reply.code(200).send(paraTela(s, deps.cadastroFocus !== undefined, deps.ambiente))
     },
   )
 }

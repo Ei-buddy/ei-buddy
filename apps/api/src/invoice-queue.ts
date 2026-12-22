@@ -1,4 +1,4 @@
-import type { IssueInvoiceRequest } from '@na-regua/contracts'
+import type { AmbienteFiscal, IssueInvoiceRequest } from '@na-regua/contracts'
 import type { InvoiceQueue } from '@na-regua/core'
 import { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
@@ -26,11 +26,13 @@ const FILA_DE_EMISSAO = 'invoice-issue'
  * defesas — depois vem o `ref` do provedor e a guarda em `db`.
  *
  * Prefixado pela empresa porque id de venda e unico por tabela, e a chave do
- * Redis e global.
+ * Redis e global. O ambiente entra pelo mesmo motivo da guarda (NR-264): a nota
+ * de teste da venda nao pode segurar a de verdade.
  */
-const jobId = (companyId: string, saleId: string): string => `${companyId}-${saleId}`
+const jobId = (companyId: string, saleId: string, ambiente: AmbienteFiscal): string =>
+  `${companyId}-${saleId}-${ambiente}`
 
-export function createInvoiceQueue(connection: Redis): InvoiceQueue {
+export function createInvoiceQueue(connection: Redis, ambiente: AmbienteFiscal): InvoiceQueue {
   const fila = new Queue(FILA_DE_EMISSAO, { connection })
 
   /*
@@ -58,8 +60,14 @@ export function createInvoiceQueue(connection: Redis): InvoiceQueue {
 
   return {
     enqueue: async (request: IssueInvoiceRequest) => {
-      await fila.add(FILA_DE_EMISSAO, request, {
-        jobId: jobId(request.companyId, request.saleId),
+      /*
+       * O pedido leva o ambiente em que foi FEITO — NR-264. Um pedido de teste
+       * que sobrou na fila nao pode sair como nota de verdade depois da virada:
+       * o worker compara com o dele e descarta.
+       */
+      const pedido: IssueInvoiceRequest = { ...request, environment: ambiente }
+      await fila.add(FILA_DE_EMISSAO, pedido, {
+        jobId: jobId(request.companyId, request.saleId, ambiente),
         attempts: 5,
         backoff: { type: 'exponential', delay: 5_000 },
         removeOnComplete: { age: 24 * 3600, count: 1_000 },

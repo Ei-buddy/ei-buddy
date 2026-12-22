@@ -1,5 +1,6 @@
 'use client'
 
+import { rotuloDaNota } from '@/lib/ambiente-fiscal'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -273,7 +274,9 @@ export default function HistoricoVendas() {
 
                     <span className={styles.vendaNota}>
                       {v.notaNumero !== null ? (
-                        <Badge tone="info">NFC-e {v.notaNumero}</Badge>
+                        <Badge tone={v.notaAmbiente === 'homologacao' ? 'warning' : 'info'}>
+                          {rotuloDaNota('NFC-e', v.notaAmbiente)} {v.notaNumero}
+                        </Badge>
                       ) : (
                         <Badge>Sem nota</Badge>
                       )}

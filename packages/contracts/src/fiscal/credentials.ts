@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { dateSchema } from '../common/primitives.js'
+import { ambienteFiscalSchema } from './ambiente.js'
 
 /**
  * Credenciais de emissao fiscal da empresa — NR-042, RF-004, RNF-022.
@@ -85,6 +86,8 @@ export type UpdateFiscalCredentialsInput = z.infer<typeof updateFiscalCredential
  */
 export const fiscalCredentialsStatusSchema = z
   .object({
+    /** Em que ambiente o servidor emite hoje — NR-264. */
+    environment: ambienteFiscalSchema,
     hasToken: z.boolean(),
     hasCertificate: z.boolean(),
     certificateExpiresAt: z.string().nullable(),
