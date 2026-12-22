@@ -10,6 +10,7 @@ import { TEXTO_TETO_IA } from './ai-usage.js'
 import type { ConversarInput } from './buddy-brain.js'
 import { FRASE_PEDIDO_DE_TEXTO } from './catalog.js'
 import { montarResumoDeEntidades, RESUMO_VAZIO } from './conversation-context.js'
+import { errorCode } from './error-code.js'
 import { chaveDaConversa, diaIso } from './format.js'
 import { InterruptedTurnError } from './turn-usage.js'
 import type { AgentRuntime, IncomingMessage, LinkedPeer } from './types.js'
@@ -126,11 +127,6 @@ function recordTurnInBackground(
       `Falha ao gravar custo do turno companyId=${ctx.companyId} requestId=${ctx.requestId} codigo=${errorCode(erro)}`,
     )
   })
-}
-
-function errorCode(erro: unknown): string {
-  const code = (erro as { readonly code?: unknown } | null)?.code
-  return typeof code === 'string' ? code : 'desconhecido'
 }
 
 /** A pendente aberta da conversa; vencida vira aviso e não é oferecida ao aceite. */

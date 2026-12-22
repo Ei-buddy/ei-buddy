@@ -24,7 +24,13 @@ import { ferramentasDeAceite, TOOLS_DE_ACEITE } from './tools/acceptance-tools.j
 import { ferramentasDeProposta } from './tools/proposal-tools.js'
 import { ferramentasDeLeitura } from './tools/read-tools.js'
 import { ferramentasDeRecusa } from './tools/refusal-tools.js'
-import { ColetorDoTurno, contextoDoTurno, turnoDe, type EstadoDoTurno } from './tools/shared.js'
+import {
+  ColetorDoTurno,
+  comFalhaSemDetalhe,
+  contextoDoTurno,
+  turnoDe,
+  type EstadoDoTurno,
+} from './tools/shared.js'
 import { InterruptedTurnError, modelName, TurnUsageCollector } from './turn-usage.js'
 
 /** No máximo 5 etapas de modelo por mensagem (FR-036). */
@@ -165,12 +171,12 @@ function textoDaPendente(fatos: string): string {
  * `RequestContext`, que não entra no prompt.
  */
 export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
-  const tools = {
+  const tools = comFalhaSemDetalhe({
     ...ferramentasDeLeitura(opcoes.useCases),
     ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
     ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
     ...ferramentasDeRecusa(),
-  }
+  })
 
   const proibidos = termosDasFerramentas(tools)
   const semAceite = Object.keys(tools).filter(
