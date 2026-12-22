@@ -106,18 +106,24 @@ evento, fila e chave de tradução.
 
 ## Assistente / IA
 
-| PT-BR                  | Código (inglês)       | Observações                                                                              |
-| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
-| Assistente             | `Agent`               | Nunca `Bot`, `Chatbot` nem `Assistant`                                                   |
-| Conversa               | `Conversation`        | Fio de mensagens com um número                                                           |
-| Mensagem               | `Message`             |                                                                                          |
-| Intenção               | `Intent`              |                                                                                          |
-| Ferramenta (do agente) | `Tool`                | Caso de uso exposto ao agente                                                            |
-| Chamada de ferramenta  | `ToolCall`            |                                                                                          |
-| Confirmação            | `Confirmation`        | Aprovação explícita para ação sensível                                                   |
-| Memória / contexto     | `ConversationContext` |                                                                                          |
-| Modelo (LLM)           | `Model`               | inicial: `openai/gpt-4o-mini`                                                            |
-| Runtime do agente      | `Mastra`              | biblioteca em `packages/agent`; [ADR-0010](../decisoes/adr/0010-mastra-e-gpt-4o-mini.md) |
+| PT-BR                  | Código (inglês)       | Observações                                                                               |
+| ---------------------- | --------------------- | ----------------------------------------------------------------------------------------- |
+| Assistente             | `Agent`               | Nunca `Bot`, `Chatbot` nem `Assistant`                                                    |
+| Conversa               | `Conversation`        | Fio de mensagens com um número                                                            |
+| Mensagem               | `Message`             |                                                                                           |
+| Intenção               | `Intent`              |                                                                                           |
+| Ferramenta (do agente) | `Tool`                | Caso de uso exposto ao agente                                                             |
+| Chamada de ferramenta  | `ToolCall`            |                                                                                           |
+| Confirmação            | `Confirmation`        | Aprovação explícita para ação sensível                                                    |
+| Memória / contexto     | `ConversationContext` |                                                                                           |
+| Modelo (LLM)           | `Model`               | inicial: `openai/gpt-4o-mini`                                                             |
+| Turno do Buddy         | `AiTurn`              | Uma resposta do Buddy a uma mensagem, com uma ou mais etapas de modelo. Tabela `ai_turns` |
+| Etapa                  | `step`                | Uma chamada ao modelo dentro do turno                                                     |
+| Desfecho do turno      | `AiTurnOutcome`       | `failed`, `recorded`, `corrected`, `proposed`, `declined`, `answered`                     |
+| Consumo de IA          | `AiTurnUsage`         | Tokens de entrada (com o cache incluído), em cache e de saída                             |
+| Preço do modelo        | `ModelPrice`          | Por milhão de tokens, com início de vigência                                              |
+| Custo de IA            | `costUsdMicros`       | Inteiro, em milionésimos de dólar. Nulo é "sem preço", nunca zero                         |
+| Runtime do agente      | `Mastra`              | biblioteca em `packages/agent`; [ADR-0010](../decisoes/adr/0010-mastra-e-gpt-4o-mini.md)  |
 
 ## Plataforma
 
