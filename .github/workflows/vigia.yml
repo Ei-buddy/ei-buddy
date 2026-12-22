@@ -1,0 +1,35 @@
+name: Vigia da producao
+
+# Confere de FORA se a producao esta no ar — RNF-009, RNF-061, NR-269.
+#
+# Site, api, banco, Redis, worker, filas, taxa de erro e certificado. Quando ha
+# erro a execucao falha, e o GitHub manda e-mail a quem cuida do workflow. Nao
+# usa segredo nenhum: so le enderecos publicos.
+#
+# O GitHub atrasa cron em hora de pico e desliga o de repositorio parado ha 60
+# dias. Para alarme de minuto em minuto, um monitor dedicado apontado para
+# https://api.eibuddy.com.br/health completa este aqui.
+on:
+  schedule:
+    # A cada 20 minutos, fora do minuto cheio (e quando todo mundo dispara).
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigia
+  cancel-in-progress: false
+
+jobs:
+  vigiar:
+    name: Site e api
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - run: node scripts/vigia.mjs https://eibuddy.com.br https://api.eibuddy.com.br
