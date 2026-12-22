@@ -11,6 +11,8 @@ export type ErrorContext = {
   readonly route?: string | undefined
   readonly method?: string | undefined
   readonly queue?: string | undefined
+  /** Ferramenta do Buddy. No aceite, a da proposta: `create_sale`. */
+  readonly tool?: string | undefined
   readonly attempt?: number | undefined
   readonly maxAttempts?: number | undefined
   /** A venda ou a mensagem do job: o mesmo `ref` que sai no log. */

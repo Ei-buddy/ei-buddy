@@ -6,16 +6,28 @@ const base = { NODE_ENV: 'production', REDIS_URL: 'redis://localhost:6379' }
 
 describe('envio de erros', () => {
   it('sobe sem nenhuma das variaveis, e vazio conta como ausente', () => {
-    for (const vazias of [{}, { SENTRY_DSN: '', SENTRY_ENVIRONMENT: ' ', DEPLOY_TAG: '' }]) {
+    for (const vazias of [
+      {},
+      {
+        SENTRY_DSN: '',
+        SENTRY_ENVIRONMENT: ' ',
+        DEPLOY_TAG: '',
+        DISCORD_ALERTS_WEBHOOK_URL: '',
+        SENTRY_ORG_SLUG: ' ',
+      },
+    ]) {
       const env = loadWorkerEnv({ ...base, ...vazias })
       expect(env.SENTRY_DSN).toBeUndefined()
       expect(env.DEPLOY_TAG).toBeUndefined()
+      expect(env.DISCORD_ALERTS_WEBHOOK_URL).toBeUndefined()
+      expect(env.SENTRY_ORG_SLUG).toBeUndefined()
       expect(sentryEnvironment(env)).toBe('production')
     }
   })
 
   it('chave que nao serve nao derruba o processo', () => {
     expect(() => loadWorkerEnv({ ...base, SENTRY_DSN: 'qualquer coisa' })).not.toThrow()
+    expect(() => loadWorkerEnv({ ...base, DISCORD_ALERTS_WEBHOOK_URL: 'x' })).not.toThrow()
   })
 
   /* A VM de dev roda com NODE_ENV=production. */
