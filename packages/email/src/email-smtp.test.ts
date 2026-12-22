@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const enviar = vi.fn()
+const verificar = vi.fn()
 
 vi.mock('nodemailer', () => ({
-  default: { createTransport: vi.fn(() => ({ sendMail: enviar })) },
+  default: { createTransport: vi.fn(() => ({ sendMail: enviar, verify: verificar })) },
 }))
 
 const { criarEmailSmtp } = await import('./email-smtp.js')
@@ -151,5 +152,22 @@ describe('e-mail so no log — quem conta falhas (NR-259)', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
     await expect(criarEmailEmLog(false).enviarOuFalhar(m)).resolves.toBeUndefined()
     info.mockRestore()
+  })
+})
+
+describe('conferir o login sem mandar e-mail — NR-263', () => {
+  it('login aceito', async () => {
+    enviar.mockClear()
+    verificar.mockResolvedValueOnce(true)
+    expect(await criarEmailSmtp(CONFIG).conferir()).toEqual({ ok: true })
+    expect(enviar).not.toHaveBeenCalled()
+  })
+
+  it('login recusado devolve o motivo do servidor', async () => {
+    verificar.mockRejectedValueOnce(new Error('535 Username and Password not accepted'))
+    expect(await criarEmailSmtp(CONFIG).conferir()).toEqual({
+      ok: false,
+      reason: '535 Username and Password not accepted',
+    })
   })
 })

@@ -1,5 +1,9 @@
 import type { EnvioDeEmail } from './envio-de-email.js'
 
+const SEM_SMTP =
+  'O servidor está sem SMTP configurado (modo "só log"): nenhum e-mail sai. ' +
+  'No deploy, falta o secret SMTP_PASSWORD (senha de app do Gmail) no ambiente.'
+
 /**
  * E-mail FALSO: escreve no log em vez de enviar — NR-014.
  *
@@ -28,10 +32,10 @@ export function criarEmailEmLog(producao: boolean): EnvioDeEmail {
     /* O teste diz o que falta, em vez de fingir que enviou — achado do QA. */
     test: async () => ({
       ok: false,
-      reason:
-        'O servidor está sem SMTP configurado (modo "só log"): nenhum e-mail sai. ' +
-        'No deploy, falta o secret SMTP_PASSWORD (senha de app do Gmail) no ambiente.',
+      reason: SEM_SMTP,
     }),
+
+    conferir: async () => ({ ok: false, reason: SEM_SMTP }),
 
     send,
 

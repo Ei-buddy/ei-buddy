@@ -9,6 +9,7 @@
     "start": "tsx --env-file-if-exists=../../.env src/index.ts",
     "migrar:identidade": "tsx --env-file-if-exists=../../.env src/bin/migrar-identidade.ts",
     "testar:aviso-de-chamado": "tsx --env-file-if-exists=../../.env src/bin/testar-aviso-de-chamado.ts",
+    "conferir:integracoes": "tsx --env-file-if-exists=../../.env src/bin/conferir-integracoes.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",

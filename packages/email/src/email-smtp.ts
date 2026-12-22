@@ -131,6 +131,20 @@ export function criarEmailSmtp(config: ConfiguracaoSmtp): EnvioDeEmail {
       }
     },
 
+    /*
+     * So abre a conexao e entra: e o que o deploy pergunta depois de gravar a
+     * senha. A de producao foi revogada pelo Google e ninguem soube por
+     * semanas, porque so se descobria tentando mandar um e-mail.
+     */
+    conferir: async () => {
+      try {
+        await transporte.verify()
+        return { ok: true }
+      } catch (erro) {
+        return { ok: false, reason: motivoDoErro(erro) }
+      }
+    },
+
     send: async (mensagem) => {
       try {
         await enviar(mensagem)

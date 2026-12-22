@@ -66,7 +66,7 @@ export function ambienteDoAsaas(env: {
   return env.ASAAS_AMBIENTE ?? (env.NODE_ENV === 'production' ? 'producao' : 'sandbox')
 }
 
-const URLS: Record<AmbienteAsaas, string> = {
+export const URLS_DO_ASAAS: Readonly<Record<AmbienteAsaas, string>> = {
   sandbox: 'https://api-sandbox.asaas.com/v3',
   producao: 'https://api.asaas.com/v3',
 }
@@ -75,7 +75,7 @@ const TIMEOUT_PADRAO_MS = 15_000
 
 export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions) {
   const buscar = opcoes.fetch ?? globalThis.fetch
-  const base = URLS[opcoes.ambiente]
+  const base = URLS_DO_ASAAS[opcoes.ambiente]
   const timeoutMs = opcoes.timeoutMs ?? TIMEOUT_PADRAO_MS
   const esperar = opcoes.esperar ?? ((ms) => new Promise<void>((ok) => setTimeout(ok, ms)))
 
