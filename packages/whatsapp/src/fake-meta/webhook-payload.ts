@@ -22,7 +22,21 @@ export type InboundText = {
   readonly profileName?: string
 }
 
-export type TextMessagePayload = ReturnType<typeof textMessagePayload>
+/** Recibo de uma mensagem NOSSA: chega no mesmo endereco das mensagens. */
+export type StatusUpdate = {
+  readonly messageId: string
+  readonly to: string
+  readonly status: 'sent' | 'delivered' | 'read' | 'failed'
+  /** So em `failed`: o codigo da Meta, como `131047`. */
+  readonly errorCode?: number
+}
+
+export type BatchItem = InboundText | StatusUpdate
+
+/** Em que nivel do corpo a Meta juntou os avisos. */
+export type BatchGrouping = 'messages' | 'changes' | 'entry'
+
+export type WebhookPayload = ReturnType<typeof batchPayload>
 
 const BUSINESS_ACCOUNT_ID = '100000000000001'
 
@@ -30,46 +44,103 @@ export function newMessageId(): string {
   return `wamid.${Buffer.from(randomUUID()).toString('base64')}`
 }
 
-export function textMessagePayload(business: BusinessNumber, message: InboundText) {
-  const userId = businessScopedUserId(message.from)
+export function textMessagePayload(business: BusinessNumber, message: InboundText): WebhookPayload {
+  return batchPayload(business, [message])
+}
+
+export function statusPayload(business: BusinessNumber, update: StatusUpdate): WebhookPayload {
+  return batchPayload(business, [update])
+}
+
+/** Varios avisos em uma entrega so. */
+export function batchPayload(
+  business: BusinessNumber,
+  items: readonly BatchItem[],
+  groupedBy: BatchGrouping = 'messages',
+) {
+  const contents = items.map(itemContent)
+  const values = groupedBy === 'messages' ? [mergeContents(contents)] : contents
+  const changes = values.map((content) => ({
+    field: 'messages',
+    value: {
+      messaging_product: 'whatsapp',
+      metadata: {
+        display_phone_number: business.displayPhoneNumber,
+        phone_number_id: business.phoneNumberId,
+      },
+      ...content,
+    },
+  }))
+  const groups = groupedBy === 'entry' ? changes.map((change) => [change]) : [changes]
+
   return {
     object: 'whatsapp_business_account',
-    entry: [
+    entry: groups.map((group) => ({ id: BUSINESS_ACCOUNT_ID, changes: group })),
+  }
+}
+
+type ItemContent = ReturnType<typeof textContent> | ReturnType<typeof statusContent>
+
+function itemContent(item: BatchItem): ItemContent {
+  return 'status' in item ? statusContent(item) : textContent(item)
+}
+
+function mergeContents(contents: readonly ItemContent[]) {
+  const texts = contents.filter((content) => 'messages' in content)
+  const receipts = contents.filter((content) => 'statuses' in content)
+  return {
+    ...(texts.length === 0
+      ? {}
+      : {
+          contacts: texts.flatMap((content) => content.contacts),
+          messages: texts.flatMap((content) => content.messages),
+        }),
+    ...(receipts.length === 0 ? {} : { statuses: receipts.flatMap((content) => content.statuses) }),
+  }
+}
+
+function textContent(message: InboundText) {
+  const userId = businessScopedUserId(message.from)
+  return {
+    contacts: [
       {
-        id: BUSINESS_ACCOUNT_ID,
-        changes: [
-          {
-            field: 'messages',
-            value: {
-              messaging_product: 'whatsapp',
-              metadata: {
-                display_phone_number: business.displayPhoneNumber,
-                phone_number_id: business.phoneNumberId,
-              },
-              contacts: [
-                {
-                  profile: { name: message.profileName ?? 'Lojista de Teste' },
-                  wa_id: message.from,
-                  user_id: userId,
-                },
-              ],
-              messages: [
-                {
-                  from: message.from,
-                  from_user_id: userId,
-                  id: message.id ?? newMessageId(),
-                  /* Segundos, e em texto: e assim que a Meta manda. */
-                  timestamp: String(Math.floor((message.sentAt ?? new Date()).getTime() / 1000)),
-                  type: 'text',
-                  text: { body: message.text },
-                },
-              ],
-            },
-          },
-        ],
+        profile: { name: message.profileName ?? 'Lojista de Teste' },
+        wa_id: message.from,
+        user_id: userId,
+      },
+    ],
+    messages: [
+      {
+        from: message.from,
+        from_user_id: userId,
+        id: message.id ?? newMessageId(),
+        timestamp: inSeconds(message.sentAt ?? new Date()),
+        type: 'text',
+        text: { body: message.text },
       },
     ],
   }
+}
+
+function statusContent({ messageId, to, status, errorCode }: StatusUpdate) {
+  return {
+    statuses: [
+      {
+        id: messageId,
+        status,
+        timestamp: inSeconds(new Date()),
+        recipient_id: to,
+        ...(errorCode === undefined
+          ? {}
+          : { errors: [{ code: errorCode, title: 'Message failed to send' }] }),
+      },
+    ],
+  }
+}
+
+/** Segundos, e em texto: e assim que a Meta manda. */
+function inSeconds(date: Date): string {
+  return String(Math.floor(date.getTime() / 1000))
 }
 
 /**
