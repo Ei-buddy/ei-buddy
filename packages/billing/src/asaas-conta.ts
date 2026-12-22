@@ -35,6 +35,13 @@ export type ContaAsaas = {
     /** Para onde o Asaas escreve quando a fila dele para. */
     readonly email: string
   }): Promise<{ readonly desfecho: 'criado' | 'atualizado'; readonly estavaParado: boolean }>
+  /** Tira o webhook deste endereco. `false` quando nao havia. So o ensaio usa. */
+  removerWebhook(url: string): Promise<boolean>
+  /**
+   * Simula o pagamento de uma fatura — so existe no SANDBOX, e a producao e
+   * recusada aqui, antes da rede. Nenhum dinheiro se move.
+   */
+  simularPagamento(invoiceId: string): Promise<void>
 }
 
 /**
@@ -150,6 +157,27 @@ export function criarContaAsaas(opcoes: {
         desfecho: 'atualizado',
         estavaParado: atual.interrupted === true || atual.enabled === false,
       }
+    },
+
+    removerWebhook: async (url) => {
+      const existentes = lista(await chamar('listar webhooks', '/webhooks?limit=100'))
+      const atual = existentes.find((w) => w.url === url)
+      if (atual === undefined) return false
+      await chamar('remover webhook', `/webhooks/${encodeURIComponent(String(atual.id))}`, {
+        method: 'DELETE',
+      })
+      return true
+    },
+
+    simularPagamento: async (invoiceId) => {
+      if (opcoes.ambiente !== 'sandbox') {
+        throw new Error('Pagamento simulado so existe no sandbox do Asaas.')
+      }
+      await chamar(
+        'simular pagamento',
+        `/sandbox/payment/${encodeURIComponent(invoiceId)}/confirm`,
+        { method: 'POST', body: {} },
+      )
     },
   }
 }
