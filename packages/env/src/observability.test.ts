@@ -12,6 +12,7 @@ describe('envio de erros', () => {
         SENTRY_DSN: '',
         SENTRY_ENVIRONMENT: ' ',
         DEPLOY_TAG: '',
+        SENTRY_TRACES_SAMPLE_RATE: '',
         DISCORD_ALERTS_WEBHOOK_URL: '',
         SENTRY_ORG_SLUG: ' ',
       },
@@ -19,6 +20,7 @@ describe('envio de erros', () => {
       const env = loadWorkerEnv({ ...base, ...vazias })
       expect(env.SENTRY_DSN).toBeUndefined()
       expect(env.DEPLOY_TAG).toBeUndefined()
+      expect(env.SENTRY_TRACES_SAMPLE_RATE).toBeUndefined()
       expect(env.DISCORD_ALERTS_WEBHOOK_URL).toBeUndefined()
       expect(env.SENTRY_ORG_SLUG).toBeUndefined()
       expect(sentryEnvironment(env)).toBe('production')
@@ -28,6 +30,7 @@ describe('envio de erros', () => {
   it('chave que nao serve nao derruba o processo', () => {
     expect(() => loadWorkerEnv({ ...base, SENTRY_DSN: 'qualquer coisa' })).not.toThrow()
     expect(() => loadWorkerEnv({ ...base, DISCORD_ALERTS_WEBHOOK_URL: 'x' })).not.toThrow()
+    expect(() => loadWorkerEnv({ ...base, SENTRY_TRACES_SAMPLE_RATE: '10%' })).not.toThrow()
   })
 
   /* A VM de dev roda com NODE_ENV=production. */

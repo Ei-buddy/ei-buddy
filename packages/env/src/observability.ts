@@ -24,6 +24,12 @@ export const observabilityEnvShape = {
     .catch('production'),
 
   /**
+   * Quantas requisicoes viram traco no Sentry, de 0 a 1 — NR-407. Vazia = 0.1, que
+   * cabe na cota. Valor que nao serve desliga o traco e avisa no log, sem derrubar.
+   */
+  SENTRY_TRACES_SAMPLE_RATE: opcionalNaoVazia,
+
+  /**
    * Para onde vao os alertas imediatos do time — NR-405. O endereco E o segredo:
    * quem o tem publica no canal. O formato e conferido por `discordOffReason`,
    * que tambem nao derruba o boot.
