@@ -6,6 +6,7 @@ import {
   avisoDoEnderecoDaWeb,
   buildAgendaDeps,
   buildAgentDeps,
+  buildAnexosDeps,
   buildAuthDeps,
   buildCadastroDeps,
   buildConciliacaoDeps,
@@ -50,9 +51,11 @@ import {
 } from './composition.js'
 import { registerErrorHandler } from './plugins/error-handler.js'
 import { buildLoggerOptions, generateRequestId, registerLogging } from './plugins/logging.js'
+import { registerMultipart } from './plugins/multipart.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
 import { registerSession } from './plugins/session.js'
 import { registerAdminRoutes } from './routes/admin.js'
+import { registerAnexosRoutes } from './routes/anexos.js'
 import { registerPartnersRoutes } from './routes/partners.js'
 import { registerLegalRoutes } from './routes/legal.js'
 import { registerAgendaRoutes } from './routes/agenda.js'
@@ -157,6 +160,8 @@ async function registrarRotas(): Promise<void> {
   /* `getRedis()` para o limite valer para a frota, e nao por processo — com
      duas instancias e contador em memoria, o teto real dobra sem ninguem ver. */
   await registerRateLimit(app, getRedis())
+  /* Antes de qualquer rota que leia `request.parts()` — DEC-030. */
+  await registerMultipart(app)
 
   const authDeps = buildAuthDeps()
   /* Loja restrita so le — RF-117: a sessao le a situacao nas escritas. */
@@ -196,6 +201,7 @@ async function registrarRotas(): Promise<void> {
   registerComprasRoutes(app, buildComprasDeps())
   registerOrcamentosRoutes(app, buildOrcamentosDeps())
   registerSuporteRoutes(app, buildSuporteDeps())
+  registerAnexosRoutes(app, buildAnexosDeps())
   registerAssinaturaRoutes(app, buildAssinaturaDeps())
   registerCrmRoutes(app, buildCrmDeps())
   registerPrivacidadeRoutes(app, buildPrivacidadeDeps())

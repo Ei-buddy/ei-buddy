@@ -70,6 +70,16 @@ enxergar dados de outra empresa nem por engano; migrations precisam enxergar
 tudo. Um papel só significaria abrir mão do isolamento —
 [`dados.md`](../arquitetura/dados.md#multi-tenant).
 
+### Armazenamento de arquivos — [DEC-030](../decisoes/README.md#dec-030)
+
+| Variável           | Obr. | Seg. | local             | Descrição                                                                                                                               |
+| ------------------ | :--: | :--: | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_DIR`      |      |      | vazio             | onde a api grava anexo e foto de produto. Vazio usa `.dev/armazenamento`; produção aponta para o bind mount (`/data/attachments`)       |
+| `STORAGE_DIR_HOST` |      |      | n/a (só produção) | variável do **compose**, não da aplicação — caminho no disco da VPS por trás do bind mount acima. Padrão `/var/lib/eibuddy/attachments` |
+
+Disco local, bind mount no mesmo host que já roda os contêineres — não FTP,
+não S3. Ver a decisão.
+
 ### Autenticação — [DEC-008](../decisoes/README.md#dec-008)
 
 | Variável        | Obr. | Seg. | local                    | Descrição                                   |

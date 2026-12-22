@@ -73,6 +73,7 @@ import type {
 import type { AuthRouteDeps } from './routes/auth.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
+import { ArmazenamentoEmDisco } from './armazenamento-em-disco.js'
 import { ExportacaoEmArquivo } from './exportacao-em-arquivo.js'
 import { IdentidadeBetterAuth } from './identidade-better-auth.js'
 import { IdentidadeEmArquivo } from './identidade-em-arquivo.js'
@@ -103,6 +104,7 @@ import {
   createPurchaseUnitOfWork,
   createQuoteRepository,
   createReportRepository,
+  createAttachmentRepository,
   createAuditQueries,
   createAuditTrail,
   createDataSubjectRepository,
@@ -197,6 +199,7 @@ import type { TaxasDeRecebimentoDeps } from './routes/taxas-de-recebimento.js'
 import type { SituacaoDaAssinatura } from './plugins/session.js'
 import type { BaixasDeps } from './routes/baixas.js'
 import type { EstoqueDeps } from './routes/estoque.js'
+import type { AnexosDeps } from './routes/anexos.js'
 import type { SuporteDeps } from './routes/suporte.js'
 import type { AssinaturaDeps } from './routes/assinatura.js'
 import { criarAvisoDeChamado } from './aviso-de-chamado.js'
@@ -456,6 +459,9 @@ export function buildAuthDeps(): AuthRouteDeps {
     platformAudit: createPlatformAuditQueries(sql),
     /* O que falhou nas filas do worker — RNF-062, NR-275. */
     queues: montarFilasDaPlataforma(),
+    /* O anexo de chamado de qualquer loja, so para Super Admin — DEC-030. */
+    attachments: createAttachmentRepository(sql),
+    files: new ArmazenamentoEmDisco(env.STORAGE_DIR),
     /*
      * Candidatura de Parceiro — NR-115, ADR-0013.
      *
@@ -1154,6 +1160,22 @@ export function buildPrivacidadeDeps(): PrivacidadeDeps {
      * E a lacuna mais grave que sobrou no sistema, e ela tem tarefa propria.
      */
     audit: createAuditTrail(sql),
+  }
+}
+
+/**
+ * Anexo generico — DEC-030.
+ *
+ * Mesma composicao em disco da exportacao, so que pela porta `FileStore`: a
+ * tabela `attachments` guarda o metadado, o `ArmazenamentoEmDisco` guarda os
+ * bytes. `STORAGE_DIR` vazio cai no padrao de desenvolvimento do proprio
+ * adapter; em producao aponta para o bind mount de `docker-compose.prod.yml`.
+ */
+export function buildAnexosDeps(): AnexosDeps {
+  const sql = getClient(env.DATABASE_URL)
+  return {
+    attachments: createAttachmentRepository(sql),
+    files: new ArmazenamentoEmDisco(env.STORAGE_DIR),
   }
 }
 

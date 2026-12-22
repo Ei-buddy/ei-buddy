@@ -36,6 +36,8 @@ import {
   myAccount,
   type MyAccountDeps,
   type TestEmailDeps,
+  type AttachmentRepository,
+  type FileStore,
   type PlatformAuditQueries,
   type PlatformQueues,
   type SupportInbox,
@@ -95,6 +97,9 @@ export type AuthRouteDeps = AuthDeps &
     readonly platformAudit: PlatformAuditQueries
     /* O que falhou nas filas do worker (`/admin/filas`) — NR-275, idem. */
     readonly queues: PlatformQueues
+    /* Anexo de chamado de qualquer loja (`/admin/anexos/:id`) — DEC-030, idem. */
+    readonly attachments: AttachmentRepository
+    readonly files: FileStore
   }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {

@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.0",
     "@mastra/fastify": "1.5.35",
     "@na-regua/agent": "workspace:*",

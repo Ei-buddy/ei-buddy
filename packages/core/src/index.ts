@@ -436,6 +436,27 @@ export type {
   ExportSource,
 } from './ports/privacy.js'
 
+/* --- Armazenamento de arquivos — DEC-030 --- */
+export type { FileStore } from './ports/file-store.js'
+export type {
+  AttachmentEntityType,
+  AttachmentOutput,
+  AttachmentRepository,
+  NewAttachment,
+} from './ports/attachments.js'
+export {
+  getAttachment,
+  getAttachmentForPlatformAdmin,
+  saveAttachment,
+} from './attachments/attachments.js'
+export type {
+  AttachmentContent,
+  AttachmentDeps,
+  NewAttachmentContent,
+  PlatformAttachmentDeps,
+} from './attachments/attachments.js'
+export { InMemoryAttachmentRepository, InMemoryFileStore } from './attachments/fakes.js'
+
 /* --- Importacao de extrato — NR-047 --- */
 export { importStatement } from './banking/import-statement.js'
 export type { ImportStatementDeps } from './banking/import-statement.js'

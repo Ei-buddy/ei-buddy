@@ -287,6 +287,17 @@ export const apiEnvSchema = baseEnvSchema.extend({
   WHATSAPP_PHONE_NUMBER_ID: opcionalNaoVazia,
   WHATSAPP_WEBHOOK_SECRET: opcionalNaoVazia,
   WHATSAPP_VERIFY_TOKEN: opcionalNaoVazia,
+
+  /**
+   * Onde o `ArmazenamentoEmDisco` grava anexo e foto de produto — DEC-030.
+   *
+   * Ausente ou vazio: o adapter usa o padrao de desenvolvimento
+   * (`.dev/armazenamento`, relativo a raiz do repo, fora do git). Em producao
+   * aponta para o bind mount de `infra/docker-compose.prod.yml`
+   * (`/data/attachments`) — o mesmo caminho, dentro do conteiner, para `api` e
+   * `worker`, para os dois lerem e escreverem o mesmo disco.
+   */
+  STORAGE_DIR: opcionalNaoVazia,
 })
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>

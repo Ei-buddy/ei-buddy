@@ -12,6 +12,7 @@ import {
   AppError,
   closeSupportTicket,
   enterCompany,
+  getAttachmentForPlatformAdmin,
   getSupportInboxTicket,
   listSupportInbox,
   replyAsSupport,
@@ -26,7 +27,9 @@ import {
   listFailedJobs,
   resolveFailedJobs,
   sendTestEmail,
+  type AttachmentRepository,
   type EmailTester,
+  type FileStore,
   type IdentityRegistrar,
   type PlatformAdminAccess,
   type PlatformAuditQueries,
@@ -62,6 +65,9 @@ export type AdminRouteDeps = {
   readonly platformAudit: PlatformAuditQueries
   /** As filas do worker e o que falhou nelas — RNF-062, NR-275. */
   readonly queues: PlatformQueues
+  /** O anexo de chamado de qualquer loja, so para Super Admin — DEC-030. */
+  readonly attachments: AttachmentRepository
+  readonly files: FileStore
 }
 
 function sessaoOuFalha(request: FastifyRequest): SessionClaims {
@@ -241,6 +247,28 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     const sessao = sessaoOuFalha(request)
     const { id } = request.params as { id: string }
     return reply.code(200).send(await closeSupportTicket(filaDeps, sessao.userId, id))
+  })
+
+  /**
+   * O anexo de um chamado de qualquer loja — DEC-030.
+   *
+   * Mesmo formato de `GET /anexos/:id`, so que pelo caminho do Super Admin:
+   * `getAttachmentForPlatformAdmin` confere o papel DENTRO do caso de uso e de
+   * novo dentro do banco (`platform_attachment_find`, migration 0064).
+   */
+  app.get('/admin/anexos/:id', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    const anexoDeps = {
+      attachments: deps.attachments,
+      files: deps.files,
+      access: deps.platformAdmin,
+    }
+
+    const { attachment, stream } = await getAttachmentForPlatformAdmin(anexoDeps, sessao.userId, id)
+
+    reply.header('Content-Disposition', `inline; filename="${attachment.id}"`)
+    return reply.type(attachment.contentType).send(stream)
   })
 
   /* ------------------------------------------------------------------

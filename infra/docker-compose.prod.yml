@@ -115,6 +115,12 @@ services:
     container_name: naregua-api
     restart: unless-stopped
     env_file: ../.env.production
+    volumes:
+      # Anexo e foto de produto — DEC-030. Caminho do HOST, como o `BACKUP_DIR`
+      # do postgres acima: so quem roda este compose decide onde no disco da
+      # VPS isso mora. `STORAGE_DIR` (.env.production) e o caminho DENTRO do
+      # conteiner — os dois lados do bind mount, por fora e por dentro.
+      - ${STORAGE_DIR_HOST:-/var/lib/eibuddy/attachments}:/data/attachments
     depends_on:
       postgres:
         condition: service_healthy
