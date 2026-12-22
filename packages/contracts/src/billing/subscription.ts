@@ -126,6 +126,11 @@ export const couponRejectionCodeSchema = z.enum([
   'expired',
   /** A cota acabou — alguem chegou antes. */
   'exhausted',
+  /**
+   * A loja ja usou OUTRO cupom, no cadastro — NR-278. Nao vem de
+   * `coupon_lookup`, que nao sabe quem pergunta: vem do resgate da empresa.
+   */
+  'already_redeemed',
 ])
 export type CouponRejectionCode = z.infer<typeof couponRejectionCodeSchema>
 
@@ -382,6 +387,14 @@ export const subscriptionPlansOutputSchema = z
     available: z.boolean(),
     plans: z.array(planOfferSchema),
     subscription: subscriptionSchema.nullable(),
+    /**
+     * O cupom do cadastro, enquanto ele ainda vale: a primeira mensalidade nao
+     * foi gerada — NR-278. Nulo sem cupom, ou depois de o plano ser escolhido.
+     */
+    signupCoupon: z
+      .object({ code: z.string().min(1), discountPercent: rateSchema })
+      .strict()
+      .nullable(),
   })
   .strict()
 export type SubscriptionPlansOutput = z.infer<typeof subscriptionPlansOutputSchema>

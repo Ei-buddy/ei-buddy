@@ -171,6 +171,7 @@ describe('planos e fatura da mensalidade (NR-063, NR-075)', () => {
     available: true,
     plans: PLANOS,
     subscription: null,
+    signupCoupon: { code: 'PARCEIRO30', discountPercent: 30 },
   }) as PaginaDePlanos
 
   it('as situacoes da fatura sao as do contrato', () => {

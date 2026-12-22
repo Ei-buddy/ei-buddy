@@ -351,6 +351,11 @@ export type PaginaDePlanos = {
   available: boolean
   plans: Plano[]
   subscription: Assinatura | null
+  /**
+   * O cupom do cadastro, enquanto vale para a primeira mensalidade — NR-278.
+   * Opcional: a api da versao anterior nao manda o campo.
+   */
+  signupCoupon?: { code: string; discountPercent: number } | null
 }
 
 export type SituacaoDaFatura = 'pending' | 'overdue' | 'paid' | 'cancelled'
@@ -437,6 +442,22 @@ export async function previaDoCupom(codigo: string, plano: CodigoDoPlano): Promi
     ),
   )
 }
+
+export type PreviasPorPlano = Partial<Record<CodigoDoPlano, PreviaDoCupom>>
+
+/** A previa em cada plano. O servidor calcula cada uma: a tela nao refaz a conta. */
+export async function previasDoCupom(
+  codigo: string,
+  planos: readonly Pick<Plano, 'code'>[],
+): Promise<PreviasPorPlano> {
+  const lista = await Promise.all(
+    planos.map(async (p) => [p.code, await previaDoCupom(codigo, p.code)] as const),
+  )
+  return Object.fromEntries(lista)
+}
+
+/** "30%" ou "12,5%". */
+export const percentual = (pontos: number): string => `${String(pontos).replace('.', ',')}%`
 
 /** "R$ 89,00" a partir de centavos. */
 export function reaisDeCentavos(centavos: number): string {

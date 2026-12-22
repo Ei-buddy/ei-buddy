@@ -11,9 +11,9 @@ const recusas = (arquivo: string) =>
     ),
   ].map((m) => m[1] ?? '')
 
-/* Quem usa o sistema nao ve estas: as do cupom ficam no servidor, a de Super
-   Admin ja foi barrada em `core`, e a da decisao e erro de programa. */
-const NAO_VAO_PARA_A_TELA = /[Cc]upom|Super Admin|^Decisao/
+/* Quem usa o sistema nao ve estas: a de Super Admin ja foi barrada em `core`, e
+   a da decisao e erro de programa. */
+const NAO_VAO_PARA_A_TELA = /Super Admin|^Decisao/
 
 describe('mensagemDoBanco', () => {
   it.each(['0009_conexao_entre_usuarios.sql', '0014_conta_de_parceiro_e_cupons.sql'])(
@@ -23,7 +23,7 @@ describe('mensagemDoBanco', () => {
       expect(visiveis.length).toBeGreaterThan(4)
       for (const frase of visiveis) {
         expect(mensagemDoBanco(frase)).not.toMatch(
-          /\b(nao|ja|voce|possivel|obrigatoria|propria|conexao|so)\b/i,
+          /\b(nao|ja|voce|possivel|obrigatoria|propria|conexao|so|proprio)\b/i,
         )
       }
     },

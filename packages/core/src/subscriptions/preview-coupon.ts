@@ -1,11 +1,7 @@
-import type {
-  CouponApplication,
-  CouponCheck,
-  CouponLookup,
-  CouponRejectionCode,
-} from '@na-regua/contracts'
+import type { CouponApplication, CouponCheck, CouponRejectionCode } from '@na-regua/contracts'
 import { Money } from '@na-regua/money'
-import type { CouponRepository } from '../ports/coupon-repository.js'
+import type { CompanyId } from '../context.js'
+import type { CouponRedemption, CouponRepository } from '../ports/coupon-repository.js'
 
 export type PreviewCouponDeps = {
   readonly coupons: CouponRepository
@@ -49,27 +45,59 @@ export async function previewCoupon(
 
   const cupom = await deps.coupons.lookup(codigo)
 
-  if (cupom === undefined) {
-    return recusa('not_found', 'Não encontramos este cupom.')
-  }
+  if (cupom === undefined) return recusa('not_found', MENSAGENS.not_found)
 
   if (!cupom.active) {
     const motivo: CouponRejectionCode = cupom.reason === 'ok' ? 'not_found' : cupom.reason
     return recusa(motivo, MENSAGENS[motivo])
   }
 
-  const desconto = descontoEmCentavos(cupom, deps.precoDoPlanoCents)
+  return aplicado(
+    { couponId: cupom.couponId, code: codigo, discountPercent: cupom.discountPercent },
+    deps.precoDoPlanoCents,
+  )
+}
 
+const aplicado = (
+  cupom: CouponRedemption,
+  precoDoPlanoCents: number,
+): Extract<CouponApplication, { status: 'applied' }> => {
+  const desconto = descontoEmCentavos(cupom.discountPercent, precoDoPlanoCents)
   return {
     status: 'applied',
     couponId: cupom.couponId,
-    code: codigo,
+    code: cupom.code,
     discountCents: desconto,
-    finalCents: deps.precoDoPlanoCents - desconto,
+    finalCents: precoDoPlanoCents - desconto,
     /* Um ciclo, pela ADR-0013 — e explicito porque a tela precisa dizer qual
        e, ou o lojista assina esperando desconto para sempre. */
     cycles: 1,
   }
+}
+
+/**
+ * A previa para uma loja que JA existe — NR-278, RF-114.
+ *
+ * Uma empresa usa um cupom na vida (ADR-0013). Quem digitou o cupom no cadastro
+ * ja resgatou, e e aquele que vale na primeira mensalidade, com o percentual
+ * COPIADO no resgate: cupom vencido ou editado depois nao tira o desconto de
+ * quem se cadastrou contando com ele. Outro codigo e recusado aqui, antes de
+ * falar com o provedor.
+ */
+export async function previewCouponForCompany(
+  deps: PreviewCouponDeps,
+  entrada: { readonly companyId: CompanyId; readonly code: string },
+): Promise<CouponApplication> {
+  const resgate = await deps.coupons.redemptionOf(entrada.companyId)
+  if (resgate === undefined) return previewCoupon(deps, entrada)
+
+  if (normalizarCodigo(resgate.code) !== normalizarCodigo(entrada.code)) {
+    return recusa(
+      'already_redeemed',
+      `Esta loja já usou o cupom ${resgate.code}, e só dá para usar um. É ele que vale na primeira mensalidade.`,
+    )
+  }
+  return aplicado(resgate, deps.precoDoPlanoCents)
 }
 
 /**
@@ -126,6 +154,7 @@ const MENSAGENS: Record<CouponRejectionCode, string> = {
   inactive: 'Este cupom ainda não está liberado. Tente de novo em alguns dias.',
   expired: 'Este cupom venceu.',
   exhausted: 'Este cupom já atingiu o limite de usos.',
+  already_redeemed: 'Esta loja já usou um cupom.',
 }
 
 /**
@@ -139,7 +168,7 @@ const MENSAGENS: Record<CouponRejectionCode, string> = {
  * `Money.percentage`, e nao `preco * taxa / 100`: 30% de R$ 89,90 vira
  * R$ 26,969999999 em ponto flutuante.
  */
-function descontoEmCentavos(cupom: CouponLookup, precoCents: number): number {
-  const bruto = Number(Money.fromCents(precoCents).percentage(cupom.discountPercent).cents)
+function descontoEmCentavos(percentual: number, precoCents: number): number {
+  const bruto = Number(Money.fromCents(precoCents).percentage(percentual).cents)
   return Math.min(bruto, precoCents)
 }

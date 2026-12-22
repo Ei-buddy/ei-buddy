@@ -8,7 +8,9 @@ import type {
   SubscriptionInvoiceStatus,
 } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
+import { AppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
+import type { CouponRedemption } from '../ports/coupon-repository.js'
 import { assinar, faturaEmAberto, situacaoDaFatura } from './assinar.js'
 import { umMesDepois, vencimentoDepoisDeAtrasar, vencimentoDepoisDePagar } from './vencimento.js'
 import type { PoliticaDeAssinatura } from './estado.js'
@@ -93,24 +95,29 @@ function provedorFalso() {
   }
 }
 
-function cupons(lookup?: CouponLookup) {
+/** Como o banco: um resgate por empresa, com o percentual copiado. */
+function cupons(lookup?: CouponLookup, doCadastro?: CouponRedemption) {
   const resgates: string[] = []
+  let gravado = doCadastro
   return {
     resgates,
     repo: {
       lookup: async () => lookup,
       recordRedemption: async (code: string) => {
+        if (gravado !== undefined) throw AppError.validation('Esta loja já usou um cupom.')
         resgates.push(code)
+        if (lookup !== undefined) gravado = { ...lookup, code }
       },
+      redemptionOf: async () => gravado,
     },
   }
 }
 
-function cenario(inicial?: Subscription, cupom?: CouponLookup) {
+function cenario(inicial?: Subscription, cupom?: CouponLookup, doCadastro?: CouponRedemption) {
   const subscriptions = new InMemorySubscriptionRepository()
   if (inicial) subscriptions.semear(inicial)
   const p = provedorFalso()
-  const c = cupons(cupom)
+  const c = cupons(cupom, doCadastro)
   const deps = {
     subscriptions,
     provider: p.provider,
@@ -216,6 +223,80 @@ describe('assinar — NR-063', () => {
       assinar(deps, ctx(), { planCode: 'completo', couponCode: 'velho' }),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
     expect([p.clientes.length, p.pedidos.length]).toEqual([0, 0])
+  })
+
+  /* NR-278: o cadastro promete o desconto e grava o resgate. */
+  describe('com o cupom usado no cadastro', () => {
+    const DO_CADASTRO: CouponRedemption = {
+      couponId: '33333333-3333-4333-8333-333333333333',
+      code: 'PARCEIRO30',
+      discountPercent: 30,
+    }
+
+    it('o desconto entra na primeira fatura sem ninguem digitar de novo', async () => {
+      const { deps, p, c } = cenario(emTeste(), undefined, DO_CADASTRO)
+      const r = await assinar(deps, ctx(), { planCode: 'completo' })
+
+      expect(p.pedidos[0]?.amountCents).toBe(8900)
+      expect(p.descontos).toEqual([{ sub: 'sub_1', finalCents: 6230 }])
+      expect(r.couponId).toBe(DO_CADASTRO.couponId)
+      /* Ja estava resgatado: um segundo resgate seria recusado pelo banco. */
+      expect(c.resgates).toEqual([])
+    })
+
+    it('digitar o mesmo cupom de novo tambem assina, mesmo que ele tenha vencido', async () => {
+      const { deps, p } = cenario(emTeste(), undefined, DO_CADASTRO)
+      await assinar(deps, ctx(), { planCode: 'completo', couponCode: ' parceiro30 ' })
+      expect(p.descontos).toEqual([{ sub: 'sub_1', finalCents: 6230 }])
+    })
+
+    it('outro cupom e recusado com o motivo, antes de falar com o provedor', async () => {
+      const { deps, p } = cenario(emTeste(), undefined, DO_CADASTRO)
+      await expect(
+        assinar(deps, ctx(), { planCode: 'completo', couponCode: 'OUTRO' }),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        message: expect.stringContaining('PARCEIRO30') as unknown,
+      })
+      expect([p.clientes.length, p.pedidos.length]).toEqual([0, 0])
+    })
+  })
+
+  describe('o resgate vem antes do provedor', () => {
+    const VALENDO: CouponLookup = {
+      couponId: '33333333-3333-4333-8333-333333333333',
+      kind: 'partner',
+      referrerLabel: 'Parceiro',
+      active: true,
+      discountPercent: 30,
+      reason: 'ok',
+    }
+
+    it('a cota que acabou no meio do caminho nao deixa mensalidade criada', async () => {
+      const { deps, p } = cenario(emTeste(), VALENDO)
+      deps.coupons.recordRedemption = async () => {
+        throw AppError.validation('Este cupom já atingiu o limite de usos.')
+      }
+      await expect(
+        assinar(deps, ctx(), { planCode: 'completo', couponCode: 'PARCEIRO30' }),
+      ).rejects.toMatchObject({ message: 'Este cupom já atingiu o limite de usos.' })
+      expect([p.clientes.length, p.pedidos.length]).toEqual([0, 0])
+    })
+
+    it('o provedor caiu depois do resgate: a segunda tentativa assina com o desconto', async () => {
+      const { deps, p, c } = cenario(emTeste(), VALENDO)
+      const criar = deps.provider.createSubscription
+      deps.provider.createSubscription = async () => {
+        throw new Error('fora do ar')
+      }
+      const pedido = { planCode: 'completo', couponCode: 'PARCEIRO30' } as const
+      await expect(assinar(deps, ctx(), pedido)).rejects.toThrow('fora do ar')
+
+      deps.provider.createSubscription = criar
+      await assinar(deps, ctx(), pedido)
+      expect(p.descontos).toEqual([{ sub: 'sub_1', finalCents: 6230 }])
+      expect(c.resgates).toEqual(['PARCEIRO30'])
+    })
   })
 
   it('escolher outro plano com a recorrencia ja criada TROCA, e nao cria outra', async () => {
