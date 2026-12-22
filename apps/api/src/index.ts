@@ -22,6 +22,7 @@ import {
   buildWebhookDeps,
   buildWhatsAppWebhookDeps,
   buildEmissaoDeps,
+  buildErrorReporting,
   buildNfseDeps,
   buildFocusWebhookDeps,
   buildFiscalDeps,
@@ -50,6 +51,7 @@ import {
   modoDoEmail,
 } from './composition.js'
 import { registerErrorHandler } from './plugins/error-handler.js'
+import { registerErrorReporting } from './plugins/error-reporting.js'
 import { buildLoggerOptions, generateRequestId, registerLogging } from './plugins/logging.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
 import { registerSession } from './plugins/session.js'
@@ -92,6 +94,7 @@ import { registerSaleRoutes } from './routes/sales.js'
 import { registerAgentRoutes } from './routes/agent.js'
 import { montarStudio } from './studio.js'
 import { motivoDoErro } from '@na-regua/contracts'
+import { FLUSH_TIMEOUT_MS, reportCrashes } from '@na-regua/observability/node'
 
 import { criarTaxaDeErros } from './sinais.js'
 
@@ -104,6 +107,16 @@ const app = Fastify({
 })
 
 registerLogging(app)
+
+/* Spec 014. Antes das rotas, para nenhuma nascer sem ter a quem relatar. */
+const errorReporting = await buildErrorReporting()
+registerErrorReporting(app, errorReporting.reporter)
+reportCrashes(errorReporting, (erro) => app.log.fatal({ err: erro }, 'a api caiu'))
+if (errorReporting.offReason !== undefined) {
+  /* Sem chave e o esperado fora do servidor; chave que nao liga e aviso. */
+  const nivel = env.SENTRY_DSN === undefined ? 'info' : 'warn'
+  app.log[nivel]({ motivo: errorReporting.offReason }, 'envio de erros desligado')
+}
 
 /* Antes de qualquer rota: erro de rota nao registrada tambem passa por aqui. */
 registerErrorHandler(app)
@@ -243,6 +256,12 @@ async function registrarRotas(): Promise<void> {
   }
 }
 
+/** O processo vai encerrar: sem esperar, o erro morreria com ele. */
+async function relatarQueda(erro: unknown): Promise<void> {
+  errorReporting.reporter.report(erro, { level: 'fatal' })
+  await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
+}
+
 async function main(): Promise<void> {
   /*
    * Antes de abrir a porta: a conexao desta api esta MESMO sujeita a RLS?
@@ -266,6 +285,7 @@ async function main(): Promise<void> {
 
   if (isolamento.status === 'bypassed') {
     app.log.fatal(isolamento.reason)
+    await relatarQueda(new Error(isolamento.reason))
     await shutdown()
     process.exit(1)
   }
@@ -287,6 +307,7 @@ async function main(): Promise<void> {
     app.log.info(`api ouvindo em http://localhost:${env.API_PORT} — saude em /health`)
   } catch (error) {
     app.log.error(error)
+    await relatarQueda(error)
     process.exit(1)
   }
 }
@@ -297,6 +318,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       app.log.info(`${signal} recebido, encerrando`)
       await app.close()
       await shutdown()
+      await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
       process.exit(0)
     })()
   })
@@ -312,7 +334,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
  *
  * O log estruturado aqui e o que transforma "morreu" em "morreu por isto".
  */
-main().catch((erro: unknown) => {
+main().catch(async (erro: unknown) => {
   app.log.fatal({ motivo: motivoDoErro(erro) }, 'a api nao conseguiu subir')
+  await relatarQueda(erro)
   process.exit(1)
 })

@@ -15,11 +15,11 @@ handler HTTP — desempacota o job, monta o contexto, chama o caso de uso.
 
 ## Fronteiras
 
-|                       |                                           |
-| --------------------- | ----------------------------------------- |
-| **Depende de**        | `core`, `contracts`, `money`              |
-| **Composição apenas** | `db` e adapters, só na raiz de composição |
-| **Proibido**          | importar `domain`; ter lógica de negócio  |
+|                       |                                               |
+| --------------------- | --------------------------------------------- |
+| **Depende de**        | `core`, `contracts`, `money`, `observability` |
+| **Composição apenas** | `db` e adapters, só na raiz de composição     |
+| **Proibido**          | importar `domain`; ter lógica de negócio      |
 
 ## Filas
 
@@ -52,6 +52,10 @@ repete de falhas diferentes, que sem ele são indistinguíveis.
 Falha de job sai em `error` com fila, id, tentativa e teto de tentativas —
 [RNF-062](../../docs/produto/requisitos-nao-funcionais.md) exige que ela fique
 visível, e "algo falhou" não é visibilidade.
+
+**Só o job que parou de tentar vai para o Sentry** — NR-301, com fila, tentativa,
+referência e loja. Tentativa intermediária se resolve sozinha e fica no log. Ver
+[`packages/observability`](../../packages/observability/README.md).
 
 > **URL de conexão nunca vai inteira para o log.** `REDIS_URL` e
 > `DATABASE_URL` carregam usuário e senha no próprio texto. `safeUrl` deixa só
@@ -87,7 +91,8 @@ fora, a nota entra em contingência e a venda continua válida.
 
 ## Variáveis de ambiente
 
-`REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL` e as dos adapters.
+`REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT` e as dos
+adapters.
 
 ## Desenvolvimento
 

@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     292 |  517 |
-| ✅ Concluídas                 |     256 |  449 |
+| ✅ Concluídas                 |     257 |  451 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      34 |   60 |
+| ⬜ A fazer, pode começar hoje |      33 |   58 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -535,7 +535,7 @@ pelas que não dependem de ninguém.
 
 | ID     | Tarefa                                                                                                                                                 | Trilha | Módulo                                | Est | Dep                                            | Bloq | US/RF                                       | Status |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | :----: | ------------------------------------- | --: | ---------------------------------------------- | ---- | ------------------------------------------- | :----: |
-| NR-301 | Erros da api e do worker no Sentry, sem dado pessoal, e a ADR das ferramentas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-301.md)) |   🟠   | `api` `worker`                        |   2 | —                                              | —    | RNF-034, RNF-058, RF-129                    |   ⬜   |
+| NR-301 | Erros da api e do worker no Sentry, sem dado pessoal, e a ADR das ferramentas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-301.md)) |   🟠   | `api` `worker`                        |   2 | —                                              | —    | RNF-034, RNF-058, RF-129                    |   ✅   |
 | NR-302 | Política de privacidade declara Sentry, PostHog, finalidade e prazos ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-302.md))          |   🟢   | `web` `mobile` `docs`                 |   1 | —                                              | —    | RNF-031, RNF-036                            |   ✅   |
 | NR-303 | Erros do site e do app no Sentry, no código original ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-303.md))                          |   🟢   | `web` `mobile`                        |   2 | NR-301                                         | —    | RNF-034, RNF-064                            |   ⬜   |
 | NR-304 | Tela de erro com "Tentar de novo" e chamado que leva o código ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-304.md))                 |   🟢   | `web` `mobile`                        |   2 | NR-303                                         | —    | RNF-054, RNF-056                            |   ⬜   |

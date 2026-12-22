@@ -79,6 +79,10 @@ on:
         required: false
       WHATSAPP_VERIFY_TOKEN:
         required: false
+      # Endereco de envio dos erros da api e do worker ao Sentry. Opcional: sem
+      # ele, o `.env.production` fica como esta. Ver "Configurar o envio de erros".
+      SENTRY_DSN:
+        required: false
 
 concurrency:
   # Mesmo grupo dos atalhos `deploy-api`/`deploy-web`: tudo mexe no mesmo
@@ -688,6 +692,49 @@ jobs:
           mv .env.production.novo .env.production
           chmod 600 .env.production
           echo "chave de segredos configurada"
+          TROCA
+          } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
+
+      # NR-301. O envio de erros da api e do worker ao Sentry. O nome do ambiente
+      # vai junto porque a VM de dev tambem roda com NODE_ENV=production: sem
+      # ele, erro de teste apareceria como erro de cliente.
+      #
+      # Em producao, gravar a chave nao basta para ligar: a api so envia com a
+      # politica de privacidade que cita o Sentry no ar (NR-302). Ate la ela sobe
+      # normalmente e avisa no log.
+      - name: Configurar o envio de erros
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          SENTRY_ENVIRONMENT: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
+        run: |
+          SENTRY_DSN=$(printf '%s' "$SENTRY_DSN" | tr -d '[:space:]')
+          if [ -z "$SENTRY_DSN" ]; then
+            echo "::notice::Secret SENTRY_DSN ausente — o envio de erros no servidor (se houver) nao foi alterado."
+            exit 0
+          fi
+          # A regiao se escolhe ao criar a conta no Sentry e nao muda depois. A api
+          # recusa outra do mesmo jeito; aqui a pessoa descobre no deploy.
+          if ! [[ "$SENTRY_DSN" =~ ^https://[A-Za-z0-9]+@[A-Za-z0-9.-]+\.de\.sentry\.io/[0-9]+$ ]]; then
+            echo "::error::SENTRY_DSN fora do formato ou fora da regiao da Uniao Europeia. Esperado: https://CHAVE@oNNN.ingest.de.sentry.io/NNN"
+            exit 1
+          fi
+
+          {
+            echo "set -eu"
+            echo "cd '$CAMINHO'"
+            echo "umask 077"
+            echo "cat > .sentry.env.novo <<'FIM_DO_SENTRY'"
+            echo "SENTRY_DSN='$SENTRY_DSN'"
+            echo "SENTRY_ENVIRONMENT='$SENTRY_ENVIRONMENT'"
+            echo "FIM_DO_SENTRY"
+            cat <<'TROCA'
+          touch .env.production
+          grep -vE '^SENTRY_(DSN|ENVIRONMENT)=' .env.production > .env.production.novo || true
+          cat .sentry.env.novo >> .env.production.novo
+          mv .env.production.novo .env.production
+          chmod 600 .env.production
+          rm -f .sentry.env.novo
+          echo "envio de erros configurado"
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 

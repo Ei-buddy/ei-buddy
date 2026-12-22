@@ -479,6 +479,7 @@ links que já apontam para cá.
 | [ADR-0015](adr/0015-vps-docker-compose.md)                     | Produção em VPS com Docker Compose                                | 2026-09-15 |
 | [ADR-0016](adr/0016-memoria-da-conversa-tabelas-nossas.md)     | Memória da conversa nas tabelas nossas; sem Memory Mastra         | 2026-09-16 |
 | [ADR-0017](adr/0017-rag-com-tools-e-rls.md)                    | RAG auxiliar com store nosso; tools/domain são a verdade de valor | 2026-09-16 |
+| [ADR-0018](adr/0018-sentry-e-posthog.md)                       | Sentry para erros e PostHog para uso, na União Europeia           | 2026-12-22 |
 
 ### <a id="dec-001"></a>DEC-001 — Nome do produto
 

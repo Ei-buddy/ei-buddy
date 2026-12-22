@@ -14,6 +14,7 @@ import {
   responderVerificacao,
   type criarRemetenteMeta,
 } from '@na-regua/whatsapp'
+import { reportError } from '../plugins/error-reporting.js'
 
 export type WhatsAppWebhookRouteDeps = {
   /**
@@ -60,6 +61,7 @@ export type WhatsAppWebhookRouteDeps = {
 
 const INDISPONIVEL = { error: { code: 'UNAVAILABLE' as const } }
 const PROVEDOR = 'meta'
+const ROTA_DO_WEBHOOK = '/webhooks/whatsapp'
 const CABECALHO_ASSINATURA = 'x-hub-signature-256'
 
 /** Mensagem fixa quando a dona manda mídia ou corpo vazio — sem modelo (RNF-073). */
@@ -383,7 +385,13 @@ export function registerWhatsAppWebhookRoutes(
         if (RESPOSTAS_VISIVEIS.has(resposta.kind) && resposta.text.trim() !== '') {
           partes = dividirRespostaWhatsapp(formatarTextoWhatsApp(resposta.text))
         }
-      } catch {
+      } catch (erro) {
+        /* Ela recebe um pedido de desculpas, e a falha precisa aparecer para
+           nos. So o tipo no log: o erro do modelo carrega a conversa junto. */
+        const { requestId, companyId } = primeiro
+        const tipo = erro instanceof Error ? erro.constructor.name : typeof erro
+        app.log.error({ requestId, companyId, tipo }, 'turno do assistente no WhatsApp falhou')
+        reportError(app, erro, { route: ROTA_DO_WEBHOOK, method: 'POST', requestId, companyId })
         await enviarTexto(meta, {
           companyId: primeiro.companyId,
           to: primeiro.from,
