@@ -2,7 +2,7 @@
 
 import QRCode from 'qrcode'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PIX_EXPIRATION_MINUTES, type PixCharge, type PixChargeStatus } from '@/lib/auth-api'
+import { ErroDaCobranca, type PixCharge, type PixChargeStatus } from '@/lib/cobranca-pix'
 import { formatMoney } from '@/lib/format'
 import { IconCheck } from '@/components/Icons'
 import { Spinner } from '@/components/auth/Fields'
@@ -17,10 +17,8 @@ type Estado = 'carregando' | 'aguardando' | 'confirmado' | 'expirado' | 'erro'
  * Cobranca por Pix, com os quatro estados: aguardando (com contador e
  * polling), confirmado, expirado e erro.
  *
- * Compartilhado entre a assinatura (criar conta) e a venda no PDV — o que
- * muda entre os dois e de onde vem a cobranca, nao a tela. Por isso as
- * chamadas entram por prop em vez de virem importadas: o componente nao
- * precisa saber se esta cobrando mensalidade ou venda de balcao.
+ * As chamadas entram por prop em vez de virem importadas: o componente nao
+ * precisa saber o que esta cobrando. Hoje e a mensalidade.
  */
 export default function CobrancaPix({
   titulo,
@@ -36,9 +34,9 @@ export default function CobrancaPix({
   /** Linha de apoio ao lado do valor. */
   subtitulo: string
   amount: number
-  /** SUBSTITUIR no chamador: POST da cobranca no backend. */
+  /** Busca a cobranca pronta. `ErroDaCobranca` leva a mensagem ate a tela. */
   criarCobranca: (amount: number) => Promise<PixCharge>
-  /** SUBSTITUIR no chamador: GET do status da cobranca. */
+  /** A situacao da cobranca, perguntada enquanto o QR esta aberto. */
   consultarStatus: (chargeId: string) => Promise<PixChargeStatus>
   onPago: () => void
   textoSucesso?: string
@@ -46,7 +44,7 @@ export default function CobrancaPix({
   const [estado, setEstado] = useState<Estado>('carregando')
   const [charge, setCharge] = useState<PixCharge | null>(null)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
-  const [restante, setRestante] = useState(PIX_EXPIRATION_MINUTES * 60)
+  const [restante, setRestante] = useState(0)
   const [copiado, setCopiado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
@@ -65,7 +63,6 @@ export default function CobrancaPix({
 
     async function carregar() {
       try {
-        /* SUBSTITUIR POR: POST /billing/charges */
         const nova = await criarCobranca(amount)
         if (cancelado) return
 
@@ -85,9 +82,12 @@ export default function CobrancaPix({
         setQrDataUrl(url)
         setRestante(Math.max(0, Math.round((nova.expiresAt - Date.now()) / 1000)))
         setEstado('aguardando')
-      } catch {
+      } catch (e) {
         if (cancelado) return
-        setErro('Não foi possível gerar o código de pagamento.')
+        /* RF-113: o motivo chega a quem esta pagando. */
+        setErro(
+          e instanceof ErroDaCobranca ? e.message : 'Não foi possível gerar o código de pagamento.',
+        )
         setEstado('erro')
       }
     }
@@ -141,7 +141,6 @@ export default function CobrancaPix({
 
     const timer = setInterval(async () => {
       try {
-        /* SUBSTITUIR POR: GET /billing/charges/:id */
         const status = await consultarStatus(idAtual)
         if (chargeIdRef.current !== idAtual) return
 
@@ -215,7 +214,7 @@ export default function CobrancaPix({
           <strong>{expirou ? 'O código expirou' : 'Algo deu errado'}</strong>
           <p>
             {expirou
-              ? `Cada código Pix vale ${PIX_EXPIRATION_MINUTES} minutos. Gere um novo para continuar — nada foi cobrado.`
+              ? 'O prazo deste código acabou. Gere um novo para continuar — nada foi cobrado.'
               : (erro ?? 'Não foi possível gerar o código de pagamento.')}
           </p>
         </div>

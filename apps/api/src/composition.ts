@@ -64,9 +64,11 @@ import type {
   IdentityPhoneChanger,
   IdentityProvider,
   IdentityRegistrar,
+  ManualChargeDeps,
   PartnerApplicantNotice,
   PartnerApplicationAlert,
   PasswordSetter,
+  PlatformQueues,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
@@ -81,6 +83,7 @@ import {
   closeConnection,
   createAppointmentRepository,
   createBankTransactionWriter,
+  createChargeLog,
   createChartOfAccountsRepository,
   createFixedCostPayableGenerator,
   createFixedCostRepository,
@@ -132,6 +135,7 @@ import {
   createUserContacts,
   createFiscalCredentials,
   createInvoiceStore,
+  createInvoiceXmlArchive,
   createSaleFiscalReader,
   createServiceInvoiceRepository,
   createPayableQueries,
@@ -158,6 +162,7 @@ import {
 import { createFileStatementReader } from '@na-regua/banking'
 import {
   createFakeInvoiceIssuer,
+  criarBaixadorDeXmlFocus,
   criarEmissorFalsoComGuarda,
   criarCadastroDeEmpresasFocus,
   criarEmissorFocusNfe,
@@ -174,7 +179,7 @@ import {
   criarProvedorDeAssinaturaAsaas,
 } from '@na-regua/billing'
 import { criarGatewayAsaas } from '@na-regua/payments'
-import type { InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
+import type { GetInvoiceXmlDeps, InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
 import type { CadastroDeps } from './routes/cadastro.js'
 import type { ConnectionsRouteDeps } from './routes/connections.js'
 import type { ConciliacaoDeps } from './routes/conciliacao.js'
@@ -209,8 +214,11 @@ import type { CredenciaisFiscaisDeps, EmissaoDeps } from './routes/fiscal.js'
 import type { NfseDeps } from './routes/nfse.js'
 import { createBrasilApiIbgeLookup } from './ibge-lookup.js'
 import { createServiceInvoiceQueue } from './service-invoice-queue.js'
+import { criarFilasDaPlataforma } from './filas-da-plataforma.js'
+import { criarSinaisDasFilas, type SinaisDasFilas } from './sinais.js'
 import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
+import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv } from '@na-regua/env'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -288,6 +296,32 @@ export async function checkRedis(): Promise<RedisHealth> {
       latencyMs: Math.round(performance.now() - startedAt),
       error: error instanceof Error ? error.message : String(error),
     }
+  }
+}
+
+let sinaisDasFilas: ReturnType<typeof criarSinaisDasFilas> | undefined
+
+/**
+ * O worker e as filas, para o `/health` — RNF-061, NR-269. `null` quando nao deu
+ * para ler: o `/health` nunca cai por causa de um sinal.
+ */
+export async function lerSinaisDasFilas(): Promise<SinaisDasFilas | null> {
+  sinaisDasFilas ??= criarSinaisDasFilas(getRedis())
+  return sinaisDasFilas.ler().catch(() => null)
+}
+
+let filasDaPlataforma: ReturnType<typeof criarFilasDaPlataforma> | undefined
+
+/**
+ * As filas para a Plataforma — RNF-062, NR-275. Abre na primeira consulta, e nao
+ * na subida: sao onze filas para uma tela que quase nunca esta aberta.
+ */
+function montarFilasDaPlataforma(): PlatformQueues {
+  const abrir = () => (filasDaPlataforma ??= criarFilasDaPlataforma(getRedis()))
+  return {
+    overview: () => abrir().overview(),
+    retry: (fila, id) => abrir().retry(fila, id),
+    discard: (fila, id) => abrir().discard(fila, id),
   }
 }
 
@@ -420,6 +454,8 @@ export function buildAuthDeps(): AuthRouteDeps {
     supportInbox: createSupportInboxRepository(sql),
     /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
     platformAudit: createPlatformAuditQueries(sql),
+    /* O que falhou nas filas do worker — RNF-062, NR-275. */
+    queues: montarFilasDaPlataforma(),
     /*
      * Candidatura de Parceiro — NR-115, ADR-0013.
      *
@@ -1035,6 +1071,22 @@ export function buildConferenciaDeps(): ConferenciaDeps {
 }
 
 /**
+ * O ensaio da mensalidade contra o Asaas — NR-268. `undefined` sem chave.
+ */
+export function buildEnsaioDeps(): EnsaioDeps | undefined {
+  if (env.ASAAS_API_KEY === undefined) return undefined
+  const ambiente = ambienteDoAsaas(env)
+  const acesso = { ambiente, apiKey: env.ASAAS_API_KEY }
+  return {
+    ambiente,
+    provider: criarProvedorDeAssinaturaAsaas(acesso),
+    conta: criarContaAsaas(acesso),
+    novoId: randomUUID,
+    agora: () => new Date(),
+  }
+}
+
+/**
  * A situacao da assinatura para o plugin de sessao — RF-117: loja restrita ou
  * cancelada so le. Sem assinatura = `null`, e ninguem e barrado.
  */
@@ -1323,6 +1375,25 @@ export function buildEmissaoDeps(): EmissaoDeps {
     /* O cancelamento da nota (RF-050) entra na trilha. */
     audit: createAuditTrail(sql),
     ...montarProntidaoFiscal(sql),
+    xml: montarXmlDaNota(sql),
+  }
+}
+
+/**
+ * De onde sai o XML que o lojista baixa — NR-267. O guardado no banco e, se o job
+ * ainda nao passou, o da Focus na hora.
+ */
+function montarXmlDaNota(sql: ReturnType<typeof getClient>): GetInvoiceXmlDeps {
+  const archive = createInvoiceXmlArchive(sql, env.FISCAL_AMBIENTE)
+  if (env.FISCAL_PROVIDER === 'fake' || env.SECRETS_KEY === undefined) return { archive }
+  return {
+    archive,
+    downloader: criarBaixadorDeXmlFocus({
+      ambiente: env.FISCAL_AMBIENTE,
+      credenciais: createFiscalCredentials(sql, lerChaveDeSegredo(env.SECRETS_KEY), {
+        ambiente: env.FISCAL_AMBIENTE,
+      }),
+    }),
   }
 }
 
@@ -1477,6 +1548,18 @@ function montarEmissorNfsenDaApi(
       ambiente: env.FISCAL_AMBIENTE,
     }),
   })
+}
+
+/** Cobrar o cliente pelo WhatsApp da loja — US-033, NR-271. */
+export function buildCobrancasDeps(): ManualChargeDeps {
+  const sql = getClient(env.DATABASE_URL)
+  return {
+    receivables: createReceivableRepository(sql),
+    customers: createCustomerRepository(sql),
+    consents: createWhatsappConsentRepository(sql),
+    companies: createCompanyRepository(sql),
+    chargeLog: createChargeLog(sql),
+  }
 }
 
 export function buildContasDeps(): ContasDeps {
@@ -1825,6 +1908,9 @@ export function buildAgentUseCases(): AgentUseCases {
              cliente identificado: o bloqueio de `sendCustomerCharge` rodava
              contra um leitor que nunca dizia nao. */
           consents: cadastro.consents,
+          /* Data e canal em cada titulo cobrado — RF-069. */
+          chargeLog: createChargeLog(getClient(env.DATABASE_URL)),
+          companies: cadastro.companies,
         },
         ctx,
         input,

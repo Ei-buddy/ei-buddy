@@ -23,7 +23,7 @@ describe('AppError', () => {
 
   it('carrega os campos quando a validacao os fornece', () => {
     const erro = AppError.validation('Confira os campos.', [
-      { path: 'items.0.quantity', message: 'Quantidade minima e 1.' },
+      { path: 'items.0.quantity', message: 'Quantidade mínima é 1.' },
     ])
 
     expect(erro.code).toBe('VALIDATION_FAILED')

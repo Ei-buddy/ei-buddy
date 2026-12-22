@@ -39,7 +39,7 @@ describe('safeUrl', () => {
 
 describe('camposDaFalha — RF-129', () => {
   it('erro de integracao leva provedor, status e a resposta, com a venda do job', () => {
-    const erro = new ErroDeIntegracao('Focus NFe respondeu 502 com corpo ilegivel em /nfce.', {
+    const erro = new ErroDeIntegracao('Focus NFe respondeu 502 com corpo ilegível em /nfce.', {
       provedor: 'focusnfe',
       operacao: 'POST /nfce',
       status: 502,
@@ -47,7 +47,7 @@ describe('camposDaFalha — RF-129', () => {
     })
 
     expect(camposDaFalha(erro, { saleId: 'venda-1', companyId: 'c' })).toEqual({
-      error: 'Focus NFe respondeu 502 com corpo ilegivel em /nfce.',
+      error: 'Focus NFe respondeu 502 com corpo ilegível em /nfce.',
       ref: 'venda-1',
       integracao: {
         provedor: 'focusnfe',

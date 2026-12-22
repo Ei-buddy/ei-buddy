@@ -1,6 +1,9 @@
+import { useEffect } from 'react'
+import { useRouter } from 'expo-router'
 import { Drawer } from 'expo-router/drawer'
 import MenuLateral from '@/components/MenuLateral'
 import Tutorial from '@/components/Tutorial'
+import { quandoExpirar } from '@/lib/session'
 import { cores } from '@/theme/tokens'
 
 /**
@@ -14,6 +17,11 @@ import { cores } from '@/theme/tokens'
  * header nativo fica desligado.
  */
 export default function LayoutApp() {
+  const router = useRouter()
+
+  /* A sessao venceu: vai ao login, e nao de tela em tela com o mesmo erro. */
+  useEffect(() => quandoExpirar(() => router.replace('/login?expirou=1')), [router])
+
   return (
     <>
       <Drawer

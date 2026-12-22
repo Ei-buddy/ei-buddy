@@ -17,6 +17,7 @@ import { COMANDOS_PAGAR, COMANDOS_RECEBER } from '@/lib/comandos'
 import Cabecalho from '@/components/Cabecalho'
 import BaixaModal from '@/components/BaixaModal'
 import CorrecaoTituloModal from '@/components/CorrecaoTituloModal'
+import CobrancaModal from '@/components/CobrancaModal'
 import EstornoModal from '@/components/EstornoModal'
 import NovoTituloModal from '@/components/NovoTituloModal'
 import Botao from '@/components/ui/Botao'
@@ -91,6 +92,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
    */
   const [baixando, setBaixando] = useState<Linha | null>(null)
   const [estornando, setEstornando] = useState<Linha | null>(null)
+  const [cobrando, setCobrando] = useState<{ linha: Linha; clienteId: string } | null>(null)
   const [mudando, setMudando] = useState<{
     linha: Linha
     modo: 'corrigir' | 'cancelar' | 'classificar'
@@ -269,6 +271,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                       setBaixando(l)
                     }}
                     onEstornar={() => setEstornando(l)}
+                    onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
                     onCorrigir={() => setMudando({ linha: l, modo: 'corrigir' })}
                     onClassificar={
                       pagar ? () => setMudando({ linha: l, modo: 'classificar' }) : undefined
@@ -296,6 +299,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                       setBaixando(l)
                     }}
                     onEstornar={() => setEstornando(l)}
+                    onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
                     onCorrigir={() => setMudando({ linha: l, modo: 'corrigir' })}
                     onClassificar={
                       pagar ? () => setMudando({ linha: l, modo: 'classificar' }) : undefined
@@ -322,6 +326,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                       setBaixando(l)
                     }}
                     onEstornar={() => setEstornando(l)}
+                    onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
                     onCorrigir={() => setMudando({ linha: l, modo: 'corrigir' })}
                     onClassificar={
                       pagar ? () => setMudando({ linha: l, modo: 'classificar' }) : undefined
@@ -402,6 +407,20 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
           onFechar={() => setEstornando(null)}
         />
       ) : null}
+
+      {cobrando ? (
+        <CobrancaModal
+          clienteId={cobrando.clienteId}
+          clienteNome={cobrando.linha.contraparte}
+          tituloId={cobrando.linha.id}
+          onCobrado={(msg) => {
+            setCobrando(null)
+            setAviso(msg)
+            void buscar()
+          }}
+          onFechar={() => setCobrando(null)}
+        />
+      ) : null}
     </SafeAreaView>
   )
 }
@@ -410,6 +429,7 @@ function LinhaTitulo({
   linha,
   onBaixar,
   onEstornar,
+  onCobrar,
   onCorrigir,
   onCancelar,
   onClassificar,
@@ -417,6 +437,7 @@ function LinhaTitulo({
   linha: Linha
   onBaixar: () => void
   onEstornar: () => void
+  onCobrar: (clienteId: string) => void
   onCorrigir: () => void
   onCancelar: () => void
   /** So a pagar: o plano de conta, que muda mesmo com baixa. */
@@ -424,6 +445,7 @@ function LinhaTitulo({
 }) {
   const saldoCents = linha.valorCents - linha.baixadoCents
   const quitado = linha.status === 'pago'
+  const { cobrarDe } = linha
   const situacao = situacaoDoTitulo(linha.status, linha.vencimento, daysUntil(linha.vencimento))
 
   const tom =
@@ -444,10 +466,16 @@ function LinhaTitulo({
           </Text>
           <Text style={estilos.tituloApoio} numberOfLines={1}>
             {linha.descricao}
+            {linha.serie !== null ? ` · ${linha.serie.numero} de ${linha.serie.total}` : ''}
           </Text>
           <Text style={estilos.tituloApoio} numberOfLines={1}>
-            Emissão {formatDate(linha.emissao.slice(0, 10))}
+            Emissão {formatDate(linha.emissao)}
           </Text>
+          {linha.ultimaCobranca !== null && !quitado ? (
+            <Text style={estilos.tituloApoio} numberOfLines={2}>
+              {linha.ultimaCobranca}
+            </Text>
+          ) : null}
         </View>
         <Text style={estilos.tituloValor}>
           {formatMoney((quitado ? linha.valorCents : saldoCents) / 100)}
@@ -487,6 +515,16 @@ function LinhaTitulo({
               accessibilityRole="button"
             >
               <Text style={[estilos.acaoTexto, estilos.acaoTextoSecundario]}>Plano</Text>
+            </Pressable>
+          ) : null}
+          {cobrarDe !== null ? (
+            <Pressable
+              onPress={() => onCobrar(cobrarDe)}
+              style={[estilos.acao, estilos.acaoSecundaria]}
+              accessibilityRole="button"
+              accessibilityLabel={`Cobrar ${linha.contraparte}`}
+            >
+              <Text style={[estilos.acaoTexto, estilos.acaoTextoSecundario]}>Cobrar</Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -546,10 +584,12 @@ const estilos = criarEstilos(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    /* Com quatro acoes a linha nao cabe num telefone estreito: quebra. */
+    flexWrap: 'wrap',
     gap: espaco.md,
   },
   tituloSituacao: { flexDirection: 'row', alignItems: 'center', gap: espaco.sm },
-  acoes: { flexDirection: 'row', alignItems: 'center', gap: espaco.xs },
+  acoes: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: espaco.xs },
   tituloData: { fontSize: fonte.micro, color: cores.textoFraco },
 
   acao: {

@@ -25,7 +25,23 @@ import * as SecureStore from 'expo-secure-store'
  */
 
 const CHAVE_PERFIL = 'eibuddy:perfil'
-const CHAVE_TOKEN = 'eibuddy:token'
+
+/**
+ * Ponto, e nao dois-pontos: o SecureStore so aceita letras, numeros, `.`, `-` e
+ * `_`, e LANCA com qualquer outra coisa. Com `eibuddy:token` o token nunca foi
+ * guardado em aparelho nenhum, e a excecao era engolida logo abaixo — NR-281. O
+ * AsyncStorage, das outras chaves, aceita os dois-pontos.
+ */
+const CHAVE_TOKEN = 'eibuddy.token'
+
+/**
+ * O token desta execucao do app.
+ *
+ * Aparelho sem armazenamento seguro ainda funciona ate fechar, em vez de
+ * responder 401 em toda tela logo depois de entrar. Nunca vai para disco: ao
+ * abrir de novo, sem o SecureStore, a pessoa entra outra vez.
+ */
+let tokenDaExecucao: string | null = null
 
 /** Uma loja a que a pessoa tem acesso. */
 export type LojaDaSessao = {
@@ -96,6 +112,7 @@ export async function lerSessao(): Promise<Sessao | null> {
 }
 
 export async function encerrarSessao(): Promise<void> {
+  tokenDaExecucao = null
   await Promise.all([
     AsyncStorage.removeItem(CHAVE_PERFIL).catch(() => undefined),
     /*
@@ -107,7 +124,32 @@ export async function encerrarSessao(): Promise<void> {
   ])
 }
 
+/** Quem leva a pessoa ao login quando a sessao vence: o layout do app. */
+let aoExpirar: (() => void) | null = null
+
+export function quandoExpirar(fazer: () => void): () => void {
+  aoExpirar = fazer
+  return () => {
+    if (aoExpirar === fazer) aoExpirar = null
+  }
+}
+
+/**
+ * O servidor recusou este token — NR-281.
+ *
+ * A sessao dura doze horas. Vencida, o app mostrava "entre na sua conta" dentro
+ * de cada tela, sem levar a pessoa ao login. Recebe o token USADO porque varias
+ * telas perguntam ao mesmo tempo: a primeira recusa encerra, e as outras (ou uma
+ * resposta atrasada de antes do novo login) nao derrubam a sessao nova.
+ */
+export async function expirarSessao(tokenUsado: string): Promise<void> {
+  if (tokenDaExecucao !== tokenUsado) return
+  await encerrarSessao()
+  aoExpirar?.()
+}
+
 async function guardarToken(token: string): Promise<void> {
+  tokenDaExecucao = token
   try {
     await SecureStore.setItemAsync(CHAVE_TOKEN, token, {
       /*
@@ -121,15 +163,18 @@ async function guardarToken(token: string): Promise<void> {
     /*
      * Aparelho sem armazenamento seguro disponivel. NAO cai para o
      * AsyncStorage: silenciosamente guardar em texto puro seria pior que
-     * falhar, porque ninguem descobriria. Sem token, a proxima chamada responde
-     * 401 e a pessoa entra de novo.
+     * falhar, porque ninguem descobriria. A sessao vale ate o app fechar
+     * (`tokenDaExecucao`), e o aviso fica no console de quem desenvolve.
      */
+    if (__DEV__) console.warn('O token nao foi para o armazenamento seguro.')
   }
 }
 
 export async function lerToken(): Promise<string | null> {
+  if (tokenDaExecucao !== null) return tokenDaExecucao
   try {
-    return await SecureStore.getItemAsync(CHAVE_TOKEN)
+    tokenDaExecucao = await SecureStore.getItemAsync(CHAVE_TOKEN)
+    return tokenDaExecucao
   } catch {
     return null
   }

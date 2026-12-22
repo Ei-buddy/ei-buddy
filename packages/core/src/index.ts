@@ -157,9 +157,12 @@ export {
   fimDoTeste,
 } from './subscriptions/estado.js'
 export { avisoDoDia } from './subscriptions/aviso-do-dia.js'
-export { hojeDaLoja } from './subscriptions/hoje.js'
+export { hojeDaLoja } from './dia-no-fuso.js'
 export type { AvisarLojistaDeps, DesfechoDoAviso } from './subscriptions/avisar-lojista.js'
 export type { SubscriptionNotices } from './ports/subscription-notices.js'
+export type { LowStockNotices, ProdutoAbaixoDoMinimo } from './ports/low-stock.js'
+export { sendLowStockDigest } from './inventory/low-stock-digest.js'
+export type { LowStockDigestDeps, LowStockDigestResult } from './inventory/low-stock-digest.js'
 export type {
   AssinaturaParaDecidir,
   EventoDaAssinatura,
@@ -171,7 +174,7 @@ export { startTrial } from './subscriptions/start-trial.js'
 export type { StartTrialDeps } from './subscriptions/start-trial.js'
 export { getSubscription } from './subscriptions/get-subscription.js'
 export type { GetSubscriptionDeps, SubscriptionView } from './subscriptions/get-subscription.js'
-export type { CouponRepository } from './ports/coupon-repository.js'
+export type { CouponRedemption, CouponRepository } from './ports/coupon-repository.js'
 export type { WebhookInbox, WebhookInboxSituacao } from './ports/webhook-inbox.js'
 export type { PeerDirectory, VinculoDoCanal } from './ports/peer-directory.js'
 export type {
@@ -191,7 +194,11 @@ export type {
   CobrancaRegistrada,
   CustomerChargeRepository,
 } from './ports/customer-charge-repository.js'
-export { checkCoupon, previewCoupon } from './subscriptions/preview-coupon.js'
+export {
+  checkCoupon,
+  previewCoupon,
+  previewCouponForCompany,
+} from './subscriptions/preview-coupon.js'
 export { assinar, faturaEmAberto, situacaoDaFatura } from './subscriptions/assinar.js'
 export { umMesDepois } from './subscriptions/vencimento.js'
 export type { AssinarDeps, FaturaDeps } from './subscriptions/assinar.js'
@@ -255,12 +262,14 @@ export type {
 export { listReceivables } from './receivables/list-receivables.js'
 export { createReceivable } from './receivables/create-receivable.js'
 export type { CreateReceivableDeps } from './receivables/create-receivable.js'
-export { sendCustomerCharge, textoDaCobrancaAoCliente } from './receivables/send-customer-charge.js'
+export { textoDaCobrancaAoCliente } from './receivables/cobranca-do-cliente.js'
+export type { WhatsappConsent, WhatsappConsentReader } from './receivables/cobranca-do-cliente.js'
+export { prepareManualCharge, recordManualCharge } from './receivables/manual-charge.js'
+export type { ManualChargeDeps } from './receivables/manual-charge.js'
+export { sendCustomerCharge } from './receivables/send-customer-charge.js'
 export type {
   SendCustomerChargeDeps,
   SendCustomerChargeResult,
-  WhatsappConsent,
-  WhatsappConsentReader,
 } from './receivables/send-customer-charge.js'
 export { InMemoryManualReceivables, InMemoryReceivables } from './receivables/fakes.js'
 export { InMemorySubscriptionRepository } from './subscriptions/fakes.js'
@@ -270,6 +279,7 @@ export type {
   ReceivablesAgrupadas,
 } from './receivables/list-receivables.js'
 export type {
+  ChargeLog,
   ManualReceivableTransaction,
   ManualReceivableUnitOfWork,
   NewManualReceivable,
@@ -579,6 +589,21 @@ export type {
   ResultadoDaReconciliacao,
 } from './fiscal/reconcile-contingency.js'
 
+/* O XML da nota guardado conosco — RNF-037, NR-267. */
+export { archiveInvoiceXml, getInvoiceXml } from './fiscal/invoice-xml.js'
+export type {
+  ArchiveInvoiceXmlDeps,
+  GetInvoiceXmlDeps,
+  ResultadoDaGuarda,
+} from './fiscal/invoice-xml.js'
+export type {
+  InvoiceXmlArchive,
+  InvoiceXmlDownloader,
+  TipoDeNota,
+  XmlDaVenda,
+  XmlPendente,
+} from './ports/invoice-xml.js'
+
 /* NFS-e nacional da venda — DEC-031, NR-241. */
 export {
   cancelSaleServiceInvoice,
@@ -728,6 +753,11 @@ export type { ReviewPartnerApplicationDeps } from './partners/review-partner-app
 export { resendPartnerApplication } from './partners/resend-partner-application.js'
 export type { ResendPartnerApplicationDeps } from './partners/resend-partner-application.js'
 export { getMyPartnerApplication } from './partners/my-partner-application.js'
+export {
+  getMyPartnerCommission,
+  listPartnerCommissions,
+  recordPartnerPayout,
+} from './partners/partner-commission.js'
 export type { MyPartnerApplicationDeps } from './partners/my-partner-application.js'
 export type {
   PartnerApplicantNotice,
@@ -738,6 +768,9 @@ export { InMemoryPartnerApplicationRepository } from './partners/fakes.js'
 
 /* Envio de teste de e-mail pelo Super Admin — achado do QA. */
 export { sendTestEmail } from './email/test-email.js'
+export { listFailedJobs, resolveFailedJobs } from './platform/failed-jobs.js'
+export type { FailedJobsDeps } from './platform/failed-jobs.js'
+export type { PlatformQueues } from './ports/platform-queues.js'
 export type { EmailTester, TestEmailDeps } from './email/test-email.js'
 
 /* Consentimento dos documentos legais — RF-02, RF-03, LGPD art. 8 §1. */

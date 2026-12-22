@@ -415,6 +415,53 @@ describe('fatura da mensalidade — NR-063', () => {
     expect((await p.openInvoice('sub_1'))?.pix).toBeNull()
   })
 
+  it('as mensalidades pagas saem pelo valor cheio e na data do cliente — NR-279', async () => {
+    const { p } = comCobrancas([
+      { id: 'pay_dez', status: 'PENDING', value: 89, dueDate: '2026-12-05' },
+      { id: 'pay_apagada', status: 'RECEIVED', value: 89, dueDate: '2026-11-20', deleted: true },
+      {
+        id: 'pay_nov',
+        status: 'RECEIVED',
+        value: 89,
+        netValue: 87.01,
+        dueDate: '2026-11-05',
+        clientPaymentDate: '2026-11-04',
+        paymentDate: '2026-11-05',
+      },
+      {
+        id: 'pay_out',
+        status: 'CONFIRMED',
+        value: 62.3,
+        dueDate: '2026-10-05',
+        confirmedDate: '2026-10-03',
+      },
+      { id: 'pay_set', status: 'REFUNDED', value: 89, dueDate: '2026-09-05' },
+    ])
+    expect(await p.settledInvoices('sub_1')).toEqual([
+      {
+        invoiceId: 'pay_nov',
+        amountCents: 8900,
+        dueDate: '2026-11-05',
+        paidOn: '2026-11-04',
+        refunded: false,
+      },
+      {
+        invoiceId: 'pay_out',
+        amountCents: 6230,
+        dueDate: '2026-10-05',
+        paidOn: '2026-10-03',
+        refunded: false,
+      },
+      {
+        invoiceId: 'pay_set',
+        amountCents: 8900,
+        dueDate: '2026-09-05',
+        paidOn: '2026-09-05',
+        refunded: true,
+      },
+    ])
+  })
+
   it('nada em aberto e nenhuma fatura, e nao erro', async () => {
     const { p } = comCobrancas([
       { id: 'pay_1', status: 'CONFIRMED', value: 89, dueDate: '2026-12-05' },
@@ -547,6 +594,21 @@ describe('Asaas com problema — NR-261', () => {
       () => new Response(JSON.stringify({ errors: [{ code: 'invalid_value' }] }), { status: 400 }),
     )
     await expect(p.createSubscription(pedidoDeAssinatura())).rejects.toMatchObject({ status: 400 })
+  })
+
+  /* RF-113: quem corrige o CNPJ e o lojista; quem corrige a chave somos nos. */
+  it.each([
+    [400, 'O CPF/CNPJ informado é inválido.', 'O CPF/CNPJ informado é inválido.'],
+    [401, 'A chave de API fornecida é inválida', undefined],
+    [500, 'Erro interno', undefined],
+  ])('HTTP %i: o motivo que vai para a tela', async (status, description, motivo) => {
+    const { p } = comFalha(
+      (m, c) => m === 'POST' && c === '/subscriptions',
+      () => new Response(JSON.stringify({ errors: [{ code: 'x', description }] }), { status }),
+    )
+    const erro = await p.createSubscription(pedidoDeAssinatura()).catch((e: unknown) => e)
+    expect(erro).toMatchObject({ name: 'ErroDeIntegracao', status })
+    expect((erro as { motivo?: string }).motivo).toBe(motivo)
   })
 
   it('o cupom espera a primeira fatura aparecer', async () => {

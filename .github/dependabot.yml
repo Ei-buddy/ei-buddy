@@ -83,6 +83,18 @@ updates:
         update-types: [version-update:semver-minor, version-update:semver-major]
       - dependency-name: '@types/react'
         update-types: [version-update:semver-minor, version-update:semver-major]
+      # O driver do banco fica na linha 3, que segue recebendo correcao. Na 4 quem
+      # decide o tipo do parametro e o SERVIDOR, e isso muda como uma `Date` e
+      # gravada em coluna `date` fora de UTC: vencimento e baixa um dia para o
+      # lado, sem erro nenhum. Subir e tarefa propria, com os testes de data na
+      # mao, e nao um bump (foi o #583, NR-273).
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+      # A CLI do Mastra so abre o Studio na maquina de quem desenvolve. A 1.44
+      # traz junto os clientes de Discord, Slack, Teams, Telegram e Azure — meia
+      # centena de pacotes novos no lockfile para nada do que usamos (NR-273).
+      - dependency-name: mastra
+        update-types: [version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /

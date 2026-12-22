@@ -27,7 +27,7 @@ export async function inviteUser(
   input: InviteUserInput,
 ): Promise<InvitedUserOutput> {
   assertCanWrite(ctx)
-  assertSegundoCanal(ctx, 'Convidar usuario')
+  assertSegundoCanal(ctx, 'Convidar usuário')
 
   if (ctx.role !== 'owner') {
     throw AppError.forbidden('Somente o responsável pela loja pode convidar usuários.')

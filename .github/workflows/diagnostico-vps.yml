@@ -35,6 +35,8 @@ jobs:
       CAMINHO: ${{ vars.VPS_DEPLOY_PATH || '/opt/na-regua' }}
 
     steps:
+      - uses: actions/checkout@v7
+
       - name: Entrar na tailnet
         if: vars.VPS_VIA_TAILSCALE == 'sim'
         uses: tailscale/github-action@v4
@@ -60,7 +62,10 @@ jobs:
 
       - name: O que ocupa o disco
         run: |
-          ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" "CAMINHO='$CAMINHO' bash -s" <<'DIAGNOSTICO'
+          # O repositorio e publico, e esta saida tambem: tudo passa pelo
+          # filtro que tira nome, e-mail, documento e endereco — NR-270.
+          set -o pipefail
+          ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" "CAMINHO='$CAMINHO' bash -s" <<'DIAGNOSTICO' | sed -E -f infra/mascarar-log.sed
           titulo() { printf '\n==> %s\n' "$1"; }
 
           titulo 'Disco'

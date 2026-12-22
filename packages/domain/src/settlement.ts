@@ -50,13 +50,13 @@ export function aplicarBaixa(
     throw new DomainError('INVALID_SETTLEMENT', 'O valor da baixa precisa ser maior que zero.')
   }
   if (jaBaixadoCents < 0 || valorCents <= 0) {
-    throw new DomainError('INVALID_SETTLEMENT', 'Titulo com valores invalidos.')
+    throw new DomainError('INVALID_SETTLEMENT', 'Título com valores inválidos.')
   }
 
   const restante = valorCents - jaBaixadoCents
 
   if (restante <= 0) {
-    throw new DomainError('ALREADY_SETTLED', 'Este titulo ja esta quitado.')
+    throw new DomainError('ALREADY_SETTLED', 'Este título já está quitado.')
   }
   if (baixaCents > restante) {
     throw new DomainError(
@@ -87,7 +87,7 @@ export function estornarBaixa(
   if (baixaEstornadaCents > jaBaixadoCents) {
     /* Estornar mais do que foi baixado deixaria o titulo com saldo baixado
        negativo — um titulo que "pagou menos que nada". */
-    throw new DomainError('INVALID_SETTLEMENT', 'O estorno passa do total ja baixado neste titulo.')
+    throw new DomainError('INVALID_SETTLEMENT', 'O estorno passa do total já baixado neste título.')
   }
 
   const settledAmountCents = jaBaixadoCents - baixaEstornadaCents

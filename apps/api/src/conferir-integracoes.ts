@@ -32,7 +32,10 @@ export type ConferenciaDeps = {
         readonly ambiente: 'sandbox' | 'producao'
         /** O ambiente que a propria chave declara; nulo para chave antiga. */
         readonly ambienteDaChave: 'sandbox' | 'producao' | null
-        readonly conta: ContaAsaas
+        readonly conta: Pick<
+          ContaAsaas,
+          'pendenciasDoCadastro' | 'garantirChavePix' | 'garantirWebhook'
+        >
         readonly webhook: { readonly url: string; readonly authToken: string } | null
         readonly emailDeAlerta: string
         /** "16 dias de teste, aviso 6 antes, ..." — o que esta valendo. */

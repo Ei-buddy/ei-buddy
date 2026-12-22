@@ -92,7 +92,7 @@ export const createEntryFromTransactionInputSchema = z
   .object({
     transactionId: idSchema,
     counterparty: z.string().trim().min(2, 'Informe o fornecedor ou a origem.').max(140),
-    description: z.string().trim().min(2, 'Descreva o lancamento.').max(200),
+    description: z.string().trim().min(2, 'Descreva o lançamento.').max(200),
     /** Classificacao ja na criacao, opcional — RF-083. */
     accountId: idSchema.optional(),
     /** Com a conta do extrato, o lancamento ja nasce baixado — DEC-026. */
@@ -106,7 +106,7 @@ export type CreateEntryFromTransactionInput = z.infer<typeof createEntryFromTran
 export const undoReconciliationInputSchema = z
   .object({
     transactionId: idSchema,
-    reason: z.string().trim().min(3, 'Diga por que esta desfazendo.').max(200),
+    reason: z.string().trim().min(3, 'Diga por que está desfazendo.').max(200),
   })
   .strict()
 

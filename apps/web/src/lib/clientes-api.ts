@@ -16,6 +16,8 @@
  * como "consulta indisponivel" e o cadastro segue manual.
  */
 
+import { descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
+import { diaDe } from './format'
 import { pedir, type Resultado } from './http'
 import { centavosDoTexto } from './valor'
 import type { LinhaRecusada, ResultadoDaImportacao } from './produtos-api'
@@ -183,7 +185,7 @@ export async function salvarCliente(
   }
 
   if (!resposta.ok) {
-    return { ok: false, error: corpo.error?.message ?? 'Nao foi possivel salvar. Tente de novo.' }
+    return { ok: false, error: corpo.error?.message ?? 'Não foi possível salvar. Tente de novo.' }
   }
 
   return { ok: true, id: corpo.id! }
@@ -244,6 +246,8 @@ export type PendenciaCliente = {
   vencimento: string
   valor: number
   status: 'aberto' | 'vencido' | 'parcial'
+  /** "Cobrado hoje às 14:32 pelo WhatsApp da loja". Nulo = nunca cobrado — RF-069. */
+  ultimaCobranca: string | null
 }
 
 export type TipoDeContato = 'ligacao' | 'whatsapp' | 'visita' | 'observacao'
@@ -631,7 +635,7 @@ export async function comprasDoCliente(clienteId: string): Promise<Resultado<Com
       .map((v) => ({
         id: v.id,
         numero: String(v.number),
-        data: v.soldAt.slice(0, 10),
+        data: diaDe(v.soldAt),
         valor: (v.grossAmountCents - v.discountCents) / 100,
         itens: v.items.reduce((acc, i) => acc + i.quantity, 0),
         formaPagamento: v.payments.map((p) => ROTULO_DO_METODO[p.method] ?? p.method).join(' + '),
@@ -659,13 +663,13 @@ export async function pendenciasDoCliente(
   const r = await pedir<{
     grupos: {
       faixa: string
-      receivables: {
+      receivables: ({
         id: string
         description: string
         dueDate: string
         amountCents: number
         settledAmountCents: number
-      }[]
+      } & UltimaCobranca)[]
     }[]
   }>(`/api/contas-a-receber?cliente=${encodeURIComponent(clienteId)}`)
   if (!r.ok) return r
@@ -678,6 +682,7 @@ export async function pendenciasDoCliente(
         vencimento: t.dueDate,
         valor: (t.amountCents - t.settledAmountCents) / 100,
         status: g.faixa === 'overdue' ? 'vencido' : t.settledAmountCents > 0 ? 'parcial' : 'aberto',
+        ultimaCobranca: descreverUltimaCobranca(t),
       })),
     ),
   }

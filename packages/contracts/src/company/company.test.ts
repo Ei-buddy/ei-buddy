@@ -53,7 +53,7 @@ describe('cadastro de usuario', () => {
       role: 'gerente',
     })
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('Papel de acesso invalido.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('Papel de acesso inválido.')
   })
 })
 

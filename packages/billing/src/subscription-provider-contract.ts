@@ -7,6 +7,7 @@ import {
   type ProviderInvoice,
   type ProviderInvoiceStatus,
   type ProviderSubscription,
+  type SettledInvoice,
   type SubscriptionWebhookResult,
 } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
@@ -35,6 +36,7 @@ export type ProvedorSobTeste = {
   ensureCustomer(request: EnsureCustomerRequest): Promise<string>
   openInvoice(providerSubscriptionId: string): Promise<ProviderInvoice | null>
   invoiceStatus(providerSubscriptionId: string, invoiceId: string): Promise<ProviderInvoiceStatus>
+  settledInvoices(providerSubscriptionId: string): Promise<readonly SettledInvoice[]>
   referenceOf(providerSubscriptionId: string): Promise<string | null>
   discountFirstInvoice(providerSubscriptionId: string, finalCents: number): Promise<void>
   changePlan(
@@ -216,6 +218,12 @@ export function verificarContratoDeAssinatura(nome: string, criar: () => Provedo
       })
       const fatura = await provedor.openInvoice(criada.providerSubscriptionId)
       expect(fatura?.amountCents).toBe(6900)
+    })
+
+    it('assinatura sem nada pago nao tem mensalidade paga', async () => {
+      const p = criar()
+      const { providerSubscriptionId } = await p.createSubscription(pedidoDeAssinatura())
+      expect(await p.settledInvoices(providerSubscriptionId)).toEqual([])
     })
 
     it('fatura que nao existe e cancelada, e nao erro', async () => {

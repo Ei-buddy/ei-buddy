@@ -10,10 +10,12 @@ import type {
   ProviderInvoice,
   ProviderInvoiceStatus,
   ProviderSubscription,
+  SettledInvoice,
   SubscriptionEventType,
   SubscriptionInvoiceStatus,
   SubscriptionWebhookResult,
 } from '@na-regua/contracts'
+import { motivoDaRecusa } from './asaas-erro.js'
 
 /**
  * Assinatura do SaaS no Asaas — NR-063, ADR-0004.
@@ -97,7 +99,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       /* Rede fora e demora sao falha do PROVEDOR, e nao nossa: sem esta
          traducao, a tela recebia um 500 generico em vez de "o provedor de
          cobranca nao respondeu". */
-      throw new ErroDeIntegracao('O Asaas nao respondeu.', {
+      throw new ErroDeIntegracao('O Asaas não respondeu.', {
         provedor: 'asaas',
         operacao: `${init.method} ${semIds(caminho)}`,
         resposta: erro instanceof Error ? erro.message : String(erro),
@@ -124,6 +126,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
         operacao: `GET ${semIds(caminho)}`,
         status,
         resposta: corpo,
+        motivo: motivoDaRecusa(status, corpo),
       })
     }
     return corpo.data as Record<string, unknown>[]
@@ -176,6 +179,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
         operacao: 'trocar plano',
         status,
         resposta: corpo,
+        motivo: motivoDaRecusa(status, corpo),
       })
     }
   }
@@ -259,6 +263,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
           operacao: 'criar assinatura',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
 
@@ -301,6 +306,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
             operacao: 'cancelar assinatura',
             status,
             resposta: corpo,
+            motivo: motivoDaRecusa(status, corpo),
           },
         )
       }
@@ -344,6 +350,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
           operacao: 'cadastrar cliente',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
       return id
@@ -394,11 +401,12 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       const { ok, status, corpo } = await chamar(`/payments/${encodeURIComponent(invoiceId)}`)
       if (status === 404) return NAO_E_DESTA
       if (!ok) {
-        throw new ErroDeIntegracao(`O Asaas nao informou a fatura (HTTP ${status}).`, {
+        throw new ErroDeIntegracao(`O Asaas não informou a fatura (HTTP ${status}).`, {
           provedor: 'asaas',
           operacao: 'consultar fatura',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
       /* A fatura tem de ser DESTA assinatura. Sem a conferencia, uma loja
@@ -411,6 +419,34 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
     },
 
     /**
+     * As mensalidades pagas, e as que voltaram depois — NR-279.
+     *
+     * `value`, e nao `netValue`: o que a loja pagou, e nao o que sobra depois da
+     * tarifa do Asaas. A data e a do cliente; a do cartao confirmado (que cai
+     * depois) e a do credito ficam de reserva, e o vencimento so para a fatura
+     * estornada, que perde as outras.
+     *
+     * Estornada SEM ter sido paga nao existe no Asaas; cobranca apagada, sim, e
+     * essa nunca entrou.
+     */
+    settledInvoices: async (providerSubscriptionId: string): Promise<SettledInvoice[]> =>
+      (await faturasDe(providerSubscriptionId))
+        .filter((p) => p.deleted !== true)
+        .map((p) => ({ p, situacao: situacaoDaFatura(p) }))
+        .filter(({ situacao }) => situacao === 'paid' || situacao === 'cancelled')
+        .map(({ p, situacao }) => ({
+          invoiceId: String(p.id ?? ''),
+          amountCents: decimalParaCentavos(p.value),
+          dueDate: String(p.dueDate ?? '').slice(0, 10),
+          paidOn:
+            dataOuNulo(p.clientPaymentDate) ??
+            dataOuNulo(p.paymentDate) ??
+            dataOuNulo(p.confirmedDate) ??
+            String(p.dueDate ?? '').slice(0, 10),
+          refunded: situacao === 'cancelled',
+        })),
+
+    /**
      * A quem a recorrencia pertence — NR-261. Perguntado so quando o aviso de
      * pagamento chega sem a referencia.
      */
@@ -420,11 +456,12 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
       )
       if (status === 404) return null
       if (!ok) {
-        throw new ErroDeIntegracao(`O Asaas nao informou a assinatura (HTTP ${status}).`, {
+        throw new ErroDeIntegracao(`O Asaas não informou a assinatura (HTTP ${status}).`, {
           provedor: 'asaas',
           operacao: 'consultar assinatura',
           status,
           resposta: corpo,
+          motivo: motivoDaRecusa(status, corpo),
         })
       }
       return textoOuNulo(corpo.externalReference)
@@ -441,7 +478,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
     ): Promise<void> => {
       const primeira = await primeiraFatura(providerSubscriptionId)
       if (primeira === undefined) {
-        throw new ErroDeIntegracao('A primeira fatura da assinatura nao apareceu no Asaas.', {
+        throw new ErroDeIntegracao('A primeira fatura da assinatura não apareceu no Asaas.', {
           provedor: 'asaas',
           operacao: 'aplicar cupom',
         })
@@ -462,6 +499,7 @@ export function criarProvedorDeAssinaturaAsaas(opcoes: AsaasSubscriptionOptions)
             operacao: 'aplicar cupom',
             status: atualizada.status,
             resposta: atualizada.corpo,
+            motivo: motivoDaRecusa(atualizada.status, atualizada.corpo),
           },
         )
       }

@@ -1,5 +1,6 @@
 import { chamarApi } from './api'
 import type { EstadoDaAssinatura } from './assinatura-api'
+import type { TipoDeChave, TotaisDoParceiro } from './parceiro-api'
 
 /**
  * Area da plataforma (Super Admin) — ADR-0007, as mesmas rotas do web.
@@ -188,6 +189,31 @@ export const recusarParceiro = (partnerId: string, note: string) =>
     body: { note: note.trim() },
   })
 
+/* --- Comissao dos Parceiros — NR-279 ---------------------------------- */
+
+export type ComissaoDoParceiro = TotaisDoParceiro & {
+  partnerId: string
+  companyName: string
+  companyPhone: string
+  companyEmail: string
+  pixKey: string
+  pixKeyType: TipoDeChave
+  couponCode: string | null
+}
+
+export const listarComissoes = () =>
+  pedir<{ partners: ComissaoDoParceiro[] }>('/admin/parceiros/comissoes')
+
+/** Registra um Pix JA feito. O `payoutId` nasce uma vez por formulario aberto. */
+export const registrarRepasse = (
+  partnerId: string,
+  repasse: { payoutId: string; amountCents: number },
+) =>
+  pedir<unknown>(`/admin/parceiros/${encodeURIComponent(partnerId)}/repasses`, {
+    method: 'POST',
+    body: repasse,
+  })
+
 /** Resultado do envio de teste de e-mail — achado do QA, o par do web. */
 export type ResultadoDoTesteDeEmail = {
   /** `log` = o servidor nao manda e-mail nenhum, so escreve no log. */
@@ -263,3 +289,58 @@ export const responderChamadoDaFila = (id: string, texto: string) =>
 
 export const encerrarChamadoDaFila = (id: string) =>
   pedir<ChamadoAberto>(`/admin/chamados/${encodeURIComponent(id)}/encerrar`, { method: 'POST' })
+
+/* --- Filas do sistema — RNF-062, NR-275 -------------------------------- */
+
+export type FilaDoSistema = {
+  name: string
+  label: string
+  waiting: number
+  active: number
+  delayed: number
+  failed: number
+}
+
+export type PedidoQueFalhou = {
+  queue: string
+  queueLabel: string
+  id: string
+  companyId: string | null
+  /** Nulo nas rotinas que passam por todas as lojas. */
+  companyName: string | null
+  reason: string
+  attempts: number
+  failedAt: string | null
+}
+
+export const carregarFilas = () =>
+  pedir<{ queues: FilaDoSistema[]; failed: PedidoQueFalhou[] }>('/admin/filas')
+
+/** A api aceita cem por vez: corta, e a tela repete se sobrar. */
+export const LOTE_DE_PEDIDOS = 100
+
+export const resolverPedidos = (
+  action: 'retry' | 'discard',
+  pedidos: readonly Pick<PedidoQueFalhou, 'queue' | 'id'>[],
+) =>
+  pedir<{ done: number; missing: number }>('/admin/filas', {
+    method: 'POST',
+    body: {
+      action,
+      jobs: pedidos.slice(0, LOTE_DE_PEDIDOS).map(({ queue, id }) => ({ queue, id })),
+    },
+  })
+
+/** O que dizer depois da acao, contando o que ja tinha saido da lista. */
+export function resumoDaAcao(
+  action: 'retry' | 'discard',
+  { done, missing }: { done: number; missing: number },
+): string {
+  const feito =
+    action === 'retry'
+      ? `${done} ${done === 1 ? 'pedido voltou' : 'pedidos voltaram'} para a fila.`
+      : `${done} ${done === 1 ? 'pedido descartado' : 'pedidos descartados'}.`
+  return missing === 0
+    ? feito
+    : `${feito} ${missing} já não ${missing === 1 ? 'estava' : 'estavam'} na lista.`
+}

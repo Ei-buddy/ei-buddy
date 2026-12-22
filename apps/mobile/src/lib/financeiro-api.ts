@@ -9,6 +9,8 @@
 import { File, Paths } from 'expo-file-system'
 import { isAvailableAsync, shareAsync } from 'expo-sharing'
 import { API_URL, chamarApi, type Resposta } from './api'
+import { daParaCobrar, descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
+import { ocorrenciaDe, type Frequencia, type OcorrenciaDaSerie } from './recorrencia'
 import { lerToken } from './session'
 import type { StatusTitulo } from './types'
 
@@ -86,6 +88,12 @@ export type Titulo = {
   emissao: string
   /** O plano de conta — so a pagar; nulo sem classificacao. */
   accountId: string | null
+  /** A posicao na recorrencia — so a pagar, e so a que se repete. */
+  serie: OcorrenciaDaSerie | null
+  /** O cliente a cobrar — US-033. Nulo: a pagar, sem cliente ou parcela de cartao. */
+  cobrarDe: string | null
+  /** "Cobrado hoje às 14:32 pelo WhatsApp da loja" — RF-069. */
+  ultimaCobranca: string | null
 }
 
 export type ListaDeTitulos = {
@@ -106,12 +114,16 @@ type PagarDaApi = {
   dueDate: string
   status: string
   accountId: string | null
+  recurrenceId?: string | null
+  occurrenceNumber?: number | null
+  occurrenceCount?: number | null
   createdAt: string
 }
 
-type ReceberDaApi = {
+type ReceberDaApi = UltimaCobranca & {
   id: string
   saleId: string | null
+  customerId: string | null
   customerName: string | null
   description: string
   amountCents: number
@@ -161,6 +173,9 @@ export async function listarContasPagar(): Promise<Resposta<ListaDeTitulos>> {
     mutavel: p.settledAmountCents === 0,
     emissao: p.createdAt,
     accountId: p.accountId,
+    serie: ocorrenciaDe(p),
+    cobrarDe: null,
+    ultimaCobranca: null,
   })
 
   return {
@@ -201,6 +216,9 @@ export async function listarContasReceber(): Promise<Resposta<ListaDeTitulos>> {
     mutavel: rec.saleId === null && rec.settledAmountCents === 0,
     emissao: rec.createdAt,
     accountId: null,
+    serie: null,
+    cobrarDe: daParaCobrar(rec) ? rec.customerId : null,
+    ultimaCobranca: descreverUltimaCobranca(rec),
   })
 
   return {
@@ -393,9 +411,19 @@ export async function lancarContaAPagar(entrada: {
   amountCents: number
   dueDate: string
   accountId?: string
-}): Promise<Resposta<unknown>> {
-  return chamarApi<unknown>('/contas-a-pagar', { method: 'POST', body: entrada })
+  /** Conta que se repete — RF-057. Vira uma linha por ocorrencia. */
+  recurrence?: { frequency: Frequencia; occurrences: number }
+}): Promise<Resposta<{ count: number }>> {
+  return chamarApi<{ count: number }>('/contas-a-pagar', { method: 'POST', body: entrada })
 }
+
+/** Encerra a serie — RF-058. As pagas e as que ja venceram ficam. */
+export const encerrarRecorrencia = (
+  recurrenceId: string,
+): Promise<Resposta<{ cancelled: number; kept: number }>> =>
+  chamarApi(`/contas-a-pagar/recorrencias/${encodeURIComponent(recurrenceId)}/encerrar`, {
+    method: 'POST',
+  })
 
 export async function lancarContaAReceber(entrada: {
   description: string

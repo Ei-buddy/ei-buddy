@@ -104,6 +104,11 @@
   margin-top: 16px;
 }
 
+.cupomDoCadastro {
+  margin: 16px 0 0;
+  font-size: 14px;
+}
+
 .aviso {
   margin-bottom: 12px;
   font-size: 14px;

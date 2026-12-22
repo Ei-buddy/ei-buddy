@@ -13,6 +13,7 @@ import {
   type SupplierSuggestionRow,
 } from '@na-regua/core'
 import type { Sql } from 'postgres'
+import { ehRecusaDaFuncao, mensagemDoBanco } from './mensagem-do-banco.js'
 
 /**
  * Implementacao de `SupplierDirectory`/`ConnectionRequests` — ADR-0008.
@@ -157,8 +158,8 @@ export function createConnectionRequests(sql: Sql): ConnectionRequests {
         if (ehErroDoPostgres(erro) && erro.code === VIOLACAO_DE_UNICIDADE) {
           throw new ConnectionAlreadyExistsError()
         }
-        if (ehErroDoPostgres(erro)) {
-          throw new TargetCompanyUnavailableError(erro.message)
+        if (ehRecusaDaFuncao(erro)) {
+          throw new TargetCompanyUnavailableError(mensagemDoBanco(erro.message))
         }
         throw erro
       }
@@ -202,11 +203,11 @@ async function chamarComTraducaoDeErro(consulta: () => Promise<unknown>): Promis
   try {
     await consulta()
   } catch (erro) {
-    if (ehErroDoPostgres(erro)) {
+    if (ehRecusaDaFuncao(erro)) {
       if (erro.message.includes('nao encontrado')) {
-        throw new ConnectionNotFoundError(erro.message)
+        throw new ConnectionNotFoundError(mensagemDoBanco(erro.message))
       }
-      throw new ConnectionActionRefusedError(erro.message)
+      throw new ConnectionActionRefusedError(mensagemDoBanco(erro.message))
     }
     throw erro
   }

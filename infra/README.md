@@ -288,6 +288,42 @@ em Repository secrets — assim um PR de fork não os alcança):
 E, se a máquina fugir do padrão, as **variables** `VPS_SSH_PORT` (padrão `22`)
 e `VPS_DEPLOY_PATH` (padrão `/opt/na-regua`).
 
+### A produção está no ar? (NR-269)
+
+O workflow **Vigia da producao** confere de fora, a cada 20 minutos: o site abre, a api
+responde, banco e Redis estão de pé, o worker trabalha, nenhuma fila espera há mais de
+5 minutos, os erros 5xx estão abaixo de 2% e o certificado vale por mais de 14 dias.
+Quando algo falha, a execução falha e o GitHub manda e-mail a quem cuida do workflow
+(quem mexeu por último no arquivo; confira em Settings → Notifications → Actions). Não
+depende do nosso e-mail, nem da VPS estar viva.
+
+O que ele lê está em `https://api.eibuddy.com.br/health`: `worker` (`ok`, `parado`),
+`filas` (`ok`, `atrasadas`, `falhando`) e `erros` (`ok`, `alta`). São só palavras, porque
+o endereço é público. Nenhum deles muda o código HTTP, que o deploy usa.
+
+O GitHub atrasa agendamento em hora de pico. Para alarme de minuto em minuto, aponte um
+monitor dedicado (UptimeRobot, por exemplo) para esse mesmo endereço.
+
+### Um pedido falhou de vez (RNF-062)
+
+Nota, XML e aviso tentam cinco vezes, com espera crescente. O que não deu certo fica guardado
+e aparece em **Plataforma → Filas**, com a loja e o motivo. Dali se tenta de novo (um ou
+todos) ou se descarta. Repetir é seguro: nota já autorizada não sai duas vezes.
+
+### O que roda sozinho todo dia
+
+Quem agenda é o próprio worker (`apps/worker/src/agenda.ts`), no Redis. Horário de Brasília.
+
+| Quando    | O quê                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 4h41      | apaga o texto das conversas com mais de 30 dias ([ADR-0016](../docs/decisoes/adr/0016-memoria-da-conversa-tabelas-nossas.md)) |
+| 7h17      | mensalidade: confere os pagamentos no Asaas, avisa e restringe                                                                |
+| 7h29      | estoque baixo: um e-mail por loja, só com o que caiu abaixo do mínimo desde o último                                          |
+| minuto 43 | guarda o XML das notas autorizadas, de hora em hora                                                                           |
+
+A cobrança automática ao cliente da loja (`charge-overdue`) existe e **não** está agendada:
+mandar mensagem ao cliente dos outros é decisão do lojista.
+
 ### E-mail
 
 Com o secret `SMTP_PASSWORD` no Environment, cada deploy troca no
@@ -337,6 +373,11 @@ O último passo, **Conferir e-mail e cobrança**, fala com o Asaas e com o Gmail
 verdade. Tudo certo aparece como "Cobranca da mensalidade ligada". Para repetir
 sem subir versão nova (depois de mexer no painel do Asaas, por exemplo), use o
 workflow **Conferir integracoes — VPS**.
+
+Marcando **ensaiar** nesse workflow, num ambiente com chave de sandbox (a `dev`), ele
+percorre a mensalidade inteira no Asaas de teste (NR-268): assina, gera o Pix, aplica
+cupom, troca de plano, paga, cadastra webhook e cancela, conferindo cada resposta. Com
+chave de produção ele se recusa.
 
 **Para mudar um prazo**, crie a **variable** no Environment e rode o deploy:
 `BILLING_TRIAL_DAYS`, `BILLING_TRIAL_WARNING_DAYS`, `BILLING_GRACE_DAYS`,
@@ -393,7 +434,9 @@ O que a virada faz sozinha:
 - pedido de teste que tenha sobrado na fila **não** sai como nota real: o worker
   descarta, e a venda continua sem nota até alguém pedir;
 - o aviso (webhook) da NFS-e em produção é cadastrado na Focus no primeiro pedido
-  de cada loja.
+  de cada loja;
+- o XML de cada nota é baixado da Focus e guardado no banco, de hora em hora
+  (NR-267). O lojista baixa em **Vendas**, no detalhe da venda.
 
 Para voltar, é a mesma variable com `homologacao`. As notas reais continuam
 válidas: seguem travando o estorno da venda e contando no imposto. Mas somem das
@@ -510,15 +553,15 @@ não serve a nenhum backup retido, mas vale olhar o disco depois do primeiro mê
 
 O que a NR-015 ainda precisa atender na VM:
 
-| Requisito                                                   | O que exige                                                                   |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [RNF-009](../docs/produto/requisitos-nao-funcionais.md)     | disponibilidade ≥ 99,5%                                                       |
-| [RNF-013](../docs/produto/requisitos-nao-funcionais.md)     | ⚠️ WAL e basebackup prontos; falta `BACKUP_REMOTO` — no mesmo disco não conta |
-| ~~[RNF-014](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ backup diário por cron e ensaio mensal registrado no workflow              |
-| [RNF-020](../docs/produto/requisitos-nao-funcionais.md)     | TLS 1.2+ (Caddy); banco e Redis sem exposição pública                         |
-| [RNF-037](../docs/produto/requisitos-nao-funcionais.md)     | object storage com retenção de 5 anos para XML fiscal                         |
-| ~~[RNF-064](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ deploy rastreável ao commit e reversível sem rebuild — ver "Deploy" acima  |
-| [RNF-074](../docs/produto/requisitos-nao-funcionais.md)     | custo ≤ 8% da mensalidade por empresa ativa                                   |
+| Requisito                                                   | O que exige                                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [RNF-009](../docs/produto/requisitos-nao-funcionais.md)     | disponibilidade ≥ 99,5%                                                                                      |
+| [RNF-013](../docs/produto/requisitos-nao-funcionais.md)     | ⚠️ WAL e basebackup prontos; falta `BACKUP_REMOTO` — no mesmo disco não conta                                |
+| ~~[RNF-014](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ backup diário por cron e ensaio mensal registrado no workflow                                             |
+| [RNF-020](../docs/produto/requisitos-nao-funcionais.md)     | TLS 1.2+ (Caddy); banco e Redis sem exposição pública                                                        |
+| [RNF-037](../docs/produto/requisitos-nao-funcionais.md)     | ⚠️ o XML das notas fica no banco (NR-267) e vai junto no backup; falta o backup sair da VM (`BACKUP_REMOTO`) |
+| ~~[RNF-064](../docs/produto/requisitos-nao-funcionais.md)~~ | ✅ deploy rastreável ao commit e reversível sem rebuild — ver "Deploy" acima                                 |
+| [RNF-074](../docs/produto/requisitos-nao-funcionais.md)     | custo ≤ 8% da mensalidade por empresa ativa                                                                  |
 
 PaaS com Postgres gerenciado foi abdicado neste recorte. Backup não testado
 não é backup: o teste mensal é requisito, não boa prática.

@@ -2,7 +2,7 @@ import type { SubscriptionStatus } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import { avisoDoDia } from './aviso-do-dia.js'
 import { avancar, type PoliticaDeAssinatura } from './estado.js'
-import { hojeDaLoja } from './hoje.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 /** Os prazos da QST-002: 16 dias de teste, aviso 6 antes, 8 de tolerancia e mais 6. */
 const POLITICA: PoliticaDeAssinatura = {

@@ -53,7 +53,7 @@ describe('classificacao fiscal', () => {
   ])('recusa NCM %s (%s)', (entrada, _motivo) => {
     const r = ncmSchema.safeParse(entrada)
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('NCM invalido. Deve ter 8 digitos.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('NCM inválido. Deve ter 8 dígitos.')
   })
 
   it('aceita CFOP de 4 digitos', () => {
@@ -100,7 +100,7 @@ describe('chave de acesso', () => {
     const r = accessKeySchema.safeParse(entrada)
     expect(r.success).toBe(false)
     if (!r.success) {
-      expect(r.error.issues[0]?.message).toBe('Chave de acesso invalida. Deve ter 44 digitos.')
+      expect(r.error.issues[0]?.message).toBe('Chave de acesso inválida. Deve ter 44 dígitos.')
     }
   })
 })
@@ -113,7 +113,7 @@ describe('estado fiscal', () => {
   it('recusa estado inventado, com mensagem para a tela', () => {
     const r = invoiceStatusSchema.safeParse('pendente')
     expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]?.message).toBe('Estado fiscal invalido.')
+    if (!r.success) expect(r.error.issues[0]?.message).toBe('Estado fiscal inválido.')
   })
 })
 
@@ -159,7 +159,7 @@ describe('destinatario', () => {
     const r = invoiceRecipientSchema.safeParse({ document: '123456' })
     expect(r.success).toBe(false)
     if (!r.success) {
-      expect(r.error.issues[0]?.message).toBe('Documento invalido. Informe CPF ou CNPJ.')
+      expect(r.error.issues[0]?.message).toBe('Documento inválido. Informe CPF ou CNPJ.')
     }
   })
 

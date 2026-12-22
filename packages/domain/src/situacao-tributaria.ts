@@ -62,6 +62,6 @@ export function situacaoCombinaComRegime(codigo: string, regime: RegimeTributari
 /** A explicacao para a tela, quando o codigo nao combina com o regime. */
 export function porQueNaoCombina(regime: RegimeTributario): string {
   return usaCsosn(regime)
-    ? 'Empresa do Simples usa CSOSN, de tres digitos (por exemplo, 102).'
-    : 'Empresa do regime normal usa CST, de dois digitos (por exemplo, 00).'
+    ? 'Empresa do Simples usa CSOSN, de três dígitos (por exemplo, 102).'
+    : 'Empresa do regime normal usa CST, de dois dígitos (por exemplo, 00).'
 }

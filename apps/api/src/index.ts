@@ -25,6 +25,7 @@ import {
   buildNfseDeps,
   buildFocusWebhookDeps,
   buildFiscalDeps,
+  buildCobrancasDeps,
   buildContasDeps,
   buildCrmDeps,
   buildBaixasDeps,
@@ -42,6 +43,7 @@ import {
   checkDatabase,
   checkIsolation,
   checkRedis,
+  lerSinaisDasFilas,
   env,
   shutdown,
   modoDoEmail,
@@ -71,6 +73,7 @@ import { registerWebhookRoutes } from './routes/webhooks.js'
 import { registerFocusWebhookRoutes } from './routes/focus-webhook.js'
 import { registerWhatsAppWebhookRoutes } from './routes/whatsapp-webhook.js'
 import { registerBaixasRoutes } from './routes/baixas.js'
+import { registerCobrancasRoutes } from './routes/cobrancas.js'
 import { registerContasRoutes } from './routes/contas.js'
 import { registerComprasRoutes } from './routes/compras.js'
 import { registerOrcamentosRoutes } from './routes/orcamentos.js'
@@ -87,6 +90,8 @@ import { registerSaleRoutes } from './routes/sales.js'
 import { registerAgentRoutes } from './routes/agent.js'
 import { montarStudio } from './studio.js'
 import { motivoDoErro } from '@na-regua/contracts'
+
+import { criarTaxaDeErros } from './sinais.js'
 
 // RNF-058: log estruturado (JSON) com requestId, companyId e userId.
 const app = Fastify({
@@ -106,9 +111,14 @@ registerErrorHandler(app)
  * Responde 200 so quando TODAS estao saudaveis — health check que sempre
  * responde 200 nao serve para nada.
  */
+const taxaDeErros = criarTaxaDeErros()
+app.addHook('onResponse', async (_request, reply) => taxaDeErros.contar(reply.statusCode))
+
 app.get('/health', async (_request, reply) => {
   const [database, redis] = await Promise.all([checkDatabase(), checkRedis()])
   const ok = database.ok && redis.ok
+  /* So com o Redis de pe: sem ele a leitura das filas ficaria pendurada. */
+  const sinais = redis.ok ? await lerSinaisDasFilas() : null
 
   return reply.code(ok ? 200 : 503).send({
     status: ok ? 'ok' : 'degraded',
@@ -120,6 +130,12 @@ app.get('/health', async (_request, reply) => {
      * quem abre o /health em vez de so no log do servidor.
      */
     email: modoDoEmail(),
+    /* O que o vigia de fora le (RNF-061, NR-269). Nao muda o codigo HTTP: o
+       deploy usa ele para decidir se a versao subiu, e fila atrasada nao e
+       motivo para reverter codigo. */
+    worker: sinais?.worker ?? 'desconhecido',
+    filas: sinais?.filas ?? 'desconhecido',
+    erros: taxaDeErros.ler(),
   })
 })
 
@@ -158,6 +174,7 @@ async function registrarRotas(): Promise<void> {
   registerCadastroRoutes(app, buildCadastroDeps())
   registerConnectionsRoutes(app, buildConnectionsDeps())
   registerContasRoutes(app, buildContasDeps())
+  registerCobrancasRoutes(app, buildCobrancasDeps())
   registerBaixasRoutes(app, buildBaixasDeps())
   registerConciliacaoRoutes(app, buildConciliacaoDeps())
   registerContabilidadeRoutes(app, buildContabilidadeDeps())

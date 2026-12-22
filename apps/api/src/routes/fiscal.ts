@@ -7,6 +7,8 @@ import {
 import {
   cancelSaleInvoice,
   type CancelInvoiceDeps,
+  getInvoiceXml,
+  type GetInvoiceXmlDeps,
   reconcileContingency,
   type ReconcileContingencyDeps,
   requestInvoice,
@@ -33,6 +35,8 @@ export type EmissaoDeps = RequestInvoiceDeps &
   Pick<CancelInvoiceDeps, 'audit'> & {
     /** Onde este servidor emite — NR-264. A tela avisa quando nao vale. */
     readonly ambiente: AmbienteFiscal
+    /** O XML guardado das notas — RNF-037, NR-267. */
+    readonly xml: GetInvoiceXmlDeps
     /** A nota ja emitida desta venda, para a tela mostrar o estado — RF-054. */
     readonly store: {
       findBySale(
@@ -122,7 +126,7 @@ async function sincronizarComFocus(
   const falta: string[] = []
   const e = dados.endereco
   if ([e.cep, e.logradouro, e.numero, e.bairro, e.municipio, e.uf].some((v) => v.trim() === '')) {
-    falta.push('o endereco completo da empresa (CEP, rua, numero, bairro, cidade e UF)')
+    falta.push('o endereço completo da empresa (CEP, rua, número, bairro, cidade e UF)')
   }
   if (dados.focusId === undefined && dados.certificado === undefined) {
     falta.push('o certificado digital A1 e a senha')
@@ -135,7 +139,7 @@ async function sincronizarComFocus(
     dados.cscProducao === undefined &&
     dados.cscHomologacao === undefined
   ) {
-    falta.push('o CSC da NFC-e (ID e codigo, gerados no site da SEFAZ)')
+    falta.push('o CSC da NFC-e (ID e código, gerados no site da SEFAZ)')
   }
   if (falta.length > 0) {
     await deps.fiscalCredentials.registrarFocus(companyId, {
@@ -163,7 +167,7 @@ async function sincronizarComFocus(
     await deps.fiscalCredentials.registrarFocus(companyId, {
       ok: false,
       mensagem:
-        'Nao deu para falar com a Focus NFe agora. Os dados foram guardados; salve de novo em alguns minutos.',
+        'Não deu para falar com a Focus NFe agora. Os dados foram guardados; salve de novo em alguns minutos.',
     })
   }
 }
@@ -310,6 +314,28 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
     },
   )
 
+  /**
+   * O XML da nota, para o contador — RNF-037, NR-267. O mesmo caminho para as
+   * duas notas da venda: `/nota/xml` e a NFC-e, `/nfse/xml` a NFS-e.
+   */
+  for (const [caminho, kind] of [
+    ['/vendas/:id/nota/xml', 'nfce'],
+    ['/vendas/:id/nfse/xml', 'nfse'],
+  ] as const) {
+    app.get(caminho, async (request, reply) => {
+      const ctx = requireContext(request)
+      const { id } = request.params as { id: string }
+
+      const { fileName, xml } = await getInvoiceXml(deps.xml, ctx, { saleId: id, kind })
+
+      return reply
+        .code(200)
+        .header('content-type', 'application/xml; charset=utf-8')
+        .header('content-disposition', `attachment; filename="${fileName}"`)
+        .send(xml)
+    })
+  }
+
   app.get('/vendas/:id/nota', async (request, reply) => {
     const ctx = requireContext(request)
     const { id } = request.params as { id: string }
@@ -343,7 +369,7 @@ export function registerFiscalRoutes(
         error: {
           code: 'UNAVAILABLE',
           message:
-            'Configuracao de emissao fiscal indisponivel: o servidor esta sem a chave de ' +
+            'Configuração de emissão fiscal indisponível: o servidor está sem a chave de ' +
             'cifragem de segredos. Fale com o suporte.',
         },
       })

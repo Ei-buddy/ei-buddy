@@ -24,7 +24,7 @@ export const whatsappNumberSchema = z
     return digitos.length === 10 || digitos.length === 11 ? `55${digitos}` : digitos
   })
   .refine((d) => d.length === 12 || d.length === 13, {
-    message: 'Numero de WhatsApp invalido. Use DDD e numero.',
+    message: 'Número de WhatsApp inválido. Use DDD e número.',
   })
 
 /**
@@ -75,7 +75,7 @@ export type SendTextRequest = z.infer<typeof sendTextRequestSchema>
 
 /** Tipos de midia que o MVP envia: comprovante, DANFE e foto de produto. */
 export const mediaKindSchema = z.enum(['image', 'document'], {
-  error: 'Tipo de midia invalido.',
+  error: 'Tipo de mídia inválido.',
 })
 export type MediaKind = z.infer<typeof mediaKindSchema>
 
@@ -84,7 +84,7 @@ export const sendMediaRequestSchema = z
     ...envelopeBase,
     kind: mediaKindSchema,
     /** URL publica do arquivo. O provedor baixa dela; nao aceita bytes. */
-    url: z.string().url('Link da midia invalido.'),
+    url: z.string().url('Link da mídia inválido.'),
     caption: z.string().trim().max(1024, 'Legenda muito longa.').optional(),
     /** O provedor mostra ao cliente; sem ele o documento chega como "arquivo". */
     filename: z.string().trim().min(1).max(120).optional(),

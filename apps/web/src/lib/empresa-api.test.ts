@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { certificadoDaSituacao, enviarCertificado } from './empresa-api'
+import {
+  RAMOS_ATIVIDADE,
+  certificadoDaSituacao,
+  enviarCertificado,
+  opcoesDeRamo,
+  ramoDaLista,
+} from './empresa-api'
 
 /** Envio do certificado A1 — NR-214: a validade passou a ser opcional. */
 
@@ -110,5 +116,25 @@ describe('aliquota do ISS para a api — DEC-031', () => {
     const { aliquotaParaApi } = await import('./empresa-api')
     expect(aliquotaParaApi('   ')).toEqual({})
     expect(aliquotaParaApi('abc')).toEqual({ issRatePercent: 'abc' })
+  })
+})
+
+describe('ramo de atividade — NR-277', () => {
+  it('o que a web gravou sem acento e o que o app gravou com acento sao o mesmo ramo', () => {
+    expect(ramoDaLista('Comercio varejista de alimentos')).toBe('Comércio varejista de alimentos')
+    expect(ramoDaLista('Farmácia e saúde')).toBe('Farmácia e saúde')
+    expect(RAMOS_ATIVIDADE).toContain(ramoDaLista('Salao de beleza e estetica'))
+  })
+
+  it('o ramo que nao esta na lista passa intacto e vira opcao do seletor', () => {
+    const daReceita = 'Comércio varejista de artigos de óptica'
+    expect(ramoDaLista(daReceita)).toBe(daReceita)
+    expect(opcoesDeRamo(daReceita)[0]).toBe(daReceita)
+    expect(opcoesDeRamo(daReceita)).toHaveLength(RAMOS_ATIVIDADE.length + 1)
+  })
+
+  it('sem ramo, ou com um da lista, as opcoes sao so as da lista', () => {
+    expect(opcoesDeRamo('')).toBe(RAMOS_ATIVIDADE)
+    expect(opcoesDeRamo('Pet shop')).toBe(RAMOS_ATIVIDADE)
   })
 })

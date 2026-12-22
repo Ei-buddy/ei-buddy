@@ -14,7 +14,7 @@ export const createBankAccountInputSchema = z
     agency: z.string().trim().max(20).optional(),
     accountNumber: z.string().trim().max(30).optional(),
     openingBalanceCents: z.number().int(),
-    openingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data invalida.'),
+    openingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.'),
   })
   .strict()
 

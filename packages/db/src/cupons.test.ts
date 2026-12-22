@@ -29,6 +29,7 @@ describe.skipIf(!DATABASE_URL)('cupons — NR-063', () => {
   let sql: Sql
   let aplicacao: ConexaoDeAplicacao
   let codigoDoLojista: string
+  let empresaDoCupom: string
 
   beforeAll(async () => {
     const r = await migrate(MIGRATION_URL!)
@@ -45,6 +46,7 @@ describe.skipIf(!DATABASE_URL)('cupons — NR-063', () => {
      */
     const cnpj = cnpjDeTeste('6')
     const empresa = randomUUID()
+    empresaDoCupom = empresa
     await withTenant(
       sql,
       empresa,
@@ -139,6 +141,37 @@ describe.skipIf(!DATABASE_URL)('cupons — NR-063', () => {
     /* Pelo cadastro — RF-114. A funcao e SECURITY DEFINER: `coupon_redemptions`
        tambem nao aceita INSERT direto do papel da aplicacao. */
     await expect(cupons.recordRedemption(codigoDoLojista, indicada)).resolves.toBeUndefined()
-    await expect(cupons.recordRedemption(codigoDoLojista, indicada)).rejects.toThrow(/ja resgatou/)
+    await expect(cupons.recordRedemption(codigoDoLojista, indicada)).rejects.toThrow(
+      /já usou um cupom/,
+    )
+
+    /* A loja le o proprio resgate, com o percentual copiado — NR-278. */
+    const consulta = await cupons.lookup(codigoDoLojista)
+    expect(await cupons.redemptionOf(indicada)).toEqual({
+      couponId: consulta?.couponId,
+      code: codigoDoLojista,
+      discountPercent: 30,
+    })
+  })
+
+  it('cada loja so enxerga o proprio resgate', async () => {
+    expect(await createCouponRepository(sql).redemptionOf(randomUUID())).toBeUndefined()
+
+    /* A tabela segue fechada: o unico caminho e a funcao, sem parametro. */
+    const linhas = await withTenant(
+      sql,
+      randomUUID(),
+      (tx) => tx`SELECT id FROM coupon_redemptions`,
+    )
+    expect(linhas).toHaveLength(0)
+  })
+
+  it('o cupom da propria loja e recusado com uma frase para a tela', async () => {
+    await expect(
+      createCouponRepository(sql).recordRedemption(codigoDoLojista, empresaDoCupom),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: 'Este cupom é da sua própria loja, e só vale para quem você indicar.',
+    })
   })
 })

@@ -65,7 +65,7 @@ IDs cancelados não se reaproveitam. RF-146 é elegibilidade de emissão na Focu
 | RF-023 | Ajustar saldo de estoque registrando `InventoryMovement` com autoria, motivo e data                      | US-012 | `core`      |  M  | ✅  |
 | RF-024 | Baixar estoque automaticamente ao fechar a venda e restaurá-lo no cancelamento ou devolução              | US-012 | `core`      |  M  | ✅  |
 | RF-025 | Definir estoque mínimo por produto e detectar o cruzamento desse mínimo                                  | US-013 | `core`      |  S  | ✅  |
-| RF-026 | Consolidar alertas de estoque baixo do dia em uma única notificação                                      | US-013 | `core`      |  S  | ⬜  |
+| RF-026 | Consolidar alertas de estoque baixo do dia em uma única notificação                                      | US-013 | `core`      |  S  | ✅  |
 
 ## E4 — Vendas & PDV
 
@@ -129,7 +129,7 @@ IDs cancelados não se reaproveitam. RF-146 é elegibilidade de emissão na Focu
 | RF-066 | Dar baixa em recebível, total ou parcial, atualizando o saldo do cliente                                   | US-032 | `core`      |  M  | ✅  |
 | RF-067 | Estornar baixa de recebível restaurando o saldo do cliente                                                 | US-032 | `core`      |  M  | ✅  |
 | RF-068 | Enviar cobrança ao cliente com valor, vencimento e origem da dívida                                        | US-033 | `core`      |  M  | ✅  |
-| RF-069 | Registrar data e canal do último envio de cobrança por recebível                                           | US-033 | `core`      |  M  | ⬜  |
+| RF-069 | Registrar data e canal do último envio de cobrança por recebível                                           | US-033 | `core`      |  M  | ✅  |
 | RF-070 | Impedir cobrança a cliente sem consentimento e interromper cobranças de recebível liquidado                | US-033 | `core`      |  M  | ✅  |
 | RF-071 | Listar clientes inadimplentes ordenados por valor devido, com dias de atraso                               | US-034 | `core`      |  M  | ✅  |
 | RF-072 | Alertar inadimplência do cliente ao abrir seu cadastro ou iniciar venda                                    | US-034 | `core`      |  M  | ✅  |
@@ -217,7 +217,7 @@ IDs cancelados não se reaproveitam. RF-146 é elegibilidade de emissão na Focu
 | RF-110 | Iniciar período de teste ao concluir o cadastro da empresa, com prazo e limites explícitos            | US-054 | `billing`   |  M  | ✅  |
 | RF-111 | Avisar o lojista com antecedência do fim do período de teste                                          | US-054 | `billing`   |  M  | ✅  |
 | RF-112 | Ativar assinatura imediatamente após confirmação do pagamento                                         | US-055 | `billing`   |  M  | ✅  |
-| RF-113 | Informar o motivo da recusa de pagamento e permitir nova tentativa sem perda de dados                 | US-055 | `billing`   |  M  | ⬜  |
+| RF-113 | Informar o motivo da recusa de pagamento e permitir nova tentativa sem perda de dados                 | US-055 | `billing`   |  M  | ✅  |
 | RF-114 | Aplicar cupom de desconto exibindo o valor final antes da confirmação                                 | US-056 | `billing`   |  S  | ✅  |
 | RF-115 | Recusar cupom expirado, inválido ou já utilizado, informando o motivo exato                           | US-056 | `billing`   |  S  | ✅  |
 | RF-116 | Notificar inadimplência por WhatsApp e e-mail informando o prazo até o bloqueio                       | US-057 | `billing`   |  M  | 🟨  |

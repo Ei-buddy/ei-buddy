@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./api', () => ({ chamarApi: vi.fn() }))
 
 const { chamarApi } = await import('./api')
-const { enviarCertificado } = await import('./empresa-api')
+const { enviarCertificado, ramoDaLista } = await import('./empresa-api')
 
 const situacao = {
   hasToken: false,
@@ -46,5 +46,15 @@ describe('enviarCertificado', () => {
       ok: false,
       erro: 'A senha não abre este certificado. Confira e envie de novo.',
     })
+  })
+})
+
+describe('ramo de atividade — NR-277', () => {
+  it('o que a web gravou sem acento aparece com acento', () => {
+    expect(ramoDaLista('Comercio varejista de alimentos')).toBe('Comércio varejista de alimentos')
+  })
+
+  it('texto livre passa intacto', () => {
+    expect(ramoDaLista('Óptica do bairro')).toBe('Óptica do bairro')
   })
 })

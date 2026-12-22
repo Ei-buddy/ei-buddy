@@ -19,6 +19,7 @@ import {
 import { buscarCep, UFS } from '@/lib/empresa-api'
 import { carregarOrcamento, converterOrcamento, type Orcamento } from '@/lib/orcamentos-api'
 import { formatDate, formatMoney } from '@/lib/format'
+import { novoId } from '@/lib/id'
 import { maskCEP, maskCPF, maskPhone, validateCPF } from '@/lib/validation'
 import { Card, EmptyState, PageHeader } from '@/components/ui/UI'
 import { SkeletonLinhas } from '@/components/ui/Skeleton'
@@ -164,7 +165,7 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
     setFechando(true)
 
     /* `??=`: so gera na primeira vez. Uma retentativa reusa a mesma. */
-    chaveDeFechamento.current ??= crypto.randomUUID()
+    chaveDeFechamento.current ??= novoId()
 
     /* O servidor recalcula preco, imposto e taxa — o total daqui e so
        referencia para o operador conferir na tela. */
@@ -230,7 +231,7 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
             ? `${cliente.nome}${itens.length ? ` · ${itens.length} item(ns) · ${formatMoney(total)}` : ''}`
             : orcamento
               ? `Orçamento nº ${orcamento.number}`
-              : 'Balcao'
+              : 'Balcão'
         }
         actions={
           <ButtonLink href="/app/vendas" variant="secondary">

@@ -60,7 +60,7 @@ export const COOKIES: readonly CookieDoInventario[] = [
     categoria: 'essencial',
     origem: 'proprio',
     finalidade:
-      'Manter voce autenticado enquanto usa o sistema. E o cookie que liga o navegador a sua sessao; sem ele, cada tela pediria login de novo.',
+      'Manter você autenticado enquanto usa o sistema. É o cookie que liga o navegador à sua sessão; sem ele, cada tela pediria login de novo.',
     duracao: '12 horas',
     /* `httpOnly` de proposito: o token nao fica ao alcance de JavaScript, entao
        um XSS nao o leva embora. Ver `lib/api-server.ts`. */
@@ -94,8 +94,8 @@ export const ARMAZENAMENTO_LOCAL: readonly ArmazenamentoLocal[] = [
      */
     categoria: 'preferencia',
     finalidade:
-      'Lembrar que voce ja viu o aviso sobre cookies, para ele nao aparecer de novo a cada visita.',
-    duracao: 'Ate voce limpar os dados do navegador',
+      'Lembrar que você já viu o aviso sobre cookies, para ele não aparecer de novo a cada visita.',
+    duracao: 'Até você limpar os dados do navegador',
   },
   {
     chave: 'nr:tema-painel',
@@ -103,8 +103,8 @@ export const ARMAZENAMENTO_LOCAL: readonly ArmazenamentoLocal[] = [
        sol/lua no painel), e guarda-la e o que evita o painel voltar ao
        escuro padrao a cada visita depois de voce escolher o claro. */
     categoria: 'preferencia',
-    finalidade: 'Lembrar se voce escolheu o tema claro do painel, em vez do escuro padrao.',
-    duracao: 'Ate voce limpar os dados do navegador',
+    finalidade: 'Lembrar se você escolheu o tema claro do painel, em vez do escuro padrão.',
+    duracao: 'Até você limpar os dados do navegador',
   },
   {
     chave: 'nr:sidebar-recolhida',
@@ -112,8 +112,8 @@ export const ARMAZENAMENTO_LOCAL: readonly ArmazenamentoLocal[] = [
        lateral) e existe para a barra nao voltar ao tamanho padrao a cada
        visita depois de voce escolher. */
     categoria: 'preferencia',
-    finalidade: 'Lembrar se voce recolheu a barra lateral do painel, deixando so os icones.',
-    duracao: 'Ate voce limpar os dados do navegador',
+    finalidade: 'Lembrar se você recolheu a barra lateral do painel, deixando só os ícones.',
+    duracao: 'Até você limpar os dados do navegador',
   },
   {
     chave: 'nr:tutorial-visto',
@@ -122,8 +122,8 @@ export const ARMAZENAMENTO_LOCAL: readonly ArmazenamentoLocal[] = [
        Sem isso, o tutorial reapareceria em toda visita ao painel. */
     categoria: 'preferencia',
     finalidade:
-      'Lembrar que voce ja viu o tutorial guiado do painel, para ele nao reaparecer sozinho.',
-    duracao: 'Ate voce limpar os dados do navegador',
+      'Lembrar que você já viu o tutorial guiado do painel, para ele não reaparecer sozinho.',
+    duracao: 'Até você limpar os dados do navegador',
   },
   {
     chave: 'nr:avisos-vistos',
@@ -132,8 +132,8 @@ export const ARMAZENAMENTO_LOCAL: readonly ArmazenamentoLocal[] = [
        aceso pelo que voce ja viu — nenhum dado de cliente ou de venda. */
     categoria: 'preferencia',
     finalidade:
-      'Lembrar quais avisos do sino voce ja viu, para o número só acender quando surgir algo novo.',
-    duracao: 'Ate voce limpar os dados do navegador',
+      'Lembrar quais avisos do sino você já viu, para o número só acender quando surgir algo novo.',
+    duracao: 'Até você limpar os dados do navegador',
   },
   {
     chave: 'nr:whatsapp-caminho',
@@ -151,16 +151,16 @@ export const ARMAZENAMENTO_LOCAL: readonly ArmazenamentoLocal[] = [
        consentimento pela mesma razao do aviso de cookies. */
     categoria: 'preferencia',
     finalidade:
-      'Lembrar que voce dispensou o cartao de primeiros passos, para ele nao voltar a aparecer.',
-    duracao: 'Ate voce limpar os dados do navegador',
+      'Lembrar que você dispensou o cartão de primeiros passos, para ele não voltar a aparecer.',
+    duracao: 'Até você limpar os dados do navegador',
   },
   {
     chave: 'nr:meta-diaria',
     /* Nasce de um numero que voce mesmo digita, na tela do painel — dispensa
        consentimento pela mesma razao do tema e do som. */
     categoria: 'preferencia',
-    finalidade: 'Lembrar a meta diaria de faturamento que voce definiu, para calcular o progresso.',
-    duracao: 'Ate voce limpar os dados do navegador',
+    finalidade: 'Lembrar a meta diária de faturamento que você definiu, para calcular o progresso.',
+    duracao: 'Até você limpar os dados do navegador',
   },
   {
     chave: 'nr:som',
@@ -169,8 +169,8 @@ export const ARMAZENAMENTO_LOCAL: readonly ArmazenamentoLocal[] = [
        voltarem a tocar a cada visita depois de voce desligar. */
     categoria: 'preferencia',
     finalidade:
-      'Lembrar se voce desligou o som do painel (bipe do leitor de codigo de barras e confirmacao de venda fechada).',
-    duracao: 'Ate voce limpar os dados do navegador',
+      'Lembrar se você desligou o som do painel (bipe do leitor de código de barras e confirmação de venda fechada).',
+    duracao: 'Até você limpar os dados do navegador',
   },
 ]
 
@@ -181,7 +181,7 @@ export const EXIGE_CONSENTIMENTO = [...COOKIES, ...ARMAZENAMENTO_LOCAL].some(
 
 export const ROTULO_DA_CATEGORIA: Record<CategoriaDeCookie, string> = {
   essencial: 'Essencial',
-  preferencia: 'Preferencia',
-  analise: 'Analise',
+  preferencia: 'Preferência',
+  analise: 'Análise',
   marketing: 'Marketing',
 }

@@ -3,22 +3,9 @@
  * PONTOS DE INTEGRACAO COM O BACKEND
  * ============================================================================
  *
- * O login e real (`/api/session`, ver LoginForm), o cadastro tambem
- * (`createAccount`), e o cupom de indicacao (`validateCoupon`). O que ainda e
- * SIMULADO aqui marca onde entra a chamada real — as telas nao precisam mudar
- * desde que o formato de retorno seja mantido.
- *
- *  | Funcao                  | Endpoint esperado                  | Quando            |
- *  |-------------------------|------------------------------------|-------------------|
- *  | createPixCharge         | POST /billing/charges (pix)        | entrada na etapa 4|
- *  | fetchPixChargeStatus    | GET  /billing/charges/:id          | polling da etapa 4|
- *
- * O polling da etapa 4 deve idealmente ser trocado por webhook + SSE/websocket
- * quando o backend suportar; a UI ja trata os quatro estados.
+ * O login (`/api/session`, ver LoginForm), o cadastro (`createAccount`) e o
+ * cupom de indicacao (`validateCoupon`) falam com a api. Nada aqui e simulado.
  */
-
-/** Atraso artificial so para exercitar os estados de loading da UI. */
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /* -------------------------------------------------------------------------- */
 /* Cadastro                                                                   */
@@ -181,7 +168,7 @@ export async function createAccount(
       }),
     })
   } catch {
-    return { ok: false, error: 'Sem conexao. Verifique sua internet.' }
+    return { ok: false, error: 'Sem conexão. Verifique sua internet.' }
   }
 
   const corpo = (await resposta.json().catch(() => ({}))) as {
@@ -195,85 +182,9 @@ export async function createAccount(
     const doCampo = corpo.error?.fields?.[0]?.message
     return {
       ok: false,
-      error: doCampo ?? corpo.error?.message ?? 'Nao foi possivel criar a conta.',
+      error: doCampo ?? corpo.error?.message ?? 'Não foi possível criar a conta.',
     }
   }
 
   return { ok: true, accountId: corpo.userId ?? '' }
-}
-
-/* -------------------------------------------------------------------------- */
-/* Cobranca Pix                                                               */
-/* -------------------------------------------------------------------------- */
-
-export type PixCharge = {
-  chargeId: string
-  /** Payload "copia e cola" — e o conteudo que vira o QR Code. */
-  payload: string
-  /** Timestamp (ms) em que o codigo expira. */
-  expiresAt: number
-  amount: number
-  planName: string
-}
-
-export type PixChargeStatus = 'pending' | 'paid' | 'expired'
-
-/** Minutos de validade do codigo Pix. */
-export const PIX_EXPIRATION_MINUTES = 15
-
-/**
- * A cobranca Pix da mensalidade existe de verdade?
- *
- * Ainda nao: `createPixCharge` abaixo monta um BR Code DE EXEMPLO no navegador,
- * e o status nunca sai de "pendente". Em producao isso deixava quem acabou de
- * criar a conta parado num QR que banco nenhum aceita, sem saida — e o botao
- * "Pagar com Pix" da Assinatura levava ao mesmo lugar.
- *
- * Com `false`, o cadastro termina sem a etapa de pagamento e a Assinatura nao
- * oferece Pix. Vira `true` quando `POST /billing/charges` (NR-063/075, que
- * espera o preco — QST-002) estiver ligado ao PSP.
- */
-export const COBRANCA_DA_ASSINATURA_DISPONIVEL = false
-
-/**
- * SUBSTITUIR POR: POST /billing/charges
- *
- * O backend devolve o payload Pix (BR Code) gerado pelo PSP. O front apenas
- * transforma essa string em QR Code — nunca monta o payload sozinho.
- */
-export async function createPixCharge(planName: string, amount: number): Promise<PixCharge> {
-  await delay(800)
-
-  const chargeId = `chg-${Math.random().toString(36).slice(2, 10)}`
-
-  /* Payload de exemplo no formato BR Code. O real vem pronto do PSP. */
-  const payload = [
-    '00020126580014BR.GOV.BCB.PIX0136',
-    chargeId.padEnd(36, '0'),
-    '52040000530398654',
-    amount.toFixed(2).padStart(6, '0'),
-    '5802BR5913EI BUDDY LTDA6008CURITIBA62070503***6304',
-  ].join('')
-
-  return {
-    chargeId,
-    payload,
-    expiresAt: Date.now() + PIX_EXPIRATION_MINUTES * 60_000,
-    amount,
-    planName,
-  }
-}
-
-/**
- * SUBSTITUIR POR: GET /billing/charges/:id
- *
- * A UI faz polling a cada 4s enquanto o estado for "pending". Quando houver
- * webhook no backend, trocar por SSE/websocket e remover o polling.
- */
-export async function fetchPixChargeStatus(chargeId: string): Promise<PixChargeStatus> {
-  await delay(500)
-  void chargeId
-  /* Sem backend nao ha como confirmar de verdade: a tela oferece um botao
-     explicito de simulacao para demonstrar o estado "pago". */
-  return 'pending'
 }

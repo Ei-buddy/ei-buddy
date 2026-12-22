@@ -5,7 +5,7 @@ import { dateSchema, dateTimeSchema, idSchema } from '../common/primitives.js'
 
 export const createAppointmentInputSchema = z
   .object({
-    title: z.string().trim().min(2, 'Titulo muito curto.').max(140, 'Titulo muito longo.'),
+    title: z.string().trim().min(2, 'Título muito curto.').max(140, 'Título muito longo.'),
     /** Instante do compromisso, com fuso. Armazenado em UTC. */
     startsAt: dateTimeSchema,
     /**
@@ -25,7 +25,7 @@ export const createAppointmentInputSchema = z
     location: z.string().trim().max(200, 'Local muito longo.').optional(),
     /** Vincula ao cliente para aparecer no cadastro dele — RF-090. */
     customerId: idSchema.optional(),
-    notes: z.string().trim().max(500, 'Observacao muito longa.').optional(),
+    notes: z.string().trim().max(500, 'Observação muito longa.').optional(),
     /**
      * Antecedencia do lembrete, em minutos — RF-091.
      *
@@ -34,9 +34,9 @@ export const createAppointmentInputSchema = z
      */
     reminderMinutesBefore: z
       .number()
-      .int('A antecedencia do lembrete deve ser em minutos inteiros.')
-      .min(1, 'A antecedencia minima do lembrete e 1 minuto.')
-      .max(10_080, 'A antecedencia maxima do lembrete e 7 dias.')
+      .int('A antecedência do lembrete deve ser em minutos inteiros.')
+      .min(1, 'A antecedência mínima do lembrete é de 1 minuto.')
+      .max(10_080, 'A antecedência máxima do lembrete é de 7 dias.')
       .optional(),
   })
   .strict()
@@ -45,7 +45,7 @@ export const createAppointmentInputSchema = z
    * existirem — por isso um refinamento, e nao uma regra de campo.
    */
   .refine((v) => v.endsAt === undefined || Date.parse(v.endsAt) > Date.parse(v.startsAt), {
-    message: 'O horario de fim precisa ser depois do inicio.',
+    message: 'O horário de fim precisa ser depois do início.',
     path: ['endsAt'],
   })
 
@@ -114,7 +114,7 @@ export const listAppointmentRangeInputSchema = z
       (Date.parse(`${v.to}T00:00:00.000Z`) - Date.parse(`${v.from}T00:00:00.000Z`)) / 86_400_000 <
       DIAS_MAXIMOS_DA_AGENDA,
     {
-      message: `O intervalo da agenda vai ate ${DIAS_MAXIMOS_DA_AGENDA} dias.`,
+      message: `O intervalo da agenda vai até ${DIAS_MAXIMOS_DA_AGENDA} dias.`,
       path: ['to'],
     },
   )

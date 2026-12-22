@@ -18,6 +18,10 @@ on:
         default: production
         type: choice
         options: [production, dev]
+      ensaiar:
+        description: Ensaiar a mensalidade inteira no Asaas (so com chave de sandbox)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -58,11 +62,16 @@ jobs:
 
       # Dentro do container no ar, com a configuracao dele. O que este workflow
       # tem a mais que o fim do deploy: aqui o erro REPROVA.
+      #
+      # Com `ensaiar` (NR-268), assina, paga e cancela uma mensalidade de mentira no
+      # Asaas de teste — o caminho do primeiro lojista. Em producao ele se recusa.
       - name: Conferir
+        env:
+          ENSAIAR: ${{ inputs.ensaiar && '--ensaiar' || '' }}
         run: |
           set +e
           ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" \
-            "docker exec naregua-api ./node_modules/.bin/tsx src/bin/conferir-integracoes.ts" > conferencia.txt 2>&1
+            "docker exec naregua-api ./node_modules/.bin/tsx src/bin/conferir-integracoes.ts $ENSAIAR" > conferencia.txt 2>&1
           codigo=$?
           if ! grep -q '^conferencia' conferencia.txt; then
             echo "::error title=Conferencia nao rodou::Veja as linhas abaixo."

@@ -20,7 +20,7 @@ export const revenueByMonthInputSchema = z
   .object({ from: dateSchema, to: dateSchema })
   .strict()
   .refine((p) => p.from <= p.to, {
-    message: 'O inicio do periodo nao pode ser depois do fim.',
+    message: 'O início do período não pode ser depois do fim.',
     path: ['from'],
   })
 
@@ -60,13 +60,13 @@ export const rankingInputSchema = z
     limit: z.coerce
       .number()
       .int()
-      .min(1, 'O ranking precisa de ao menos uma posicao.')
-      .max(LIMITE_MAXIMO_DO_RANKING, `O ranking vai ate ${LIMITE_MAXIMO_DO_RANKING} posicoes.`)
+      .min(1, 'O ranking precisa de ao menos uma posição.')
+      .max(LIMITE_MAXIMO_DO_RANKING, `O ranking vai até ${LIMITE_MAXIMO_DO_RANKING} posicoes.`)
       .default(LIMITE_PADRAO_DO_RANKING),
   })
   .strict()
   .refine((p) => p.from <= p.to, {
-    message: 'O inicio do periodo nao pode ser depois do fim.',
+    message: 'O início do período não pode ser depois do fim.',
     path: ['from'],
   })
 

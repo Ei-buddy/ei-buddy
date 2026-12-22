@@ -149,3 +149,22 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* --- Comissao dos Parceiros — NR-279 --- */
+
+.erroDaComissao {
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--app-danger);
+}
+
+.repasse {
+  display: grid;
+  gap: 8px;
+  min-width: 172px;
+}
+
+.repasseAcoes {
+  display: flex;
+  gap: 8px;
+}

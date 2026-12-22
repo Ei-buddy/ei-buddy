@@ -2,7 +2,7 @@ import type { Subscription } from '@na-regua/contracts'
 import type { SubscriptionProvider } from '../ports/subscription-provider.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { avancar, paraDecidir, type PoliticaDeAssinatura } from './estado.js'
-import { hojeDaLoja } from './hoje.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 import { umMesDepois } from './vencimento.js'
 
 export type ConciliarDeps = {

@@ -13,6 +13,7 @@
  */
 
 import { pedir, type Resultado } from './http'
+import type { UltimaCobranca } from './cobranca-api'
 import type { StatusTitulo } from './types'
 
 /* -------------------------------------------------------------------------- */
@@ -280,6 +281,14 @@ export const lancarContaAPagar = (entrada: {
 }): Promise<ResultadoContas<{ payables: ContaAPagar[]; count: number }>> =>
   pedir('/api/contas-a-pagar', { method: 'POST', body: JSON.stringify(entrada) })
 
+/** Encerra a serie — RF-058. As pagas e as que ja venceram ficam. */
+export const encerrarRecorrencia = (
+  recurrenceId: string,
+): Promise<ResultadoContas<{ cancelled: number; kept: number }>> =>
+  pedir(`/api/contas-a-pagar/recorrencias/${encodeURIComponent(recurrenceId)}/encerrar`, {
+    method: 'POST',
+  })
+
 /* -------------------------------------------------------------------------- */
 /* Contas a receber contra a api — NR-081                                     */
 /* -------------------------------------------------------------------------- */
@@ -292,7 +301,7 @@ export const lancarContaAPagar = (entrada: {
  * interface dizendo qual era qual. A rota `GET /contas-a-receber` existe desde
  * a NR-074; faltava o cliente.
  */
-export type ContaAReceber = {
+export type ContaAReceber = UltimaCobranca & {
   id: string
   saleId: string | null
   customerId: string | null

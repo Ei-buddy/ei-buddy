@@ -1,9 +1,10 @@
-import { PREFIXO_RECEBIVEL_DE_CARTAO } from '../sales/register-sale.js'
+import { PREFIXO_RECEBIVEL_DE_CARTAO } from '@na-regua/contracts'
 import type { ReceivableOutput } from '@na-regua/contracts'
 import { type FaixaDeVencimento, faixaDeVencimento } from '@na-regua/domain'
 import type { ExecutionContext } from '../context.js'
 import type { ReceivableQueries } from '../ports/receivable-repository.js'
 import { QUITADAS_NA_LISTA } from '../payables/list-payables.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type ListReceivablesDeps = { readonly receivables: ReceivableQueries }
 
@@ -72,13 +73,7 @@ export async function listReceivables(
       ? lidos
       : lidos.filter((r) => !r.description.startsWith(PREFIXO_RECEBIVEL_DE_CARTAO))
 
-  /*
-   * O dia de hoje sai de `ctx.now`, que e UTC. O fuso da empresa ainda nao
-   * existe no contexto — quando existir, e aqui que ele se aplica, e o efeito
-   * e real: as 21h de Brasilia ja e o dia seguinte em UTC, e um recebivel que
-   * vence amanha apareceria como vencendo hoje.
-   */
-  const hoje = ctx.now.toISOString().slice(0, 10)
+  const hoje = hojeDaLoja(ctx.now)
 
   const porFaixa = new Map<FaixaDeVencimento, ReceivableOutput[]>(ORDEM.map((f) => [f, []]))
   for (const r of abertos) {

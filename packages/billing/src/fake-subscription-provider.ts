@@ -6,6 +6,7 @@ import {
   type ProviderInvoice,
   type ProviderInvoiceStatus,
   type ProviderSubscription,
+  type SettledInvoice,
   type SubscriptionEventType,
   type SubscriptionInvoiceStatus,
   type SubscriptionWebhookResult,
@@ -170,6 +171,19 @@ export class FakeSubscriptionProvider {
     return { status: fatura.status, dueDate: fatura.dueDate }
   }
 
+  async settledInvoices(providerSubscriptionId: string): Promise<SettledInvoice[]> {
+    this.talvezFalhar()
+    return this.faturasDe(providerSubscriptionId)
+      .filter((f) => f.status === 'paid' || f.status === 'cancelled')
+      .map((f) => ({
+        invoiceId: f.invoiceId,
+        amountCents: f.amountCents,
+        dueDate: f.dueDate,
+        paidOn: f.dueDate,
+        refunded: f.status === 'cancelled',
+      }))
+  }
+
   async referenceOf(providerSubscriptionId: string): Promise<string | null> {
     this.talvezFalhar()
     return this.porProvedor.get(providerSubscriptionId)?.externalReference ?? null
@@ -203,6 +217,12 @@ export class FakeSubscriptionProvider {
   pagarFatura(invoiceId: string): void {
     const fatura = this.faturas.get(invoiceId)
     if (fatura !== undefined) fatura.status = 'paid'
+  }
+
+  /** So para teste: a fatura paga foi estornada. */
+  estornarFatura(invoiceId: string): void {
+    const fatura = this.faturas.get(invoiceId)
+    if (fatura !== undefined) fatura.status = 'cancelled'
   }
 
   /** So para teste: as faturas de uma recorrencia, como estao agora. */

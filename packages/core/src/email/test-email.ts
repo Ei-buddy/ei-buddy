@@ -30,7 +30,7 @@ export async function sendTestEmail(
   input: TestEmailInput,
 ): Promise<TestEmailOutput> {
   if (!(await deps.platformAdmin.isPlatformAdmin(requestedBy))) {
-    throw AppError.forbidden('Esta conta nao tem acesso de Super Admin.')
+    throw AppError.forbidden('Esta conta não tem acesso de Super Admin.')
   }
   const r = await deps.emailTester.test(input.to)
   return r.ok

@@ -465,7 +465,7 @@ export async function cancelSaleServiceInvoice(
     ])
   }
 
-  await deps.nfse.markCancelled(ctx.companyId, input.saleId, input.reason, ctx.now)
+  await deps.nfse.markCancelled(ctx.companyId, input.saleId, input.reason, ctx.now, r.xmlPath)
 
   await deps.audit.record({
     companyId: ctx.companyId,

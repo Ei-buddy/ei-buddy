@@ -180,6 +180,7 @@ type RespostaDaNfsen = {
   url?: string
   url_danfse?: string
   caminho_xml_nota_fiscal?: string
+  caminho_xml_cancelamento?: string
   erros?: { codigo?: string; mensagem?: string; correcao?: string }[]
   codigo?: string
   mensagem?: string
@@ -224,7 +225,7 @@ export function paraResultadoDaNfsen(corpo: RespostaDaNfsen): ServiceInvoiceResu
       return { status: 'processing' }
 
     case 'erro_autorizacao':
-      return rejeicaoDe(corpo, 'O Ambiente Nacional recusou a NFS-e e nao explicou o motivo.')
+      return rejeicaoDe(corpo, 'O Ambiente Nacional recusou a NFS-e e não explicou o motivo.')
 
     case 'negado':
       return rejeicaoDe(corpo, 'O Ambiente Nacional negou a NFS-e.')
@@ -287,7 +288,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
   async function tokenDe(companyId: string): Promise<string> {
     const token = await opcoes.credenciais.tokenDe(companyId)
     if (token === undefined) {
-      throw new Error(`Empresa ${companyId} nao tem emissao fiscal habilitada (token ausente).`)
+      throw new Error(`Empresa ${companyId} não tem emissão fiscal habilitada (token ausente).`)
     }
     return token
   }
@@ -310,7 +311,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.validation,
-            message: `${primeiro?.message ?? 'Dados da NFS-e invalidos.'} (${onde})`,
+            message: `${primeiro?.message ?? 'Dados da NFS-e inválidos.'} (${onde})`,
           },
         }
       }
@@ -357,7 +358,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.validation,
-            message: validado.error.issues[0]?.message ?? 'Pedido de cancelamento invalido.',
+            message: validado.error.issues[0]?.message ?? 'Pedido de cancelamento inválido.',
           },
         }
       }
@@ -376,14 +377,17 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
           status: 'rejected',
           rejection: {
             code: LOCAL_REJECTION_CODES.notFound,
-            message: 'A Focus NFe nao conhece esta NFS-e.',
+            message: 'A Focus NFe não conhece esta NFS-e.',
           },
         }
       }
       if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `DELETE ${caminho}`, corpo)
 
       const resposta = corpo as RespostaDaNfsen
-      if (resposta.status === 'cancelado') return { status: 'cancelled' }
+      if (resposta.status === 'cancelado') {
+        const xml = resposta.caminho_xml_cancelamento
+        return { status: 'cancelled', ...(xml === undefined ? {} : { xmlPath: xml }) }
+      }
 
       return rejeicaoDe(resposta, 'O Ambiente Nacional recusou o cancelamento.')
     },

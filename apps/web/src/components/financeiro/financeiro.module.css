@@ -688,6 +688,37 @@
   border-color: var(--app-accent);
 }
 
+/* --- Cobranca --- */
+
+/* As quebras de linha da mensagem sao as que o cliente vai ver. */
+.cobrancaTexto {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-inset-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--glass-inset);
+  color: var(--app-text);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.cobrancaRepetida {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--app-warn-soft);
+  color: var(--app-text);
+  font-size: 13.5px;
+}
+
+.cobrancaLink {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 /* --- Formulario --- */
 
 .formCampos {
@@ -698,6 +729,8 @@
 .formLinha {
   display: grid;
   gap: 14px;
+  /* Dica ou erro embaixo de um campo nao pode esticar o do lado. */
+  align-items: start;
 }
 
 .campo {
@@ -736,6 +769,34 @@
 .campoErro {
   font-size: 12.5px;
   color: var(--app-danger);
+}
+
+.campoDica {
+  font-size: 12.5px;
+  color: var(--app-muted);
+}
+
+/* So esta conta, ou a recorrencia inteira — NR-280. */
+.escolhaDaSerie {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+
+.escolhaDaSerie legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.escolhaDaSerie label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 
 /* ===================== Responsivo ===================== */

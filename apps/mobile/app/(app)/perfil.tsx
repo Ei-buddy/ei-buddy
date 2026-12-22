@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
+import ContaDeParceiro from '@/components/ContaDeParceiro'
 import { CelularDoCanal } from '@/components/EmpresaSecoes'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
@@ -47,6 +48,7 @@ export default function PerfilScreen() {
             <SeusDados conta={conta} aoSalvar={setConta} />
             <SuaSenha />
             <CelularDoCanal />
+            <ContaDeParceiro />
           </>
         )}
       </ScrollView>

@@ -1,4 +1,4 @@
-import { lerToken } from './session'
+import { expirarSessao, lerToken } from './session'
 
 /**
  * Cliente HTTP do aplicativo — NR-070.
@@ -41,7 +41,7 @@ export type Resposta<T> =
  * fala de conexao, e nao de erro do sistema, porque a acao de quem le e
  * diferente — esperar e tentar de novo, nao chamar o suporte.
  */
-const SEM_CONEXAO = 'Sem conexao com o servidor. Verifique a internet e tente de novo.'
+const SEM_CONEXAO = 'Sem conexão com o servidor. Verifique a internet e tente de novo.'
 
 export async function chamarApi<T>(
   caminho: string,
@@ -86,6 +86,12 @@ export async function chamarApi<T>(
        apareceria na tela como falta de conexao. */
     if (resposta.status === 204) return { ok: true, dados: undefined as T }
     return { ok: true, dados: (await resposta.json()) as T }
+  }
+
+  /* Rota com sessao so responde 401 quando a SESSAO nao vale; senha errada, no
+     login, tambem — e ali nao ha sessao para encerrar. */
+  if (resposta.status === 401 && token !== null && caminho !== '/auth/login') {
+    await expirarSessao(token)
   }
 
   const corpo = (await resposta.json().catch(() => null)) as EnvelopeDeErro | null

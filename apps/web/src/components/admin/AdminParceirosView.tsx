@@ -5,20 +5,14 @@ import {
   aprovarParceiro,
   listarParceirosPendentes,
   recusarParceiro,
+  ROTULO_TIPO_DE_CHAVE,
   type CandidaturaDeParceiro,
 } from '@/lib/partners-api'
 import { formatDateTime } from '@/lib/format'
 import { Button } from '@/components/ui/Button'
 import { Card, EmptyState, PageHeader, Stat, Textarea } from '@/components/ui/UI'
+import ComissoesDosParceiros from './ComissoesDosParceiros'
 import styles from './lista-vip.module.css'
-
-const ROTULO_TIPO_DE_CHAVE: Record<CandidaturaDeParceiro['pixKeyType'], string> = {
-  CPF: 'CPF',
-  CNPJ: 'CNPJ',
-  EMAIL: 'E-mail',
-  PHONE: 'Telefone',
-  EVP: 'Chave aleatória',
-}
 
 /**
  * Painel do Super Admin — aprovação de conta de Parceiro (NR-115, ADR-0013).
@@ -83,8 +77,8 @@ export default function AdminParceirosView() {
   }
 
   return (
-    <>
-      <PageHeader title="Parceiros" subtitle="Candidaturas de Parceiro aguardando aprovação" />
+    <div className="cardStack">
+      <PageHeader title="Parceiros" subtitle="Candidaturas e comissões" />
 
       <div className="statRow">
         <Stat label="Aguardando aprovação" value={String(candidaturas?.length ?? '—')} />
@@ -193,6 +187,9 @@ export default function AdminParceirosView() {
           </div>
         )}
       </Card>
-    </>
+
+      {/* Quem acabou de ser aprovado entra na lista: a chave troca com a fila. */}
+      <ComissoesDosParceiros key={candidaturas?.length ?? 'carregando'} />
+    </div>
   )
 }

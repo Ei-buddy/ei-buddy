@@ -3,6 +3,7 @@
 import { rotuloDaNota } from '@/lib/ambiente-fiscal'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  baixarXmlDaNota,
   cancelarNfse,
   estadoDaNfse,
   pedirNfse,
@@ -114,6 +115,12 @@ export default function NfseDaVenda({
     if (atual?.status === 'processing') void acompanhar()
   }
 
+  /** O XML e o documento fiscal: e o que o contador pede — NR-267. */
+  async function baixarXml() {
+    const r = await baixarXmlDaNota(vendaId, 'nfse')
+    setErro(r.ok ? null : r.erro)
+  }
+
   async function confirmarCancelamento() {
     if (justificativa.trim().length < 15) {
       setErro('A justificativa do cancelamento precisa de ao menos 15 caracteres.')
@@ -204,6 +211,9 @@ export default function NfseDaVenda({
               Ver no portal
             </ButtonLink>
           ) : null}
+          <Button size="sm" variant="ghost" onClick={() => void baixarXml()}>
+            Baixar XML
+          </Button>
           {podeCancelar ? (
             <Button size="sm" variant="secondary" onClick={() => setCancelando(true)}>
               Cancelar NFS-e

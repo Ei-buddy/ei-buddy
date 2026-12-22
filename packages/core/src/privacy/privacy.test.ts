@@ -416,7 +416,7 @@ describe('fiado em aberto barra a anonimizacao', () => {
       anonymizeCustomer(deps, contexto(), { customerId: alvo.id, ...pedido }),
     )
 
-    expect(isAppError(erro) && erro.message).toContain('Receba o valor ou baixe a divida')
+    expect(isAppError(erro) && erro.message).toContain('Receba o valor ou baixe a dívida')
   })
 
   it('nao mexe em nada quando recusa', async () => {

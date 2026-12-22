@@ -2,6 +2,7 @@ import { InMemoryAuditTrail } from '../audit/fakes.js'
 import type { ReceivableOutput, ReceivableStatus } from '@na-regua/contracts'
 import type { CompanyId, UserId } from '../context.js'
 import type {
+  ChargeLog,
   ManualReceivableTransaction,
   ManualReceivableUnitOfWork,
   NewManualReceivable,
@@ -17,7 +18,7 @@ import type {
  * defeito apareceria como "a lista mostra contas que ja foram recebidas", na
  * loja com historico, que e a que menos pode desconfiar do numero.
  */
-export class InMemoryReceivables implements ReceivableQueries {
+export class InMemoryReceivables implements ReceivableQueries, ChargeLog {
   private readonly registros: (ReceivableOutput & { companyId: CompanyId })[] = []
   private sequencia = 0
 
@@ -41,10 +42,23 @@ export class InMemoryReceivables implements ReceivableQueries {
       installmentCount: 1,
       status: 'open' as ReceivableStatus,
       createdAt: '2026-09-01T12:00:00.000Z',
+      lastChargedAt: null,
+      lastChargeChannel: null,
       ...dados,
     }
     this.registros.push(gravado)
     return gravado
+  }
+
+  async recordCharge(entrada: Parameters<ChargeLog['recordCharge']>[0]): Promise<void> {
+    for (const [i, r] of this.registros.entries()) {
+      if (r.companyId !== entrada.companyId || !entrada.receivableIds.includes(r.id)) continue
+      this.registros[i] = {
+        ...r,
+        lastChargedAt: entrada.at.toISOString(),
+        lastChargeChannel: entrada.channel,
+      }
+    }
   }
 
   async list(
@@ -153,6 +167,8 @@ export class InMemoryManualReceivables implements ManualReceivableUnitOfWork {
           installmentCount: 1,
           status: 'open',
           createdAt: novo.createdAt.toISOString(),
+          lastChargedAt: null,
+          lastChargeChannel: null,
           createdBy: novo.createdBy,
           isCustomerDebt: novo.isCustomerDebt,
         }

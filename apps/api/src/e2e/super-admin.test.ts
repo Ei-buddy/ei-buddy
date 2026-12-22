@@ -299,6 +299,31 @@ describe.skipIf(!DATABASE_URL)('super admin, ponta a ponta — ADR-0007', () => 
   })
 
   /** A lista de usuarios da plataforma — NR-121. */
+  it('as filas do sistema sao so do Super Admin — RNF-062', async () => {
+    const lidas = await comToken(adminToken, { method: 'GET', url: '/admin/filas' })
+    expect(lidas.statusCode).toBe(200)
+    expect(lidas.json().queues.map((q: { label: string }) => q.label)).toContain('NFC-e: emissão')
+
+    /* Id que nao existe: nada acontece, e a resposta diz isso. */
+    const payload = { action: 'retry', jobs: [{ queue: 'invoice-issue', id: 'nunca-existiu' }] }
+    const r = await comToken(adminToken, { method: 'POST', url: '/admin/filas', payload })
+    expect(r.json()).toEqual({ done: 0, missing: 1 })
+
+    for (const pedido of [
+      { method: 'GET' as const, url: '/admin/filas' },
+      { method: 'POST' as const, url: '/admin/filas', payload },
+    ]) {
+      expect((await comToken(donoToken, pedido)).statusCode).toBe(403)
+    }
+    /* Fila inventada nao vira uma chave nova no Redis. */
+    const inventada = await comToken(adminToken, {
+      method: 'POST',
+      url: '/admin/filas',
+      payload: { action: 'discard', jobs: [{ queue: 'qualquer', id: '1' }] },
+    })
+    expect(inventada.statusCode).toBe(400)
+  })
+
   it('GET /admin/usuarios traz a dona da loja, com a loja e o papel dela', async () => {
     const r = await comToken(adminToken, { method: 'GET', url: '/admin/usuarios' })
 

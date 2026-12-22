@@ -77,6 +77,11 @@ jobs:
         # e pior que resumo nenhum: e dele que sai o que entra na sprint.
         run: pnpm ledger:check
 
+      - name: Testes dos scripts
+        # O vigia da producao (NR-269) e o filtro do log publico (NR-270) nao
+        # moram em pacote nenhum, e `pnpm test` nao os ve.
+        run: node --test scripts/vigia.test.mjs scripts/mascarar-log.test.mjs
+
       - name: Fronteiras entre modulos
         # A matriz de docs/arquitetura/principios.md, executavel.
         # NAO desative para destravar um PR — ver code-style.md

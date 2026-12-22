@@ -1,5 +1,7 @@
 import {
   resendPartnerApplicationInputSchema,
+  partnerIdParamSchema,
+  recordPartnerPayoutInputSchema,
   rejectPartnerApplicationInputSchema,
   reviewPartnerApplicationInputSchema,
 } from '@na-regua/contracts'
@@ -7,7 +9,10 @@ import {
   AppError,
   approvePartnerApplication,
   getMyPartnerApplication,
+  getMyPartnerCommission,
+  listPartnerCommissions,
   listPendingPartnerApplications,
+  recordPartnerPayout,
   rejectPartnerApplication,
   resendPartnerApplication,
   type MyPartnerApplicationDeps,
@@ -49,6 +54,23 @@ export function registerPartnersRoutes(app: FastifyInstance, deps: PartnersRoute
     return reply.code(200).send({ applications: fila })
   })
 
+  /** O que cada Parceiro ganhou e ja recebeu — NR-279. So Super Admin. */
+  app.get('/admin/parceiros/comissoes', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    return reply.code(200).send({ partners: await listPartnerCommissions(deps, sessao.userId) })
+  })
+
+  /** Registra um Pix JA feito ao Parceiro. O sistema nao move dinheiro. */
+  app.post('/admin/parceiros/:id/repasses', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const partnerId = validate(partnerIdParamSchema, (request.params as { id: string }).id)
+    const input = validate(recordPartnerPayoutInputSchema, request.body)
+
+    await recordPartnerPayout(deps, sessao.userId, partnerId, input)
+
+    return reply.code(200).send({ ok: true })
+  })
+
   app.post('/admin/parceiros/:id/aprovar', async (request, reply) => {
     const sessao = sessaoOuFalha(request)
     const { id } = request.params as { id: string }
@@ -72,11 +94,14 @@ export function registerPartnersRoutes(app: FastifyInstance, deps: PartnersRoute
   /** Self-service: a propria empresa le o status da candidatura dela. */
   app.get('/parceiros/mim', async (request, reply) => {
     const ctx = requireContext(request)
-    const minha = await getMyPartnerApplication(deps, ctx)
+    const [minha, comissao] = await Promise.all([
+      getMyPartnerApplication(deps, ctx),
+      getMyPartnerCommission(deps, ctx),
+    ])
 
     /* `null` explicito, e nao 404: "nunca se candidatou" nao e erro, e um
        estado de resposta valido — a tela decide o que mostrar. */
-    return reply.code(200).send({ application: minha ?? null })
+    return reply.code(200).send({ application: minha ?? null, commission: comissao ?? null })
   })
 
   app.post('/parceiros/reenviar', async (request, reply) => {

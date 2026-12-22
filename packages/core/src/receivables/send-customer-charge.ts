@@ -1,6 +1,5 @@
 import type { SendChargeInput, SendRejectionReason, SendTextRequest } from '@na-regua/contracts'
 import { sendTextRequestSchema } from '@na-regua/contracts'
-import { Money } from '@na-regua/money'
 import { AppError } from '../app-error.js'
 import type { CustomerChargeRepository } from '../ports/customer-charge-repository.js'
 import { referenciaDaCobranca } from './referencia-da-cobranca.js'
@@ -8,24 +7,15 @@ import type { PaymentGateway } from '../ports/payment-gateway.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { MessageSender } from '../ports/message-sender.js'
-import type { ReceivableQueries } from '../ports/receivable-repository.js'
-import type { CustomerRepository } from '../ports/registration-repositories.js'
-
-/**
- * Consentimento de WhatsApp do cliente — RF-016, RF-070.
- *
- * Fora de `CustomerOutput` de proposito: a ficha publica nao expoe o instante
- * do aceite, e inventar o campo la mudaria o contrato da tela. Quem dispara
- * cobranca precisa do fato; quem lista cliente, nao.
- */
-export type WhatsappConsent = {
-  readonly optedInAt: Date | null
-  readonly optedOutAt: Date | null
-}
-
-export type WhatsappConsentReader = {
-  of(companyId: string, customerId: string): Promise<WhatsappConsent>
-}
+import type { ChargeLog, ReceivableQueries } from '../ports/receivable-repository.js'
+import type { CompanyRepository, CustomerRepository } from '../ports/registration-repositories.js'
+import {
+  contatoParaCobrar,
+  textoDaCobrancaAoCliente,
+  titulosAbertosDoCliente,
+  type TituloAberto,
+  type WhatsappConsentReader,
+} from './cobranca-do-cliente.js'
 
 export type SendCustomerChargeDeps = {
   readonly receivables: ReceivableQueries
@@ -51,6 +41,10 @@ export type SendCustomerChargeDeps = {
    * cobrou por completo.
    */
   readonly charges?: CustomerChargeRepository | undefined
+  /** Onde fica a data e o canal da ultima cobranca de cada titulo — RF-069. */
+  readonly chargeLog?: ChargeLog | undefined
+  /** Para a mensagem dizer de que loja e. */
+  readonly companies?: Pick<CompanyRepository, 'findById'> | undefined
 }
 
 export type SendCustomerChargeResult =
@@ -72,16 +66,6 @@ export type SendCustomerChargeResult =
       readonly reason: SendRejectionReason
       readonly message: string
     }
-
-type TituloAberto = {
-  /* O id do recebivel, para a cobranca saber a quais titulos ela corresponde
-     quando o aviso do pagamento voltar. Sem ele, o link nao leva a lugar
-     nenhum. */
-  readonly id: string
-  readonly amountCents: number
-  readonly dueDate: string
-  readonly description: string
-}
 
 /**
  * Disparo pontual de cobranca a um cliente — US-052, RF-107, RF-068, RF-070.
@@ -105,21 +89,8 @@ export async function sendCustomerCharge(
     return { status: 'nothing_to_charge', customerName: cliente.name }
   }
 
-  if (cliente.phone === null || cliente.phone === '') {
-    throw AppError.validation(
-      'Este cliente não tem telefone cadastrado. Inclua o número no cadastro para enviar a cobrança.',
-    )
-  }
-
-  const consentimento = await deps.consents.of(ctx.companyId, cliente.id)
-  if (consentimento.optedOutAt !== null) {
-    throw AppError.forbidden('Este cliente pediu para não receber mensagens. Nada foi enviado.')
-  }
-  if (consentimento.optedInAt === null) {
-    throw AppError.forbidden(
-      'Este cliente ainda não autorizou mensagens. Peça o aceite dele no aplicativo antes de cobrar por aqui.',
-    )
-  }
+  const { phone, optedInAt } = await contatoParaCobrar(deps.consents, ctx.companyId, cliente)
+  const loja = await deps.companies?.findById(ctx.companyId)
 
   const amountCents = titulos.reduce((soma, t) => soma + t.amountCents, 0)
   const link = await criarLink(deps, ctx, { amountCents, titulos })
@@ -148,10 +119,11 @@ export async function sendCustomerCharge(
 
   const pedido = montarPedido({
     ctx,
-    to: cliente.phone,
-    optedInAt: consentimento.optedInAt,
+    to: phone,
+    optedInAt,
     body: textoDaCobrancaAoCliente({
       customerName: cliente.name,
+      storeName: loja?.tradeName,
       titulos,
       ...(linkDePagamento === undefined ? {} : { paymentLinkUrl: linkDePagamento }),
     }),
@@ -166,6 +138,8 @@ export async function sendCustomerCharge(
       message: r.message,
     }
   }
+
+  await registrarUltimaCobranca(deps, ctx, titulos)
 
   return {
     status: 'sent',
@@ -216,25 +190,27 @@ async function criarLink(
   }
 }
 
-export function textoDaCobrancaAoCliente(input: {
-  readonly customerName: string
-  /* So o que a frase usa. Exigir o `id` aqui obrigaria quem quer apenas
-     formatar um texto a carregar um identificador que a frase nunca le. */
-  readonly titulos: readonly Omit<TituloAberto, 'id'>[]
-  readonly paymentLinkUrl?: string | undefined
-}): string {
-  const partes = input.titulos.map((t) => {
-    return `${Money.fromCents(t.amountCents).format()} com vencimento em ${formatarDia(t.dueDate)} (${t.description})`
-  })
-  const detalhe = partes.join('; ')
-  const link =
-    input.paymentLinkUrl === undefined
-      ? ''
-      : ` Se preferir, da para pagar por aqui: ${input.paymentLinkUrl}.`
-  return (
-    `Ola, ${input.customerName}! Passando para lembrar do valor em aberto de ` +
-    `${detalhe}.${link} Qualquer duvida, e so responder por aqui.`
-  )
+/**
+ * Data e canal em cada titulo da mensagem — RF-069.
+ *
+ * A mensagem JA saiu. Falhar aqui devolveria erro ao assistente, que diria "nao
+ * consegui cobrar" — e o lojista cobraria de novo quem acabou de ser cobrado.
+ */
+async function registrarUltimaCobranca(
+  deps: SendCustomerChargeDeps,
+  ctx: ExecutionContext,
+  titulos: readonly TituloAberto[],
+): Promise<void> {
+  try {
+    await deps.chargeLog?.recordCharge({
+      companyId: ctx.companyId,
+      receivableIds: titulos.map((t) => t.id),
+      channel: 'whatsapp_eibuddy',
+      at: ctx.now,
+    })
+  } catch {
+    /* O que se perde e a data na lista, e nao a cobranca. */
+  }
 }
 
 async function resolverCliente(
@@ -256,7 +232,7 @@ async function resolverCliente(
   }
   if (parecidos.length > 1) {
     throw AppError.validation(
-      'Ha mais de um cliente com esse telefone. Informe qual deles cobrar.',
+      'Há mais de um cliente com esse telefone. Informe qual deles cobrar.',
       parecidos.map((c) => ({ path: 'customerId', message: c.name })),
     )
   }
@@ -265,23 +241,6 @@ async function resolverCliente(
     throw AppError.notFound('Não encontramos cliente com esse telefone.')
   }
   return { id: unico.id, name: unico.name, phone: unico.phone }
-}
-
-async function titulosAbertosDoCliente(
-  receivables: ReceivableQueries,
-  companyId: string,
-  customerId: string,
-): Promise<readonly TituloAberto[]> {
-  const abertos = await receivables.list(companyId, { status: ['open', 'partially_settled'] })
-  return abertos
-    .filter((r) => r.customerId === customerId)
-    .map((r) => ({
-      id: r.id,
-      amountCents: r.amountCents - r.settledAmountCents,
-      dueDate: r.dueDate,
-      description: r.description,
-    }))
-    .filter((t) => t.amountCents > 0)
 }
 
 function montarPedido(input: {
@@ -308,10 +267,4 @@ function montarPedido(input: {
     )
   }
   return parsed.data
-}
-
-/** `AAAA-MM-DD` para `DD/MM`. */
-function formatarDia(iso: string): string {
-  const [, mes, dia] = iso.split('-')
-  return `${dia}/${mes}`
 }

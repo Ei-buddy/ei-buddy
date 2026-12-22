@@ -7,7 +7,7 @@ export const SIGNUP_STEPS = [
   { id: 1, label: 'Conta' },
   { id: 2, label: 'Cupom' },
   { id: 3, label: 'Termos' },
-  { id: 4, label: 'Pagamento' },
+  { id: 4, label: 'Pronto' },
 ] as const
 
 /** Indicador de progresso das 4 etapas do cadastro. */

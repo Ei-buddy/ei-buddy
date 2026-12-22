@@ -401,10 +401,10 @@ export default function ProdutosLista() {
           chavesExistentes={[]}
           chaveDuplicidade={(v) => (v.codigo ?? '').trim().toUpperCase()}
           validar={(v) => {
-            if (!v.codigo?.trim()) return 'Codigo vazio'
-            if (!v.descricao?.trim()) return 'Descricao vazia'
+            if (!v.codigo?.trim()) return 'Código vazio'
+            if (!v.descricao?.trim()) return 'Descrição vazia'
             const preco = Number(String(v.precoVenda ?? '').replace(',', '.'))
-            if (!Number.isFinite(preco) || preco <= 0) return 'Preco de venda invalido'
+            if (!Number.isFinite(preco) || preco <= 0) return 'Preço de venda inválido'
             return null
           }}
           onConfirmar={confirmarImportacaoProdutos}

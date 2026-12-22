@@ -77,7 +77,7 @@ const URLS: Record<AmbienteAsaas, string> = {
 const TIMEOUT_PADRAO_MS = 15_000
 
 /** Sem conta no Asaas a loja nao cobra — e isso e resposta, nao excecao de rede. */
-const SEM_CONTA = 'Esta loja ainda nao tem conta de recebimento configurada.'
+const SEM_CONTA = 'Esta loja ainda não tem conta de recebimento configurada.'
 
 export function criarGatewayAsaas(opcoes: AsaasOptions) {
   const buscar = opcoes.fetch ?? globalThis.fetch
@@ -137,7 +137,7 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
     const tipo = String(existente.billingType ?? '')
     if (tipo !== billingType) {
       throw new Error(
-        `A referencia ${externalReference} ja tem cobranca ${tipo} no Asaas. Uma divida gera um documento so.`,
+        `A referência ${externalReference} já tem cobrança ${tipo} no Asaas. Uma dívida gera um documento só.`,
       )
     }
 
@@ -165,9 +165,9 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
 
       const id = String(pagamento.id ?? '')
       if (id === '') {
-        throw new ErroDeIntegracao('O Asaas nao devolveu id da cobranca.', {
+        throw new ErroDeIntegracao('O Asaas não devolveu id da cobrança.', {
           provedor: 'asaas',
-          operacao: 'criar cobranca pix',
+          operacao: 'criar cobrança pix',
           resposta: pagamento,
         })
       }
@@ -228,7 +228,7 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
 
       const id = String(pagamento.id ?? '')
       if (id === '') {
-        throw new ErroDeIntegracao('O Asaas nao devolveu id da cobranca.', {
+        throw new ErroDeIntegracao('O Asaas não devolveu id da cobrança.', {
           provedor: 'asaas',
           operacao: 'criar boleto',
           resposta: pagamento,
@@ -247,9 +247,9 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
         /* Lanca, e nao devolve pela metade: boleto sem linha digitavel nao e
            pagavel, e entregar um assim faria a tela exibir um campo vazio no
            lugar do unico dado que o cliente precisa digitar. */
-        throw new ErroDeIntegracao('O Asaas nao devolveu a linha digitavel do boleto.', {
+        throw new ErroDeIntegracao('O Asaas não devolveu a linha digitável do boleto.', {
           provedor: 'asaas',
-          operacao: 'linha digitavel do boleto',
+          operacao: 'linha digitável do boleto',
           status: ok ? null : 0,
           resposta: ficha,
         })
@@ -307,7 +307,7 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
            de erro acaba em log, e log e o lugar onde um PAN sobrevive por
            anos sem ninguem notar. */
         throw new Error(
-          `O provedor nao tokenizou o cartao: ${String(
+          `O provedor não tokenizou o cartão: ${String(
             primeiroErro(corpo)?.description ?? 'resposta sem token',
           )}`,
         )
@@ -354,7 +354,7 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
           decline: {
             code: String(primeiroErro(resposta.corpo)?.code ?? 'card_declined'),
             message: String(
-              primeiroErro(resposta.corpo)?.description ?? 'A operadora recusou o cartao.',
+              primeiroErro(resposta.corpo)?.description ?? 'A operadora recusou o cartão.',
             ),
           },
         }
@@ -365,9 +365,9 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
       if (id === '') {
         /* Sem o corpo: a resposta de cobranca no cartao traz dados do cartao,
            e log e onde um dado desses sobrevive por anos. */
-        throw new ErroDeIntegracao('O Asaas nao devolveu id da cobranca.', {
+        throw new ErroDeIntegracao('O Asaas não devolveu id da cobrança.', {
           provedor: 'asaas',
-          operacao: 'cobrar cartao',
+          operacao: 'cobrar cartão',
           status: 'status' in resposta ? resposta.status : null,
         })
       }
@@ -468,7 +468,7 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
 
       const cotacoes = lerCotacoesDeCartao(corpo)
       if (cotacoes.length === 0) {
-        return { status: 'unavailable', reason: 'O Asaas nao devolveu tarifa de cartao.' }
+        return { status: 'unavailable', reason: 'O Asaas não devolveu tarifa de cartão.' }
       }
 
       return { status: 'quoted', quotes: cotacoes, quotedAt: request.requestedAt }

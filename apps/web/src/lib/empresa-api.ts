@@ -126,7 +126,7 @@ export async function buscarCnpj(cnpj: string): Promise<CnpjResult> {
     dados: {
       razaoSocial: r.dados.legalName,
       nomeFantasia: r.dados.tradeName ?? '',
-      ramoAtividade: r.dados.mainActivity ?? '',
+      ramoAtividade: ramoDaLista(r.dados.mainActivity ?? ''),
       cep: formatarCep(r.dados.zipCode),
       logradouro: r.dados.street ?? '',
       numero: r.dados.streetNumber ?? '',
@@ -221,7 +221,7 @@ async function chamarFiscal(
   }
 
   if (!resposta.ok) {
-    return { ok: false, error: corpo.error?.message ?? 'Nao foi possivel salvar.' }
+    return { ok: false, error: corpo.error?.message ?? 'Não foi possível salvar.' }
   }
 
   return { ok: true, dados: corpo }
@@ -398,7 +398,7 @@ export async function carregarEmpresa(): Promise<Resultado<EmpresaCarregada>> {
       email: e.email,
       inscricaoEstadual: e.stateRegistration ?? '',
       inscricaoMunicipal: e.municipalRegistration ?? '',
-      ramoAtividade: e.businessSegment ?? '',
+      ramoAtividade: ramoDaLista(e.businessSegment ?? ''),
       codigoTributacaoNacional: e.nationalServiceCode ?? '',
       aliquotaIss: e.issRatePercent === null ? '' : String(e.issRatePercent).replace('.', ','),
       cep: e.address.zipCode ?? '',
@@ -480,21 +480,50 @@ export async function salvarEmpresa(dados: DadosEmpresa): Promise<Resultado<Empr
 
 /** Segmentos oferecidos no seletor de ramo de atividade. */
 export const RAMOS_ATIVIDADE = [
-  'Comercio varejista de alimentos',
+  'Comércio varejista de alimentos',
   'Mercearia e minimercado',
   'Restaurante e lanchonete',
   'Padaria e confeitaria',
-  'Moda e vestuario',
-  'Calcados e acessorios',
-  'Farmacia e saude',
-  'Salao de beleza e estetica',
-  'Casa, construcao e ferragens',
-  'Papelaria e informatica',
+  'Moda e vestuário',
+  'Calçados e acessórios',
+  'Farmácia e saúde',
+  'Salão de beleza e estética',
+  'Casa, construção e ferragens',
+  'Papelaria e informática',
   'Pet shop',
-  'Oficina e autopecas',
-  'Servicos em geral',
+  'Oficina e autopeças',
+  'Serviços em geral',
   'Outro',
 ]
+
+const semAcento = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+/**
+ * O ramo gravado, escrito como na lista.
+ *
+ * A web ja gravou esta lista sem acento, e o app com acento: a mesma empresa
+ * aparecia com ramo num e com "Selecione" no outro.
+ */
+export function ramoDaLista(gravado: string): string {
+  return RAMOS_ATIVIDADE.find((r) => semAcento(r) === semAcento(gravado.trim())) ?? gravado
+}
+
+/**
+ * As opcoes do seletor, com o ramo atual sempre entre elas.
+ *
+ * O ramo tambem vem de fora da lista: a consulta do CNPJ devolve a atividade da
+ * Receita, e o app aceita texto livre. Sem a opcao, o seletor mostrava
+ * "Selecione" com o campo preenchido por baixo.
+ */
+export function opcoesDeRamo(atual: string): readonly string[] {
+  return atual === '' || RAMOS_ATIVIDADE.includes(atual)
+    ? RAMOS_ATIVIDADE
+    : [atual, ...RAMOS_ATIVIDADE]
+}
 
 export const UFS = [
   'AC',

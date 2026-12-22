@@ -17,7 +17,7 @@ export const CATEGORIAS_DE_CHAMADO = [
 ] as const
 
 export const ticketCategorySchema = z.enum(CATEGORIAS_DE_CHAMADO, {
-  error: 'Categoria de chamado invalida.',
+  error: 'Categoria de chamado inválida.',
 })
 
 export type TicketCategory = z.infer<typeof ticketCategorySchema>
@@ -25,7 +25,7 @@ export type TicketCategory = z.infer<typeof ticketCategorySchema>
 export const STATUS_DE_CHAMADO = ['open', 'waiting', 'closed'] as const
 
 export const ticketStatusSchema = z.enum(STATUS_DE_CHAMADO, {
-  error: 'Estado de chamado invalido.',
+  error: 'Estado de chamado inválido.',
 })
 
 export type TicketStatus = z.infer<typeof ticketStatusSchema>
@@ -48,7 +48,7 @@ export const openTicketInputSchema = z
     body: z
       .string()
       .trim()
-      .min(10, 'Conte o que aconteceu — quanto mais detalhe, mais rapida a resposta.')
+      .min(10, 'Conte o que aconteceu — quanto mais detalhe, mais rápida a resposta.')
       .max(4000, 'Mensagem muito longa.'),
     attachment: z.string().trim().max(200).optional(),
   })
@@ -126,7 +126,7 @@ export type TicketListOutput = z.infer<typeof ticketListOutputSchema>
 export const SITUACOES_DA_FILA = ['responder', 'aguardando', 'encerrados', 'todos'] as const
 
 export const supportInboxSituationSchema = z.enum(SITUACOES_DA_FILA, {
-  error: 'Situacao da fila invalida.',
+  error: 'Situação da fila inválida.',
 })
 
 export type SupportInboxSituation = z.infer<typeof supportInboxSituationSchema>

@@ -18,6 +18,7 @@ export type { Migration, MigrationResult } from './migrate.js'
 
 /* --- Repositorios: implementam as portas declaradas por core --- */
 export { createAppointmentRepository } from './appointment-repository.js'
+export { createLowStockNotices } from './low-stock-repository.js'
 export { createSubscriptionNotices } from './subscription-notices-repository.js'
 export { createSubscriptionRepository } from './subscription-repository.js'
 export { createCouponRepository } from './coupon-repository.js'
@@ -37,6 +38,7 @@ export { createPayableQueries, createPayableUnitOfWork } from './payable-reposit
 export { createPurchaseQueries, createPurchaseUnitOfWork } from './purchase-repository.js'
 export { createQuoteRepository } from './quote-repository.js'
 export {
+  createChargeLog,
   createManualReceivableUnitOfWork,
   createReceivableRepository,
 } from './receivable-repository.js'
@@ -51,6 +53,7 @@ export { createCashRegister } from './cash-register-repository.js'
 export { createDelinquencyQueries } from './delinquency-queries.js'
 export { createWaitlistRepository } from './waitlist-repository.js'
 export { createInvoiceStore } from './invoice-repository.js'
+export { createInvoiceXmlArchive } from './invoice-xml-repository.js'
 export {
   createBankTransactionWriter,
   createReconciliationQueries,

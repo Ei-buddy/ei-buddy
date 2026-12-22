@@ -6,6 +6,7 @@ import { useState } from 'react'
 import {
   cancelarNota,
   devolverItens,
+  baixarXmlDaNota,
   estadoDaNota,
   estornarVenda,
   FORMAS,
@@ -38,6 +39,11 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
       return
     }
     setToast({ msg: 'O PDF desta nota ainda não está disponível.', tone: 'error' })
+  }
+
+  async function baixarXml() {
+    const r = await baixarXmlDaNota(venda.id, 'nota')
+    if (!r.ok) setToast({ msg: r.erro, tone: 'error' })
   }
   const [itens, setItens] = useState(venda.itens)
   const [devolvidoValor, setDevolvidoValor] = useState(venda.devolvidoValor)
@@ -169,7 +175,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     <>
       <PageHeader
         title={`Venda #${venda.numero}`}
-        subtitle={`${venda.clienteNome ?? 'Venda de balcao'} · ${formatDateTime(venda.data)}`}
+        subtitle={`${venda.clienteNome ?? 'Venda de balcão'} · ${formatDateTime(venda.data)}`}
         actions={
           <>
             <ButtonLink href="/app/vendas" variant="secondary">
@@ -196,7 +202,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
       {estornada ? (
         <div className={styles.estornadaAviso} role="status">
           <strong>Esta venda foi estornada.</strong>
-          <span>Os itens voltaram ao estoque e o titulo em contas a receber foi revertido.</span>
+          <span>Os itens voltaram ao estoque e o título em contas a receber foi revertido.</span>
         </div>
       ) : devolvidoValor > 0 ? (
         <div className={styles.estornadaAviso} role="status">
@@ -296,6 +302,10 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
               <Button variant="secondary" size="sm" onClick={() => void abrirPdfDaNota()}>
                 Baixar PDF
               </Button>
+              {/* O XML e o documento fiscal: e o que o contador pede — NR-267. */}
+              <Button variant="ghost" size="sm" onClick={() => void baixarXml()}>
+                Baixar XML
+              </Button>
               {!estornada ? (
                 <Button variant="secondary" size="sm" onClick={() => setCancelandoNota(true)}>
                   Cancelar nota
@@ -334,7 +344,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
                 Venda #{venda.numero} · {formatMoney(venda.total)}
               </strong>
               <span>
-                {venda.clienteNome ?? 'Venda de balcao'} · {totalItens} item(ns)
+                {venda.clienteNome ?? 'Venda de balcão'} · {totalItens} item(ns)
               </span>
               <label className={styles.estornoMotivo}>
                 Motivo do estorno

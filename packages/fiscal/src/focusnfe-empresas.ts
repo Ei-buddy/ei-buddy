@@ -160,7 +160,7 @@ function mensagemDaRecusa(status: number, corpo: Record<string, unknown>): strin
   }
   if (typeof corpo.mensagem === 'string' && corpo.mensagem !== '')
     return corpo.mensagem.slice(0, 500)
-  return `A Focus NFe recusou o cadastro (HTTP ${status}) e nao explicou o motivo.`
+  return `A Focus NFe recusou o cadastro (HTTP ${status}) e não explicou o motivo.`
 }
 
 export function criarCadastroDeEmpresasFocus(
@@ -200,7 +200,7 @@ export function criarCadastroDeEmpresasFocus(
         corpo = texto === '' ? {} : (JSON.parse(texto) as Record<string, unknown>)
       } catch {
         throw new ErroDeIntegracao(
-          `Focus NFe respondeu ${status} com corpo ilegivel no cadastro.`,
+          `Focus NFe respondeu ${status} com corpo ilegível no cadastro.`,
           {
             provedor: 'focusnfe',
             operacao: `${metodo} /v2/empresas`,
@@ -239,7 +239,7 @@ export function criarCadastroDeEmpresasFocus(
         typeof tokenProducao !== 'string' ||
         typeof tokenHomologacao !== 'string'
       ) {
-        throw new ErroDeIntegracao('Focus NFe aceitou o cadastro mas nao devolveu id e tokens.', {
+        throw new ErroDeIntegracao('Focus NFe aceitou o cadastro mas não devolveu id e tokens.', {
           provedor: 'focusnfe',
           operacao: `${metodo} /v2/empresas`,
           status,

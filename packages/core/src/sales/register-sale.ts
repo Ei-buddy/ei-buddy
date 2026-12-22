@@ -1,4 +1,8 @@
-import type { CreateSaleInput, PaymentMethod } from '@na-regua/contracts'
+import {
+  type CreateSaleInput,
+  type PaymentMethod,
+  PREFIXO_RECEBIVEL_DE_CARTAO,
+} from '@na-regua/contracts'
 import {
   applyDiscount,
   calculateCardFeeAmount,
@@ -26,13 +30,7 @@ import type {
   SaleProductSnapshot,
   UnitOfWork,
 } from '../ports/sale-writers.js'
-
-/**
- * Todo recebivel de cartao comeca assim. Quem deve esse dinheiro e a
- * OPERADORA, e nao o cliente, que ja pagou no balcao — a ficha do cliente usa
- * este prefixo para nao listar parcela de cartao como divida dele.
- */
-export const PREFIXO_RECEBIVEL_DE_CARTAO = 'Cartao de '
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type RegisterSaleDeps = {
   readonly unitOfWork: UnitOfWork
@@ -86,7 +84,7 @@ export async function registerSale(
   if (input.surchargeRate !== undefined && input.surchargeRate > 0) {
     throw AppError.validation(
       'Acréscimo na venda ainda não está disponível. Registre a venda sem acréscimo.',
-      [{ path: 'surchargeRate', message: 'Acrescimo indisponivel nesta versao.' }],
+      [{ path: 'surchargeRate', message: 'Acréscimo indisponível nesta versão.' }],
     )
   }
 
@@ -133,7 +131,7 @@ export async function registerSale(
         ausentes.length === 1
           ? 'Um dos produtos da venda não foi encontrado ou está inativo. Refaça o carrinho.'
           : `${ausentes.length} produtos da venda não foram encontrados ou estão inativos. ` +
-              'Refaca o carrinho.',
+              'Refaça o carrinho.',
       )
     }
 
@@ -326,10 +324,10 @@ const reais = (centavos: number): string => `R$ ${(centavos / 100).toFixed(2).re
 /** A recusa do fiado diz o numero que o operador precisa para resolver no balcao. */
 function mensagemDeLimite(limiteCents: number, saldoCents: number, novaCents: number): string {
   if (limiteCents === 0) {
-    return 'Este cliente nao tem fiado liberado. Defina um limite no cadastro dele ou receba de outra forma.'
+    return 'Este cliente não tem fiado liberado. Defina um limite no cadastro dele ou receba de outra forma.'
   }
   const disponivel = Math.max(limiteCents - saldoCents, 0)
-  return `Fiado acima do limite: o limite e ${reais(limiteCents)}, o cliente ja deve ${reais(saldoCents)} e ainda cabem ${reais(disponivel)}. Esta venda poe ${reais(novaCents)} no fiado.`
+  return `Fiado acima do limite: o limite e ${reais(limiteCents)}, o cliente já deve ${reais(saldoCents)} e ainda cabem ${reais(disponivel)}. Esta venda põe ${reais(novaCents)} no fiado.`
 }
 
 function comErroDeDominio<T>(calcular: () => T): T {
@@ -386,8 +384,8 @@ function avisosDeEstoque(
   return avisos
 }
 
-/** AAAA-MM-DD em UTC — a coluna e `date`, sem hora. */
-const soData = (instante: Date): string => instante.toISOString().slice(0, 10)
+/** O dia da LOJA — a coluna e `date`, sem hora. A venda das 21h30 e de hoje. */
+const soData = (instante: Date): string => hojeDaLoja(instante)
 
 const somarDias = (instante: Date, dias: number): Date => {
   const saida = new Date(instante)

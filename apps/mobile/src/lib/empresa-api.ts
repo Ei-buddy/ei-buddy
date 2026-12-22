@@ -153,7 +153,7 @@ function paraTela(e: EmpresaDaApi): DadosEmpresa {
     nomeFantasia: e.tradeName,
     inscricaoEstadual: e.stateRegistration ?? '',
     inscricaoMunicipal: e.municipalRegistration ?? '',
-    ramoAtividade: e.businessSegment ?? '',
+    ramoAtividade: ramoDaLista(e.businessSegment ?? ''),
     codigoTributacaoNacional: e.nationalServiceCode ?? '',
     aliquotaIss: e.issRatePercent === null ? '' : String(e.issRatePercent).replace('.', ','),
     cep: e.address.zipCode ?? '',
@@ -240,6 +240,22 @@ export const RAMOS_ATIVIDADE = [
   'Serviços em geral',
   'Outro',
 ]
+
+const semAcento = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+/**
+ * O ramo gravado, escrito como na lista.
+ *
+ * A web ja gravou esta lista sem acento, e o app com acento: a mesma empresa
+ * aparecia com ramo num e com "Selecione" no outro.
+ */
+export function ramoDaLista(gravado: string): string {
+  return RAMOS_ATIVIDADE.find((r) => semAcento(r) === semAcento(gravado.trim())) ?? gravado
+}
 
 export const UFS = [
   'AC',

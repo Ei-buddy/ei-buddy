@@ -14,17 +14,17 @@ import { z } from 'zod'
  * e arredondar depois so espalha o erro. A tela converte antes de enviar.
  */
 export const moneyCentsSchema = z
-  .number({ error: 'Informe um valor em centavos, sem virgula.' })
-  .int('Valor monetario precisa ser inteiro em centavos.')
-  .nonnegative('Valor nao pode ser negativo.')
+  .number({ error: 'Informe um valor em centavos, sem vírgula.' })
+  .int('Valor monetário precisa ser inteiro em centavos.')
+  .nonnegative('Valor não pode ser negativo.')
 
 /** Aceita negativo — desconto e estorno existem. */
 export const signedMoneyCentsSchema = z
-  .number({ error: 'Informe um valor em centavos, sem virgula.' })
-  .int('Valor monetario precisa ser inteiro em centavos.')
+  .number({ error: 'Informe um valor em centavos, sem vírgula.' })
+  .int('Valor monetário precisa ser inteiro em centavos.')
 
 /** Identificador opaco. Formato e problema do `db`, nao do contrato. */
-export const idSchema = z.string().min(1, 'Identificador obrigatorio.')
+export const idSchema = z.string().min(1, 'Identificador obrigatório.')
 
 export const nameSchema = z
   .string()
@@ -36,7 +36,7 @@ export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .email('E-mail invalido. Confira o endereco.')
+  .email('E-mail inválido. Confira o endereço.')
 
 /**
  * Telefone brasileiro: DDD + 8 ou 9 digitos.
@@ -47,7 +47,7 @@ export const phoneSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => d.length === 10 || d.length === 11, {
-    message: 'Telefone invalido. Use DDD e numero.',
+    message: 'Telefone inválido. Use DDD e número.',
   })
 
 /**
@@ -63,10 +63,10 @@ export const barcodeSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => [8, 12, 13, 14].includes(d.length), {
-    message: 'Codigo de barras invalido. Deve ter 8, 12, 13 ou 14 digitos.',
+    message: 'Código de barras inválido. Deve ter 8, 12, 13 ou 14 dígitos.',
   })
   .refine((d) => circulacaoRestrita(d) || digitoGtinConfere(d), {
-    message: 'Codigo de barras invalido: o ultimo digito nao confere. Confira a digitacao.',
+    message: 'Código de barras inválido: o último dígito não confere. Confira a digitação.',
   })
 
 /** Prefixos GS1 de uso interno da loja (balanca, etiqueta propria). */
@@ -90,13 +90,13 @@ function digitoGtinConfere(d: string): boolean {
 
 /** Unidade de medida — glossario `UnitOfMeasure`. */
 export const unitOfMeasureSchema = z.enum(['un', 'kg', 'g', 'l', 'ml', 'm', 'cm', 'cx', 'pct'], {
-  error: 'Unidade de medida invalida.',
+  error: 'Unidade de medida inválida.',
 })
 export type UnitOfMeasure = z.infer<typeof unitOfMeasureSchema>
 
 /** Papel de acesso — glossario `Role`. */
 export const roleSchema = z.enum(['owner', 'staff', 'accountant', 'platform_admin'], {
-  error: 'Papel de acesso invalido.',
+  error: 'Papel de acesso inválido.',
 })
 export type Role = z.infer<typeof roleSchema>
 
@@ -108,8 +108,8 @@ export type Role = z.infer<typeof roleSchema>
  */
 export const rateSchema = z
   .number()
-  .min(0, 'Aliquota nao pode ser negativa.')
-  .max(100, 'Aliquota nao pode passar de 100%.')
+  .min(0, 'Alíquota não pode ser negativa.')
+  .max(100, 'Alíquota não pode passar de 100%.')
 
 const diasNoMes = (ano: number, mes: number): number => {
   if (mes === 2) {
@@ -133,13 +133,13 @@ const diasNoMes = (ano: number, mes: number): number => {
  */
 export const dateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data invalida. Use o formato AAAA-MM-DD.')
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida. Use o formato AAAA-MM-DD.')
   .refine(
     (d) => {
       const [ano, mes, dia] = d.split('-').map(Number) as [number, number, number]
       return mes >= 1 && mes <= 12 && dia >= 1 && dia <= diasNoMes(ano, mes)
     },
-    { message: 'Data invalida. Esse dia nao existe no calendario.' },
+    { message: 'Data inválida. Esse dia não existe no calendário.' },
   )
 
 /**
@@ -152,4 +152,4 @@ export const dateSchema = z
  */
 export const dateTimeSchema = z
   .string()
-  .datetime({ offset: true, message: 'Data e hora invalidas. Use ISO 8601 com fuso.' })
+  .datetime({ offset: true, message: 'Data e hora inválidas. Use ISO 8601 com fuso.' })

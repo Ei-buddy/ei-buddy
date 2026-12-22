@@ -284,7 +284,8 @@ until $COMPOSE exec -T api wget -qO- http://127.0.0.1:3333/health >/dev/null 2>&
     printf '\n\033[31m/health nao passou em %ss. Ultima resposta:\033[0m\n' "$ESPERA_DE_SAUDE_S"
     $COMPOSE exec -T api wget -qO- http://127.0.0.1:3333/health || true
     printf '\nLog recente da api:\n'
-    $COMPOSE logs --tail 50 api || true
+    # Esta saida vai para o log publico do Actions: sem dado de pessoa.
+    $COMPOSE logs --tail 50 api 2>&1 | sed -E -f infra/mascarar-log.sed || true
     exit 1
   fi
   sleep 3

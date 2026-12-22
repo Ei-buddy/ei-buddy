@@ -57,6 +57,7 @@ const { db, storePostgres } = vi.hoisted(() => {
       createAuditTrail: vi.fn(vazio),
       createPayableUnitOfWork: vi.fn(vazio),
       createPayableQueries: vi.fn(vazio),
+      createChargeLog: vi.fn(vazio),
       createReceivableRepository: vi.fn(vazio),
       createManualReceivableUnitOfWork: vi.fn(vazio),
       createReportRepository: vi.fn(vazio),

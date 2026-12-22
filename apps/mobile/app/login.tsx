@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { entrar, escolherLoja } from '@/lib/auth-api'
 import type { LojaDaSessao } from '@/lib/session'
@@ -30,7 +30,11 @@ export default function Login() {
   const [senha, setSenha] = useState('')
   const [erroCredencial, setErroCredencial] = useState<string | null>(null)
   const [erroSenha, setErroSenha] = useState<string | null>(null)
-  const [erroGeral, setErroGeral] = useState<string | null>(null)
+  /* `?expirou=1`: quem foi trazido para ca pela sessao vencida (NR-281). */
+  const { expirou } = useLocalSearchParams<{ expirou?: string }>()
+  const [erroGeral, setErroGeral] = useState<string | null>(
+    expirou === '1' ? 'Sua sessão terminou. Entre de novo para continuar.' : null,
+  )
   const [carregando, setCarregando] = useState(false)
 
   /**

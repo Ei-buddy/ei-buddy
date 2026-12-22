@@ -23,12 +23,12 @@
     "@na-regua/fiscal": "workspace:*",
     "@na-regua/money": "workspace:*",
     "@na-regua/whatsapp": "workspace:*",
-    "bullmq": "^6.7.10",
+    "bullmq": "^6.7.16",
     "ioredis": "^6.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   }

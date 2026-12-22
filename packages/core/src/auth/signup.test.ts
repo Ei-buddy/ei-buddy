@@ -54,6 +54,7 @@ function cenario() {
     recordRedemption: async (code: string, companyId: string) => {
       resgates.push({ code, companyId })
     },
+    redemptionOf: async () => undefined,
   }
 
   /* O diretorio nao tem falso proprio: o minimo que o caso de uso usa. */

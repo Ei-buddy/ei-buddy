@@ -15,7 +15,7 @@ import {
   assinar,
   faturaEmAberto,
   getSubscription,
-  previewCoupon,
+  previewCouponForCompany,
   situacaoDaFatura,
   type AssinarDeps,
   type FaturaDeps,
@@ -63,10 +63,20 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
   app.get('/assinatura/planos', async (request, reply) => {
     const ctx = requireContext(request)
     const view = await getSubscription(deps, ctx)
+    /* O cupom do cadastro, enquanto a primeira mensalidade nao foi gerada —
+       NR-278. Depois disso o desconto ja saiu, ou nunca vai sair. */
+    const resgate =
+      deps.cobranca === undefined || view.assinatura?.nextDueDate != null
+        ? undefined
+        : await deps.cobranca.coupons.redemptionOf(ctx.companyId)
     const corpo: SubscriptionPlansOutput = {
       available: deps.cobranca !== undefined,
       plans: [...PLANOS],
       subscription: view.assinatura,
+      signupCoupon:
+        resgate === undefined
+          ? null
+          : { code: resgate.code, discountPercent: resgate.discountPercent },
     }
     return reply.code(200).send(corpo)
   })
@@ -93,15 +103,15 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
   app.get('/assinatura/cupom/:codigo', async (request, reply) => {
     const cobranca = deps.cobranca
     if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
-    requireContext(request)
+    const ctx = requireContext(request)
     const { codigo } = request.params as { codigo: string }
     const { plano } = request.query as { plano?: string }
     const code = validate(couponCodeInputSchema, codigo)
     const planCode = validate(planCodeSchema, plano)
     const oferta = planoPorCodigo(planCode)!
-    const aplicacao: CouponApplication = await previewCoupon(
+    const aplicacao: CouponApplication = await previewCouponForCompany(
       { coupons: cobranca.coupons, precoDoPlanoCents: oferta.monthlyPriceCents },
-      { code },
+      { companyId: ctx.companyId, code },
     )
     return reply.code(200).send(aplicacao)
   })
@@ -135,9 +145,14 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
 }
 
 /**
- * Provedor fora do ar ou recusando e INDISPONIBILIDADE, nao bug nosso: 502
- * com uma mensagem que diz o que fazer, e o detalhe so no log. O resto (erro
- * de regra, validacao) segue para o tratador de erros como sempre.
+ * Provedor fora do ar e INDISPONIBILIDADE, nao bug nosso: 502 com uma mensagem
+ * que diz o que fazer, e o detalhe so no log.
+ *
+ * Provedor que RECUSOU o pedido dizendo por que e outra coisa — RF-113: ate a
+ * NR-274 os dois diziam "tente de novo em alguns minutos", e quem tinha o CNPJ
+ * recusado tentaria para sempre. O motivo dele chega a tela.
+ *
+ * O resto (erro de regra, validacao) segue para o tratador de erros.
  */
 async function comProvedor(
   request: FastifyRequest,
@@ -149,6 +164,14 @@ async function comProvedor(
   } catch (erro) {
     if (!(erro instanceof ErroDeIntegracao)) throw erro
     request.log.warn({ err: erro }, 'provedor da assinatura recusou ou nao respondeu')
+    if (erro.motivo !== undefined) {
+      return reply.code(422).send({
+        error: {
+          code: 'PROVIDER_REFUSED',
+          message: `O sistema de cobrança recusou: ${comPonto(erro.motivo)} Nada foi cobrado. Confira os dados da loja em Empresa e tente de novo.`,
+        },
+      })
+    }
     return reply.code(502).send({
       error: {
         code: 'PROVIDER_UNAVAILABLE',
@@ -158,3 +181,5 @@ async function comProvedor(
     })
   }
 }
+
+const comPonto = (texto: string): string => (/[.!?]$/.test(texto) ? texto : `${texto}.`)

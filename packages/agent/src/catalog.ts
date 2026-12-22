@@ -49,15 +49,15 @@ import type {
 
 /** RF-149 — recusa de certificado A1 / emitente; nada e guardado. */
 export const TEXTO_RECUSA_CERTIFICADO =
-  'Nao envio certificado, senha de A1 nem cadastro de emitente por esta conversa. Nada foi guardado. Faca isso no aplicativo, em dados fiscais.'
+  'Não envio certificado, senha de A1 nem cadastro de emitente por esta conversa. Nada foi guardado. Faça isso no aplicativo, em dados fiscais.'
 
 /** RF-150 — recusa de OFX / Open Finance / conciliacao; nada e importado. */
 export const TEXTO_RECUSA_BANCO =
-  'Nao importo extrato OFX/CSV, Open Finance nem conciliacao por esta conversa. Nada foi importado. Faca isso no aplicativo.'
+  'Não importo extrato OFX/CSV, Open Finance nem conciliação por esta conversa. Nada foi importado. Faça isso no aplicativo.'
 
 /** RF-151 — recusa de emitir/cancelar nota avulsa; nota segue a venda. */
 export const TEXTO_RECUSA_NOTA =
-  'Nao emito nem cancelo nota por comando avulso. A NFC-e segue a venda (ou o cancelamento da venda) no aplicativo. Nada foi emitido nem cancelado.'
+  'Não emito nem cancelo nota por comando avulso. A NFC-e segue a venda (ou o cancelamento da venda) no aplicativo. Nada foi emitido nem cancelado.'
 
 /**
  * Foto e outras midias nao sao tratadas nesta fatia (spec 013): a mesma frase
@@ -67,7 +67,7 @@ export const FRASE_PEDIDO_DE_TEXTO = 'Envie sua pergunta ou pedido por texto par
 
 /** Conta bancaria / contato da ficha — sem remocao nesta fatia. */
 export const TEXTO_RECUSA_CONTA_CONTATO =
-  'Nao apago conta bancaria nem contato por esta conversa. Nada foi removido. Faca isso no aplicativo.'
+  'Não apago conta bancária nem contato por esta conversa. Nada foi removido. Faça isso no aplicativo.'
 
 /**
  * Os casos de uso de `core` que o Buddy alcanca — principio I.

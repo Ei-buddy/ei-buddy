@@ -4,14 +4,14 @@ import { isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
 import type { MessageSender } from '../ports/message-sender.js'
 import { InMemoryCustomerRepository } from '../registration/fakes.js'
+import { PREFIXO_RECEBIVEL_DE_CARTAO } from '@na-regua/contracts'
 import { InMemoryReceivables } from './fakes.js'
 import {
-  sendCustomerCharge,
   textoDaCobrancaAoCliente,
-  type SendCustomerChargeDeps,
   type WhatsappConsent,
   type WhatsappConsentReader,
-} from './send-customer-charge.js'
+} from './cobranca-do-cliente.js'
+import { sendCustomerCharge, type SendCustomerChargeDeps } from './send-customer-charge.js'
 
 const AGORA = new Date('2026-09-09T12:00:00.000Z')
 const ACEITE = new Date('2026-01-15T10:00:00.000Z')
@@ -134,6 +134,75 @@ describe('sendCustomerCharge — US-052 / RF-107', () => {
     expect(pedido?.body).toContain('01/09')
     expect(pedido?.body).toContain('Fiado')
     expect(pedido?.idempotencyKey).toBe('charge:req-cobranca-1')
+  })
+
+  /* Ate a NR-271 a parcela do cartao entrava: quem comprou no credito recebia
+     uma cobranca do que ja tinha pago na maquininha. */
+  it('parcela de cartao nao e divida do cliente e nao entra na mensagem', async () => {
+    const d = await cenario()
+    d.receivables.adicionar('emp-1', {
+      dueDate: '2026-09-20',
+      customerId: d.cliente.id,
+      description: `${PREFIXO_RECEBIVEL_DE_CARTAO}credito 1/3`,
+      amountCents: 90_000,
+    })
+
+    const r = await sendCustomerCharge(d, contexto(), { customerId: d.cliente.id })
+
+    expect(r).toMatchObject({ status: 'sent', amountCents: 5_000 })
+    expect(d.messages.enviadas[0]?.body).not.toMatch(/900|credito/)
+  })
+
+  it('fica a data e o canal em cada titulo cobrado — RF-069', async () => {
+    const d = await cenario()
+
+    await sendCustomerCharge({ ...d, chargeLog: d.receivables }, contexto(), {
+      customerId: d.cliente.id,
+    })
+
+    const [titulo] = await d.receivables.list('emp-1', { status: ['open'] })
+    expect(titulo).toMatchObject({
+      lastChargedAt: AGORA.toISOString(),
+      lastChargeChannel: 'whatsapp_eibuddy',
+    })
+  })
+
+  it('envio recusado nao conta como cobranca', async () => {
+    const d = await cenario()
+    d.messages.recusa = {
+      status: 'rejected',
+      reason: 'not_on_whatsapp',
+      message: 'Numero sem WhatsApp.',
+    }
+
+    const r = await sendCustomerCharge({ ...d, chargeLog: d.receivables }, contexto(), {
+      customerId: d.cliente.id,
+    })
+
+    expect(r.status).toBe('rejected')
+    const [titulo] = await d.receivables.list('emp-1', { status: ['open'] })
+    expect(titulo?.lastChargedAt).toBeNull()
+  })
+
+  /* A mensagem ja saiu: dizer "nao consegui" faria o lojista cobrar de novo. */
+  it('falha ao registrar nao vira falha do envio', async () => {
+    const d = await cenario()
+    const chargeLog = { recordCharge: () => Promise.reject(new Error('banco fora')) }
+
+    const r = await sendCustomerCharge({ ...d, chargeLog }, contexto(), {
+      customerId: d.cliente.id,
+    })
+
+    expect(r.status).toBe('sent')
+  })
+
+  it('a mensagem diz de que loja e', async () => {
+    const d = await cenario()
+    const companies = { findById: async () => ({ tradeName: 'Mercado Silva' }) as never }
+
+    await sendCustomerCharge({ ...d, companies }, contexto(), { customerId: d.cliente.id })
+
+    expect(d.messages.enviadas[0]?.body).toContain('Quem fala é Mercado Silva.')
   })
 
   it('resolve o cliente pelo telefone', async () => {

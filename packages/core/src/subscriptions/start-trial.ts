@@ -1,7 +1,7 @@
 import type { Subscription } from '@na-regua/contracts'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { fimDoTeste, type PoliticaDeAssinatura } from './estado.js'
-import { hojeDaLoja } from './hoje.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type StartTrialDeps = {
   readonly subscriptions: SubscriptionRepository

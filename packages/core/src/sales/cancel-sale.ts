@@ -14,8 +14,8 @@ const MSG_COM_NOTA =
   'estornar o estoque aqui deixaria os dois lados divergentes. Nada foi alterado.'
 
 const MSG_JA_BAIXADO =
-  'Esta venda ja tem recebimento baixado. Estorne a baixa antes de cancelar: dinheiro que entrou no ' +
-  'caixa nao pode sumir por um cancelamento em cascata. Nada foi alterado.'
+  'Esta venda já tem recebimento baixado. Estorne a baixa antes de cancelar: dinheiro que entrou no ' +
+  'caixa não pode sumir por um cancelamento em cascata. Nada foi alterado.'
 
 /**
  * Cancela uma venda inteira, devolvendo o que ela tirou — RF-043, US-021.

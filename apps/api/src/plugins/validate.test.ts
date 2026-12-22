@@ -26,14 +26,14 @@ describe('mensagem padrao do zod em portugues', () => {
 
   it('campo ausente vira "obrigatorio" e numero baixo diz o minimo', () => {
     expect(mensagens({ estoque: -1 })).toEqual({
-      nome: 'Campo obrigatorio.',
-      estoque: 'O valor minimo e 0.',
+      nome: 'Campo obrigatório.',
+      estoque: 'O valor mínimo é 0.',
     })
   })
 
   it('campo desconhecido diz qual e', () => {
     expect(Object.values(mensagens({ nome: 'x', estoque: 1, foo: 1 }))).toEqual([
-      'Campo nao reconhecido: foo.',
+      'Campo não reconhecido: foo.',
     ])
   })
 

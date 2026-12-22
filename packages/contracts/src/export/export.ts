@@ -21,7 +21,7 @@ const periodo = <T extends { from?: string | undefined; to?: string | undefined 
   p.from === undefined || p.to === undefined || p.from <= p.to
 
 const PERIODO_INVALIDO = {
-  message: 'O inicio do periodo nao pode ser depois do fim.',
+  message: 'O início do período não pode ser depois do fim.',
   path: ['from'],
 }
 

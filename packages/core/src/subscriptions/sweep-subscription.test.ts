@@ -1,4 +1,4 @@
-import type { ProviderInvoice, Subscription } from '@na-regua/contracts'
+import type { ProviderInvoice, SettledInvoice, Subscription } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import type { ExecutionContext } from '../context.js'
 import type { PoliticaDeAssinatura } from './estado.js'
@@ -263,7 +263,10 @@ describe('conferir com o provedor antes de bloquear — NR-262', () => {
       couponId: null,
       updatedAt: new Date(),
     })
-    const r = await sweepSubscription({ ...deps, provider: { openInvoice } }, contexto(hoje))
+    const r = await sweepSubscription(
+      { ...deps, provider: { openInvoice, settledInvoices: async () => [] } },
+      contexto(hoje),
+    )
     const g = await deps.subscriptions.findByCompany(EMPRESA)
     return { r, gravada: [g?.status, g?.nextDueDate, g?.restrictedAt === null] }
   }
@@ -338,8 +341,81 @@ describe('conferir com o provedor antes de bloquear — NR-262', () => {
       openInvoice: async () => {
         throw new Error('Asaas fora do ar')
       },
+      settledInvoices: async () => [],
     }
     await expect(sweepSubscription({ ...deps, provider }, contexto('2026-10-30'))).rejects.toThrow(
+      /fora do ar/u,
+    )
+    expect((await deps.subscriptions.findByCompany(EMPRESA))?.status).toBe('overdue')
+  })
+})
+
+/* NR-279: e desta gravacao que nasce a comissao de quem indicou a loja. */
+describe('as mensalidades pagas, copiadas do provedor', () => {
+  const paga = (refunded = false): SettledInvoice => ({
+    invoiceId: 'pay_1',
+    amountCents: 6230,
+    dueDate: '2026-10-05',
+    paidOn: '2026-10-04',
+    refunded,
+  })
+
+  async function comVinculo(over: Partial<Subscription>) {
+    const deps = comAssinatura(over)
+    await deps.subscriptions.linkToProvider({
+      companyId: EMPRESA,
+      planCode: 'completo',
+      providerSubscriptionId: 'sub_1',
+      providerStatus: 'ACTIVE',
+      nextDueDate: over.nextDueDate ?? '2026-11-05',
+      couponId: null,
+      updatedAt: new Date(),
+    })
+    return deps
+  }
+
+  it('grava a paga, e o estorno depois', async () => {
+    const deps = await comVinculo({ status: 'active' })
+    let lista = [paga()]
+    const provider = { openInvoice: async () => null, settledInvoices: async () => lista }
+
+    await sweepSubscription({ ...deps, provider }, contexto('2026-10-10'))
+    expect(deps.subscriptions.pagas.get(EMPRESA)?.get('pay_1')).toEqual(paga())
+
+    lista = [paga(true)]
+    await sweepSubscription({ ...deps, provider }, contexto('2026-10-11'))
+    expect(deps.subscriptions.pagas.get(EMPRESA)?.get('pay_1')?.refunded).toBe(true)
+  })
+
+  it('loja sem recorrencia no provedor nao pergunta nada', async () => {
+    const deps = comAssinatura({ status: 'trial', trialEndsAt: '2026-10-30T23:59:59.999Z' })
+    let perguntou = false
+    const provider = {
+      openInvoice: async () => null,
+      settledInvoices: async () => {
+        perguntou = true
+        return []
+      },
+    }
+    await sweepSubscription({ ...deps, provider }, contexto('2026-10-10'))
+    expect(perguntou).toBe(false)
+  })
+
+  it('a lista que nao veio LANCA, mas so depois de o estado estar gravado', async () => {
+    const deps = await comVinculo({ status: 'active', nextDueDate: '2026-10-05' })
+    const provider = {
+      openInvoice: async () => ({
+        invoiceId: 'pay_1',
+        amountCents: 8900,
+        dueDate: '2026-10-05',
+        status: 'overdue' as const,
+        pix: null,
+      }),
+      settledInvoices: async () => {
+        throw new Error('Asaas fora do ar')
+      },
+    }
+    await expect(sweepSubscription({ ...deps, provider }, contexto('2026-10-07'))).rejects.toThrow(
       /fora do ar/u,
     )
     expect((await deps.subscriptions.findByCompany(EMPRESA))?.status).toBe('overdue')

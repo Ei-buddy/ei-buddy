@@ -1,0 +1,45 @@
+.situacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.texto {
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
+
+.totais {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.totais dt {
+  font-size: 13px;
+  color: var(--app-muted);
+}
+
+.totais dd {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.erro {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--app-danger);
+}
+
+.acoes {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}

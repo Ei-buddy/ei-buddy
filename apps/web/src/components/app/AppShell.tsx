@@ -38,6 +38,7 @@ import {
   IconBag,
   IconBank,
   IconBell,
+  IconBolt,
   IconBox,
   IconCalendar,
   IconCash,
@@ -131,6 +132,8 @@ const itensDaPlataforma: NavItem[] = [
   { href: '/app/plataforma/auditoria', label: 'Auditoria', icon: IconClipboard },
   /* Envio de teste — achado do QA: os e-mails nao saiam e ninguem via. */
   { href: '/app/plataforma/email', label: 'E-mail', icon: IconBell },
+  /* O que falhou em segundo plano, para tentar de novo — RNF-062, NR-275. */
+  { href: '/app/plataforma/filas', label: 'Filas', icon: IconBolt },
 ]
 
 /** Cadeado exibido ao lado dos modulos restritos. */

@@ -8,7 +8,7 @@ import type { ExecutionContext } from '../context.js'
 import type { SubscriptionRepository } from '../ports/subscription-repository.js'
 import { avisoDoDia } from './aviso-do-dia.js'
 import { paraDecidir, type PoliticaDeAssinatura } from './estado.js'
-import { hojeDaLoja } from './hoje.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type GetSubscriptionDeps = {
   readonly subscriptions: SubscriptionRepository

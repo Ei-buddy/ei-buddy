@@ -112,4 +112,22 @@ describe('expurgo de conversa — T039 (US5)', () => {
 
     expect(purge.chamadas[0]?.now.toISOString()).toBe('2021-04-05T06:07:08.000Z')
   })
+
+  it('uma loja com problema nao deixa as outras com texto vencido — NR-272', async () => {
+    const purge = fakePurge({ 'empresa-b': { messages: 3, conversations: 1 } })
+    const d = deps({
+      conversations: {
+        ...purge.conversations,
+        deleteMessagesOlderThan: (companyId, now, retentionMs) =>
+          companyId === 'empresa-a'
+            ? Promise.reject(new Error('lock timeout'))
+            : purge.conversations.deleteMessagesOlderThan(companyId, now, retentionMs),
+      },
+      listTenantIds: async () => ['empresa-a', 'empresa-b'],
+    })
+
+    /* Falha no fim, para a fila tentar de novo — mas a B ja foi limpa. */
+    await expect(consumirExpurgo(d)).rejects.toThrow(/1 de 2 lojas/)
+    expect(purge.chamadas.map((c) => c.companyId)).toEqual(['empresa-b', 'empresa-b'])
+  })
 })

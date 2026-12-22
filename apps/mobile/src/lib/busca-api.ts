@@ -1,4 +1,5 @@
 import { chamarApi } from './api'
+import { formatDate } from './format'
 
 /**
  * A busca global do app — NR-162, a mesma do web (`lib/busca-api`): produto,
@@ -24,11 +25,6 @@ export const MINIMO_DA_BUSCA = 2
 
 const reais = (centavos: number) =>
   (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-
-const dia = (iso: string) => {
-  const [ano, mes, d] = iso.slice(0, 10).split('-')
-  return `${d}/${mes}/${ano}`
-}
 
 export async function buscarTudo(termo: string): Promise<ResultadoDaBusca[]> {
   const q = encodeURIComponent(termo.trim())
@@ -90,7 +86,7 @@ export async function buscarTudo(termo: string): Promise<ResultadoDaBusca[]> {
         tipo: 'venda',
         id: v.id,
         titulo: `Venda #${v.number}`,
-        apoio: `${dia(v.soldAt)} · ${v.customerName ?? 'balcão'} · ${reais(v.grossAmountCents - v.discountCents)}`,
+        apoio: `${formatDate(v.soldAt)} · ${v.customerName ?? 'balcão'} · ${reais(v.grossAmountCents - v.discountCents)}`,
         /* O historico abre ja filtrado pelo numero, com a venda a vista. */
         rota: { pathname: '/vendas', params: { q: String(v.number) } },
       })

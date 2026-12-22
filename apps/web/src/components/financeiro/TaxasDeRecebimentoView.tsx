@@ -124,7 +124,7 @@ export default function TaxasDeRecebimentoView() {
           <p className={styles.taxasAviso} role="status">
             {tabela.isDefault
               ? 'Estes são os valores padrão: a loja ainda não configurou as suas taxas. Confira com o contrato da sua maquininha e salve.'
-              : `Taxas da loja, salvas em ${formatDate(tabela.updatedAt!.slice(0, 10))}. Mudar aqui vale para as próximas vendas; as já feitas continuam como foram gravadas.`}
+              : `Taxas da loja, salvas em ${formatDate(tabela.updatedAt!)}. Mudar aqui vale para as próximas vendas; as já feitas continuam como foram gravadas.`}
             {responsavel ? '' : ' Somente o responsável pela loja altera as taxas.'}
           </p>
 

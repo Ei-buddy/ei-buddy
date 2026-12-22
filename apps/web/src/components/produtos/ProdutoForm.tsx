@@ -228,7 +228,7 @@ export default function ProdutoForm({ produtoId }: { produtoId?: string } = {}) 
                   type="button"
                   variant="secondary"
                   onClick={() => setLendoCodigo(true)}
-                  aria-label="Ler com a camera"
+                  aria-label="Ler com a câmera"
                 >
                   <IconBarcode size={16} />
                 </Button>

@@ -22,6 +22,24 @@ export const receivableStatusSchema = z.enum(['open', 'partially_settled', 'sett
 
 export type ReceivableStatus = z.infer<typeof receivableStatusSchema>
 
+/**
+ * Todo recebivel de cartao comeca assim. Quem deve esse dinheiro e a
+ * OPERADORA, e nao o cliente, que ja pagou no balcao: a ficha nao o lista como
+ * divida, e o botao "Cobrar" nao aparece nele.
+ */
+export const PREFIXO_RECEBIVEL_DE_CARTAO = 'Cartao de '
+
+/**
+ * Por onde a cobranca saiu — RF-069.
+ *
+ * - `whatsapp_loja`: o lojista abriu a conversa no WhatsApp dele, com o texto
+ *   pronto. O sistema ve a conversa abrir; quem aperta "enviar" e ele.
+ * - `whatsapp_eibuddy`: o assistente mandou pelo numero do EiBuddy.
+ */
+export const chargeChannelSchema = z.enum(['whatsapp_loja', 'whatsapp_eibuddy'])
+
+export type ChargeChannel = z.infer<typeof chargeChannelSchema>
+
 export const receivableOutputSchema = z.object({
   id: idSchema,
   /** Nulo em recebivel avulso (RF-065), que nao vem de venda. */
@@ -47,6 +65,9 @@ export const receivableOutputSchema = z.object({
   installmentCount: z.number().int(),
   status: receivableStatusSchema,
   createdAt: z.string(),
+  /** A ultima cobranca deste titulo ao cliente — RF-069. Nulo = nunca cobrado. */
+  lastChargedAt: z.string().nullable(),
+  lastChargeChannel: chargeChannelSchema.nullable(),
 })
 
 export type ReceivableOutput = z.infer<typeof receivableOutputSchema>
@@ -59,3 +80,32 @@ export const receivablesFilterSchema = z
   .strict()
 
 export type ReceivablesFilter = z.infer<typeof receivablesFilterSchema>
+
+/**
+ * A mensagem de cobranca pronta para o lojista mandar — RF-068, RF-069.
+ *
+ * `?titulo=` cobra um titulo so; sem ele, tudo o que o cliente tem em aberto.
+ */
+export const customerChargeDraftQuerySchema = z.object({ titulo: idSchema.optional() }).strict()
+
+export const customerChargeDraftSchema = z.object({
+  customerId: idSchema,
+  customerName: z.string(),
+  phone: z.string(),
+  text: z.string(),
+  /** Os titulos que a mensagem cita: e deles que se registra a cobranca. */
+  receivableIds: z.array(idSchema),
+  totalCents: z.number().int(),
+  /** A mais recente entre eles — a tela avisa quem ja cobrou hoje. */
+  lastChargedAt: z.string().nullable(),
+  lastChargeChannel: chargeChannelSchema.nullable(),
+})
+
+export type CustomerChargeDraft = z.infer<typeof customerChargeDraftSchema>
+
+/** O lojista abriu a conversa com a mensagem: registra data e canal — RF-069. */
+export const recordCustomerChargeInputSchema = z
+  .object({ receivableIds: z.array(idSchema).min(1).max(200) })
+  .strict()
+
+export type RecordCustomerChargeInput = z.infer<typeof recordCustomerChargeInputSchema>

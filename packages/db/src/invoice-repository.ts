@@ -63,9 +63,19 @@ function paraResultado(l: LinhaNota): InvoiceIssueResult {
     ? {
         status: 'contingency',
         ...comum,
-        reason: l.rejection_message ?? 'Emitida em contingencia.',
+        reason: l.rejection_message ?? 'Emitida em contingência.',
       }
     : { status: 'authorized', ...comum, danfeUrl: l.danfe_url ?? '' }
+}
+
+/**
+ * O que o emissor devolveu em `xml`: o documento, ou o ENDERECO dele no provedor
+ * — NR-267. A Focus devolve o endereco (`/arquivos/...`), e e o job que baixa; o
+ * emissor falso devolve o documento inteiro.
+ */
+function documentoOuEndereco(xml: string): { xml: string | null; path: string | null } {
+  if (xml === '') return { xml: null, path: null }
+  return xml.startsWith('/') ? { xml: null, path: xml } : { xml, path: null }
 }
 
 const paraNota = (companyId: string, l: LinhaNota): NotaGuardada => ({
@@ -155,6 +165,7 @@ export function createInvoiceStore(
     save: async (nota) => {
       const r = nota.resultado
       const emitida = r.status !== 'rejected'
+      const documento = documentoOuEndereco(emitida ? r.xml : '')
 
       await withTenant(
         sql,
@@ -162,7 +173,7 @@ export function createInvoiceStore(
         (tx) => tx`
           INSERT INTO invoices (
             company_id, sale_id, environment, access_key, number, series, status,
-            xml, danfe_url, rejection_code, rejection_message, issued_at
+            xml, xml_path, danfe_url, rejection_code, rejection_message, issued_at
           )
           VALUES (
             ${nota.companyId}, ${nota.saleId}, ${ambiente},
@@ -170,7 +181,8 @@ export function createInvoiceStore(
             ${emitida ? r.number : null},
             ${emitida ? r.series : 1},
             ${r.status},
-            ${emitida ? r.xml : null},
+            ${documento.xml},
+            ${documento.path},
             ${r.status === 'authorized' ? r.danfeUrl : null},
             ${r.status === 'rejected' ? r.rejection.code : null},
             ${
@@ -226,6 +238,7 @@ export function createInvoiceStore(
      */
     markAuthorized: async (companyId, saleId, resultado) => {
       if (resultado.status === 'rejected') return
+      const documento = documentoOuEndereco(resultado.xml)
 
       await withTenant(
         sql,
@@ -234,7 +247,8 @@ export function createInvoiceStore(
           UPDATE invoices
           SET status = ${resultado.status},
               danfe_url = ${resultado.status === 'authorized' ? resultado.danfeUrl : null},
-              xml = ${resultado.xml},
+              xml = ${documento.xml},
+              xml_path = ${documento.path},
               updated_at = now()
           WHERE company_id = ${companyId} AND sale_id = ${saleId} AND environment = ${ambiente}
         `,
@@ -242,6 +256,7 @@ export function createInvoiceStore(
     },
 
     markCancelled: async (companyId, accessKey, cancelamento) => {
+      const documento = documentoOuEndereco(cancelamento.xml)
       await withTenant(
         sql,
         companyId,
@@ -249,7 +264,8 @@ export function createInvoiceStore(
           UPDATE invoices
           SET status = 'cancelled',
               cancellation_protocol = ${cancelamento.protocol},
-              cancellation_xml = ${cancelamento.xml},
+              cancellation_xml = ${documento.xml},
+              cancellation_xml_path = ${documento.path},
               cancelled_at = ${cancelamento.cancelledAt},
               updated_at = now()
           WHERE access_key = ${accessKey} AND environment = ${ambiente}

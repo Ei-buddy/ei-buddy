@@ -31,7 +31,7 @@ export const ibgeCityCodeSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => d.length === 7, {
-    message: 'Codigo IBGE do municipio invalido. Deve ter 7 digitos.',
+    message: 'Código IBGE do município inválido. Deve ter 7 dígitos.',
   })
 
 /**
@@ -41,7 +41,7 @@ export const ibgeCityCodeSchema = z
  * o MEI paga ISS fixo no DAS e nao informa aliquota.
  */
 export const simplesNacionalOptionSchema = z.enum(['not_optant', 'mei', 'me_epp'], {
-  error: 'Situacao no Simples Nacional invalida.',
+  error: 'Situação no Simples Nacional inválida.',
 })
 export type SimplesNacionalOption = z.infer<typeof simplesNacionalOptionSchema>
 
@@ -50,7 +50,7 @@ const documentoSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ''))
   .refine((d) => d.length === 11 || d.length === 14, {
-    message: 'Documento invalido. Informe CPF ou CNPJ.',
+    message: 'Documento inválido. Informe CPF ou CNPJ.',
   })
 
 /** O que `core` entrega ao adapter para emitir a NFS-e de uma venda. */
@@ -69,7 +69,7 @@ export const serviceInvoiceRequestSchema = z
         cnpj: z
           .string()
           .transform((v) => v.replace(/\D/g, ''))
-          .refine((d) => d.length === 14, { message: 'CNPJ da loja invalido.' }),
+          .refine((d) => d.length === 14, { message: 'CNPJ da loja inválido.' }),
         municipalRegistration: z.string().trim().min(1).max(15).optional(),
         /** Onde a loja esta: emite e presta o servico no proprio municipio. */
         cityIbgeCode: ibgeCityCodeSchema,
@@ -83,11 +83,11 @@ export const serviceInvoiceRequestSchema = z
         description: z
           .string()
           .trim()
-          .min(1, 'Descricao do servico obrigatoria.')
-          .max(1000, 'Descricao do servico passa de 1000 caracteres.'),
+          .min(1, 'Descrição do serviço obrigatória.')
+          .max(1000, 'Descrição do serviço passa de 1000 caracteres.'),
         /** Valor do servico, antes do desconto. */
         amountCents: moneyCentsSchema.refine((c) => c > 0, {
-          message: 'Valor do servico precisa ser maior que zero.',
+          message: 'Valor do serviço precisa ser maior que zero.',
         }),
         /** Desconto dado na venda (incondicionado). */
         discountCents: moneyCentsSchema.optional(),
@@ -96,7 +96,7 @@ export const serviceInvoiceRequestSchema = z
       })
       .strict()
       .refine((s) => (s.discountCents ?? 0) < s.amountCents, {
-        message: 'O desconto nao pode ser igual ou maior que o valor do servico.',
+        message: 'O desconto não pode ser igual ou maior que o valor do serviço.',
         path: ['discountCents'],
       }),
     /** Tomador. Ausente quando o cliente nao se identificou. */
@@ -109,7 +109,7 @@ export const serviceInvoiceRequestSchema = z
           .min(2, 'Nome muito curto.')
           .max(150, 'Nome muito longo.')
           .optional(),
-        email: z.string().trim().email('E-mail do cliente invalido.').max(80).optional(),
+        email: z.string().trim().email('E-mail do cliente inválido.').max(80).optional(),
       })
       .strict()
       .optional(),
@@ -128,7 +128,7 @@ export type ServiceInvoiceRequest = z.input<typeof serviceInvoiceRequestSchema>
  */
 export const serviceAccessKeySchema = z
   .string()
-  .regex(/^\d{50}$/, 'Chave da NFS-e invalida. Deve ter 50 digitos.')
+  .regex(/^\d{50}$/, 'Chave da NFS-e inválida. Deve ter 50 dígitos.')
 
 /**
  * Resultado da emissao ou da consulta.
@@ -147,7 +147,7 @@ export const serviceInvoiceResultSchema = z.discriminatedUnion('status', [
       accessKey: serviceAccessKeySchema.optional(),
       verificationCode: z.string().min(1).optional(),
       /** O PDF da nota (DANFSe), para mandar ao cliente. */
-      danfseUrl: z.string().url('Link do DANFSe invalido.'),
+      danfseUrl: z.string().url('Link do DANFSe inválido.'),
       /** A nota no portal publico da NFS-e. */
       publicUrl: z.string().url().optional(),
       /** Onde o provedor guarda o XML. Guardar por >= 5 anos e de quem persiste. */
@@ -188,7 +188,13 @@ export const cancelServiceInvoiceRequestSchema = z
 export type CancelServiceInvoiceRequest = z.input<typeof cancelServiceInvoiceRequestSchema>
 
 export const serviceInvoiceCancellationSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('cancelled') }).strict(),
+  z
+    .object({
+      status: z.literal('cancelled'),
+      /** Onde o provedor guarda o XML do evento — NR-267. */
+      xmlPath: z.string().min(1).optional(),
+    })
+    .strict(),
   z.object({ status: z.literal('rejected'), rejection: invoiceRejectionSchema }).strict(),
 ])
 

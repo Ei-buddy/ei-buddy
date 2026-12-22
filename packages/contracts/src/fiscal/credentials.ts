@@ -21,7 +21,7 @@ const cscSchema = z
     id: z
       .string()
       .trim()
-      .regex(/^[0-9]{1,6}$/, 'O ID do CSC tem so numeros (ate 6).')
+      .regex(/^[0-9]{1,6}$/, 'O ID do CSC tem só números (até 6).')
       .transform((v) => String(Number(v))),
     code: z.string().trim().min(8, 'CSC muito curto.').max(64, 'CSC muito longo.'),
   })
@@ -70,7 +70,7 @@ export const updateFiscalCredentialsInputSchema = z
     path: ['certificateBase64'],
   })
   .refine((v) => v.certificateExpiresAt === undefined || v.certificateBase64 !== undefined, {
-    message: 'Validade so vai junto com o certificado.',
+    message: 'Validade só vai junto com o certificado.',
     path: ['certificateExpiresAt'],
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nada para atualizar.' })

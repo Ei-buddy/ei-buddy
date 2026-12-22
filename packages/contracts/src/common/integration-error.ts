@@ -46,10 +46,24 @@ export class ErroDeIntegracao extends Error {
   readonly operacao: string
   readonly status: number | null
   readonly resposta: string
+  /**
+   * O que o provedor RECUSOU, em palavras que o lojista entende — RF-113.
+   *
+   * So quando ele disse o que esta errado no pedido ("O CPF/CNPJ informado e
+   * invalido"). Ausente em queda, demora, chave recusada e defeito nosso: ali a
+   * explicacao dele e sobre nos, e mostra-la nao ajuda ninguem a corrigir.
+   */
+  readonly motivo: string | undefined
 
   constructor(
     mensagem: string,
-    detalhes: { provedor: string; operacao: string; status?: number | null; resposta?: unknown },
+    detalhes: {
+      provedor: string
+      operacao: string
+      status?: number | null
+      resposta?: unknown
+      motivo?: string | undefined
+    },
   ) {
     super(mensagem)
     this.name = 'ErroDeIntegracao'
@@ -57,6 +71,7 @@ export class ErroDeIntegracao extends Error {
     this.operacao = detalhes.operacao
     this.status = detalhes.status ?? null
     this.resposta = detalhes.resposta === undefined ? '' : resumirResposta(detalhes.resposta)
+    this.motivo = detalhes.motivo
   }
 
   /** O que vai para o log, sem a stack. */

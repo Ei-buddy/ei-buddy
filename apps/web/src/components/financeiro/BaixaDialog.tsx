@@ -186,7 +186,7 @@ export default function BaixaDialog({
                   ? 'Este valor passa do saldo em aberto'
                   : restanteCents > 0
                     ? `Restam ${formatMoney(restanteCents / 100)} em aberto`
-                    : 'Este valor quita o titulo'}
+                    : 'Este valor quita o título'}
               </span>
             ) : null}
           </label>

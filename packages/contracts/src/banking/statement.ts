@@ -131,7 +131,7 @@ export const importStatementInputSchema = z
          reconhece e devolve bytes truncados. Sem esta checagem, um envio
          corrompido viraria "arquivo em formato desconhecido" e mandaria o
          lojista procurar problema no extrato. */
-      .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Conteudo do arquivo corrompido no envio.'),
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Conteúdo do arquivo corrompido no envio.'),
   })
   .strict()
 

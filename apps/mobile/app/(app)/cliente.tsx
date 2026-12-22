@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
+import CobrancaModal from '@/components/CobrancaModal'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { Cartao, Etiqueta, Vazio } from '@/components/ui/Cartao'
@@ -199,6 +200,7 @@ export default function ClienteScreen() {
 
         <SecaoPendencias
           clienteId={cliente.id}
+          clienteNome={cliente.nome}
           pendencias={pendencias}
           podeLancar={!anonimizado && !excluido}
           onLancada={() => void carregar()}
@@ -245,16 +247,19 @@ export default function ClienteScreen() {
 
 function SecaoPendencias({
   clienteId,
+  clienteNome,
   pendencias,
   podeLancar,
   onLancada,
 }: {
   clienteId: string
+  clienteNome: string
   pendencias: PendenciaCliente[] | null
   podeLancar: boolean
   onLancada: () => void
 }) {
   const [aberto, setAberto] = useState(false)
+  const [cobrando, setCobrando] = useState(false)
   const [descricao, setDescricao] = useState('')
   const [valor, setValor] = useState('')
   const [vencimento, setVencimento] = useState(hoje())
@@ -351,6 +356,9 @@ function SecaoPendencias({
                 {p.referente}
               </Text>
               <Text style={estilos.apoio}>{describeDueDate(p.vencimento)}</Text>
+              {p.ultimaCobranca !== null ? (
+                <Text style={estilos.apoio}>{p.ultimaCobranca}</Text>
+              ) : null}
             </View>
             <Etiqueta
               tom={p.status === 'vencido' ? 'erro' : p.status === 'parcial' ? 'atencao' : 'neutro'}
@@ -360,6 +368,26 @@ function SecaoPendencias({
           </View>
         ))
       )}
+
+      {/* Cobra tudo o que esta em aberto numa mensagem so. */}
+      {podeLancar && !aberto && pendencias !== null && pendencias.length > 0 ? (
+        <Botao variante="secundario" onPress={() => setCobrando(true)} largura>
+          Cobrar no WhatsApp
+        </Botao>
+      ) : null}
+
+      {cobrando ? (
+        <CobrancaModal
+          clienteId={clienteId}
+          clienteNome={clienteNome}
+          naFicha
+          onCobrado={() => {
+            setCobrando(false)
+            onLancada()
+          }}
+          onFechar={() => setCobrando(false)}
+        />
+      ) : null}
     </Cartao>
   )
 }

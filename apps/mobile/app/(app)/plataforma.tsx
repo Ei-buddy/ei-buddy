@@ -7,6 +7,8 @@ import AuditoriaDaPlataforma from '@/components/AuditoriaDaPlataforma'
 import Cabecalho from '@/components/Cabecalho'
 import ChamadosDaPlataforma from '@/components/ChamadosDaPlataforma'
 import ConfirmarModal from '@/components/ConfirmarModal'
+import ComissoesDosParceiros from '@/components/ComissoesDosParceiros'
+import FilasDaPlataforma from '@/components/FilasDaPlataforma'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { Cartao, Etiqueta, Vazio } from '@/components/ui/Cartao'
@@ -52,6 +54,7 @@ type Aba =
   | 'lista'
   | 'parceiros'
   | 'email'
+  | 'filas'
 
 const ABAS: [Aba, string][] = [
   ['empresas', 'Empresas'],
@@ -65,6 +68,8 @@ const ABAS: [Aba, string][] = [
   ['lista', 'Lista de espera'],
   ['parceiros', 'Parceiros'],
   ['email', 'E-mail'],
+  /* O que falhou em segundo plano — RNF-062, NR-275. */
+  ['filas', 'Filas'],
 ]
 
 /** O motivo da recusa vai para o pedido; o web pede 10 caracteres. */
@@ -178,7 +183,12 @@ export default function Plataforma() {
         ) : aba === 'lista' ? (
           <ListaDeEspera />
         ) : aba === 'parceiros' ? (
-          <Parceiros />
+          <>
+            <Parceiros />
+            <ComissoesDosParceiros />
+          </>
+        ) : aba === 'filas' ? (
+          <FilasDaPlataforma />
         ) : (
           <TesteDeEmail />
         )}

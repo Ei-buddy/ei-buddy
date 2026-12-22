@@ -3,6 +3,7 @@ import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { PayableUnitOfWork } from '../ports/payable-repository.js'
+import { hojeDaLoja } from '../dia-no-fuso.js'
 
 export type EndRecurrenceDeps = {
   readonly uow: PayableUnitOfWork
@@ -42,7 +43,7 @@ export async function endRecurrence(
 ): Promise<EndRecurrenceResult> {
   assertCanWrite(ctx)
 
-  const hoje = ctx.now.toISOString().slice(0, 10)
+  const hoje = hojeDaLoja(ctx.now)
 
   return deps.uow.transaction(ctx.companyId, async (tx) => {
     const daSerie = await tx.findByRecurrence(ctx.companyId, input.recurrenceId)
@@ -83,7 +84,8 @@ export async function endRecurrence(
     return {
       recurrenceId: input.recurrenceId,
       cancelled,
-      kept: daSerie.length - cancelled,
+      /* A que ja tinha sido cancelada sozinha nao "ficou" — NR-280. */
+      kept: daSerie.filter((c) => c.status !== 'cancelled').length - cancelled,
     }
   })
 }

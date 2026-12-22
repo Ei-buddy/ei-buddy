@@ -65,7 +65,7 @@ export function calcularDre(lancamentos: readonly LancamentoDoPeriodo[]): Dre {
          lancamento proprio, nao como numero negativo. */
       throw new DomainError(
         'INVALID_DRE_ENTRY',
-        'Lancamento do DRE precisa ter valor inteiro e nao negativo.',
+        'Lançamento do DRE precisa ter valor inteiro e não negativo.',
       )
     }
   }
@@ -153,7 +153,7 @@ export function calcularDreGerencial(lancamentos: readonly LancamentoGerencial[]
     if (!Number.isInteger(l.amountCents) || l.amountCents < 0) {
       throw new DomainError(
         'INVALID_DRE_ENTRY',
-        'Lancamento do DRE precisa ter valor inteiro e nao negativo.',
+        'Lançamento do DRE precisa ter valor inteiro e não negativo.',
       )
     }
   }

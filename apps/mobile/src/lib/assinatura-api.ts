@@ -336,6 +336,8 @@ export type PaginaDePlanos = {
   available: boolean
   plans: Plano[]
   subscription: Assinatura | null
+  /** O cupom do cadastro, enquanto vale para a primeira mensalidade — NR-278. */
+  signupCoupon?: { code: string; discountPercent: number } | null
 }
 
 export type SituacaoDaFatura = 'pending' | 'overdue' | 'paid' | 'cancelled'

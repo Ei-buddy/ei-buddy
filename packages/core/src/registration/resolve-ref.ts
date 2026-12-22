@@ -18,7 +18,7 @@ export async function resolveProductRef(
   if (porId !== undefined) return porId
 
   const candidatos = await searchProducts(deps, ctx, { termo: ref, limite: LIMITE })
-  if (candidatos.length === 0) throw AppError.notFound('Produto nao encontrado.')
+  if (candidatos.length === 0) throw AppError.notFound('Produto não encontrado.')
   if (candidatos.length === 1) return candidatos[0]!.id
 
   const opcoes = candidatos.map((p) => `- ${p.description} (${p.id})`).join('\n')
@@ -35,7 +35,7 @@ export async function resolveCustomerRef(
   if (porId !== undefined) return porId
 
   const candidatos = await searchCustomers(deps, ctx, { termo: ref, limite: LIMITE })
-  if (candidatos.length === 0) throw AppError.notFound('Cliente nao encontrado.')
+  if (candidatos.length === 0) throw AppError.notFound('Cliente não encontrado.')
   if (candidatos.length === 1) return candidatos[0]!.id
 
   const opcoes = candidatos.map((c) => `- ${c.name} (${c.id})`).join('\n')

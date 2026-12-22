@@ -1,3 +1,4 @@
+import { ROTULO_DA_FILA } from '@na-regua/contracts'
 import { Queue } from 'bullmq'
 import { Redis } from 'ioredis'
 import { randomUUID } from 'node:crypto'
@@ -14,8 +15,21 @@ import { QUEUES, type QueueName } from './queues.js'
  * so, e no horario certo.
  */
 describe('agenda', () => {
-  it('a varredura da mensalidade esta agendada', () => {
-    expect(AGENDA.map((a) => a.fila)).toContain(QUEUES.subscriptionSweep)
+  it.each([QUEUES.subscriptionSweep, QUEUES.lowStockDigest, QUEUES.conversationPurge])(
+    '%s esta agendada',
+    (fila) => expect(AGENDA.map((a) => a.fila)).toContain(fila),
+  )
+
+  /* Mandar cobranca ao cliente dos outros sem ninguem pedir e decisao do
+     lojista. Ligar isto por engano manda mensagem de verdade. */
+  it('a cobranca automatica continua desligada', () => {
+    expect(AGENDA.map((a) => a.fila)).not.toContain(QUEUES.chargeOverdue)
+  })
+
+  /* A Plataforma mostra as falhas por esta lista — RNF-062. Fila que falta nela
+     falha em silencio. */
+  it('toda fila tem nome na tela da Plataforma', () => {
+    expect(Object.keys(ROTULO_DA_FILA).sort()).toEqual(Object.values(QUEUES).sort())
   })
 
   it('tudo o que esta na agenda tem quem consuma', () => {
@@ -36,7 +50,13 @@ describe.skipIf(!REDIS_URL)('agenda no Redis', () => {
     /* Prefixo proprio: nunca encosta na fila de quem esta desenvolvendo. */
     const prefix = `teste-agenda-${randomUUID()}`
     const fila = new Queue(QUEUES.subscriptionSweep, { connection, prefix })
-    const filas = new Map<QueueName, Queue>([[QUEUES.subscriptionSweep, fila]])
+    /* Todas as filas da agenda existem no worker de verdade. */
+    const filas = new Map<QueueName, Queue>(
+      AGENDA.map(({ fila: nome }) => [
+        nome,
+        nome === QUEUES.subscriptionSweep ? fila : new Queue(nome, { connection, prefix }),
+      ]),
+    )
 
     try {
       await registrarAgenda(filas)
@@ -54,8 +74,10 @@ describe.skipIf(!REDIS_URL)('agenda no Redis', () => {
       expect([proximo.getUTCHours(), proximo.getUTCMinutes()]).toEqual([10, 17])
       expect(await fila.getDelayedCount()).toBe(1)
     } finally {
-      await fila.obliterate({ force: true })
-      await fila.close()
+      for (const f of filas.values()) {
+        await f.obliterate({ force: true })
+        await f.close()
+      }
       await connection.quit()
     }
   })

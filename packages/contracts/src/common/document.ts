@@ -52,12 +52,12 @@ export function isValidCnpj(value: string): boolean {
 export const cpfSchema = z
   .string()
   .transform(onlyDigits)
-  .refine(isValidCpf, { message: 'CPF invalido. Confira os numeros.' })
+  .refine(isValidCpf, { message: 'CPF inválido. Confira os números.' })
 
 export const cnpjSchema = z
   .string()
   .transform(onlyDigits)
-  .refine(isValidCnpj, { message: 'CNPJ invalido. Confira os numeros.' })
+  .refine(isValidCnpj, { message: 'CNPJ inválido. Confira os números.' })
 
 /**
  * Cliente pode ser pessoa fisica ou juridica, e o balcao nao pergunta qual —
@@ -67,7 +67,7 @@ export const documentSchema = z
   .string()
   .transform(onlyDigits)
   .refine((d) => (d.length === 11 ? isValidCpf(d) : d.length === 14 ? isValidCnpj(d) : false), {
-    message: 'Documento invalido. Informe um CPF ou CNPJ.',
+    message: 'Documento inválido. Informe um CPF ou CNPJ.',
   })
 
 /* -------------------------------------------------------------------------- */
@@ -104,7 +104,7 @@ export const UFS = [
   'TO',
 ] as const
 
-export const ufSchema = z.enum(UFS, { error: 'UF invalida.' })
+export const ufSchema = z.enum(UFS, { error: 'UF inválida.' })
 
 export type UF = z.infer<typeof ufSchema>
 
@@ -121,7 +121,7 @@ export const addressSchema = z
     zipCode: z
       .string()
       .trim()
-      .regex(/^\d{8}$/, 'CEP invalido. Use 8 digitos.')
+      .regex(/^\d{8}$/, 'CEP inválido. Use 8 dígitos.')
       .optional(),
     street: z.string().trim().max(160).optional(),
     number: z.string().trim().max(20).optional(),

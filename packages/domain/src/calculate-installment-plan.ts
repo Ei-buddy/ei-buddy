@@ -24,11 +24,11 @@ export function resolveInstallmentCount(payment: PaymentInput): number {
   ) {
     throw new DomainError(
       'INVALID_INSTALLMENTS',
-      `Numero de parcelas deve ser um inteiro de 1 a ${MAX_CREDIT_INSTALLMENTS}`,
+      `Número de parcelas deve ser um inteiro de 1 a ${MAX_CREDIT_INSTALLMENTS}`,
     )
   }
   if (payment.method === 'debit' && installments !== 1) {
-    throw new DomainError('INVALID_INSTALLMENTS', 'Debito aceita apenas 1x')
+    throw new DomainError('INVALID_INSTALLMENTS', 'Débito aceita apenas 1x')
   }
   return installments
 }
@@ -45,7 +45,7 @@ export function calculateInstallmentPlan(
   if (payment.method !== 'credit') {
     throw new DomainError(
       'NOT_CREDIT_PAYMENT',
-      'Plano de parcelas so se aplica a pagamento em credito',
+      'Plano de parcelas só se aplica a pagamento em crédito',
     )
   }
 

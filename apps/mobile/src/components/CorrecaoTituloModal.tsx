@@ -3,12 +3,15 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import {
   cancelarTitulo,
   corrigirTitulo,
+  encerrarRecorrencia,
   type CorrecaoDeTitulo,
   type TipoDeTitulo,
   type Titulo,
 } from '@/lib/financeiro-api'
 import { carregarPlano, type ContaContabil } from '@/lib/contabilidade-api'
 import { dataDoTexto, formatDate, mascaraData } from '@/lib/format'
+import { resumoDoEncerramento } from '@/lib/recorrencia'
+import { useSugestaoDeConta } from '@/lib/use-sugestao-de-conta'
 import { centavosDoTexto } from '@/lib/valor'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
@@ -51,7 +54,16 @@ export default function CorrecaoTituloModal({
   const [vencimento, setVencimento] = useState(formatDate(titulo.vencimento))
   const [motivo, setMotivo] = useState('')
   const classificar = modo === 'classificar'
-  const [plano, setPlano] = useState<string | null>(titulo.accountId)
+  /** `undefined`: a pessoa ainda nao mexeu. `null`: sem classificacao, de proposito. */
+  const [planoEscolhido, setPlano] = useState<string | null | undefined>(undefined)
+  const [aSerie, setASerie] = useState(false)
+  /* So para classificar: na correcao, quem veio mudar a data classificaria sem ver. */
+  const sugestao = useSugestaoDeConta(
+    titulo.contraparte,
+    pagar && classificar && titulo.accountId === null,
+  )
+  const plano =
+    planoEscolhido === undefined ? (titulo.accountId ?? sugestao?.id ?? null) : planoEscolhido
   const [planos, setPlanos] = useState<ContaContabil[] | null>(null)
 
   /* O plano de conta na correcao — achado do QA, par do web. */
@@ -65,6 +77,18 @@ export default function CorrecaoTituloModal({
 
   async function confirmar() {
     setErro(null)
+
+    if (cancelar && aSerie && titulo.serie !== null) {
+      setSalvando(true)
+      const r = await encerrarRecorrencia(titulo.serie.recurrenceId)
+      setSalvando(false)
+      if (!r.ok) {
+        setErro(r.message)
+        return
+      }
+      onFeito(resumoDoEncerramento(r.dados))
+      return
+    }
 
     if (cancelar) {
       if (motivo.trim().length < MOTIVO_MINIMO) {
@@ -167,16 +191,50 @@ export default function CorrecaoTituloModal({
               </Text>
             ) : cancelar ? (
               <>
+                {titulo.serie !== null ? (
+                  <View style={estilos.planos}>
+                    <Text style={estilos.apoio}>
+                      Esta conta se repete ({titulo.serie.numero} de {titulo.serie.total}). O que
+                      cancelar?
+                    </Text>
+                    <View style={estilos.chips}>
+                      {[
+                        { valor: false, rotulo: 'Só esta' },
+                        { valor: true, rotulo: 'Todas as próximas' },
+                      ].map((o) => (
+                        <Pressable
+                          key={o.rotulo}
+                          onPress={() => setASerie(o.valor)}
+                          style={[estilos.chip, aSerie === o.valor && estilos.chipAtivo]}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: aSerie === o.valor }}
+                        >
+                          <Text
+                            style={[
+                              estilos.chipTexto,
+                              aSerie === o.valor && estilos.chipTextoAtivo,
+                            ]}
+                          >
+                            {o.rotulo}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
                 <Text style={estilos.apoio}>
-                  {titulo.contraparte} · {titulo.descricao}. O lançamento sai das contas em aberto,
-                  mas continua no histórico com o motivo.
+                  {aSerie
+                    ? 'Saem as que vencem de amanhã em diante e não têm pagamento. As pagas, as vencidas e a de hoje continuam.'
+                    : `${titulo.contraparte} · ${titulo.descricao}. O lançamento sai das contas em aberto, mas continua no histórico com o motivo.`}
                 </Text>
-                <Campo
-                  rotulo="Motivo do cancelamento"
-                  valor={motivo}
-                  onChange={setMotivo}
-                  placeholder="Ex.: lançado em dobro"
-                />
+                {aSerie ? null : (
+                  <Campo
+                    rotulo="Motivo do cancelamento"
+                    valor={motivo}
+                    onChange={setMotivo}
+                    placeholder="Ex.: lançado em dobro"
+                  />
+                )}
               </>
             ) : (
               <>
@@ -214,7 +272,12 @@ export default function CorrecaoTituloModal({
 
             {pagar && !cancelar ? (
               <View style={estilos.planos}>
-                <Text style={estilos.apoio}>Plano de conta</Text>
+                <Text style={estilos.apoio}>
+                  Plano de conta
+                  {planoEscolhido === undefined && sugestao !== null
+                    ? ' · como da última vez com este fornecedor'
+                    : ''}
+                </Text>
                 <View style={estilos.chips}>
                   {[{ id: null, name: 'Sem classificação' }, ...(planos ?? [])].map((c) => (
                     <Pressable
@@ -252,7 +315,7 @@ export default function CorrecaoTituloModal({
                   carregando={salvando}
                   largura
                 >
-                  {cancelar ? 'Cancelar' : 'Salvar'}
+                  {aSerie ? 'Encerrar' : cancelar ? 'Cancelar' : 'Salvar'}
                 </Botao>
               </View>
             </View>

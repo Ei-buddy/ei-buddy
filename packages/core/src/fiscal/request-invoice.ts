@@ -172,7 +172,7 @@ function mensagemDeClassificacao(itens: readonly ItemFiscalDaVenda[]): string {
   const lista = resto > 0 ? `${nomes.join(', ')} e mais ${resto}` : nomes.join(', ')
 
   return (
-    `Falta classificacao fiscal em: ${lista}. ` +
+    `Falta classificação fiscal em: ${lista}. ` +
     'Informe NCM, CFOP e CST/CSOSN no cadastro do produto para emitir a nota.'
   )
 }

@@ -3,13 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import {
-  COBRANCA_DA_ASSINATURA_DISPONIVEL,
-  conferirCadastro,
-  createAccount,
-  createPixCharge,
-  fetchPixChargeStatus,
-} from '@/lib/auth-api'
+import { conferirCadastro, createAccount } from '@/lib/auth-api'
 import {
   maskCNPJ,
   maskPhone,
@@ -28,7 +22,6 @@ import { planos, precoDoPlano } from '@/content/site'
 import { Alert, FormFooter, FormHeader, PasswordField, SubmitButton, TextField } from './Fields'
 import CouponInput from './CouponInput'
 import PartnerFields, { type PixKeyType } from './PartnerFields'
-import CobrancaPix from '@/components/app/CobrancaPix'
 import SignupStepper from './SignupStepper'
 import TermsCheckbox from './TermsCheckbox'
 import formStyles from './auth-form.module.css'
@@ -45,9 +38,6 @@ function validatePartnerMessage(value: string): string | null {
   if (value.trim().length < 10) return 'Conte um pouco mais sobre por que quer ser Parceiro.'
   return null
 }
-
-/** Valor do plano em numero — a copy da landing traz "R$ 149". */
-const PLAN_AMOUNT = 149
 
 export default function SignupFlow() {
   const router = useRouter()
@@ -111,13 +101,6 @@ export default function SignupFlow() {
     atuais.current = { email, cnpj, telefone }
   }, [email, cnpj, telefone])
 
-  /* Envolvida em useCallback porque o CobrancaPix a usa como dependencia
-     de efeito: uma funcao nova a cada render regeraria a cobranca. */
-  const criarCobrancaAssinatura = useCallback(
-    (valor: number) => createPixCharge('Mensalidade', valor),
-    [],
-  )
-
   const handleCupomValido = useCallback((code: string | null) => {
     setCupomValido(code)
   }, [])
@@ -172,7 +155,7 @@ export default function SignupFlow() {
       confirmacao: validatePasswordConfirm(senha, confirmacao),
       /* A loja entra no MESMO portao: deixar passar aqui adiaria a recusa de
          CNPJ para depois do pagamento, que e o pior momento possivel. */
-      razaoSocial: validateRequired(razaoSocial, 'a razao social'),
+      razaoSocial: validateRequired(razaoSocial, 'a razão social'),
       cnpj: validateCNPJ(cnpj),
       /* So valem quando a pessoa escolheu ser Parceiro — mesmo portao. */
       pixKey: tipoDeConta === 'parceiro' ? validatePixKey(pixKey, pixKeyType) : null,
@@ -240,19 +223,6 @@ export default function SignupFlow() {
     setStep(4)
   }
 
-  /* ---------------------------------------------------------------- *
-   * Etapa 4 — pagamento confirmado
-   * ---------------------------------------------------------------- */
-
-  const aoConfirmarPagamento = useCallback(() => {
-    /* A situacao da assinatura vem do servidor (`GET /assinatura`, NR-216):
-       o painel le assim que abre, e nada precisa ser gravado aqui.
-
-       A sessao ja esta aberta: `createAccount` cria a conta de verdade na api
-       e o proprio handler grava o cookie (NR-014). Daqui e so entrar. */
-    router.push('/app')
-  }, [router])
-
   return (
     <>
       <SignupStepper current={step} />
@@ -300,9 +270,9 @@ export default function SignupFlow() {
               value={razaoSocial}
               onChange={(v) => {
                 setRazaoSocial(v)
-                if (razaoSocialError) setRazaoSocialError(validateRequired(v, 'a razao social'))
+                if (razaoSocialError) setRazaoSocialError(validateRequired(v, 'a razão social'))
               }}
-              onBlur={() => setRazaoSocialError(validateRequired(razaoSocial, 'a razao social'))}
+              onBlur={() => setRazaoSocialError(validateRequired(razaoSocial, 'a razão social'))}
               error={razaoSocialError}
               placeholder="Mercearia Sol Nascente LTDA"
               autoComplete="organization"
@@ -534,30 +504,9 @@ export default function SignupFlow() {
       ) : null}
 
       {/* ============================ Etapa 4 ============================ */}
-      {step === 4 && COBRANCA_DA_ASSINATURA_DISPONIVEL ? (
-        <>
-          <FormHeader
-            title="Pagamento via Pix"
-            /* O nome vem de `BRAND`, e nao escrito a mao: e o mesmo nome que a
-               aba, o rodape e os Termos usam, e um dia ele muda num lugar so. */
-            subtitle={`Assim que o pagamento for confirmado, o ${BRAND} estará disponível para você.`}
-          />
-
-          <CobrancaPix
-            titulo="Mensalidade"
-            subtitulo="Plano contratado"
-            amount={PLAN_AMOUNT}
-            criarCobranca={criarCobrancaAssinatura}
-            consultarStatus={fetchPixChargeStatus}
-            onPago={aoConfirmarPagamento}
-            textoSucesso="Sua assinatura está ativa. Estamos abrindo seu painel..."
-          />
-        </>
-      ) : null}
-
-      {/* Sem cobranca de verdade, a conta ja criada segue direto para o painel
-          em vez de parar num QR de exemplo — ver COBRANCA_DA_ASSINATURA_DISPONIVEL. */}
-      {step === 4 && !COBRANCA_DA_ASSINATURA_DISPONIVEL ? (
+      {/* A conta ja existe e o teste ja comecou: nao ha pagamento aqui. Quem
+          escolhe plano e paga e a tela de Assinatura. */}
+      {step === 4 ? (
         <>
           <FormHeader
             title="Conta criada"

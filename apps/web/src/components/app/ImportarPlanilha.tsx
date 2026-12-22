@@ -89,7 +89,7 @@ export default function ImportarPlanilha({
         setErro(
           nome.endsWith('.xlsx') || nome.endsWith('.xls')
             ? 'Salve a planilha como CSV (no Excel: Arquivo → Salvar como → CSV) e envie de novo.'
-            : 'Formato nao suportado. Envie um arquivo .csv.',
+            : 'Formato não suportado. Envie um arquivo .csv.',
         )
         setLendo(false)
         return
@@ -165,7 +165,7 @@ export default function ImportarPlanilha({
 
     planilha.linhas.forEach((linha, i) => {
       const valores = valoresDa(linha)
-      const rotulo = valores[campos[0].key] || '(sem identificacao)'
+      const rotulo = valores[campos[0].key] || '(sem identificação)'
 
       const motivo = validar(valores)
       if (motivo) {
@@ -175,7 +175,7 @@ export default function ImportarPlanilha({
 
       const chave = chaveDuplicidade(valores)
       if (chave && vistos.has(chave)) {
-        erros.push({ linha: i + 2, nome: rotulo, motivo: 'Ja cadastrado', tipo: 'duplicado' })
+        erros.push({ linha: i + 2, nome: rotulo, motivo: 'Já cadastrado', tipo: 'duplicado' })
         return
       }
 

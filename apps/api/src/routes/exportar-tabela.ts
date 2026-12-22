@@ -98,13 +98,16 @@ export async function tabelaPdf<T>(t: Tabela<T>, geradoEm: Date): Promise<Uint8A
 
   pagina.drawText(t.titulo, { x: MARGEM, y, size: 16, font: negrito })
   y -= ALTURA_LINHA
-  pagina.drawText(`Gerado em ${geradoEm.toLocaleString('pt-BR')}`, {
-    x: MARGEM,
-    y,
-    size: 9,
-    font: fonte,
-    color: rgb(0.4, 0.4, 0.4),
-  })
+  pagina.drawText(
+    `Gerado em ${geradoEm.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`,
+    {
+      x: MARGEM,
+      y,
+      size: 9,
+      font: fonte,
+      color: rgb(0.4, 0.4, 0.4),
+    },
+  )
   y -= ALTURA_LINHA * 1.5
   cabecalho()
 
