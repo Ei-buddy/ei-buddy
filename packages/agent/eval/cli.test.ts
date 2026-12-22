@@ -79,8 +79,8 @@ describe('modelo', () => {
       DATABASE_URL: 'postgresql://localhost/x',
       REDIS_URL: 'redis://localhost',
       AUTH_PROVIDER: 'fake',
-      JWT_SECRET: 'segredo-de-teste-com-mais-de-32-caracteres',
-      BETTER_AUTH_SECRET: 'segredo-de-teste-com-mais-de-32-caracteres',
+      JWT_SECRET: 'x'.repeat(32),
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
     })
     expect(resolveEvalModel({}).name).toBe(api.AGENT_MODEL)
     expect(resolveEvalModel({ AGENT_MODEL: ' ' }).name).toBe(api.AGENT_MODEL)

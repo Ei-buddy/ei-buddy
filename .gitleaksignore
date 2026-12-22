@@ -1,0 +1,4 @@
+# Falso positivo: a frase fixa de um teste (NR-417), que ja saiu do arquivo. A
+# varredura le o historico inteiro, entao a excecao e destas duas linhas, neste commit.
+aef2fd1a71cfd4fa8b25d772104dce18e9fd76dd:packages/agent/eval/cli.test.ts:generic-api-key:82
+aef2fd1a71cfd4fa8b25d772104dce18e9fd76dd:packages/agent/eval/cli.test.ts:generic-api-key:83
