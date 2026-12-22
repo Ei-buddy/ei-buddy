@@ -50,11 +50,11 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
-| Total                         |     257 |  458 |
+| Total                         |     292 |  517 |
 | ✅ Concluídas                 |     254 |  446 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |       1 |    4 |
+| ⬜ A fazer, pode começar hoje |      36 |   63 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -523,6 +523,56 @@ voltam a ⬜.
 
 ---
 
+## Sprint 7 — Observabilidade e QA
+
+Objetivo: saber que quebrou antes da lojista reclamar, medir se o produto
+funciona e mapear os erros das cinco jornadas. Duas frentes em paralelo:
+[spec 014](../../specs/014-observabilidade-analytics/spec.md) e [spec 015](../../specs/015-qa-evals/spec.md). Os erros
+achados na campanha viram tarefas próprias e não estão nestas estimativas.
+
+Aqui, ⬜ com dependência ainda aberta está na fila, e não bloqueada: comece
+pelas que não dependem de ninguém.
+
+| ID     | Tarefa                                                                                                                                                 | Trilha | Módulo                                | Est | Dep                                            | Bloq | US/RF                                       | Status |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | :----: | ------------------------------------- | --: | ---------------------------------------------- | ---- | ------------------------------------------- | :----: |
+| NR-301 | Erros da api e do worker no Sentry, sem dado pessoal, e a ADR das ferramentas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-301.md)) |   🟠   | `api` `worker`                        |   2 | —                                              | —    | RNF-034, RNF-058, RF-129                    |   ⬜   |
+| NR-302 | Política de privacidade declara Sentry, PostHog, finalidade e prazos ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-302.md))          |   🟢   | `web` `mobile` `docs`                 |   1 | —                                              | —    | RNF-031, RNF-036                            |   ⬜   |
+| NR-303 | Erros do site e do app no Sentry, no código original ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-303.md))                          |   🟢   | `web` `mobile`                        |   2 | NR-301                                         | —    | RNF-034, RNF-064                            |   ⬜   |
+| NR-304 | Tela de erro com "Tentar de novo" e chamado que leva o código ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-304.md))                 |   🟢   | `web` `mobile`                        |   2 | NR-303                                         | —    | RNF-054, RNF-056                            |   ⬜   |
+| NR-305 | Alertas imediatos no Discord, com o vigia externo ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-305.md))                             |   🟠   | `core` `api` `infra`                  |   2 | NR-301                                         | —    | RNF-009, RNF-061                            |   ⬜   |
+| NR-306 | Resumo no Discord toda segunda-feira às 8h ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-306.md))                                    |   🟠   | `worker` `core`                       |   1 | NR-305, NR-307, NR-309, NR-311                 | —    | RNF-061, RNF-063                            |   ⬜   |
+| NR-307 | Tracing e tempo de resposta por rota e por provedor ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-307.md))                           |   🟠   | `api` `worker`                        |   2 | NR-301                                         | —    | RNF-001, RNF-002, RNF-003, RNF-006, RNF-060 |   ⬜   |
+| NR-308 | Tokens, custo e tempo de cada resposta do Buddy gravados por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-308.md))             |   🔵   | `core` `db` `agent`                   |   2 | —                                              | —    | RNF-006, RNF-072                            |   ⬜   |
+| NR-309 | Teto de IA por loja passa a usar o custo gravado ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-309.md))                              |   🟠   | `agent` `api`                         |   1 | NR-308                                         | —    | RNF-073                                     |   ⬜   |
+| NR-310 | Cálculo de M1 a M7 e do funil por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-310.md))                                        |   🔵   | `core` `db`                           |   2 | NR-308                                         | —    | RNF-063, RNF-072, RF-131                    |   ⬜   |
+| NR-311 | Tela Métricas na Plataforma ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-311.md))                                                   |   🟢   | `web` `api`                           |   2 | NR-310                                         | —    | RNF-063, RNF-072                            |   ⬜   |
+| NR-312 | Rota de eventos de uso, com repasse ao PostHog e interruptores ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-312.md))                |   🟠   | `contracts` `core` `api`              |   2 | NR-302                                         | —    | RNF-027, RNF-034, RNF-036                   |   ⬜   |
+| NR-313 | Eventos do site e do servidor nas cinco jornadas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-313.md))                              |   🟢   | `web` `api`                           |   2 | NR-312                                         | —    | RNF-052, RNF-034                            |   ⬜   |
+| NR-314 | Eventos de uso no app ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-314.md))                                                         |   🟢   | `mobile`                              |   1 | NR-312                                         | —    | RNF-051, RNF-034                            |   ⬜   |
+| NR-315 | Aviso de mudança da política dentro do sistema, antes da abertura ao público ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-315.md))  |   🟢   | `web` `mobile` `core`                 |   2 | NR-302                                         | —    | RNF-036                                     |   ⬜   |
+| NR-316 | Apagar os eventos de uso quando a loja encerra a conta ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-316.md))                        |   🟠   | `core` `api`                          |   1 | NR-312                                         | —    | RF-127, RNF-033                             |   ⬜   |
+| NR-317 | Evals no modelo de produção, com custo por caso e limite por rodada ([detalhe](../../specs/015-qa-evals/tickets/NR-317.md))                            |   🟠   | `agent`                               |   2 | NR-308                                         | —    | RNF-006, RNF-072                            |   ⬜   |
+| NR-318 | Fake WhatsApp: conversa de ponta a ponta sem a Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-318.md))                                            |   🟠   | `whatsapp` `api` `env`                |   2 | —                                              | —    | RF-016, RF-096, RNF-028                     |   ⬜   |
+| NR-319 | Fake WhatsApp: duplicata, atraso, recusa, janela de 24 h e queda ([detalhe](../../specs/015-qa-evals/tickets/NR-319.md))                               |   🟠   | `whatsapp` `api`                      |   2 | NR-318                                         | —    | RNF-010, RNF-032, RNF-043                   |   ⬜   |
+| NR-320 | Chat local para conversar com o Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-320.md))                                                          |   🟠   | `whatsapp`                            |   1 | NR-318                                         | —    | RNF-070                                     |   ⬜   |
+| NR-321 | Base da campanha: tela de celular, acessibilidade, relatório e botão no GitHub ([detalhe](../../specs/015-qa-evals/tickets/NR-321.md))                 |   🟢   | `repo` `web`                          |   2 | —                                              | —    | RNF-055, RNF-056                            |   ⬜   |
+| NR-322 | Falha e lentidão nos provedores falsos ([detalhe](../../specs/015-qa-evals/tickets/NR-322.md))                                                         |   🟠   | `payments` `fiscal` `banking` `email` |   1 | —                                              | —    | RNF-010, RNF-011                            |   ⬜   |
+| NR-323 | Campanha: cadastro até a primeira venda ([detalhe](../../specs/015-qa-evals/tickets/NR-323.md))                                                        |   🟢   | `web` `api`                           |   2 | NR-321, NR-322                                 | —    | RNF-043, RNF-054                            |   ⬜   |
+| NR-324 | Campanha: PDV ([detalhe](../../specs/015-qa-evals/tickets/NR-324.md))                                                                                  |   🟢   | `web` `api`                           |   2 | NR-321, NR-322                                 | —    | RNF-043, RNF-046, RNF-054                   |   ⬜   |
+| NR-325 | Campanha: cobrar o cliente ([detalhe](../../specs/015-qa-evals/tickets/NR-325.md))                                                                     |   🟢   | `web` `api`                           |   2 | NR-321, NR-322                                 | —    | RNF-032, RNF-043, RNF-054                   |   ⬜   |
+| NR-326 | Campanha: emitir nota ([detalhe](../../specs/015-qa-evals/tickets/NR-326.md))                                                                          |   🟢   | `web` `api` `worker`                  |   2 | NR-321, NR-322                                 | —    | RNF-004, RNF-038, RNF-039                   |   ⬜   |
+| NR-327 | Campanha: Buddy no WhatsApp e no site ([detalhe](../../specs/015-qa-evals/tickets/NR-327.md))                                                          |   🟠   | `agent` `api` `web`                   |   2 | NR-319, NR-321, NR-322                         | —    | RF-103, RF-105, RNF-043                     |   ⬜   |
+| NR-328 | Verificação básica das demais telas do site ([detalhe](../../specs/015-qa-evals/tickets/NR-328.md))                                                    |   🟢   | `web`                                 |   1 | NR-321                                         | —    | RNF-055, RNF-056                            |   ⬜   |
+| NR-329 | Evals de segurança e de gravação (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-329.md))                                                    |   🟠   | `agent`                               |   2 | NR-317                                         | —    | RF-103, RNF-021                             |   ⬜   |
+| NR-330 | Evals de consulta, contexto, pedido incompleto e recusa (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-330.md))                             |   🟠   | `agent`                               |   2 | NR-317                                         | —    | RF-096, RF-100, RF-105                      |   ⬜   |
+| NR-331 | Evals por botão no GitHub, comparados com a rodada anterior ([detalhe](../../specs/015-qa-evals/tickets/NR-331.md))                                    |   🟠   | `agent` `repo`                        |   1 | NR-317                                         | —    | RNF-022, RNF-072                            |   ⬜   |
+| NR-332 | Testes de tela no app: primeira venda e PDV ([detalhe](../../specs/015-qa-evals/tickets/NR-332.md))                                                    |   🟢   | `mobile`                              |   2 | —                                              | —    | RNF-054, RNF-056                            |   ⬜   |
+| NR-333 | Testes de tela no app: cobrança, nota e Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-333.md))                                                  |   🟢   | `mobile`                              |   2 | NR-332                                         | —    | RNF-054, RNF-056                            |   ⬜   |
+| NR-334 | CodeRabbit comentando os PRs, sem bloquear ([detalhe](../../specs/015-qa-evals/tickets/NR-334.md))                                                     |   —    | `repo`                                |   1 | —                                              | —    | RNF-065                                     |   ⬜   |
+| NR-335 | Fechar a campanha: gravidade revisada e todo S2 com tarefa ([detalhe](../../specs/015-qa-evals/tickets/NR-335.md))                                     |   —    | `docs`                                |   1 | NR-323, NR-324, NR-325, NR-326, NR-327, NR-328 | —    | RNF-054                                     |   ⬜   |
+
+---
+
 ## Caminho crítico
 
 O que atrasa o MVP inteiro se atrasar:
@@ -630,10 +680,10 @@ O retrabalho que resta é visual (tokens), não naming.
 
 | Trilha                          | Tarefas | Dias | Observação                                         |
 | ------------------------------- | ------: | ---: | -------------------------------------------------- |
-| 🔵 1 — Núcleo & Dados           |      35 |   88 | Conta de Parceiro e cupons (NR-114, ADR-0013)      |
-| 🟠 2 — Plataforma & Integrações |      39 |   97 | E11 + RAG + canal (113/046); Studio NR-121 ✅      |
-| 🟢 3 — Clientes                 |     180 |  267 | lista de espera de pré-lançamento (NR-111, NR-112) |
-| Compartilhada                   |       3 |    6 | documentação (NR-002, NR-088, NR-106)              |
+| 🔵 1 — Núcleo & Dados           |      37 |   92 | Conta de Parceiro e cupons (NR-114, ADR-0013)      |
+| 🟠 2 — Plataforma & Integrações |      55 |  123 | E11 + RAG + canal (113/046); Studio NR-121 ✅      |
+| 🟢 3 — Clientes                 |     195 |  294 | lista de espera de pré-lançamento (NR-111, NR-112) |
+| Compartilhada                   |       5 |    8 | documentação (NR-002, NR-088, NR-106)              |
 
 Somando: **385 dias-desenvolvedor** em 208 tarefas. Com 3 pessoas, isso é cerca
 de 13 semanas de trabalho — desde que nada fique bloqueado, o que não é o caso

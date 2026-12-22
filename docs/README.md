@@ -66,11 +66,12 @@ Público: desenvolvedores. **Leitura obrigatória antes do primeiro commit.**
 
 Público: time e gestão.
 
-| Doc                                                        | Conteúdo                                                 |
-| ---------------------------------------------------------- | -------------------------------------------------------- |
-| [`processo/task-ledger.md`](processo/task-ledger.md)       | Backlog completo dividido em 3 trilhas, com dependências |
-| [`processo/monday-import.csv`](processo/monday-import.csv) | O mesmo ledger em CSV, pronto para importar no Monday    |
-| [`processo/rituais.md`](processo/rituais.md)               | Cerimônias, Definition of Ready e Definition of Done     |
+| Doc                                                        | Conteúdo                                                  |
+| ---------------------------------------------------------- | --------------------------------------------------------- |
+| [`processo/task-ledger.md`](processo/task-ledger.md)       | Backlog completo dividido em 3 trilhas, com dependências  |
+| [`processo/triagem.md`](processo/triagem.md)               | Pedidos que ainda não são tarefa, com o estado de triagem |
+| [`processo/monday-import.csv`](processo/monday-import.csv) | O mesmo ledger em CSV, pronto para importar no Monday     |
+| [`processo/rituais.md`](processo/rituais.md)               | Cerimônias, Definition of Ready e Definition of Done      |
 
 ### ⚖️ Decisões — _o que ainda não sabemos_
 
