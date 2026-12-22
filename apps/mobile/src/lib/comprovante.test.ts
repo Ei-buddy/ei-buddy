@@ -32,7 +32,7 @@ const base: DadosDoComprovante = {
 
 describe('comprovante nao fiscal — NR-154', () => {
   it('diz que nao e documento fiscal', () => {
-    expect(montarComprovante(base)).toContain('NAO E DOCUMENTO FISCAL')
+    expect(montarComprovante(base)).toContain('NÃO É DOCUMENTO FISCAL')
   })
 
   it('nenhuma linha passa da largura da bobina', () => {
@@ -116,9 +116,9 @@ describe('orcamento — NR-159', () => {
   })
 
   it('tem cabecalho, validade e total, sem passar da bobina', () => {
-    expect(texto).toContain('ORCAMENTO')
-    expect(texto).toContain('Orcamento #7')
-    expect(texto).toContain('Valido ate 17/10/2026')
+    expect(texto).toContain('ORÇAMENTO')
+    expect(texto).toContain('Orçamento #7')
+    expect(texto).toContain('Válido até 17/10/2026')
     expect(texto).toMatch(/TOTAL\s+R\$ 550,00/)
     expect(texto).toContain('Obs.: Entrega em 3 dias')
     for (const l of texto.split('\n')) expect(l.length).toBeLessThanOrEqual(LARGURA)

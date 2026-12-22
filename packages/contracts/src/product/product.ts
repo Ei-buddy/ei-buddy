@@ -259,7 +259,7 @@ export const importProductsInputSchema = z
   .object({
     products: z
       .array(createProductInputSchema)
-      .min(1, 'Nenhuma linha valida para importar.')
+      .min(1, 'Nenhuma linha válida para importar.')
       .max(TETO_DA_IMPORTACAO, `A importação aceita até ${TETO_DA_IMPORTACAO} linhas por vez.`),
   })
   .strict()
