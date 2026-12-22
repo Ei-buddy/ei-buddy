@@ -70,11 +70,11 @@ export async function settleCustomerCharge(
   if (cobranca === undefined) {
     /* Cobranca que nao e nossa — feita a mao no painel do provedor, por
        exemplo. Nao e erro, e tratar como erro faria o provedor reentregar. */
-    return { status: 'ignored', motivo: 'Cobranca desconhecida.', titulosBaixados: 0 }
+    return { status: 'ignored', motivo: 'Cobrança desconhecida.', titulosBaixados: 0 }
   }
 
   if (cobranca.status !== 'pending') {
-    return { status: 'ignored', motivo: 'Cobranca ja baixada.', titulosBaixados: 0 }
+    return { status: 'ignored', motivo: 'Cobrança já baixada.', titulosBaixados: 0 }
   }
 
   const ctx: ExecutionContext = {

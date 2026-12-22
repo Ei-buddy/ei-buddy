@@ -80,7 +80,7 @@ export async function handleSubscriptionEvent(
     return {
       status: assinatura.status,
       mudou: false,
-      motivo: 'Aviso de outra recorrencia desta empresa.',
+      motivo: 'Aviso de outra recorrência desta empresa.',
     }
   }
 

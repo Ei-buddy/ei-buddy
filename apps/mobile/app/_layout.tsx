@@ -2,8 +2,12 @@ import { Stack, usePathname, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useRef } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import ErroDaTela from '@/components/ErroDaTela'
 import { TemaProvider } from '@/theme/tema'
 import { cores } from '@/theme/tokens'
+
+/** A ultima rede: entrada, login e o que escapar do painel — NR-309. */
+export { ErroDaTela as ErrorBoundary }
 
 /**
  * Layout raiz.

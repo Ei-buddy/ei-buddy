@@ -66,7 +66,7 @@ export const updateFiscalCredentialsInputSchema = z
   })
   .strict()
   .refine((v) => (v.certificateBase64 === undefined) === (v.certificatePassword === undefined), {
-    message: 'Certificado e senha vao juntos.',
+    message: 'Certificado e senha vão juntos.',
     path: ['certificateBase64'],
   })
   .refine((v) => v.certificateExpiresAt === undefined || v.certificateBase64 !== undefined, {
