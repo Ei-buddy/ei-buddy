@@ -45,23 +45,42 @@ export type Resposta<T> =
  */
 const SEM_CONEXAO = 'Sem conexão com o servidor. Verifique a internet e tente de novo.'
 
+type OpcoesDaChamada = {
+  method?: string
+  body?: unknown
+  /**
+   * Chave de idempotencia — RNF-043.
+   *
+   * Obrigatoria em `POST /sales`. Quem chama e responsavel por REUSAR a
+   * mesma chave ao tentar de novo: gerar uma nova a cada tentativa faz o
+   * cabecalho existir e nao proteger nada, que e pior que nao te-lo, porque
+   * parece protegido.
+   */
+  idempotencyKey?: string
+  /** Um arquivo no lugar do JSON — NR-285. */
+  arquivo?: { readonly bytes: Uint8Array<ArrayBuffer>; readonly tipo: string }
+  /** Quanto esperar a resposta. Passado o prazo, o app a da como perdida. */
+  timeoutMs?: number
+}
+
 export async function chamarApi<T>(
   caminho: string,
-  opcoes: {
-    method?: string
-    body?: unknown
-    /**
-     * Chave de idempotencia — RNF-043.
-     *
-     * Obrigatoria em `POST /sales`. Quem chama e responsavel por REUSAR a
-     * mesma chave ao tentar de novo: gerar uma nova a cada tentativa faz o
-     * cabecalho existir e nao proteger nada, que e pior que nao te-lo, porque
-     * parece protegido.
-     */
-    idempotencyKey?: string
-    /** Um arquivo no lugar do JSON — NR-285. */
-    arquivo?: { readonly bytes: Uint8Array<ArrayBuffer>; readonly tipo: string }
-  } = {},
+  opcoes: OpcoesDaChamada = {},
+): Promise<Resposta<T>> {
+  const { timeoutMs, ...pedido } = opcoes
+  if (timeoutMs === undefined) return pedirApi(caminho, pedido)
+  const prazo = new AbortController()
+  const relogio = setTimeout(() => prazo.abort(), timeoutMs)
+  try {
+    return await pedirApi(caminho, { ...pedido, signal: prazo.signal })
+  } finally {
+    clearTimeout(relogio)
+  }
+}
+
+async function pedirApi<T>(
+  caminho: string,
+  opcoes: Omit<OpcoesDaChamada, 'timeoutMs'> & { readonly signal?: AbortSignal },
 ): Promise<Resposta<T>> {
   const token = await lerToken()
 
@@ -82,6 +101,7 @@ export async function chamarApi<T>(
       },
       ...(opcoes.body === undefined ? {} : { body: JSON.stringify(opcoes.body) }),
       ...(opcoes.arquivo === undefined ? {} : { body: opcoes.arquivo.bytes }),
+      ...(opcoes.signal === undefined ? {} : { signal: opcoes.signal }),
     })
   } catch {
     return { ok: false, status: 0, code: 'OFFLINE', message: SEM_CONEXAO, corpo: null }
