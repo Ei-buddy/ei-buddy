@@ -44,7 +44,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const type = () => enviarMensagem('vende 2 cafés no pix', CONTEXTO_VAZIO)
+const type = () =>
+  enviarMensagem({ texto: 'vende 2 cafés no pix', propostaNaTela: null }, CONTEXTO_VAZIO)
 const touchYes = () =>
   responderProposta({ texto: RESPOSTA_SIM, confirmationId: 'c-1' }, CONTEXTO_VAZIO)
 
@@ -86,7 +87,7 @@ describe('sem resposta do assistente', () => {
 describe('a api respondeu', () => {
   it('sem modelo na instalacao: responde por palavra-chave', async () => {
     api = async () => apiError(503, 'AGENT_NOT_CONFIGURED')
-    const r = await enviarMensagem('asdfgh', CONTEXTO_VAZIO)
+    const r = await enviarMensagem({ texto: 'asdfgh', propostaNaTela: null }, CONTEXTO_VAZIO)
     expect(r.intencao).toBe('desconhecida')
   })
 

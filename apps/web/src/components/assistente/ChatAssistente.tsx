@@ -9,6 +9,7 @@ import {
   blocosVisiveis,
   comandosMaisUsados,
   enviarMensagem,
+  propostaNaTela,
   registrarUso,
   responderProposta,
   viraSugestao,
@@ -107,7 +108,10 @@ export default function ChatAssistente() {
        O contexto so serve a esse segundo caminho — o agente guarda o dele. */
     const r = proposta
       ? await responderProposta({ texto: limpo, confirmationId: proposta.confirmationId }, contexto)
-      : await enviarMensagem(limpo, contexto)
+      : await enviarMensagem(
+          { texto: limpo, propostaNaTela: propostaNaTela(mensagens, propostaRespondida) },
+          contexto,
+        )
     if (proposta && r.intencao === FALHA_DO_AGENTE) setPropostaRespondida(null)
 
     /* SUBSTITUIR POR: POST /assistente/uso */
