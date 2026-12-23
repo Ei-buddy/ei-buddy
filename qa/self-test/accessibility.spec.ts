@@ -83,3 +83,17 @@ test('foco com transicao, e dialogo que segura o foco, estao certos', async ({ p
   )
   expect(await accessibilityFindings(page, 'aviso')).toEqual([])
 })
+
+test('o campo que ja estava com o foco, em tela sem animacao, nao e reprovado', async ({
+  page,
+}) => {
+  /* Com movimento reduzido o site deixa uma transicao minima em tudo. */
+  await page.setContent(
+    pageWith(
+      GOOD,
+      'input { transition: border-color 0.01ms } input:focus { outline: none; border-color: #005 }',
+    ),
+  )
+  await page.getByLabel('Nome').focus()
+  expect(await accessibilityFindings(page, 'cadastro')).toEqual([])
+})
