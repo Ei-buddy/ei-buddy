@@ -85,15 +85,16 @@ module.exports = {
     {
       name: 'producao-nao-importa-fake',
       comment:
-        'O Fake WhatsApp imita a Meta para desenvolvimento e teste, e a imagem de ' +
-        'deploy nao tem a pasta dele (.dockerignore, NR-418): quem o importasse em ' +
-        'producao derrubaria o processo ao subir.',
+        'O Fake WhatsApp imita a Meta para desenvolvimento e teste, e o chat local ' +
+        '(NR-420) o liga a api. A imagem de deploy nao tem nenhuma das duas pastas ' +
+        '(.dockerignore, NR-418): quem as importasse em producao derrubaria o ' +
+        'processo ao subir. Por isso o chat pode importar o Fake, e ninguem importa o chat.',
       severity: 'error',
       from: {
         path: '^(apps|packages)/',
-        pathNot: '(\\.test\\.ts$|^packages/whatsapp/src/fake-meta/)',
+        pathNot: '(\\.test\\.ts$|^packages/whatsapp/src/fake-meta/|^apps/api/src/local-chat/)',
       },
-      to: { path: '^packages/whatsapp/src/fake-meta/' },
+      to: { path: '^(packages/whatsapp/src/fake-meta|apps/api/src/local-chat)/' },
     },
     {
       name: 'sem-ciclo',
@@ -116,8 +117,10 @@ module.exports = {
       from: {
         orphan: true,
         path: '^packages/',
-        // index.ts de pacote e ponto de entrada publico, nao orfao.
-        pathNot: '(\\.(d\\.ts|test\\.ts|config\\.(ts|js|mjs|cjs))|src/index\\.ts)$',
+        // index.ts de pacote e ponto de entrada publico, nao orfao. O script da
+        // tela do chat local e lido do disco e servido, nunca importado (NR-420).
+        pathNot:
+          '(fake-meta/chat/page/[^/]+|\\.(d\\.ts|test\\.ts|config\\.(ts|js|mjs|cjs))|src/index\\.ts)$',
       },
       to: {},
     },

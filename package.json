@@ -34,6 +34,7 @@
     "changelog": "node scripts/changelog.mjs",
     "db:super-admin": "pnpm --filter @na-regua/db super-admin",
     "studio": "pnpm --filter @na-regua/api studio",
+    "chat:local": "pnpm --filter @na-regua/api chat:local",
     "pendencias": "node scripts/pendencias.mjs"
   },
   "devDependencies": {
