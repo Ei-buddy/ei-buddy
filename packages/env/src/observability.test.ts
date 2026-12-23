@@ -81,4 +81,10 @@ describe('eventos de uso — NR-412', () => {
     expect(env.POSTHOG_PROJECT_KEY).toBe('qualquer coisa')
     expect(env.POSTHOG_HOST).toBeUndefined()
   })
+
+  it('a chave que apaga e opcional, e errada nao derruba a api', () => {
+    expect(loadApiEnv({ ...api, POSTHOG_DELETION_KEY: '' }).POSTHOG_DELETION_KEY).toBeUndefined()
+    const env = loadApiEnv({ ...api, POSTHOG_DELETION_KEY: 'x', POSTHOG_PROJECT_ID: 'abc' })
+    expect([env.POSTHOG_DELETION_KEY, env.POSTHOG_PROJECT_ID]).toEqual(['x', 'abc'])
+  })
 })

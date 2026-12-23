@@ -227,6 +227,8 @@ têm chave nenhuma.
 | `USAGE_EVENTS_ENABLED` |      |      | `false`                            | o interruptor geral: só `true` liga. No deploy vem da variable de mesmo nome do Environment, e apagá-la desliga                                                                                                         |
 | `POSTHOG_PROJECT_KEY`  |      |  🔒  | vazio                              | a chave de **envio** do projeto (`phc_…`). A pessoal (`phx_…`) é recusada: ela lê e apaga. Em produção só envia com a política de privacidade que cita o PostHog no ar (NR-402). No deploy vem do secret do Environment |
 | `POSTHOG_HOST`         |      |      | vazio (`https://eu.i.posthog.com`) | não se preenche. Fora de produção aceita um destino falso em `http://127.0.0.1`; qualquer outro endereço desliga o envio                                                                                                |
+| `POSTHOG_DELETION_KEY` |      |  🔒  | vazio                              | a chave que **apaga** os eventos da loja encerrada (`phx_…`, NR-416). Lê e apaga o projeto inteiro: só na api. Em produção fica no `infra/.env`, e não no `.env.production`                                             |
+| `POSTHOG_PROJECT_ID`   |      |      | vazio                              | o número do projeto, que a chave acima exige. Fica no mesmo arquivo                                                                                                                                                     |
 
 O que sai é a lista de
 [`usage-catalog.ts`](../../packages/contracts/src/usage/usage-catalog.ts), a mesma que a

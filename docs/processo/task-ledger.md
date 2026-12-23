@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     299 |  507 |
+| ✅ Concluídas                 |     300 |  508 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      15 |   26 |
+| ⬜ A fazer, pode começar hoje |      14 |   25 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -574,7 +574,7 @@ pelas que não dependem de ninguém.
 | NR-413 | Eventos do site e do servidor nas cinco jornadas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-413.md))                              |   🟢   | `web` `api`                           |   2 | NR-412                                         | —    | RNF-052, RNF-034                            |   ✅   |
 | NR-414 | Eventos de uso no app ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-414.md))                                                         |   🟢   | `mobile`                              |   1 | NR-412                                         | —    | RNF-051, RNF-034                            |   ⬜   |
 | NR-415 | Aviso de mudança da política dentro do sistema, antes da abertura ao público ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-415.md))  |   🟢   | `web` `mobile` `core`                 |   2 | NR-402                                         | —    | RNF-036                                     |   ⬜   |
-| NR-416 | Apagar os eventos de uso quando a loja encerra a conta ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-416.md))                        |   🟠   | `core` `api`                          |   1 | NR-412                                         | —    | RF-127, RNF-033                             |   ⬜   |
+| NR-416 | Apagar os eventos de uso quando a loja encerra a conta ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-416.md))                        |   🟠   | `core` `api`                          |   1 | NR-412                                         | —    | RF-127, RNF-033                             |   ✅   |
 | NR-417 | Evals no modelo de produção, com custo por caso e limite por rodada ([detalhe](../../specs/015-qa-evals/tickets/NR-417.md))                            |   🟠   | `agent`                               |   2 | NR-408                                         | —    | RNF-006, RNF-072                            |   ⬜   |
 | NR-418 | Fake WhatsApp: conversa de ponta a ponta sem a Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-418.md))                                            |   🟠   | `whatsapp` `api` `env`                |   2 | —                                              | —    | RF-016, RF-096, RNF-028                     |   ✅   |
 | NR-419 | Fake WhatsApp: duplicata, atraso, recusa, janela de 24 h e queda ([detalhe](../../specs/015-qa-evals/tickets/NR-419.md))                               |   🟠   | `whatsapp` `api`                      |   2 | NR-418                                         | —    | RNF-010, RNF-032, RNF-043                   |   ✅   |

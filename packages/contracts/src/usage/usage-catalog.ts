@@ -117,6 +117,7 @@ export const WEB_SCREENS = [
   '/app/plataforma/auditoria/:actorId',
   '/app/plataforma/cargos',
   '/app/plataforma/chamados',
+  '/app/plataforma/contas-encerradas',
   '/app/plataforma/email',
   '/app/plataforma/filas',
   '/app/plataforma/lista-vip',

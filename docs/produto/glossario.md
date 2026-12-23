@@ -147,6 +147,7 @@ evento, fila e chave de tradução.
 | Funil da loja              | `CompanyFunnel`    | Conta criada, dados completos, primeiro produto, primeira venda, venda na segunda semana                   |
 | Loja parada                | `daysStalled`      | Dias desde a última etapa cumprida do funil                                                                |
 | Loja encerrada             | `isClosed`         | Desativada, apagada ou com a assinatura cancelada                                                          |
+| Conta encerrada            | `ClosedAccount`    | Loja com `deleted_at`: não volta, e os eventos de uso dela são apagados do PostHog                         |
 | Resumo da semana           | `WeeklyDigest`     | O que o time recebe no Discord na segunda às 8h, sobre a semana anterior                                   |
 | Job descartado             | `discardedJobs`    | Parou de tentar: esgotou as tentativas ou a falha é permanente                                             |
 | Erro novo                  | `newErrors`        | Visto pela primeira vez em 90 dias, pela impressão digital do erro                                         |

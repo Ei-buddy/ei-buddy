@@ -44,6 +44,7 @@ import {
   buildRelatoriosDeps,
   getRedis,
   buildSaleDeps,
+  buildClosedAccountsDeps,
   buildUsageEvents,
   buildUsageEventsDeps,
   checkDatabase,
@@ -98,6 +99,7 @@ import { registerArquivosRoutes } from './routes/arquivos.js'
 import { registerAssinaturaRoutes } from './routes/assinatura.js'
 import { registerSaleRoutes } from './routes/sales.js'
 import { registerAgentRoutes } from './routes/agent.js'
+import { registerClosedAccountRoutes } from './routes/closed-accounts.js'
 import { registerUsageEventRoutes } from './routes/usage-events.js'
 import { montarStudio } from './studio.js'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -252,6 +254,10 @@ async function registrarRotas(): Promise<void> {
   registerEmissaoRoutes(app, buildEmissaoDeps())
   registerNfseRoutes(app, buildNfseDeps())
   registerUsageEventRoutes(app, buildUsageEventsDeps(usageEvents))
+  registerClosedAccountRoutes(
+    app,
+    buildClosedAccountsDeps(usageEvents, (message, fields) => app.log.warn(fields, message)),
+  )
 
   /*
    * Assistente sem runtime utilizavel desliga a ROTA, e nao a api — mesmo

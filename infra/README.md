@@ -400,6 +400,38 @@ Ainda não há botão: com a sessão de Super Admin, `PUT /admin/empresas/<id>/m
 Deixe a `dev` desligada. O plano grátis tem um projeto só, e os testes do time se misturariam
 ao uso das lojas.
 
+### Apagar os eventos da loja que encerrou a conta (NR-416)
+
+Em **Plataforma → Contas encerradas**, só para Super Admin. A loja aparece ali quando o
+encerramento é concluído (`companies.deleted_at` preenchido); loja só desativada não aparece,
+porque pode voltar. O que a tela chama de serviço de medição é o PostHog. O botão libera **uma hora depois**, para nenhum evento chegar ao PostHog
+depois de apagado.
+
+O PostHog aceita o pedido na hora e apaga em lote, no fim de semana. O pedido precisa chegar uns
+dois dias antes; se perder o lote, fica para o seguinte. Conte com até duas semanas, e use
+**Conferir** para saber se terminou. Cada pedido fica na auditoria da loja, inclusive o que falhou.
+
+Sem a chave abaixo a tela abre e diz que a exclusão não está configurada. A chave **lê e apaga o
+projeto inteiro**, então trate-a como a senha do banco. Para criar:
+
+1. No PostHog, crie uma **conta de serviço** e uma chave dela. Se o plano não oferecer, use uma
+   chave pessoal. As duas começam com `phx_`.
+2. Escopo: só **Person → Write**. Projeto: só o do EiBuddy, nunca todos. Validade: a mais curta
+   que o time consiga renovar.
+3. O número do projeto está em **Settings → Project**, e no endereço: `/project/<número>`.
+4. No servidor, no `infra/.env` (e **não** no `.env.production`, que o site, o worker e o banco
+   também leem):
+
+   ```
+   POSTHOG_DELETION_KEY=phx_...
+   POSTHOG_PROJECT_ID=12345
+   ```
+
+   Deixe o arquivo legível só pelo dono (`chmod 600 infra/.env`) e recrie o container da api.
+
+Encerramento é raro: dá para pôr a chave, apagar, tirar a chave e revogá-la no PostHog. Para
+conferir depois é preciso ter uma chave de novo. Se ela vazar, revogue primeiro no PostHog.
+
 ### Um pedido falhou de vez (RNF-062)
 
 Nota, XML e aviso tentam cinco vezes, com espera crescente. O que não deu certo fica guardado

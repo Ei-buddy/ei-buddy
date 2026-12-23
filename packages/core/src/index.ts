@@ -863,6 +863,23 @@ export type {
   UsageSubject,
 } from './ports/usage-events.js'
 
+/* Apagar os eventos de uso da loja encerrada — spec 014, FR-037, NR-416. */
+export {
+  checkUsageEventDeletion,
+  deleteUsageEvents,
+  listClosedAccounts,
+} from './usage/delete-usage-events.js'
+export type { UsageEventDeletionDeps } from './usage/delete-usage-events.js'
+export { UsageEventStoreError } from './ports/usage-event-deletion.js'
+export type {
+  ClosedAccountRecord,
+  StoredDeletionStatus,
+  StoredUsageProfile,
+  UsageEventDeletionLog,
+  UsageEventDeletionOutcome,
+  UsageEventStore,
+} from './ports/usage-event-deletion.js'
+
 /* Consentimento dos documentos legais — RF-02, RF-03, LGPD art. 8 §1. */
 export { pendingLegalAcceptance, recordLegalAcceptance } from './legal/legal-consent.js'
 export type { LegalConsentDeps, OrigemDoAceite } from './legal/legal-consent.js'

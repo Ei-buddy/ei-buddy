@@ -64,6 +64,16 @@ export const usageEventsEnvShape = {
    * dela aceita um destino falso em `http://127.0.0.1`, para ver o que sai.
    */
   POSTHOG_HOST: opcionalNaoVazia,
+
+  /**
+   * A chave que APAGA os eventos da loja encerrada (`phx_...`) — NR-416. Le e apaga
+   * o projeto inteiro: so na api, so com o escopo `person:write` e so neste projeto.
+   * Vazia e o normal, e a tela Contas encerradas diz que falta configurar.
+   */
+  POSTHOG_DELETION_KEY: opcionalNaoVazia,
+
+  /** O numero do projeto, que a exclusao exige. Nao e segredo. */
+  POSTHOG_PROJECT_ID: opcionalNaoVazia,
 }
 
 /** Sem `SENTRY_ENVIRONMENT`, vale o `NODE_ENV` — e `production` e o mais restrito. */

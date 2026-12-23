@@ -135,6 +135,7 @@ export function environmentFor(
     DISCORD_ALERTS_WEBHOOK_URL: '',
     USAGE_EVENTS_ENABLED: 'false',
     POSTHOG_PROJECT_KEY: '',
+    POSTHOG_DELETION_KEY: '',
     PROVIDER_FAULTS: '',
     ...(model === 'double' ? { OPENAI_API_KEY: '' } : {}),
   }

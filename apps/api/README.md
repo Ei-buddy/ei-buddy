@@ -205,6 +205,22 @@ iniciado. Loja e pessoa são as da sessão, nunca as do corpo.
 - No PostHog, a pessoa (`distinct_id`) é a **loja**; quem usou vai em `user_id`. O porquê está em
   [`posthog-sink.ts`](../../packages/usage-events/src/posthog-sink.ts).
 
+### Apagar os eventos da loja encerrada
+
+`DELETE /admin/empresas/:id/eventos-de-uso`, só para Super Admin (NR-416). As regras estão em
+[`delete-usage-events.ts`](../../packages/core/src/usage/delete-usage-events.ts), e a conversa
+com o PostHog em [`posthog-private-api.ts`](src/usage-event-deletion/posthog-private-api.ts).
+
+- **Uma loja por vez**, por uuid, e só com `deleted_at` preenchido há pelo menos uma hora. Se o
+  perfil no PostHog responder por mais alguém, nada é apagado.
+- **A fila daqui esvazia antes**: o PostHog só apaga o que recebeu até o pedido.
+- **A falha é resposta 200**, com `deletion.status: "failed"` e o motivo: fica gravada, aparece na
+  tela e pode ser repetida. A chave e o texto do PostHog não vão para o log nem para a resposta.
+- **Aceito não é apagado**: o lote roda no fim de semana.
+  `POST /admin/empresas/:id/eventos-de-uso/conferencia` pergunta se terminou.
+- **Sem `POSTHOG_DELETION_KEY`** a lista abre com `isDeletionConfigured: false`. Não depende de
+  `USAGE_EVENTS_ENABLED`: desligar o envio não apaga o que já foi.
+
 ### O que nunca entra no log
 
 O Fastify não serializa cabeçalho nem corpo por padrão: registra só
@@ -241,7 +257,7 @@ const cobranca = await withExternalCallLogging(request.log, {
 
 `API_PORT`, `LOG_LEVEL`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `SENTRY_DSN`,
 `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG`, `USAGE_EVENTS_ENABLED`, `POSTHOG_PROJECT_KEY`,
-`POSTHOG_HOST` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
+`POSTHOG_HOST`, `POSTHOG_DELETION_KEY`, `POSTHOG_PROJECT_ID` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
 ## Desenvolvimento
 

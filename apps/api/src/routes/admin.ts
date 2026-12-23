@@ -84,7 +84,7 @@ export type AdminRouteDeps = {
   readonly usageMeasurementSwitch: UsageMeasurementSwitch
 }
 
-function sessaoOuFalha(request: FastifyRequest): SessionClaims {
+export function sessaoOuFalha(request: FastifyRequest): SessionClaims {
   const claims = request.sessionClaims
   if (claims === undefined) {
     throw AppError.unauthorized('Entre na sua conta para continuar.')
