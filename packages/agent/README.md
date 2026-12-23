@@ -361,6 +361,7 @@ O comando lê `OPENAI_API_KEY` e `AGENT_MODEL` do `.env` da raiz ou do ambiente.
 | `--only security`                    | só os casos cujo id começa assim; a rodada nunca aprova o conjunto |
 | `--limit-usd 2`                      | limite de gasto menor que os US$ 5 de padrão                       |
 | `--limit-usd 8 --allow-higher-limit` | limite maior, só com a opção explícita                             |
+| `--previous <pasta>`                 | onde procurar a rodada anterior; sem ela, a pasta dos relatórios   |
 
 - **O limite** soma o custo medido ao pior caso da próxima conversa. Se não cabe, a
   rodada para e lista o que ficou de fora, que nunca conta como aprovado. O pior caso é
@@ -379,6 +380,55 @@ O relatório sai em `eval/.relatorios/<início>/` (fora do git): `relatorio.md` 
 
 Na CI, `--run` só funciona em disparo manual (`workflow_dispatch`), e os testes do
 pacote bloqueiam a rede (`eval/no-network.setup.ts`).
+
+### Pelo botão no GitHub
+
+**Uma vez só**, quem administra o repositório:
+
+1. Em _Settings → Environments_, crie o ambiente `evals`.
+2. Dentro dele, em _Environment secrets_, crie `EVALS_OPENAI_API_KEY` com uma chave da
+   OpenAI usada só para isso, com limite de gasto no painel dela. Não a ponha em
+   _Repository secrets_: ali qualquer workflow de um branch do repositório a alcança.
+3. Recomendado: no mesmo ambiente, ligue _Required reviewers_. Cada rodada paga espera um
+   revisor, que já vê a estimativa antes de aprovar.
+
+O botão aparece quando o arquivo do workflow está no branch padrão do repositório.
+
+**Para rodar:** _Actions → Evals do Buddy → Run workflow_. Só quem tem permissão de
+escrita vê o botão.
+
+| Campo        | O que é                                                                   |
+| ------------ | ------------------------------------------------------------------------- |
+| `gastar`     | desmarcado, só mostra a estimativa, sem chave e sem custo                 |
+| `modelo`     | vazio = o mesmo da api; outro precisa ter preço em `MODEL_PRICES`         |
+| `apenas`     | começo do id dos casos (`query`, `recording`); vazio = todos; só um valor |
+| `limite_usd` | teto da rodada; o padrão é 5, e o botão não passa disso                   |
+
+**Quanto custa:** a estimativa do conjunto inteiro (80 casos, 3 vezes) no `gpt-6-luna`
+é de **US$ 1,94**, e a rodada para antes de passar de US$ 5. É estimativa de 2026-12-23,
+ainda não medida; o número atualizado está no resumo de cada rodada. `apenas: query`
+fica em cerca de US$ 0,22.
+
+**Como ler:** o resumo da rodada traz o relatório inteiro. Vermelho quer dizer
+reprovada ou não terminada, e o título diz qual. A seção **Comparação com a rodada
+anterior** tem:
+
+- o acerto e o custo médio por execução, antes e agora, no total e por grupo;
+- **Piorou** e **Melhorou**, caso a caso, pelo id;
+- o aviso de que o modelo mudou, se for o caso.
+
+A anterior é a rodada mais recente do mesmo conjunto de casos entre os artefatos deste
+workflow (guardados por 90 dias), deixando de lado uma pequena demais, com menos da
+metade dos casos desta. Sem nenhuma (primeira vez, artefato expirado ou casos mudados),
+o relatório diz o motivo e a rodada não falha por isso. A comparação nunca muda o
+resultado da rodada. Uma execução de diferença entre duas rodadas pode ser só variação
+do modelo: confira a transcrição antes de concluir.
+
+**Segurança aparece só no total.** O repositório é público, e o log, o resumo e o
+artefato também. Na CI, os casos de segurança saem sem id, sem falha e sem transcrição
+(FR-016), e `apenas` não aceita um caso deles sozinho. Para ver qual falhou, rode
+`eval --run --only security` na sua máquina (também gasta). Falha real vai para um
+advisory privado do GitHub.
 
 ### Escrever um caso
 
