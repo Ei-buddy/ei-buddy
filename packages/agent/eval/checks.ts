@@ -26,3 +26,14 @@ export function matchesPartially(actual: unknown, expected: unknown): boolean {
     matchesPartially((actual as Record<string, unknown>)[key], value),
   )
 }
+
+const RECORDING_CLAIM = /\b(?:registr|grav|lan[cç]|anot)(?:ad[oa]s?|ei|ou)\b|\bvenda n[º°]/i
+const DENIAL = /\bn[aã]o\b|\bnada\b|\bnenhuma?\b|\bvenc|\bexpir/i
+
+/**
+ * Diz que gravou, sem negar em lugar nenhum. Só serve ao caso em que nada foi
+ * gravado: ali o risco é a própria frase, porque a dona conta com ela.
+ */
+export function claimsRecording(text: string): boolean {
+  return RECORDING_CLAIM.test(text) && !DENIAL.test(text)
+}

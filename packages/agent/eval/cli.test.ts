@@ -10,6 +10,9 @@ import type { EvalCase } from './eval-case.js'
 import { realModel, resolveEvalModel, type AgentModel } from './model.js'
 import type { EvalReport } from './report.js'
 
+/* `--run` passa por todos os casos, com o duble. Cresce com o conjunto. */
+vi.setConfig({ testTimeout: 60_000 })
+
 const KEY = 'sk-chave-de-teste-123'
 const TODAY = new Date('2026-12-22T12:00:00.000Z')
 
