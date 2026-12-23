@@ -425,7 +425,7 @@ test(
   cell({
     journey: 'nota',
     condition: 'provedor-fora',
-    known: [HIDDEN_MENU, { triage: 'TRI-040', error: 'a NFS-e pendente some da venda' }],
+    known: [HIDDEN_MENU],
   }),
   async ({ page }) => {
     const store = await serviceSale(page)
@@ -460,7 +460,6 @@ test(
   cell({
     journey: 'nota',
     condition: 'provedor-fora',
-    known: [{ triage: 'TRI-008', error: 'com o provedor fora deveria explicar' }],
   }),
   async ({ page }) => {
     const store = await mixedSale(page)
@@ -502,7 +501,7 @@ test(
 /* TRI-038: o estorno nao via a nota pedida, e ela saia de uma venda estornada. */
 test(
   'estorna a venda com a nota ainda na fila: nenhuma nota sai de venda estornada',
-  cell({ journey: 'nota', condition: 'provedor-fora' }),
+  cell({ journey: 'nota', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
   async ({ page }) => {
     const store = await commoditySale(page)
     providers = await connectProviderFaults()
