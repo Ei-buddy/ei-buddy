@@ -8,7 +8,7 @@
 
 import { File, Paths } from 'expo-file-system'
 import { isAvailableAsync, shareAsync } from 'expo-sharing'
-import { nomeDoRecebivel } from '@na-regua/contracts'
+import { nomeDoRecebivel, SETTLEMENT_WITHOUT_ANSWER } from '@na-regua/contracts'
 import { API_URL, chamarApi, type Resposta } from './api'
 import { daParaCobrar, descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
 import { ocorrenciaDe, type Frequencia, type OcorrenciaDaSerie } from './recorrencia'
@@ -313,13 +313,37 @@ export type DadosDaBaixa = {
   notes?: string
 }
 
-/** Baixa, total ou parcial — RF-059, RF-066. */
-export const baixarTitulo = (
+/**
+ * Baixa, total ou parcial — RF-059, RF-066.
+ *
+ * `idempotencyKey` vem de fora, como na venda: a tela a gera uma vez e a reusa ao
+ * tentar de novo — TRI-035. Gerada aqui, cada tentativa seria outra baixa.
+ */
+export async function baixarTitulo(
   tipo: TipoDeTitulo,
   tituloId: string,
   dados: DadosDaBaixa,
-): Promise<Resposta<Baixa>> =>
-  chamarApi<Baixa>(caminhoDasBaixas(tipo, tituloId), { method: 'POST', body: dados })
+  idempotencyKey: string,
+): Promise<ResultadoDaBaixa> {
+  const r = await chamarApi<Baixa>(caminhoDasBaixas(tipo, tituloId), {
+    method: 'POST',
+    body: dados,
+    idempotencyKey,
+  })
+  /* `INTERNAL` e resposta da api: a transacao foi desfeita. Os outros 5xx sao do
+     caminho, e a baixa pode ter entrado. */
+  const isLost = !r.ok && (r.status === 0 || (r.status >= 500 && r.code !== 'INTERNAL'))
+  if (!isLost) return r
+  return { ...r, semResposta: true, message: `Sem resposta. ${SETTLEMENT_WITHOUT_ANSWER}` }
+}
+
+export type ResultadoDaBaixa =
+  | Resposta<Baixa>
+  /** Ninguem sabe se entrou. Repetir com a mesma chave e seguro. */
+  | (Extract<Resposta<Baixa>, { ok: false }> & { readonly semResposta: true })
+
+/** Uma chave por baixa. O prefixo diz, no log do servidor, de onde ela veio. */
+export const novaChaveDeBaixa = (): string => `baixa-${crypto.randomUUID()}`
 
 /**
  * Estorno — RF-067.
