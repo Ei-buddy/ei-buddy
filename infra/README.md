@@ -605,10 +605,10 @@ o Environment que decide para onde ele vai.
 
 A diferença de comportamento é só o gatilho:
 
-|             | `dev`                   | `main` / tag `v*`             |
-| ----------- | ----------------------- | ----------------------------- |
-| Quando roda | **todo push** na branch | à mão, ou ao publicar a tag   |
-| Aprovação   | nenhuma                 | a do Environment `production` |
+|             | `dev`                   | `main` / tag `v*`           |
+| ----------- | ----------------------- | --------------------------- |
+| Quando roda | **todo push** na branch | à mão, ou ao publicar a tag |
+| Aprovação   | nenhuma                 | nenhuma (DEC-032)           |
 
 Hoje a VM de teste mora num homelab, atrás de NAT e sem porta aberta. O runner
 chega nela pela **tailnet** (Tailscale), como nó efêmero com a tag `tag:ci`, e a

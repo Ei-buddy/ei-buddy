@@ -818,27 +818,30 @@ servir a todos. Os três campos são os do padrão nacional da NFS-e.
 
 ---
 
-### <a id="dec-032"></a>DEC-032 — Produção só com aprovação
+### <a id="dec-032"></a>DEC-032 — Publicar em produção sem aprovação no GitHub
 
-|             |                                                                 |
-| ----------- | --------------------------------------------------------------- |
-| **Status**  | 🟢 Ligada em 2026-12-22 — falta trocar o aprovador              |
-| **Escolha** | Todo deploy em produção precisa de aprovação de Gustavo Guerios |
-| **Data**    | 2026-11-15                                                      |
+|             |                                                                      |
+| ----------- | -------------------------------------------------------------------- |
+| **Status**  | 🟢 Revista em 2026-12-23 — a aprovação obrigatória foi retirada      |
+| **Escolha** | Deploy em produção disparado à mão, sem um segundo clique de ninguém |
+| **Data**    | 2026-11-15, revista em 2026-12-23                                    |
 
-Fluxo: quem responde pelo produto diz "pode publicar", a publicação é
-disparada e o aprovador aprova no GitHub (Environment `production` →
-Required reviewers).
+**Por que mudou.** A primeira versão pedia a aprovação de Gustavo Guerios em todo
+deploy (Environment `production` → Required reviewers). Ligada em 2026-12-22, ela
+segurou a primeira publicação por um dia, e também parava as conferências do
+servidor e o ensaio mensal do backup, que usam o mesmo Environment. Quem responde
+pelo produto preferiu publicar sem ela.
 
-**Como está.** A trava foi ligada no GitHub em 2026-12-22, e o aprovador cadastrado
-é `gupoletto`. Para cumprir a decisão falta acrescentar o usuário de Gustavo Guerios
-em _Settings → Environments → production → Required reviewers_.
+**O que continua valendo:**
 
-A aprovação vale para **todo** workflow que usa o Environment `production`: o deploy,
-"Conferir integracoes", "Diagnostico", "Testar aviso de chamado", "Recuperar Redis" e o
-**ensaio mensal de restauração do backup** ([RNF-014](../produto/requisitos-nao-funcionais.md)),
-que é agendado: ele espera o clique, e o GitHub desiste depois de 30 dias. O "Vigia da
-producao" e o backup diário não passam por ela.
+- o deploy é disparado à mão (ou por tag `v*`), nunca por push;
+- por combinado, só se publica a `main`, com a esteira verde;
+- a publicação que falhar devolve a versão anterior.
+
+**O que se perde.** O segundo item é combinado, e não trava: quem tem escrita no
+repositório consegue publicar outra branch e alcança os segredos do Environment.
+Se isso incomodar, limitar _Settings → Environments → production → Deployment
+branches and tags_ a `main` e `v*` fecha essa porta sem trazer a aprovação de volta.
 
 ---
 

@@ -155,7 +155,7 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)('as cinco jornadas medidas — NR-4
     registerEmissaoRoutes(app, from.buildEmissaoDeps())
     registerNfseRoutes(app, from.buildNfseDeps())
     registerUsageEventRoutes(app, from.buildUsageEventsDeps(usage))
-    const agent = await from.buildAgentDeps(model.modelo)
+    const agent = await from.buildAgentDeps({ model: model.modelo })
     registerWhatsAppWebhookRoutes(app, from.buildWhatsAppWebhookDeps(agent))
     return { app, usage }
   }

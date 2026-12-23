@@ -1,4 +1,4 @@
-import type { ToolFailure } from '@na-regua/agent'
+import type { ReportAgentFailure } from '@na-regua/agent'
 import type { ErrorContext, ErrorReporter } from '@na-regua/observability'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
@@ -20,22 +20,6 @@ export function reportError(app: FastifyInstance, error: unknown, context: Error
   app.errorReporter?.report(error, context)
 }
 
-/**
- * Ferramenta do Buddy que quebrou. A resposta e 200 e a dona le um pedido de
- * desculpas, entao ela nunca passa pelo `error-handler` — NR-405.
- */
-export function reportToolFailure(
-  app: FastifyInstance,
-  { tool, error, execution }: ToolFailure,
-): void {
-  reportError(app, error, {
-    tool,
-    requestId: execution?.requestId,
-    companyId: execution?.companyId,
-    userId: execution?.userId,
-  })
-}
-
 export function reportRequestError(request: FastifyRequest, error: unknown): void {
   reportError(request.server, error, {
     /* A rota MODELO. `request.url` tem o id e o que foi digitado na busca. */
@@ -46,6 +30,23 @@ export function reportRequestError(request: FastifyRequest, error: unknown): voi
     /* Quem ainda nao escolheu a loja tem sessao, mas nao tem principal. */
     userId: request.principal?.userId ?? request.sessionClaims?.userId,
   })
+}
+
+/**
+ * A queda do assistente vira resposta 200 com uma frase, entao nao passa pelo
+ * `error-handler`: sem isto, chave recusada pela OpenAI para o Buddy de todas as
+ * lojas e ninguem do time fica sabendo — NR-401.
+ *
+ * Com `tool`, foi uma ferramenta que quebrou, e e ela que diz o que nao gravou:
+ * o alerta do time escolhe a operacao por esse nome — NR-405.
+ */
+export function agentFailureReporter(reporter: ErrorReporter): ReportAgentFailure {
+  return (error, ctx, tool) => {
+    const who = { requestId: ctx?.requestId, companyId: ctx?.companyId, userId: ctx?.userId }
+    if (tool !== undefined) return reporter.report(error, { tool, ...who })
+    const route = ctx?.channel === 'whatsapp' ? '/webhooks/whatsapp' : '/agent/messages'
+    return reporter.report(error, { route, method: 'POST', ...who })
+  }
 }
 
 declare module 'fastify' {

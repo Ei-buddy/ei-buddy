@@ -58,7 +58,7 @@ import {
 } from './composition.js'
 import { registerErrorHandler } from './plugins/error-handler.js'
 import { registerErrorRate } from './plugins/error-rate.js'
-import { registerErrorReporting, reportToolFailure } from './plugins/error-reporting.js'
+import { registerErrorReporting } from './plugins/error-reporting.js'
 import { buildLoggerOptions, generateRequestId, registerLogging } from './plugins/logging.js'
 import { registerPerformance } from './plugins/performance.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
@@ -268,7 +268,7 @@ async function registrarRotas(): Promise<void> {
   if (motivoDoAgente !== undefined) {
     app.log.warn({ motivo: motivoDoAgente }, `assistente desligado — ${motivoDoAgente}`)
   }
-  const agentDeps = await buildAgentDeps(undefined, (failure) => reportToolFailure(app, failure))
+  const agentDeps = await buildAgentDeps({ errorReporter: errorReporting.reporter })
   registerAgentRoutes(app, agentDeps, motivoDoAgente)
   const whatsappDeps = buildWhatsAppWebhookDeps(agentDeps)
   registerWhatsAppWebhookRoutes(app, whatsappDeps)

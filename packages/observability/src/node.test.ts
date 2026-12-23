@@ -192,6 +192,17 @@ describe('dado pessoal', () => {
     expect(event?.exception.values[0]?.value).toBe('provider=focusnfe status=502')
   })
 
+  it('do modelo de IA sai so o status da resposta', async () => {
+    const failed = (statusCode: number) =>
+      Object.assign(new Error(SENTENCE), { statusCode, responseBody: SENTENCE })
+
+    const { event, raw } = await send(failed(401))
+    expect(event?.exception.values[0]?.value).toBe('code=HTTP_401')
+    expect(raw).not.toMatch(ANY_PERSONAL)
+    /* Numero que nao e status pode ser um CPF. */
+    expect((await send(failed(52998224725))).raw).not.toContain('HTTP_')
+  })
+
   /* Um getter que lanca faria o SDK mandar o erro DELE por fora do filtro. */
   it('erro que nao da para ler nao sai por outro caminho', async () => {
     const hostile = new Error('x')

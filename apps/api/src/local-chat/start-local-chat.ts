@@ -135,7 +135,7 @@ async function connect({
   const spending = trackSpending(() => chat.refresh())
 
   const agent = await composition.buildAgentDeps(
-    model === 'double' ? createPhrasebookModel() : undefined,
+    model === 'double' ? { model: createPhrasebookModel() } : {},
   )
   if (agent === null) throw new LocalChatError('O Buddy não montou. Confira o .env.')
   const { aiTurns, aiBudget, ...runtime } = agent.runtime

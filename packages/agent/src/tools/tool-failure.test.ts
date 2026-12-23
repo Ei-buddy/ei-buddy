@@ -6,7 +6,8 @@ import { processMessage } from '../process-message.js'
 import { confirmDelivery } from '../proposal-delivery.js'
 import { AGORA, criarLojaDeTeste } from '../test-support/loja-de-teste.js'
 import { roteiroDoModelo, type EtapaRoteirizada } from '../test-support/mock-model.js'
-import { FALHA_DA_FERRAMENTA, type ToolFailure } from './shared.js'
+import type { ReportAgentFailure } from '../report-failure.js'
+import { FALHA_DA_FERRAMENTA } from './shared.js'
 
 /**
  * O que o modelo recebe quando uma ferramenta quebra — RNF-034.
@@ -97,16 +98,15 @@ async function rodar(caso: Caso) {
     { texto: 'Não consegui agora. Tenta de novo em instantes?' },
   ])
   const outcomes: string[] = []
-  const failures: ToolFailure[] = []
+  const reportFailure = vi.fn<ReportAgentFailure>(() => {
+    throw new Error('o destino do aviso tambem quebrou')
+  })
   const runtime = createAgentRuntime({
     model: modelo,
     useCases: { ...criarLojaDeTeste().useCases, ...caso.useCases },
     confirmations: caso.confirmations ?? new InMemoryConfirmations(),
-    onToolFailure: (failure) => {
-      failures.push(failure)
-      throw new Error('o destino do aviso tambem quebrou')
-    },
     aiTurns: { record: async (t) => void outcomes.push(t.outcome) },
+    reportFailure,
   })
   for (const text of caso.falas) {
     const reply = await processMessage(runtime, {
@@ -125,7 +125,12 @@ async function rodar(caso: Caso) {
     }).catch(() => undefined)
     if (reply !== undefined) await confirmDelivery(runtime, 'emp-A', reply, AGORA)
   }
-  return { chamadas, outcomes, failures, escrito: log.mock.calls.flat().map(String).join('\n') }
+  return {
+    chamadas,
+    outcomes,
+    reportFailure,
+    escrito: log.mock.calls.flat().map(String).join('\n'),
+  }
 }
 
 afterEach(() => {
@@ -150,14 +155,13 @@ describe.each(CASOS)('$ferramenta quebra com dado pessoal no erro', (caso) => {
     expect(escrito).not.toMatch(DADO_PESSOAL)
   })
 
-  it('quem monta o runtime fica sabendo, com o erro e quem pediu', async () => {
-    const { failures } = await rodar(caso)
-    expect(failures).toHaveLength(1)
-    expect(failures[0]).toMatchObject({
-      tool: caso.relatada ?? caso.ferramenta,
-      error: { code: CODIGO },
-      execution: { companyId: 'emp-A', userId: 'user-A', requestId: 'req-1' },
-    })
+  it('o time e avisado uma vez, com o erro original e de quem foi — NR-401', async () => {
+    const { reportFailure } = await rodar(caso)
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: CODIGO }),
+      expect.objectContaining({ companyId: 'emp-A', userId: 'user-A', requestId: 'req-1' }),
+      caso.relatada ?? caso.ferramenta,
+    )
   })
 
   it('o turno termina como falha', async () => {

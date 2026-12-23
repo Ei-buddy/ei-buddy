@@ -547,13 +547,22 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
     expect(deps?.studioDirectory).toBeUndefined()
   })
 
-  it('a ferramenta que quebra chega a quem montou — NR-405', async () => {
+  it('a falha do turno vai para quem relata os erros da api — NR-401', async () => {
     const { buildAgentDeps } = await carregar({ OPENAI_API_KEY: 'sk-de-teste' })
-    const onToolFailure = () => undefined
-    await buildAgentDeps(undefined, onToolFailure)
-    expect(agente.createAgentRuntime).toHaveBeenCalledWith(
-      expect.objectContaining({ onToolFailure }),
-    )
+    const errorReporter = { report: vi.fn(), flush: async () => undefined }
+    const deps = await buildAgentDeps({ errorReporter })
+    const falha = new Error('fora do ar')
+    const ids = { companyId: 'emp-1', userId: 'user-1', requestId: 'req-1' }
+    const ctx = { ...ids, role: 'owner' as const, now: new Date() }
+
+    deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'whatsapp' })
+    deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'app' })
+    deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'app' }, 'create_sale')
+    expect(errorReporter.report.mock.calls).toEqual([
+      [falha, { ...ids, method: 'POST', route: '/webhooks/whatsapp' }],
+      [falha, { ...ids, method: 'POST', route: '/agent/messages' }],
+      [falha, { ...ids, tool: 'create_sale' }],
+    ])
   })
 
   it('sem a variavel do teto, ninguem tem teto — NR-409', async () => {

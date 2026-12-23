@@ -4,7 +4,7 @@ import type { AgentUseCases } from './catalog.js'
 import { InMemoryConfirmations } from './confirmations.js'
 import { InMemoryConversationStore } from './conversations.js'
 import { CONFIRMATION_TTL_MS } from './process-message.js'
-import type { OnToolFailure } from './tools/shared.js'
+import type { ReportAgentFailure } from './report-failure.js'
 import type {
   AgentRuntime,
   BuddyBrain,
@@ -20,13 +20,13 @@ export type CreateRuntimeOptions = {
   readonly peers?: PeerDirectory
   readonly aiBudget?: NonNullable<AgentRuntime['aiBudget']>
   readonly aiTurns?: NonNullable<AgentRuntime['aiTurns']>
+  readonly reportFailure?: ReportAgentFailure
   readonly conversations?: ConversationStore
 } & (
   | { readonly brain: BuddyBrain }
   | {
       readonly model: CreateBuddyBrainOptions['model']
       readonly useCases: AgentUseCases
-      readonly onToolFailure?: OnToolFailure
       readonly usage?: UsageRecorder
     }
 )
@@ -38,6 +38,8 @@ export type CreateRuntimeOptions = {
 export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
   const confirmations = opcoes.confirmations ?? new InMemoryConfirmations()
   const confirmationTtlMs = opcoes.confirmationTtlMs ?? CONFIRMATION_TTL_MS
+  const reporting =
+    opcoes.reportFailure === undefined ? {} : { reportFailure: opcoes.reportFailure }
   const brain =
     'brain' in opcoes
       ? opcoes.brain
@@ -46,7 +48,7 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
           useCases: opcoes.useCases,
           confirmations,
           ttlMs: confirmationTtlMs,
-          ...(opcoes.onToolFailure === undefined ? {} : { onToolFailure: opcoes.onToolFailure }),
+          ...reporting,
           ...(opcoes.usage === undefined ? {} : { usage: opcoes.usage }),
         })
 
@@ -58,6 +60,7 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
     ...(opcoes.peers === undefined ? {} : { peers: opcoes.peers }),
     ...(opcoes.aiBudget === undefined ? {} : { aiBudget: opcoes.aiBudget }),
     ...(opcoes.aiTurns === undefined ? {} : { aiTurns: opcoes.aiTurns }),
+    ...reporting,
     conversations: opcoes.conversations ?? new InMemoryConversationStore(),
   }
 }

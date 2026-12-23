@@ -22,6 +22,7 @@ export { createAgentRuntime } from './create-runtime.js'
 export type { CreateRuntimeOptions } from './create-runtime.js'
 export { CONFIRMATION_TTL_MS, FRASE_DE_FALHA, processMessage } from './process-message.js'
 export { confirmDelivery } from './proposal-delivery.js'
+export type { ReportAgentFailure } from './report-failure.js'
 export type {
   AgentRuntime,
   BuddyBrain,
@@ -36,7 +37,6 @@ export type {
   PeerDirectory,
   PendingConfirmation,
 } from './types.js'
-export type { OnToolFailure, ToolFailure } from './tools/shared.js'
 export { InterruptedTurnError } from './turn-usage.js'
 export { FixturePeerDirectory, normalizarPeer } from './studio/fixture-peer-directory.js'
 export type { StudioPeerRef } from './studio/fixture-peer-directory.js'

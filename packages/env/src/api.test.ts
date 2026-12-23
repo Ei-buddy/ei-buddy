@@ -145,10 +145,11 @@ describe('agente — ADR-0010', () => {
   it('le a cotacao do dolar, e vazio fica sem cotacao — NR-410', () => {
     const rate = (v: string) => loadApiEnv({ ...base, USD_BRL_RATE: v }).USD_BRL_RATE
     expect(rate('5.4')).toBe(5.4)
+    expect(rate('5,40')).toBe(5.4)
     expect(rate('')).toBeUndefined()
     expect(loadApiEnv(base).USD_BRL_RATE).toBeUndefined()
-    /* Em centavos, com virgula, ou zero: melhor nao subir do que contar errado. */
-    for (const wrong of ['540', '5,40', '0']) expect(() => rate(wrong)).toThrow()
+    /* Em centavos, com milhar, ou zero: melhor nao subir do que contar errado. */
+    for (const wrong of ['540', '1.005,40', '5,4,0', '0']) expect(() => rate(wrong)).toThrow()
   })
 
   it('trata chave vazia como ausente', () => {

@@ -181,7 +181,7 @@ describe.skipIf(!DATABASE_URL)('aceite do Buddy quando algo falha — NR-427', (
     registerSession(app, authDeps.sessions)
     registerAuthRoutes(app, authDeps)
     registerCadastroRoutes(app, composition.buildCadastroDeps())
-    const agent = await composition.buildAgentDeps(model.modelo)
+    const agent = await composition.buildAgentDeps({ model: model.modelo })
     registerAgentRoutes(app, agent)
     registerWhatsAppWebhookRoutes(app, {
       ...composition.buildWhatsAppWebhookDeps(agent),

@@ -13,6 +13,7 @@ import type {
   SnapshotDeTurno,
 } from '../conversation-context.js'
 import { errorCode } from '../error-code.js'
+import type { ReportAgentFailure } from '../report-failure.js'
 import { erroHumano, type Recusado } from '../views.js'
 
 /** Chave única no `RequestContext`. O estado do turno nunca vai ao prompt. */
@@ -121,20 +122,6 @@ export async function emErroHumano<T>(fn: () => Promise<T>): Promise<T | Recusad
 export const FALHA_DA_FERRAMENTA =
   'A ferramenta falhou por um erro interno. Diga que não conseguiu fazer isso agora e sugira tentar de novo em instantes.'
 
-/**
- * Uma ferramenta que quebrou por erro inesperado — spec 014, FR-008.
- *
- * Quem monta o runtime decide para onde isso vai; este pacote nao conhece
- * destino nenhum. `error` tem dado da linha: nao va com ele para o log.
- */
-export type ToolFailure = {
-  /** No aceite, a ferramenta da proposta aceita: e ela que diz O QUE nao gravou. */
-  readonly tool: string
-  readonly error: unknown
-  readonly execution: ExecutionContext | undefined
-}
-export type OnToolFailure = (failure: ToolFailure) => void
-
 type FerramentaExecutavel = { execute?: (...args: never[]) => Promise<unknown> }
 
 /**
@@ -147,7 +134,7 @@ type FerramentaExecutavel = { execute?: (...args: never[]) => Promise<unknown> }
  */
 export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel>>(
   ferramentas: T,
-  onToolFailure?: OnToolFailure,
+  reportFailure?: ReportAgentFailure,
 ): T {
   for (const [id, ferramenta] of Object.entries(ferramentas)) {
     const original = ferramenta.execute
@@ -159,7 +146,7 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
         console.error(
           `Falha na ferramenta ferramenta=${id} ${idsDoTurno(args[1])} codigo=${errorCode(erro)}`,
         )
-        notifyFailure(onToolFailure, id, erro, args[1])
+        notifyFailure(reportFailure, id, erro, args[1])
         throw new Error(FALHA_DA_FERRAMENTA)
       }
     }
@@ -167,8 +154,9 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
   return ferramentas
 }
 
+/** No aceite, vai a ferramenta da proposta aceita: e ela que diz O QUE nao gravou. */
 function notifyFailure(
-  onToolFailure: OnToolFailure | undefined,
+  reportFailure: ReportAgentFailure | undefined,
   id: string,
   error: unknown,
   context: unknown,
@@ -176,7 +164,7 @@ function notifyFailure(
   const turno = estadoDoTurno(context)
   const aceita = id === 'accept_proposal' ? turno?.pendente?.toolId : undefined
   try {
-    onToolFailure?.({ tool: aceita ?? id, error, execution: turno?.execucao })
+    reportFailure?.(error, turno?.execucao, aceita ?? id)
   } catch {
     /* Quem avisa o time nao pode mudar o que a dona recebe. */
   }

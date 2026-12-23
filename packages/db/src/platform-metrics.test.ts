@@ -453,6 +453,36 @@ describe.skipIf(!DATABASE_URL)('metricas da plataforma — NR-410', () => {
       expect((await factsOf(padaria)).isTest).toBe(false)
     })
 
+    it('a loja le so sobre si mesma, inclusive depois de uma leitura de todas', async () => {
+      const readAs = (contextId: string, targetId: string) =>
+        withTenant(sql, contextId, async (tx) => {
+          const [test] = await tx`SELECT platform_company_is_test(${targetId}) AS is_test`
+          const windows = await tx`SELECT * FROM platform_admin_windows(${targetId})`
+          return { isTest: test!.is_test as boolean, windows: windows.length }
+        })
+      const loja = await store('Visitada', '2026-11-01T15:00:00Z')
+      await visit(loja, '2026-12-02T12:00:00Z', '2026-12-02T13:00:00Z')
+
+      expect(await readAs(loja, loja)).toEqual({ isTest: false, windows: 1 })
+      await expect(readAs(mercado, loja)).rejects.toThrow(/outra loja/)
+      for (const read of [
+        sql`SELECT platform_company_is_test(${loja})`,
+        sql`SELECT * FROM platform_admin_windows(${loja})`,
+      ]) {
+        await expect(read).rejects.toThrow(/app.company_id/)
+      }
+
+      /* O alcance de todas as lojas termina com a funcao, e nao com a transacao. */
+      await expect(
+        withTenant(sql, mercado, async (tx) => {
+          await tx`
+            SELECT * FROM platform_metrics_facts(${superAdmin}, ${TZ}, '2026-12-01', '2026-12-22', '{}')
+          `
+          return tx`SELECT * FROM platform_admin_windows(${loja})`
+        }),
+      ).rejects.toThrow(/outra loja/)
+    })
+
     it('loja que nao existe e dita como tal', async () => {
       expect(await createPlatformMetrics(sql).markTestCompany(superAdmin, randomUUID(), true)).toBe(
         'not_found',

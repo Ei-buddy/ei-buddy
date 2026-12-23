@@ -4,14 +4,21 @@ import type {
   UsageMeasurementSwitch,
 } from '@na-regua/core'
 import type { Sql } from 'postgres'
+import { withTenant } from './tenant.js'
 
 /** Quem pode ser medido, conferido a cada lote de eventos — NR-412, migration 0067. */
 export function createUsageMeasurement(sql: Sql): UsageMeasurement {
   return {
     isMeasured: async ({ companyId, userId }, at) => {
-      const [row] = await sql<{ can_be_measured: boolean }[]>`
-        SELECT company_usage_can_be_measured(${companyId}, ${userId}, ${at}) AS can_be_measured
-      `
+      /* Com a loja no contexto: a funcao le os acessos do Super Admin, e a 0066 so
+         deixa ler os da propria loja. */
+      const [row] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<{ can_be_measured: boolean }[]>`
+          SELECT company_usage_can_be_measured(${companyId}, ${userId}, ${at}) AS can_be_measured
+        `,
+      )
       return row?.can_be_measured === true
     },
   }

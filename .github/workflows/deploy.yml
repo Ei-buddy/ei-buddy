@@ -109,8 +109,8 @@ jobs:
   deploy:
     name: Deploy na VPS
     runs-on: ubuntu-latest
-    # Segredo de producao vive em Environment com aprovacao obrigatoria, nao em
-    # Repository secret: assim um PR de fork nao o alcanca (ci-cd.md).
+    # Segredo de producao vive em Environment, nao em Repository secret: assim um
+    # PR de fork nao o alcanca (ci-cd.md). Sem aprovacao desde 23/12 (DEC-032).
     #
     # A ordem desta expressao e uma trava de seguranca, e nao arrumacao:
     #
@@ -610,8 +610,25 @@ jobs:
             echo "::notice::Secret OPENAI_API_KEY ausente — a chave do Buddy no servidor (se houver) nao foi alterada."
           fi
           if [ -n "$AGENT_MODEL" ]; then usar+=(AGENT_MODEL); fi
-          if [ -n "$AGENT_MONTHLY_BUDGET_USD_CENTS" ]; then usar+=(AGENT_MONTHLY_BUDGET_USD_CENTS); fi
-          if [ -n "$USD_BRL_RATE" ]; then usar+=(USD_BRL_RATE); fi
+          # A mesma regra da api (packages/env/src/api.ts), conferida antes de
+          # gravar: com um destes errado a api nova nao sobe. O espaco sai antes
+          # porque `linha`, la embaixo, tambem o tira.
+          AGENT_MONTHLY_BUDGET_USD_CENTS="${AGENT_MONTHLY_BUDGET_USD_CENTS//[[:space:]]/}"
+          USD_BRL_RATE="${USD_BRL_RATE//[[:space:]]/}"
+          if [ -n "$AGENT_MONTHLY_BUDGET_USD_CENTS" ]; then
+            if ! [[ "$AGENT_MONTHLY_BUDGET_USD_CENTS" =~ ^[1-9][0-9]{0,8}$ ]]; then
+              echo "::error::AGENT_MONTHLY_BUDGET_USD_CENTS precisa ser um numero inteiro de centavos de dolar, ex.: 1050 para US\$ 10,50 (veio '$AGENT_MONTHLY_BUDGET_USD_CENTS')."
+              exit 1
+            fi
+            usar+=(AGENT_MONTHLY_BUDGET_USD_CENTS)
+          fi
+          if [ -n "$USD_BRL_RATE" ]; then
+            if ! [[ "$USD_BRL_RATE" =~ ^([1-9][0-9]?([.,][0-9]{1,6})?|100)$ ]]; then
+              echo "::error::USD_BRL_RATE precisa ser quantos reais vale um dolar, entre 1 e 100, ex.: 5.40 (veio '$USD_BRL_RATE')."
+              exit 1
+            fi
+            usar+=(USD_BRL_RATE)
+          fi
           if [ -n "$TETO_APOSENTADO" ]; then
             echo "::warning title=Teto de IA::AGENT_MONTHLY_BUDGET_CENTS nao tem mais efeito. Cadastre AGENT_MONTHLY_BUDGET_USD_CENTS, em centavos de dolar, e apague a antiga."
           fi

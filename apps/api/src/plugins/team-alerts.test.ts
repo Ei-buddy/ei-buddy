@@ -26,7 +26,7 @@ import { registerAgentRoutes } from '../routes/agent.js'
 import { criarTaxaDeErros, MINIMO_DE_PEDIDOS } from '../sinais.js'
 import { registerErrorHandler } from './error-handler.js'
 import { registerErrorRate } from './error-rate.js'
-import { registerErrorReporting, reportToolFailure } from './error-reporting.js'
+import { agentFailureReporter, registerErrorReporting } from './error-reporting.js'
 
 /**
  * Do pedido HTTP ate o canal do time — spec 014, NR-405. A api, o Buddy e o
@@ -226,7 +226,7 @@ describe('venda pelo Buddy', () => {
           resolve: async () => ({ companyId: COMPANY_ID, userId: USER_ID, role: 'owner' }),
         },
         aiTurns: { record: async (turn) => void outcomes.push(turn.outcome) },
-        onToolFailure: (failure) => reportToolFailure(app, failure),
+        reportFailure: agentFailureReporter(reporter),
       })
       registerAgentRoutes(app, { runtime })
 

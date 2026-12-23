@@ -16,6 +16,7 @@ import {
   type SnapshotDeTurno,
 } from './conversation-context.js'
 import { instrucoes } from './instructions.js'
+import type { ReportAgentFailure } from './report-failure.js'
 import {
   limparTermosTecnicos,
   processadorSemTermoTecnico,
@@ -32,7 +33,6 @@ import {
   contextoDoTurno,
   turnoDe,
   type EstadoDoTurno,
-  type OnToolFailure,
 } from './tools/shared.js'
 import { closeTurn, mustUseClosing, type TurnClosing } from './turn-closing.js'
 import { InterruptedTurnError, modelName, TurnUsageCollector } from './turn-usage.js'
@@ -89,7 +89,7 @@ export type CreateBuddyBrainOptions = {
   readonly useCases: AgentUseCases
   readonly confirmations: ConfirmationStore
   readonly ttlMs: number
-  readonly onToolFailure?: OnToolFailure
+  readonly reportFailure?: ReportAgentFailure
   /** Conta a proposta aceita e a recusada — FR-029. */
   readonly usage?: UsageRecorder
 }
@@ -190,7 +190,7 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
       ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations, opcoes.usage),
       ...ferramentasDeRecusa(),
     },
-    opcoes.onToolFailure,
+    opcoes.reportFailure,
   )
 
   const proibidos = termosDasFerramentas(tools)

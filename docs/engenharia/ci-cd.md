@@ -214,8 +214,9 @@ E os requisitos que o deploy precisa atender:
 | `VPS_KNOWN_HOSTS`      | deploy         | opcional — fingerprint do host          |
 | `EVALS_OPENAI_API_KEY` | evals do Buddy | do Environment `evals`; só o botão a lê |
 
-Segredos de produção ficam em _Environments_ com **aprovação obrigatória**, não
-em _Repository secrets_: assim um workflow de PR de fork não os alcança.
+Segredos de produção ficam em _Environments_, não em _Repository secrets_: assim
+um workflow de PR de fork não os alcança. O Environment `production` não pede
+aprovação desde 2026-12-23 ([DEC-032](../decisoes/README.md#dec-032)).
 
 ## Dependabot
 

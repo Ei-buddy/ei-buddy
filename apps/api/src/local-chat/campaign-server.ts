@@ -80,9 +80,9 @@ async function start(): Promise<void> {
   )
 
   const model = createModelSwitch()
-  const agent = await composition.buildAgentDeps(
-    createPhrasebookModel({ beforeAnswer: model.beforeAnswer }),
-  )
+  const agent = await composition.buildAgentDeps({
+    model: createPhrasebookModel({ beforeAnswer: model.beforeAnswer }),
+  })
   registerAgentRoutes(app, agent)
   registerWhatsAppWebhookRoutes(app, composition.buildWhatsAppWebhookDeps(agent))
 
