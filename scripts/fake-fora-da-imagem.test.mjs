@@ -4,24 +4,26 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 /**
- * O Fake WhatsApp nao entra em imagem de deploy — NR-418.
+ * O Fake WhatsApp (NR-418) e a queda simulada dos provedores (NR-422) nao entram
+ * em imagem de deploy.
  *
- * Os Dockerfiles fazem `COPY . .` a partir da raiz, entao quem deixa a pasta de
- * fora e o `.dockerignore`. Que producao nao a importa e a regra
- * `producao-nao-importa-fake`, no `pnpm boundaries`.
+ * Os Dockerfiles fazem `COPY . .` a partir da raiz, entao quem deixa as pastas de
+ * fora e o `.dockerignore`. Que producao nao as importa sao as regras
+ * `producao-nao-importa-fake` e `falha-simulada-*`, no `pnpm boundaries`.
  */
 
 const RAIZ = fileURLToPath(new URL('../', import.meta.url))
-const PASTA_DO_FAKE = 'packages/whatsapp/src/fake-meta'
+const PASTAS_DE_TESTE = ['packages/whatsapp/src/fake-meta', 'packages/provider-faults/src']
 const ler = (caminho) => readFileSync(`${RAIZ}${caminho}`, 'utf8')
 
-test('a pasta do Fake existe e esta no .dockerignore, sem excecao que a devolva', () => {
-  assert.ok(existsSync(`${RAIZ}${PASTA_DO_FAKE}/index.ts`), 'a pasta mudou de lugar')
-
+test('as pastas de teste existem e estao no .dockerignore, sem excecao que as devolva', () => {
   const regras = ler('.dockerignore')
     .split(/\r?\n/)
     .map((linha) => linha.trim())
-  assert.ok(regras.includes(PASTA_DO_FAKE))
+  for (const pasta of PASTAS_DE_TESTE) {
+    assert.ok(existsSync(`${RAIZ}${pasta}/index.ts`), `${pasta} mudou de lugar`)
+    assert.ok(regras.includes(pasta), pasta)
+  }
   assert.deepEqual(
     regras.filter((regra) => regra.startsWith('!')),
     [],

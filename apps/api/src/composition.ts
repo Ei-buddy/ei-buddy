@@ -183,8 +183,14 @@ import {
   criarContaAsaas,
   criarProvedorDeAssinaturaAsaas,
 } from '@na-regua/billing'
-import { criarGatewayAsaas } from '@na-regua/payments'
-import type { GetInvoiceXmlDeps, InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
+import { createFakePaymentGateway, criarGatewayAsaas } from '@na-regua/payments'
+import type {
+  GetInvoiceXmlDeps,
+  InvoiceIssuer,
+  PaymentGateway,
+  ServiceInvoiceIssuer,
+  SubscriptionProvider,
+} from '@na-regua/core'
 import type { CadastroDeps } from './routes/cadastro.js'
 import type { ConnectionsRouteDeps } from './routes/connections.js'
 import type { ConciliacaoDeps } from './routes/conciliacao.js'
@@ -247,6 +253,17 @@ import { motivoDoErro } from '@na-regua/contracts'
  * packages/env/README.md.
  */
 export const env = loadApiEnv()
+
+/**
+ * Queda e lentidao simuladas nos provedores falsos — NR-422.
+ *
+ * `import()` e nao `import`: a imagem de deploy nao tem o codigo, e so quem
+ * pediu (`PROVIDER_FAULTS=1`, recusada em producao) o carrega.
+ */
+const providerFaults =
+  env.NODE_ENV !== 'production' && env.PROVIDER_FAULTS
+    ? (await import('@na-regua/provider-faults')).createProviderFaults({ redisUrl: env.REDIS_URL })
+    : undefined
 
 /** Para onde vao os erros inesperados — spec 014. Sem chave, para lugar nenhum. */
 export function buildErrorReporting(): Promise<ErrorReporting> {
@@ -794,7 +811,9 @@ function medirEnvio(envio: EnvioDeEmail): EnvioDeEmail {
 }
 
 function montarEnvioDeEmail(): EnvioDeEmail {
-  envioDeEmail ??= medirEnvio(criarEnvioDeEmail(env))
+  if (envioDeEmail !== undefined) return envioDeEmail
+  const envio = criarEnvioDeEmail(env)
+  envioDeEmail = medirEnvio(providerFaults?.email(envio) ?? envio)
   return envioDeEmail
 }
 
@@ -969,6 +988,7 @@ export function buildConciliacaoDeps(): ConciliacaoDeps {
    * lido.
    */
   const audit = createAuditTrail(sql)
+  const transactions = createBankTransactionWriter(sql)
 
   return {
     uow: createReconciliationUnitOfWork(sql),
@@ -980,7 +1000,7 @@ export function buildConciliacaoDeps(): ConciliacaoDeps {
     listQueries: queries,
     import: {
       parser: createFileStatementReader(),
-      transactions: createBankTransactionWriter(sql),
+      transactions: providerFaults?.bankStatements(transactions) ?? transactions,
       audit,
       ids: { next: () => randomUUID() },
     },
@@ -1082,7 +1102,7 @@ export function montarTesteDoCadastro() {
  * Os prazos (QST-002) sao condicao para as tres: sem eles a maquina de
  * estados nao sabe o que fazer com a fatura que vence.
  */
-let provedorFalsoDaAssinatura: ReturnType<typeof createFakeSubscriptionProvider> | undefined
+let provedorFalsoDaAssinatura: SubscriptionProvider | undefined
 function montarCobrancaDaAssinatura() {
   const inicio = montarInicioDoTeste()
   if (inicio === undefined) return undefined
@@ -1101,7 +1121,10 @@ function montarCobrancaDaAssinatura() {
   if (env.NODE_ENV === 'production') return undefined
   /* Um por processo: o falso guarda as faturas em memoria, e criar um por
      pedido esqueceria a assinatura entre "Assinar" e "Pagar". */
-  provedorFalsoDaAssinatura ??= createFakeSubscriptionProvider()
+  if (provedorFalsoDaAssinatura === undefined) {
+    const falso = createFakeSubscriptionProvider()
+    provedorFalsoDaAssinatura = providerFaults?.billing(falso) ?? falso
+  }
   return { politica: inicio.politica, provider: provedorFalsoDaAssinatura }
 }
 
@@ -1554,7 +1577,9 @@ function montarEmissorDaApi(
   /* `fake`: a nota que o worker emitiu esta no banco, e e la que se consulta e
      cancela. Ir a Focus por ela era um erro 500 na tela — o mesmo que a NR-246
      corrigiu na NFS-e. */
-  if (env.FISCAL_PROVIDER === 'fake') return criarEmissorFalsoComGuarda(store)
+  if (env.FISCAL_PROVIDER === 'fake') {
+    return criarEmissorFalsoComGuarda(store, providerFaults?.invoices)
+  }
   if (env.SECRETS_KEY === undefined) return createFakeInvoiceIssuer()
 
   return criarEmissorFocusNfe({
@@ -1644,10 +1669,11 @@ function montarEmissorNfsenDaApi(
   sql: ReturnType<typeof getClient>,
 ): Pick<ServiceInvoiceIssuer, 'consult' | 'cancel'> {
   if (env.SECRETS_KEY === undefined || env.FISCAL_PROVIDER === 'fake') {
-    return {
+    const falso: Pick<ServiceInvoiceIssuer, 'consult' | 'cancel'> = {
       consult: async () => undefined,
       cancel: async () => ({ status: 'cancelled' }),
     }
+    return providerFaults?.serviceInvoiceQueries(falso) ?? falso
   }
 
   return criarEmissorNfsenFocus({
@@ -1801,7 +1827,7 @@ function tentarDiretorioStudio(): FixturePeerDirectory | undefined {
  * verificado antes de saber de qual empresa ele fala, entao nao da para
  * resolver uma chave por empresa nesse ponto.
  */
-export function montarGatewayDePagamento() {
+function montarGatewayAsaas() {
   if (env.SECRETS_KEY === undefined) return undefined
 
   const sql = getClient(env.DATABASE_URL)
@@ -1813,6 +1839,20 @@ export function montarGatewayDePagamento() {
       : { webhookSecret: env.ASAAS_WEBHOOK_AUTH_TOKEN }),
   })
 }
+
+/**
+ * De onde sai o link da cobranca. Com a falha simulada ligada e o gateway falso,
+ * que ate entao so existia nos testes: sem ele nao havia como derrubar o
+ * pagamento com o sistema no ar (NR-422). O webhook continua lendo pelo Asaas.
+ */
+export function montarGatewayDePagamento(): PaymentGateway | undefined {
+  if (providerFaults === undefined) return montarGatewayAsaas()
+  /* Um por processo: e na memoria dele que a mesma cobranca volta igual. */
+  gatewayFalso ??= providerFaults.payments(createFakePaymentGateway())
+  return gatewayFalso
+}
+
+let gatewayFalso: PaymentGateway | undefined
 
 /**
  * O webhook da mensalidade — RNF-028, NR-063.
@@ -1832,7 +1872,7 @@ export function montarGatewayDePagamento() {
  * fala, e nesse ponto nao da para buscar segredo por empresa.
  */
 function montarCobrancaDasLojas(): WebhookRouteDeps['cobranca'] {
-  const gateway = montarGatewayDePagamento()
+  const gateway = montarGatewayAsaas()
   if (gateway === undefined) return undefined
 
   const sql = getClient(env.DATABASE_URL)

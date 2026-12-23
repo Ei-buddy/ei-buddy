@@ -120,6 +120,9 @@ alguém precisa montar o grafo de dependências; se ela vazar para além do
 ³ Só os apps importam `observability`, os de interface também (NR-403). Nenhum outro pacote a conhece: quem relata o
 erro é a borda.
 
+`packages/provider-faults` (NR-422) é de teste: importa os adapters, e só a composição o
+carrega, por `import()`, fora de produção.
+
 ### As quatro proibições que mais importam
 
 | #   | Proibição                             | Por que existe                                                                                                                               |

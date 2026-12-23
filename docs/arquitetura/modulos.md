@@ -100,6 +100,12 @@ externo. O que ainda não foi escolhido continua atrás de `DEC`.
 | ------------------------ | -------------------------------------------------------------- | --------------- | ---------------------------------------------------- | ------------------------------------------------ |
 | `packages/observability` | Leva o erro inesperado para fora, só com o que a lista permite | Sentry, Discord | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/observability/README.md) |
 
+### Teste
+
+| Módulo                     | Responsabilidade                                              | Doc                                                |
+| -------------------------- | ------------------------------------------------------------- | -------------------------------------------------- |
+| `packages/provider-faults` | Queda e lentidão nos provedores falsos. Não vai para produção | [README](../../packages/provider-faults/README.md) |
+
 ### Interface
 
 | Módulo        | Responsabilidade                                                 | Depende de          | Trilha | Doc                                   |
