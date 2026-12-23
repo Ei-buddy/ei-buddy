@@ -73,7 +73,7 @@ const overflowFindings = (page: Page): Promise<string[]> =>
  * no proprio elemento, em um pseudo-elemento, no rotulo ao lado ou no cartao em volta.
  */
 const rememberUnfocusedLook = (page: Page): Promise<void> =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
     type Memory = {
       start: Element | null
       look: (e: Element) => string
@@ -110,6 +110,9 @@ const rememberUnfocusedLook = (page: Page): Promise<void> =>
       ].join('/')
     const start = document.activeElement
     if (start instanceof HTMLElement) start.blur()
+    /* Lida na mesma tarefa do blur, a transicao (mesmo a minima, do movimento
+       reduzido) ainda mostra o campo com foco: espera um quadro ser pintado. */
+    await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)))
     const focusable = document.querySelectorAll(
       'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]',
     )
