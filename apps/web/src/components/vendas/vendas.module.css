@@ -901,6 +901,11 @@
   line-height: 1.5;
 }
 
+/* Vem acima das formas de pagamento, e nao embaixo do botao. */
+.remainder {
+  margin: 0 0 12px;
+}
+
 /* ===================== Etapa 4: fiscal ===================== */
 
 .fiscalGrid {
