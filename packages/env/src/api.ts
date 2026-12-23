@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia, providerSchema } from './base.js'
 import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
-import { observabilityEnvShape } from './observability.js'
+import { observabilityEnvShape, usageEventsEnvShape } from './observability.js'
 import { parseEnv } from './parse.js'
 
 /** Caminho default relativo a raiz do repo. Ausente/vazio no .env cai aqui. */
@@ -333,6 +333,7 @@ const apiEnvFields = baseEnvSchema.extend({
   ),
 
   ...observabilityEnvShape,
+  ...usageEventsEnvShape,
 })
 
 /**

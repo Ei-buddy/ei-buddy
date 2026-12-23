@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { loadApiEnv } from './api.js'
 import { sentryEnvironment } from './observability.js'
 import { loadWorkerEnv } from './worker.js'
 
@@ -41,5 +42,29 @@ describe('envio de erros', () => {
   it('ambiente desconhecido cai no mais restrito, em vez de derrubar', () => {
     const env = loadWorkerEnv({ ...base, NODE_ENV: 'development', SENTRY_ENVIRONMENT: 'prod' })
     expect(sentryEnvironment(env)).toBe('production')
+  })
+})
+
+describe('eventos de uso — NR-412', () => {
+  const api = {
+    NODE_ENV: 'production',
+    API_URL: 'https://api.exemplo.com',
+    DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
+    REDIS_URL: 'redis://localhost:6379',
+    JWT_SECRET: 'x'.repeat(32),
+  }
+
+  it('desligados por padrao, e so `true` liga', () => {
+    expect(loadApiEnv(api)).toMatchObject({ USAGE_EVENTS_ENABLED: false })
+    for (const value of ['', 'false', '1', 'sim', 'TRUE']) {
+      expect(loadApiEnv({ ...api, USAGE_EVENTS_ENABLED: value }).USAGE_EVENTS_ENABLED).toBe(false)
+    }
+    expect(loadApiEnv({ ...api, USAGE_EVENTS_ENABLED: 'true' }).USAGE_EVENTS_ENABLED).toBe(true)
+  })
+
+  it('chave ou destino que nao serve nao derruba a api', () => {
+    const env = loadApiEnv({ ...api, POSTHOG_PROJECT_KEY: 'qualquer coisa', POSTHOG_HOST: ' ' })
+    expect(env.POSTHOG_PROJECT_KEY).toBe('qualquer coisa')
+    expect(env.POSTHOG_HOST).toBeUndefined()
   })
 })

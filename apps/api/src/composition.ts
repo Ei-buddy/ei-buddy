@@ -69,6 +69,7 @@ import type {
   PartnerApplicationAlert,
   PasswordSetter,
   PlatformQueues,
+  UsageEventsDeps,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
@@ -157,6 +158,8 @@ import {
   createSaleReturnUnitOfWork,
   createSaleUnitOfWork,
   createSupplierDirectory,
+  createUsageMeasurement,
+  createUsageMeasurementSwitch,
   createUserDirectory,
   createWaitlistRepository,
   createWhatsappConsentRepository,
@@ -240,6 +243,11 @@ import {
 } from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
+import {
+  createUsageEvents,
+  type UsageEvents,
+  type UsageEventsConfig,
+} from './usage-events/posthog-sink.js'
 
 /**
  * Validado aqui, na raiz de composicao, antes de qualquer I/O — NR-006. Se
@@ -290,6 +298,24 @@ export function buildPerformanceMonitor(
     store: getRedis(),
     log,
   })
+}
+
+/** Os eventos de uso a caminho do PostHog — NR-412. Desligado por padrao. */
+export function buildUsageEvents(log: UsageEventsConfig['log']): Promise<UsageEvents> {
+  return createUsageEvents({
+    isEnabled: env.USAGE_EVENTS_ENABLED,
+    projectKey: env.POSTHOG_PROJECT_KEY,
+    host: env.POSTHOG_HOST,
+    environment: sentryEnvironment(env),
+    log,
+  })
+}
+
+export function buildUsageEventsDeps({ sink }: UsageEvents): UsageEventsDeps {
+  return {
+    usageEvents: sink,
+    usageMeasurement: createUsageMeasurement(getClient(env.DATABASE_URL)),
+  }
 }
 
 export type RedisHealth = {
@@ -519,6 +545,8 @@ export function buildAuthDeps(): AuthRouteDeps {
     platformAudit: createPlatformAuditQueries(sql),
     /* Metricas do produto e funil por loja — NR-410. */
     platformMetrics: createPlatformMetrics(sql),
+    /* O pedido da loja para nao ser medida — NR-412. */
+    usageMeasurementSwitch: createUsageMeasurementSwitch(sql),
     metricsSettings: {
       timeZone: env.TZ,
       brlMicrosPerUsd:

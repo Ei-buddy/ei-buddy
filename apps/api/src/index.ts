@@ -44,6 +44,8 @@ import {
   buildRelatoriosDeps,
   getRedis,
   buildSaleDeps,
+  buildUsageEvents,
+  buildUsageEventsDeps,
   checkDatabase,
   checkIsolation,
   checkRedis,
@@ -96,6 +98,7 @@ import { registerArquivosRoutes } from './routes/arquivos.js'
 import { registerAssinaturaRoutes } from './routes/assinatura.js'
 import { registerSaleRoutes } from './routes/sales.js'
 import { registerAgentRoutes } from './routes/agent.js'
+import { registerUsageEventRoutes } from './routes/usage-events.js'
 import { montarStudio } from './studio.js'
 import { motivoDoErro } from '@na-regua/contracts'
 import { FLUSH_TIMEOUT_MS, reportCrashes, withTeamAlerts } from '@na-regua/observability/node'
@@ -138,6 +141,15 @@ registerPerformance(app, performanceMonitor)
 if (performanceMonitor.tracesOffReason !== undefined) {
   const nivel = env.SENTRY_DSN === undefined ? 'info' : 'warn'
   app.log[nivel]({ motivo: performanceMonitor.tracesOffReason }, 'tracos desligados')
+}
+
+/* NR-412. Desligado e o normal; ligado e sem conseguir enviar e aviso. */
+const usageEvents = await buildUsageEvents((message, fields) => app.log.warn(fields, message))
+if (usageEvents.offReason !== undefined) {
+  app.log[env.USAGE_EVENTS_ENABLED ? 'warn' : 'info'](
+    { motivo: usageEvents.offReason },
+    'eventos de uso desligados',
+  )
 }
 
 /* Antes de qualquer rota: erro de rota nao registrada tambem passa por aqui. */
@@ -239,6 +251,7 @@ async function registrarRotas(): Promise<void> {
   registerPrivacidadeRoutes(app, buildPrivacidadeDeps())
   registerEmissaoRoutes(app, buildEmissaoDeps())
   registerNfseRoutes(app, buildNfseDeps())
+  registerUsageEventRoutes(app, buildUsageEventsDeps(usageEvents))
 
   /*
    * Assistente sem runtime utilizavel desliga a ROTA, e nao a api — mesmo
@@ -340,7 +353,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       app.log.info(`${signal} recebido, encerrando`)
       await app.close()
       /* Antes do `shutdown`, que fecha o Redis onde o tempo de resposta e gravado. */
-      await performanceMonitor.close(FLUSH_TIMEOUT_MS)
+      await Promise.all([
+        performanceMonitor.close(FLUSH_TIMEOUT_MS),
+        usageEvents.close(FLUSH_TIMEOUT_MS),
+      ])
       await shutdown()
       await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
       process.exit(0)
