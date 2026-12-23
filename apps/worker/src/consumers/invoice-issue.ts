@@ -1,5 +1,5 @@
 import { type IssueInvoiceRequest, issueInvoiceRequestSchema } from '@na-regua/contracts'
-import { issueInvoiceJob } from '@na-regua/core'
+import { invoiceRequestFromSale, issueInvoiceJob } from '@na-regua/core'
 import { FalhaPermanente } from '../retry.js'
 import type { ConsumerDeps, ResultadoDoJob } from './types.js'
 
@@ -23,7 +23,8 @@ import type { ConsumerDeps, ResultadoDoJob } from './types.js'
  *   ficar visivel AGORA, nao daqui a quarenta segundos.
  *
  * O job e so o aviso de que ha um pedido: quem diz se ele ainda vale e o banco. A
- * venda pode ter sido estornada enquanto ele esperava (TRI-038).
+ * venda pode ter sido estornada enquanto ele esperava (TRI-038), ou devolvida em parte:
+ * por isso o conteudo tambem vem da venda, e o do job so vale sem banco (TRI-094).
  */
 export async function consumirEmissao(
   deps: ConsumerDeps,
@@ -50,6 +51,13 @@ export async function consumirEmissao(
   /* Nao ha try/catch: falha de infraestrutura DEVE subir, para o BullMQ
      retentar com espera crescente. Engolir aqui transformaria uma SEFAZ fora
      do ar em nota que nunca sai e ninguem procura. */
+  const job = {
+    companyId: pedido.companyId,
+    saleId: pedido.saleId,
+    requestedAt: pedido.requestedAt,
+    requestedBy: pedido.requestedBy ?? null,
+  }
+  const sales = deps.pendingInvoices?.sales
   const r = await issueInvoiceJob(
     {
       requests: deps.invoiceRequests,
@@ -57,13 +65,8 @@ export async function consumirEmissao(
       now: deps.now,
       usage: deps.usage,
     },
-    {
-      companyId: pedido.companyId,
-      saleId: pedido.saleId,
-      requestedAt: pedido.requestedAt,
-      requestedBy: pedido.requestedBy ?? null,
-    },
-    async () => pedido,
+    job,
+    async () => (sales === undefined ? pedido : invoiceRequestFromSale(sales, job)),
   )
 
   switch (r.status) {

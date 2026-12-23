@@ -37,8 +37,25 @@ function nfse(resposta: ServiceInvoiceResult) {
   } as NfseGuardada
   const deps: ServiceInvoiceJobDeps = {
     nfse: {
+      saleForNfse: async (_c, saleId) => ({
+        saleId,
+        soldAt: AGORA,
+        discountCents: 0,
+        returnedAmountCents: 0,
+        items: [
+          {
+            description: 'Corte',
+            quantity: 1,
+            returnedQuantity: 0,
+            unitPriceCents: 6000,
+            nbsCode: '101011000',
+          },
+        ],
+        customer: undefined,
+      }),
       find: async () => nota,
       markSent: async () => true,
+      closeNotSent: async () => true,
       record: async (_c, _s, r) => {
         gravados.push(r)
         return true

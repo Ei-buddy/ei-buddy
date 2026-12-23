@@ -30,12 +30,28 @@ const SUPER_ADMIN = randomUUID()
 const stores = vi.hoisted(() => ({
   invoices: undefined as unknown,
   services: undefined as unknown,
+  /** O item de cada venda: o conteudo da nota sai da venda, e nao do job (TRI-094). */
+  soldItems: new Map<string, object>(),
 }))
+
+const saleOf = (saleId: string) => ({
+  saleId,
+  soldAt: REQUESTED_AT,
+  discountCents: 0,
+  returnedAmountCents: 0,
+  items: [{ quantity: 1, returnedQuantity: 0, ...stores.soldItems.get(saleId) }],
+  payments: [{ method: 'cash', amountCents: 4_990 }],
+  recipient: BUYER,
+  customer: BUYER,
+})
 
 vi.mock('@na-regua/db', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getClient: () => ({}),
   createInvoiceStore: () => stores.invoices,
+  createSaleFiscalReader: () => ({
+    forInvoice: async (_companyId: string, saleId: string) => saleOf(saleId),
+  }),
   createServiceInvoiceRepository: () => stores.services,
   createUsageMeasurement: () => ({
     isMeasured: async ({ userId }: { userId?: string }) => userId !== SUPER_ADMIN,
@@ -48,6 +64,10 @@ class InMemoryServiceInvoices {
 
   open(saleId: string): void {
     this.invoices.set(saleId, { status: 'processing', checks: 0 })
+  }
+
+  async saleForNfse(_companyId: string, saleId: string) {
+    return saleOf(saleId)
   }
 
   async find(_companyId: string, saleId: string) {
@@ -95,37 +115,44 @@ describe('eventos de uso do worker — NR-413', () => {
     return posthog.events.slice(already)
   }
 
-  const invoiceJob = (saleId: string, over: { cfop?: string; requestedBy?: string } = {}) => ({
-    companyId: store,
-    saleId,
-    series: 1,
-    environment: 'homologacao',
-    requestedAt: REQUESTED_AT.toISOString(),
-    requestedBy: over.requestedBy ?? owner,
-    recipient: BUYER,
-    items: [
-      {
-        productId: 'produto-1',
-        description: 'Camiseta basica',
-        quantity: 1,
-        unitPriceCents: 4_990,
-        unitOfMeasure: 'un',
-        ncm: '61091000',
-        cfop: over.cfop ?? '5102',
-        taxSituationCode: '102',
-      },
-    ],
-    payments: [{ method: 'cash', amountCents: 4_990 }],
-  })
+  const invoiceJob = (saleId: string, over: { cfop?: string; requestedBy?: string } = {}) => {
+    const item = {
+      productId: 'produto-1',
+      description: 'Camiseta basica',
+      quantity: 1,
+      unitPriceCents: 4_990,
+      unitOfMeasure: 'un',
+      ncm: '61091000',
+      cfop: over.cfop ?? '5102',
+      taxSituationCode: '102',
+    }
+    stores.soldItems.set(saleId, item)
+    return {
+      companyId: store,
+      saleId,
+      series: 1,
+      environment: 'homologacao',
+      requestedAt: REQUESTED_AT.toISOString(),
+      requestedBy: over.requestedBy ?? owner,
+      recipient: BUYER,
+      items: [item],
+      payments: [{ method: 'cash', amountCents: 4_990 }],
+    }
+  }
 
-  function serviceJob(description = '1x Corte') {
+  function serviceJob(service = 'Corte') {
     const saleId = randomUUID()
     services.open(saleId)
+    stores.soldItems.set(saleId, {
+      description: service,
+      unitPriceCents: 4_990,
+      nbsCode: '101011000',
+    })
     return {
       companyId: store,
       saleId,
       provider: { cnpj: '12345678000195', cityIbgeCode: '4106902', simplesNacional: 'me_epp' },
-      service: { amountCents: 4_990, description, nationalServiceCode: '060101' },
+      service: { amountCents: 4_990, description: `1x ${service}`, nationalServiceCode: '060101' },
       recipient: BUYER,
       competenceDate: '2026-12-22',
       requestedAt: REQUESTED_AT.toISOString(),
