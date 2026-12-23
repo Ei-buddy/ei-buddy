@@ -204,14 +204,10 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)('estorno com a nota a caminho — T
   it('NFS-e enviada com o provedor fora: a mesma regra', async () => {
     const saleId = await newSale()
     const requestedAt = new Date()
-    const opened = await nfse().open(companyId, saleId, {
-      amountCents: 1_990,
-      discountCents: 0,
-      description: 'Corte',
-      requestedAt,
-    })
+    const content = { amountCents: 1_990, discountCents: 0, description: 'Corte' }
+    const opened = await nfse().open(companyId, saleId, { ...content, requestedAt })
     expect(opened).toBe('opened')
-    expect(await nfse().markSent(companyId, saleId, requestedAt.toISOString())).toBe(true)
+    expect(await nfse().markSent(companyId, saleId, requestedAt.toISOString(), content)).toBe(true)
     await providers.goDown('fiscal', companyId)
 
     const refused = await reverse(saleId)

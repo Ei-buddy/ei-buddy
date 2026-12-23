@@ -140,6 +140,21 @@ provedor não toca em rota nenhuma.
 NFC-e ou NFS-e valendo, ou enviada e ainda sem resposta. A mensagem diz o que fazer e quando
 tentar de novo ([o fluxo](../../docs/arquitetura/fluxos.md#cancelamento-de-venda-com-nota-emitida)).
 
+Depois de uma devolução parcial, a nota leva só o que ficou com o cliente. Se sobrou só
+serviço, `POST /vendas/:id/nota` responde `400` e manda para a NFS-e; se sobrou só
+mercadoria, a NFS-e manda para a NFC-e.
+
+### O valor da devolução
+
+`POST /sales/:id/devolucao` responde `refundCents`, a parte dos itens no que o cliente pagou,
+já com o desconto da venda. Ele se divide em `paidBackCents` (sai do caixa) e
+`uncollectedCents` (deixa de ser cobrado). Em `GET /sales` e `GET /sales/:id`:
+
+| Campo                 | O que é                                                     |
+| --------------------- | ----------------------------------------------------------- |
+| `refundedAmountCents` | quanto o cliente já recebeu de volta. É o que a tela mostra |
+| `returnedAmountCents` | o preço cheio do que voltou, antes do desconto da venda     |
+
 ## Webhooks
 
 | Regra                                                        | Requisito                                                  |
