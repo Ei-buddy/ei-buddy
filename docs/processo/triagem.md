@@ -59,22 +59,23 @@ Revisado em 2026-12-23 (NR-435). O que mais atrapalha a loja vem primeiro. Quem 
 | 17  | [TRI-003](triagem/TRI-003.md) | mensagens seguidas podem ser lidas fora de ordem                                                                     |
 | 18  | [TRI-019](triagem/TRI-019.md) | um centavo a menos libera o botão, e o servidor recusa                                                               |
 | 19  | [TRI-013](triagem/TRI-013.md) | cadastro repetido depois de queda manda procurar o administrador                                                     |
-| 20  | [TRI-012](triagem/TRI-012.md) | no celular, o teclado passa pelo menu fechado                                                                        |
-| 21  | [TRI-091](triagem/TRI-091.md) | com uma janela aberta, o teclado vai para a página de trás                                                           |
-| 22  | [TRI-072](triagem/TRI-072.md) | busca de fornecedores não mostra o foco                                                                              |
-| 23  | [TRI-010](triagem/TRI-010.md) | texto da busca do topo com pouco contraste                                                                           |
-| 24  | [TRI-100](triagem/TRI-100.md) | no celular, a mensagem passageira cobre o botão de confirmar                                                         |
-| 25  | [TRI-070](triagem/TRI-070.md) | no app, o aceite da política nova fica escondido                                                                     |
-| 26  | [TRI-027](triagem/TRI-027.md) | rotina diária perde o dia se o worker reiniciar na hora                                                              |
-| 27  | [TRI-004](triagem/TRI-004.md) | falha de entrega avisada depois pela Meta é ignorada                                                                 |
-| 28  | [TRI-002](triagem/TRI-002.md) | dois erros da Meta são traduzidos errado                                                                             |
-| 29  | [TRI-007](triagem/TRI-007.md) | turno recusado pela OpenAI fica sem custo conhecido                                                                  |
-| 30  | [TRI-054](triagem/TRI-054.md) | toque em botão do WhatsApp não é lido; hoje o Buddy não manda botão                                                  |
-| 31  | [TRI-055](triagem/TRI-055.md) | só teste: a janela do Fake não reabre depois de 24 horas                                                             |
-| 32  | [TRI-098](triagem/TRI-098.md) | faturamento por mês soma o desconto inteiro de venda devolvida em parte                                              |
-| 33  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                                                                               |
-| 34  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies                                                                |
-| 35  | [TRI-099](triagem/TRI-099.md) | S4: no celular, o rótulo "Pagamento" passa por cima do passo 4                                                       |
-| 36  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente                                                           |
-| 37  | [TRI-011](triagem/TRI-011.md) | S4: mês antigo em Métricas conta lojas de hoje                                                                       |
-| 38  | [TRI-028](triagem/TRI-028.md) | melhoria: Métricas não mostra o ID da loja                                                                           |
+| 20  | [TRI-102](triagem/TRI-102.md) | gravar a empresa dá erro na tela quando o serviço de CEP demora                                                      |
+| 21  | [TRI-012](triagem/TRI-012.md) | no celular, o teclado passa pelo menu fechado                                                                        |
+| 22  | [TRI-091](triagem/TRI-091.md) | com uma janela aberta, o teclado vai para a página de trás                                                           |
+| 23  | [TRI-072](triagem/TRI-072.md) | busca de fornecedores não mostra o foco                                                                              |
+| 24  | [TRI-010](triagem/TRI-010.md) | texto da busca do topo com pouco contraste                                                                           |
+| 25  | [TRI-100](triagem/TRI-100.md) | no celular, a mensagem passageira cobre o botão de confirmar                                                         |
+| 26  | [TRI-070](triagem/TRI-070.md) | no app, o aceite da política nova fica escondido                                                                     |
+| 27  | [TRI-027](triagem/TRI-027.md) | rotina diária perde o dia se o worker reiniciar na hora                                                              |
+| 28  | [TRI-004](triagem/TRI-004.md) | falha de entrega avisada depois pela Meta é ignorada                                                                 |
+| 29  | [TRI-002](triagem/TRI-002.md) | dois erros da Meta são traduzidos errado                                                                             |
+| 30  | [TRI-007](triagem/TRI-007.md) | turno recusado pela OpenAI fica sem custo conhecido                                                                  |
+| 31  | [TRI-054](triagem/TRI-054.md) | toque em botão do WhatsApp não é lido; hoje o Buddy não manda botão                                                  |
+| 32  | [TRI-055](triagem/TRI-055.md) | só teste: a janela do Fake não reabre depois de 24 horas                                                             |
+| 33  | [TRI-098](triagem/TRI-098.md) | faturamento por mês soma o desconto inteiro de venda devolvida em parte                                              |
+| 34  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                                                                               |
+| 35  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies                                                                |
+| 36  | [TRI-099](triagem/TRI-099.md) | S4: no celular, o rótulo "Pagamento" passa por cima do passo 4                                                       |
+| 37  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente                                                           |
+| 38  | [TRI-011](triagem/TRI-011.md) | S4: mês antigo em Métricas conta lojas de hoje                                                                       |
+| 39  | [TRI-028](triagem/TRI-028.md) | melhoria: Métricas não mostra o ID da loja                                                                           |
