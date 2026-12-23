@@ -1,3 +1,4 @@
+import { readInteractive, type InteractiveContent } from './interactive.js'
 import { newMessageId } from './webhook-payload.js'
 
 /**
@@ -13,9 +14,11 @@ export type GraphReply = { readonly status: number; readonly body: unknown }
 export type SentMessage = {
   readonly id: string
   readonly to: string
-  readonly type: 'text' | 'image' | 'document'
+  readonly type: 'text' | 'image' | 'document' | 'interactive'
   /** Texto da mensagem; `null` em midia. */
   readonly text: string | null
+  /** So em `interactive`: o que da para tocar. */
+  readonly interactive?: InteractiveContent
   /** O corpo inteiro que o adapter mandou. */
   readonly raw: Readonly<Record<string, unknown>>
 }
@@ -148,8 +151,12 @@ async function send(options: GraphApiOptions, body: Record<string, unknown>): Pr
 
 function readContent(
   body: Record<string, unknown>,
-): Pick<SentMessage, 'type' | 'text'> | undefined {
+): Pick<SentMessage, 'type' | 'text' | 'interactive'> | undefined {
   const { type } = body
+  if (type === 'interactive') {
+    const interactive = readInteractive(body['interactive'])
+    return interactive && { type, text: interactive.text, interactive: interactive.content }
+  }
   if (type === 'text') {
     const text = asObject(body['text'])?.['body']
     const isValid = typeof text === 'string' && text !== '' && text.length <= MAX_TEXT_LENGTH

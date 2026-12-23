@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     292 |  495 |
+| ✅ Concluídas                 |     293 |  496 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      22 |   38 |
+| ⬜ A fazer, pode começar hoje |      21 |   37 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -578,7 +578,7 @@ pelas que não dependem de ninguém.
 | NR-417 | Evals no modelo de produção, com custo por caso e limite por rodada ([detalhe](../../specs/015-qa-evals/tickets/NR-417.md))                            |   🟠   | `agent`                               |   2 | NR-408                                         | —    | RNF-006, RNF-072                            |   ⬜   |
 | NR-418 | Fake WhatsApp: conversa de ponta a ponta sem a Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-418.md))                                            |   🟠   | `whatsapp` `api` `env`                |   2 | —                                              | —    | RF-016, RF-096, RNF-028                     |   ✅   |
 | NR-419 | Fake WhatsApp: duplicata, atraso, recusa, janela de 24 h e queda ([detalhe](../../specs/015-qa-evals/tickets/NR-419.md))                               |   🟠   | `whatsapp` `api`                      |   2 | NR-418                                         | —    | RNF-010, RNF-032, RNF-043                   |   ✅   |
-| NR-420 | Chat local para conversar com o Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-420.md))                                                          |   🟠   | `whatsapp`                            |   1 | NR-418                                         | —    | RNF-070                                     |   ⬜   |
+| NR-420 | Chat local para conversar com o Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-420.md))                                                          |   🟠   | `whatsapp`                            |   1 | NR-418                                         | —    | RNF-070                                     |   ✅   |
 | NR-421 | Base da campanha: tela de celular, acessibilidade, relatório e botão no GitHub ([detalhe](../../specs/015-qa-evals/tickets/NR-421.md))                 |   🟢   | `repo` `web`                          |   2 | —                                              | —    | RNF-055, RNF-056                            |   ✅   |
 | NR-422 | Falha e lentidão nos provedores falsos ([detalhe](../../specs/015-qa-evals/tickets/NR-422.md))                                                         |   🟠   | `payments` `fiscal` `banking` `email` |   1 | —                                              | —    | RNF-010, RNF-011                            |   ✅   |
 | NR-423 | Campanha: cadastro até a primeira venda ([detalhe](../../specs/015-qa-evals/tickets/NR-423.md))                                                        |   🟢   | `web` `api`                           |   2 | NR-421, NR-422                                 | —    | RNF-043, RNF-054                            |   ⬜   |

@@ -13,21 +13,39 @@ import { test } from 'node:test'
  */
 
 const RAIZ = fileURLToPath(new URL('../', import.meta.url))
-const PASTAS_DE_TESTE = ['packages/whatsapp/src/fake-meta', 'packages/provider-faults/src']
+/** Cada pasta e um arquivo que prova que ela nao mudou de lugar. A tela do chat (NR-420) mora na do Fake. */
+const PASTAS_DE_TESTE = {
+  'packages/whatsapp/src/fake-meta': ['index.ts', 'chat/page/index.html'],
+  'packages/provider-faults/src': ['index.ts'],
+  'apps/api/src/local-chat': ['main.ts'],
+}
 const ler = (caminho) => readFileSync(`${RAIZ}${caminho}`, 'utf8')
 
 test('as pastas de teste existem e estao no .dockerignore, sem excecao que as devolva', () => {
   const regras = ler('.dockerignore')
     .split(/\r?\n/)
     .map((linha) => linha.trim())
-  for (const pasta of PASTAS_DE_TESTE) {
-    assert.ok(existsSync(`${RAIZ}${pasta}/index.ts`), `${pasta} mudou de lugar`)
+  for (const [pasta, arquivos] of Object.entries(PASTAS_DE_TESTE)) {
+    for (const arquivo of arquivos) {
+      assert.ok(existsSync(`${RAIZ}${pasta}/${arquivo}`), `${pasta}/${arquivo} mudou de lugar`)
+    }
     assert.ok(regras.includes(pasta), pasta)
   }
   assert.deepEqual(
     regras.filter((regra) => regra.startsWith('!')),
     [],
   )
+})
+
+test('so a pasta do chat chama o chat, e nenhuma imagem o executa', () => {
+  const { scripts } = JSON.parse(ler('apps/api/package.json'))
+  const queUsam = Object.keys(scripts).filter((nome) => scripts[nome].includes('local-chat'))
+  assert.deepEqual(queUsam, ['chat:local'])
+
+  for (const app of ['api', 'web', 'worker']) {
+    assert.doesNotMatch(ler(`apps/${app}/Dockerfile`), /chat:local|local-chat|fake-meta/, app)
+  }
+  assert.doesNotMatch(ler('infra/docker-compose.prod.yml'), /chat:local|local-chat|fake-meta/)
 })
 
 test('toda imagem usa esse .dockerignore', () => {
