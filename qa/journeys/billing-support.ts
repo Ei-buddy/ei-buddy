@@ -193,8 +193,8 @@ export async function notifyPayment(
 
 /**
  * Segura a linha do titulo para os dois pedidos se encontrarem la dentro, sem
- * relogio: quem vai gravar a baixa para na trava, e so entao ela e solta. Nada e
- * escrito por aqui.
+ * relogio, e so entao a solta. Um para na linha; o outro para nela tambem ou, se
+ * for a mesma tentativa, na chave que o primeiro ja prendeu. Nada e escrito aqui.
  */
 export async function sendTogether<T>(
   store: Store,
