@@ -60,6 +60,7 @@ describe('POST /api/uso', () => {
     ['api fora do ar', async () => Promise.reject(new TypeError('fetch failed'))],
     ['sessao vencida', async () => Response.json({ error: { code: 'X' } }, { status: 401 })],
     ['taxa da api estourada', async () => Response.json({}, { status: 429 })],
+    ['resposta cortada no meio', async () => new Response('{"accep', { status: 202 })],
   ])('%s: a pagina recebe o mesmo 204, e uma tentativa so foi feita', async (_name, answer) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     apiAnswer = answer
@@ -82,6 +83,11 @@ describe('POST /api/uso', () => {
 
 describe('POST /api/uso/anonimo', () => {
   const STARTED = JSON.stringify({ ...EVENT, name: 'signup_started', screen: '/criar-conta' })
+
+  /* Como a rota de verdade responde: aceito, sem corpo. */
+  beforeEach(() => {
+    apiAnswer = async () => new Response(null, { status: 202 })
+  })
 
   it('segue sem a sessao do navegador', async () => {
     expect((await send('uso/anonimo', STARTED)).status).toBe(204)

@@ -32,11 +32,12 @@ export async function relayUsage(request: NextRequest, relay: Relay): Promise<Ne
   const body = parseJson(text)
   if (body === undefined) return answer(400)
 
+  /* Resposta sem corpo ou cortada lanca. Aqui ninguem a le, e nao vale um erro no Sentry. */
   await chamarApi(relay.path, {
     method: 'POST',
     body,
     token: relay.token,
     timeoutMs: TIMEOUT_MS,
-  })
+  }).catch(() => undefined)
   return answer(204)
 }
