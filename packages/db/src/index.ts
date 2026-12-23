@@ -158,6 +158,8 @@ export { createConnectionRequests, createSupplierDirectory } from './connection-
 export { createPartnerApplicationRepository } from './partner-application-repository.js'
 /* Consentimento dos documentos legais — RF-02/RF-03, migration 0015. */
 export { createLegalConsentRepository } from './legal-consent-repository.js'
+/* Quem viu o aviso de que a politica vai mudar — NR-415, migration 0069. */
+export { createPolicyNoticeViews } from './policy-notice-repository.js'
 
 /* Baixa e estorno de titulo — NR-029, RF-063 a RF-067. */
 export {

@@ -29,3 +29,9 @@ export const CAMINHO_DO_DOCUMENTO: Record<TipoDeDocumentoLegal, string> = {
 
 /** Ordem de exibição — a mesma das duas telas que listam os documentos. */
 export const DOCUMENTOS: readonly TipoDeDocumentoLegal[] = ['privacy', 'terms']
+
+/** O quadro da mudança anunciada, no topo da política: é para onde o aviso leva — NR-415. */
+export const ANNOUNCED_CHANGE_ANCHOR = 'mudanca-anunciada'
+
+/** A versão É a data em que passa a valer: `2027-01-15` vira `15/01/2027`. */
+export const effectiveDateOf = (version: string): string => version.split('-').reverse().join('/')

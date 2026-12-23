@@ -2,6 +2,7 @@ import AppShell from '@/components/app/AppShell'
 import ModuleGuard from '@/components/billing/ModuleGuard'
 import { SubscriptionProvider } from '@/components/billing/SubscriptionProvider'
 import AvisoDeReaceite from '@/components/legal/AvisoDeReaceite'
+import PolicyChangeNotice from '@/components/legal/PolicyChangeNotice'
 import ScreenViews from '@/components/uso/ScreenViews'
 
 export default function PainelLayout({ children }: LayoutProps<'/app'>) {
@@ -15,6 +16,7 @@ export default function PainelLayout({ children }: LayoutProps<'/app'>) {
             so numa — quem entra direto em /app/vendas por um link salvo
             tambem precisa ver. */}
         <AvisoDeReaceite />
+        <PolicyChangeNotice />
         <ModuleGuard>{children}</ModuleGuard>
       </AppShell>
     </SubscriptionProvider>

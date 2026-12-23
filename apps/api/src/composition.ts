@@ -76,6 +76,7 @@ import type {
   UsageEventsDeps,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
+import type { LegalRouteDeps } from './routes/legal.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
 import { criarPacoteDeExportacao } from './pacote-de-exportacao.js'
@@ -140,6 +141,7 @@ import {
   createCustomerChargeRepository,
   createWebhookInbox,
   createLegalConsentRepository,
+  createPolicyNoticeViews,
   createCouponRepository,
   createPasswordResetTokens,
   createUserContacts,
@@ -253,7 +255,7 @@ import {
   type TeamAlertsConfig,
 } from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
-import { motivoDoErro } from '@na-regua/contracts'
+import { ANNOUNCED_POLICY_CHANGE, motivoDoErro } from '@na-regua/contracts'
 import { createUsageEvents, type UsageEvents, type UsageEventsConfig } from '@na-regua/usage-events'
 import {
   createPostHogEventStore,
@@ -652,7 +654,7 @@ export function buildAuthDeps(): AuthRouteDeps {
      * Prova de aceite dos documentos legais — RF-02/RF-03, migration 0015.
      *
      * Vem no mesmo objeto pelo mesmo motivo de `partners`: serve `signup()`
-     * (que grava o aceite do cadastro) e `registerLegalRoutes` (`/legal/*`,
+     * (que grava o aceite do cadastro) e `buildLegalDeps` (`/legal/*`,
      * que cuida do reaceite quando sai versao nova).
      */
     legalConsents: createLegalConsentRepository(sql),
@@ -681,6 +683,16 @@ export function buildAuthDeps(): AuthRouteDeps {
     /* Meu perfil — NR-153: e-mail e senha no mesmo provedor do login. */
     editor: identidade,
     usage: usageRecorder,
+  }
+}
+
+/** `/legal/*`: o reaceite (RF-03) e o aviso de que a politica vai mudar (NR-415). */
+export function buildLegalDeps({ legalConsents, users }: AuthRouteDeps): LegalRouteDeps {
+  return {
+    legalConsents,
+    users,
+    policyNoticeViews: createPolicyNoticeViews(getClient(env.DATABASE_URL)),
+    announcedPolicyChange: ANNOUNCED_POLICY_CHANGE,
   }
 }
 

@@ -72,7 +72,7 @@ describe.skipIf(!DATABASE_URL)('documentos legais, ponta a ponta — RF-02/RF-03
     const authDeps = composicao.buildAuthDeps()
     registerSession(app, authDeps.sessions)
     registerAuthRoutes(app, authDeps)
-    registerLegalRoutes(app, authDeps)
+    registerLegalRoutes(app, composicao.buildLegalDeps(authDeps))
 
     await app.ready()
   }, 90_000)

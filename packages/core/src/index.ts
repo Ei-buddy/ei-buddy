@@ -884,7 +884,11 @@ export type {
 export { pendingLegalAcceptance, recordLegalAcceptance } from './legal/legal-consent.js'
 export type { LegalConsentDeps, OrigemDoAceite } from './legal/legal-consent.js'
 export type { LegalConsentRepository } from './ports/legal-consent-repository.js'
-export { InMemoryLegalConsentRepository } from './legal/fakes.js'
+export { InMemoryLegalConsentRepository, InMemoryPolicyNoticeViews } from './legal/fakes.js'
+/* O aviso de que a politica vai mudar, antes de valer — NR-415. */
+export { pendingPolicyChange, recordPolicyChangeSeen } from './legal/policy-change-notice.js'
+export type { PolicyChangeNoticeDeps, PolicyChangeViewer } from './legal/policy-change-notice.js'
+export type { PolicyNoticeViews } from './ports/policy-notice-views.js'
 export {
   addCashMovement,
   cashHistory,

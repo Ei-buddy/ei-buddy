@@ -7,6 +7,7 @@ import {
   buildAgendaDeps,
   buildAgentDeps,
   buildAuthDeps,
+  buildLegalDeps,
   buildCadastroDeps,
   buildConciliacaoDeps,
   buildConnectionsDeps,
@@ -215,8 +216,7 @@ async function registrarRotas(): Promise<void> {
   registerAuthRoutes(app, authDeps)
   registerAdminRoutes(app, authDeps)
   registerPartnersRoutes(app, authDeps)
-  /* Reaceite dos documentos legais (RF-03). `authDeps` ja tem `legalConsents`. */
-  registerLegalRoutes(app, authDeps)
+  registerLegalRoutes(app, buildLegalDeps(authDeps))
 
   /* `buildSaleDeps()` abre a conexao, entao e chamada aqui e nao no topo do
      modulo — ver o comentario em composition.ts. */
