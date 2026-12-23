@@ -46,6 +46,7 @@ export const SCREENS: readonly string[] = [
   '/app/plataforma/email',
   '/app/plataforma/filas',
   '/app/plataforma/lista-vip',
+  '/app/plataforma/metricas',
   '/app/plataforma/parceiros',
   '/app/privacidade-e-termos',
   '/app/produtos',

@@ -51,6 +51,12 @@
   display: none;
 }
 
+.table td.stackMobile {
+  display: grid;
+  justify-content: stretch;
+  gap: 4px;
+}
+
 /* --- Tabela real a partir do tablet --- */
 
 @media (min-width: 860px) {
@@ -91,7 +97,8 @@
     border-top-right-radius: var(--glass-radius-sm);
   }
 
-  .table td {
+  .table td,
+  .table td.stackMobile {
     display: table-cell;
     padding: 14px;
     vertical-align: middle;
