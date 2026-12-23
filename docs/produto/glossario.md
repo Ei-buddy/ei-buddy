@@ -127,26 +127,28 @@ evento, fila e chave de tradução.
 
 ## Plataforma
 
-| PT-BR                      | Código (inglês)   | Observações                                                                                         |
-| -------------------------- | ----------------- | --------------------------------------------------------------------------------------------------- |
-| Assinatura                 | `Subscription`    |                                                                                                     |
-| Plano                      | `Plan`            |                                                                                                     |
-| Mensalidade                | `subscriptionFee` |                                                                                                     |
-| Cupom                      | `Coupon`          |                                                                                                     |
-| Bloqueio por inadimplência | `suspension`      | Estado da `Subscription`                                                                            |
-| Período de teste           | `trial`           |                                                                                                     |
-| Agenda                     | `Schedule`        |                                                                                                     |
-| Compromisso                | `Appointment`     |                                                                                                     |
-| Auditoria                  | `AuditLog`        |                                                                                                     |
-| Anexo                      | `Attachment`      |                                                                                                     |
-| Webhook                    | `Webhook`         | Mantém em inglês também em PT-BR                                                                    |
-| Fila                       | `Queue`           |                                                                                                     |
-| Job agendado               | `ScheduledJob`    |                                                                                                     |
-| Loja de teste              | `TestCompany`     | Loja do time, fora das métricas por padrão. Marcada na Plataforma; tabela `platform_test_companies` |
-| Métrica do produto         | `PlatformMetric`  | M1 a M7, da [spec 014](../../specs/014-qa-observabilidade-testes/spec.md)                           |
-| Funil da loja              | `CompanyFunnel`   | Conta criada, dados completos, primeiro produto, primeira venda, venda na segunda semana            |
-| Loja parada                | `daysStalled`     | Dias desde a última etapa cumprida do funil                                                         |
-| Loja encerrada             | `isClosed`        | Desativada, apagada ou com a assinatura cancelada                                                   |
+| PT-BR                      | Código (inglês)    | Observações                                                                                                |
+| -------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Assinatura                 | `Subscription`     |                                                                                                            |
+| Plano                      | `Plan`             |                                                                                                            |
+| Mensalidade                | `subscriptionFee`  |                                                                                                            |
+| Cupom                      | `Coupon`           |                                                                                                            |
+| Bloqueio por inadimplência | `suspension`       | Estado da `Subscription`                                                                                   |
+| Período de teste           | `trial`            |                                                                                                            |
+| Agenda                     | `Schedule`         |                                                                                                            |
+| Compromisso                | `Appointment`      |                                                                                                            |
+| Auditoria                  | `AuditLog`         |                                                                                                            |
+| Anexo                      | `Attachment`       |                                                                                                            |
+| Webhook                    | `Webhook`          | Mantém em inglês também em PT-BR                                                                           |
+| Fila                       | `Queue`            |                                                                                                            |
+| Job agendado               | `ScheduledJob`     |                                                                                                            |
+| Loja de teste              | `TestCompany`      | Loja do time, fora das métricas por padrão. Marcada na Plataforma; tabela `platform_test_companies`        |
+| Métrica do produto         | `PlatformMetric`   | M1 a M7, da [spec 014](../../specs/014-qa-observabilidade-testes/spec.md)                                  |
+| Funil da loja              | `CompanyFunnel`    | Conta criada, dados completos, primeiro produto, primeira venda, venda na segunda semana                   |
+| Loja parada                | `daysStalled`      | Dias desde a última etapa cumprida do funil                                                                |
+| Loja encerrada             | `isClosed`         | Desativada, apagada ou com a assinatura cancelada                                                          |
+| Evento de uso              | `UsageEvent`       | Uma ação da lista fechada que vai ao PostHog. Os nomes estão em `usage-catalog.ts`, de `contracts`         |
+| Medição de uso             | `UsageMeasurement` | Se o uso da loja pode ser repassado. A loja que pede para não ser medida fica em `platform_usage_opt_outs` |
 
 ---
 

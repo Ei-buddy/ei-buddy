@@ -96,9 +96,10 @@ externo. O que ainda não foi escolhido continua atrás de `DEC`.
 
 ### Observabilidade
 
-| Módulo                   | Responsabilidade                                               | Provedor        | Decisão                                              | Doc                                              |
-| ------------------------ | -------------------------------------------------------------- | --------------- | ---------------------------------------------------- | ------------------------------------------------ |
-| `packages/observability` | Leva o erro inesperado para fora, só com o que a lista permite | Sentry, Discord | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/observability/README.md) |
+| Módulo                      | Responsabilidade                                               | Provedor        | Decisão                                              | Doc                                               |
+| --------------------------- | -------------------------------------------------------------- | --------------- | ---------------------------------------------------- | ------------------------------------------------- |
+| `packages/observability`    | Leva o erro inesperado para fora, só com o que a lista permite | Sentry, Discord | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/observability/README.md)  |
+| `apps/api/src/usage-events` | Repassa os eventos de uso, só com o que a lista permite        | PostHog         | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../apps/api/README.md#eventos-de-uso) |
 
 ### Interface
 

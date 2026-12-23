@@ -217,6 +217,20 @@ No app, `EXPO_PUBLIC_RELEASE` é o commit do pacote e **liga** o envio. O workfl
 O que sai é uma lista fechada, em
 [`packages/observability`](../../packages/observability/README.md).
 
+### Eventos de uso — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
+
+Só a api as lê (NR-412). O site e o app mandam o evento para ela e não têm chave nenhuma.
+
+| Variável               | Obr. | Seg. | local                              | Descrição                                                                                                                                                                                                               |
+| ---------------------- | :--: | :--: | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `USAGE_EVENTS_ENABLED` |      |      | `false`                            | o interruptor geral: só `true` liga. No deploy vem da variable de mesmo nome do Environment, e apagá-la desliga                                                                                                         |
+| `POSTHOG_PROJECT_KEY`  |      |  🔒  | vazio                              | a chave de **envio** do projeto (`phc_…`). A pessoal (`phx_…`) é recusada: ela lê e apaga. Em produção só envia com a política de privacidade que cita o PostHog no ar (NR-402). No deploy vem do secret do Environment |
+| `POSTHOG_HOST`         |      |      | vazio (`https://eu.i.posthog.com`) | não se preenche. Fora de produção aceita um destino falso em `http://127.0.0.1`; qualquer outro endereço desliga o envio                                                                                                |
+
+O que sai é a lista de
+[`usage-catalog.ts`](../../packages/contracts/src/usage/usage-catalog.ts), a mesma que a
+política de privacidade publica.
+
 ### Webhooks em desenvolvimento
 
 | Variável             | Obr. | Seg. | local | Descrição                                     |
