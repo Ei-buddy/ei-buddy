@@ -248,7 +248,7 @@ export async function requestServiceInvoice(
     )
   }
 
-  const abriu = await deps.nfse.open(ctx.companyId, venda.saleId, {
+  const opened = await deps.nfse.open(ctx.companyId, venda.saleId, {
     amountCents: servico.amountCents,
     discountCents: servico.discountCents,
     description: servico.description,
@@ -257,7 +257,12 @@ export async function requestServiceInvoice(
 
   /* So quem abriu enfileira: se outro clique chegou antes, a nota dele ja
      esta a caminho, e uma segunda na fila seria envio em dobro. */
-  if (abriu) {
+  if (opened === 'sale-reversed') {
+    throw AppError.conflict(
+      'Esta venda foi estornada ou devolvida, e não emite mais nota. Nada foi alterado.',
+    )
+  }
+  if (opened === 'opened') {
     await deps.queue.enqueueIssue(pedido)
     const isCorrection = existente?.status === 'rejected'
     deps.usage?.record(ctx, isCorrection ? 'invoice_corrected' : 'invoice_requested')
@@ -306,7 +311,7 @@ async function codigoDaCidade(
 }
 
 export type ServiceInvoiceJobDeps = {
-  readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'record'>
+  readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'record' | 'markSent'>
   readonly issuer: Pick<ServiceInvoiceIssuer, 'issue' | 'consult'>
   readonly queue: Pick<ServiceInvoiceQueue, 'enqueueCheck'>
   readonly now: () => Date
@@ -352,19 +357,16 @@ const momentOfJob = (
  * sobrou na fila quando o ambiente virou (a guarda de producao nao a ve), ou de
  * antes de o lojista corrigir e pedir de novo. Enviar qualquer um dos dois
  * criaria uma nota que ninguem pediu.
+ *
+ * O carimbo do envio confere isso no banco, numa escrita so: conferir antes e
+ * enviar depois deixava o estorno passar no meio (TRI-038).
  */
 export async function issueServiceInvoiceJob(
   deps: ServiceInvoiceJobDeps,
   pedido: ServiceInvoiceRequest,
 ): Promise<ServiceInvoiceResult | 'nada-a-fazer'> {
-  const atual = await deps.nfse.find(pedido.companyId, pedido.saleId)
-  if (
-    atual === undefined ||
-    atual.status !== 'processing' ||
-    Date.parse(atual.requestedAt) !== Date.parse(pedido.requestedAt)
-  ) {
-    return 'nada-a-fazer'
-  }
+  const canSend = await deps.nfse.markSent(pedido.companyId, pedido.saleId, pedido.requestedAt)
+  if (!canSend) return 'nada-a-fazer'
 
   const r = await deps.issuer.issue(pedido)
   await recordAnswer(deps, momentOfJob(deps, pedido, pedido.requestedAt), pedido.saleId, r)
@@ -413,16 +415,13 @@ export async function checkServiceInvoiceJob(
   return r
 }
 
-const NAO_ENVIADA: ServiceInvoiceResult = {
-  status: 'rejected',
-  rejection: {
-    code: LOCAL_REJECTION_CODES.notSent,
-    message: 'O pedido não chegou ao emissor de notas. Nada foi emitido: peça a NFS-e de novo.',
-  },
+const NAO_ENVIADA = {
+  code: LOCAL_REJECTION_CODES.notSent,
+  message: 'O pedido não chegou ao emissor de notas. Nada foi emitido: peça a NFS-e de novo.',
 }
 
 export type GetServiceInvoiceDeps = {
-  readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'record'>
+  readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'record' | 'closeNotSent'>
   readonly issuer?: Pick<ServiceInvoiceIssuer, 'consult'>
   /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
   readonly usage?: UsageRecorder | undefined
@@ -453,10 +452,12 @@ export async function getSaleServiceInvoice(
        * isto a nota ficava "processando" para sempre, o pedido novo era
        * recusado por ja haver um, e o estorno da venda tambem.
        */
-      if (ctx.now.getTime() - Date.parse(nota.requestedAt) < PRAZO_DO_ENVIO_MS) {
-        return paraTela(nota)
-      }
-      await recordAnswer(deps, ctx, input.saleId, NAO_ENVIADA)
+      const isStillTrying =
+        !nota.isWithdrawn && ctx.now.getTime() - Date.parse(nota.requestedAt) < PRAZO_DO_ENVIO_MS
+      if (isStillTrying) return paraTela(nota)
+
+      const isClosed = await deps.nfse.closeNotSent(ctx.companyId, input.saleId, NAO_ENVIADA)
+      if (isClosed) recordInvoiceOutcome(deps.usage, ctx, 'rejected')
     } else {
       await recordAnswer(deps, ctx, input.saleId, r)
     }

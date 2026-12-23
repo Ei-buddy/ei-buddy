@@ -134,8 +134,8 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
 
   it('uma por venda: o segundo pedido perde, e a rejeitada volta a processar', async () => {
     const venda = await criarVenda(empresaA)
-    expect(await repo.open(empresaA, venda, pedido)).toBe(true)
-    expect(await repo.open(empresaA, venda, pedido)).toBe(false)
+    expect(await repo.open(empresaA, venda, pedido)).toBe('opened')
+    expect(await repo.open(empresaA, venda, pedido)).toBe('already-open')
 
     await repo.record(
       empresaA,
@@ -149,7 +149,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
       checks: 1,
     })
 
-    expect(await repo.open(empresaA, venda, pedido)).toBe(true)
+    expect(await repo.open(empresaA, venda, pedido)).toBe('opened')
     expect(await repo.find(empresaA, venda)).toMatchObject({
       status: 'processing',
       rejection: null,
@@ -182,7 +182,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
       danfseUrl: 'https://nfse.invalid/x.pdf',
       checks: 2,
     })
-    expect(await repo.open(empresaA, venda, pedido)).toBe(false)
+    expect(await repo.open(empresaA, venda, pedido)).toBe('already-open')
   })
 
   it('cancela so a autorizada, com o motivo', async () => {
@@ -213,7 +213,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
     await repo.record(empresaA, venda, AUTORIZADA, new Date())
     expect(await producao.find(empresaA, venda)).toBeUndefined()
 
-    expect(await producao.open(empresaA, venda, pedido)).toBe(true)
+    expect(await producao.open(empresaA, venda, pedido)).toBe('opened')
     await producao.record(empresaA, venda, { ...AUTORIZADA, number: '1' }, new Date())
 
     /* Cancelar uma nao toca a outra. */

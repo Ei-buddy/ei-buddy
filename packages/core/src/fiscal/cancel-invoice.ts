@@ -4,10 +4,11 @@ import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { AuditTrail } from '../ports/audit-trail.js'
 import type { InvoiceIssuer } from '../ports/invoice-issuer.js'
+import type { SaleInvoiceState } from '../ports/sale-fiscal.js'
 
 export type CancelInvoiceDeps = {
   readonly invoices: Pick<InvoiceIssuer, 'cancel'>
-  readonly store: {
+  readonly store: Pick<SaleInvoiceState, 'situationOf'> & {
     findBySale(
       companyId: string,
       saleId: string,
@@ -45,6 +46,13 @@ export async function cancelSaleInvoice(
 
   const nota = await deps.store.findBySale(ctx.companyId, input.saleId)
   if (nota === undefined || nota.resultado.status === 'rejected') {
+    const situation = await deps.store.situationOf(ctx.companyId, input.saleId)
+    if (situation?.status === 'processing') {
+      throw AppError.conflict(
+        'A NFC-e ainda está em processamento, e só dá para cancelar depois que a SEFAZ responder. ' +
+          'Nada foi alterado.',
+      )
+    }
     throw AppError.notFound('Esta venda não tem nota fiscal válida para cancelar.')
   }
 

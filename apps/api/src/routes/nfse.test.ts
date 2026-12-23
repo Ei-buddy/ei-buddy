@@ -48,7 +48,7 @@ function memoria() {
     saveCityCode: async () => {},
     find: async (_c, saleId) => notas.get(saleId),
     open: async (_c, saleId, p) => {
-      if (notas.has(saleId)) return false
+      if (notas.has(saleId)) return 'already-open'
       notas.set(saleId, {
         environment: 'homologacao',
         status: 'processing',
@@ -66,10 +66,14 @@ function memoria() {
         cancelledAt: null,
         lastCheckedAt: null,
         checks: 0,
+        isWithdrawn: false,
       })
-      return true
+      return 'opened'
     },
     record: async () => true,
+    markSent: async () => true,
+    closeNotSent: async () => false,
+    withdraw: async () => undefined,
     markCancelled: async (_c, saleId, _m, em) => {
       notas.set(saleId, {
         ...notas.get(saleId)!,

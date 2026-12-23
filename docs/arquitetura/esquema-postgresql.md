@@ -371,7 +371,8 @@ não há `billing_type` de vendor.
 
 ### `invoices`
 
-Espelho da nota no provedor fiscal. Linha **só** quando há emissão. `kind` só `nfce` \| `nfse`. Sem
+Espelho da nota no provedor fiscal. A linha nasce no **pedido**, como `processing`, antes da
+fila (TRI-038); a contagem de notas e o histórico só olham as que têm desfecho. `kind` só `nfce` \| `nfse`. Sem
 colunas de NF-e modelo 55.
 
 | Coluna                 | Tipo                   | Notas                                                                             |
@@ -382,6 +383,11 @@ colunas de NF-e modelo 55.
 | `environment`          | `text NOT NULL`        | `homologacao` \| `producao` (NR-264). `UNIQUE (company_id, sale_id, environment)` |
 | `kind`                 | `text NOT NULL`        | `nfce` \| `nfse`                                                                  |
 | `status`               | `text NOT NULL`        | `processing` \| `authorized` \| `rejected` \| `contingency` \| `cancelled`        |
+| `requested_at`         | `timestamptz`          | obrigatória em `processing`; identifica o pedido                                  |
+| `requested_by`         | `uuid`                 | quem pediu                                                                        |
+| `last_sent_at`         | `timestamptz`          | último envio ao provedor; nulo = nunca saiu daqui                                 |
+| `sending_since`        | `timestamptz`          | a vez de enviar, por 60 s: dois jobs não enviam juntos                            |
+| `withdrawn_at`         | `timestamptz`          | o estorno parou os envios; daí em diante, só consulta                             |
 | `provider_ref`         | `text NOT NULL`        | `UNIQUE (company_id, provider_ref)`                                               |
 | `provider_status_code` | `text`                 |                                                                                   |
 | `provider_message`     | `text`                 |                                                                                   |

@@ -544,7 +544,7 @@ export function createDataSubjectRepository(sql: Sql): DataSubjectRepository {
               AS recebiveis,
             (SELECT count(*) FROM invoices i
               JOIN sales s ON s.id = i.sale_id
-             WHERE s.customer_id = ${pedido.customerId})::text AS notas
+             WHERE s.customer_id = ${pedido.customerId} AND i.status <> 'processing')::text AS notas
         `
 
         return {

@@ -7,6 +7,7 @@ import {
 import { aceitarCookies, lojaNova } from '../../e2e/apoio'
 import { createInvoiceStore } from '../../packages/db/src/invoice-repository'
 import { createServiceInvoiceRepository } from '../../packages/db/src/service-invoice-repository'
+import { withTenant } from '../../packages/db/src/tenant'
 import { expect } from '../campaign'
 import { openDatabase, query } from '../database'
 
@@ -186,6 +187,30 @@ export async function seedNfce(
   )
 }
 
+/**
+ * Tres minutos passaram desde o ultimo envio: acabou o tempo em que ele ainda poderia
+ * estar chegando ao emissor. Esperar de verdade custaria isso a cada caso — TRI-038.
+ */
+export async function letSendingWindowPass(
+  store: Store,
+  saleId: string,
+  kind: Kind,
+): Promise<void> {
+  const table = kind === 'NFC-e' ? 'invoices' : 'service_invoices'
+  await withDatabase((sql) =>
+    withTenant(
+      sql,
+      store.companyId,
+      (tx) => tx`
+        UPDATE ${tx(table)}
+        SET last_sent_at = last_sent_at - interval '3 minutes',
+            updated_at = updated_at - interval '3 minutes'
+        WHERE sale_id = ${saleId}
+      `,
+    ),
+  )
+}
+
 /** A NFS-e que o emissor recusou, como o worker a grava. */
 export async function seedRejectedNfse(
   store: Store,
@@ -224,6 +249,7 @@ export async function openSale(page: Page, saleId: string): Promise<void> {
 export const emitNfce = (page: Page) => page.getByRole('button', { name: 'Emitir NFC-e' })
 export const emitNfse = (page: Page) => page.getByRole('button', { name: 'Emitir NFS-e' })
 export const invoiceNumbers = (page: Page) => page.getByText(/^Número \d+$/u)
+export const pendingNfce = (page: Page) => page.getByText('NFC-e em processamento')
 export const noNfce = (page: Page) => page.getByText('Nenhuma NFC-e emitida para esta venda.')
 export const confirmDialog = (page: Page) => page.getByRole('alertdialog')
 

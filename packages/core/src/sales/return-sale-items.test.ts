@@ -6,6 +6,7 @@ import type {
   SaleReturnUnitOfWork,
   SaleToReturn,
 } from '../ports/sale-return.js'
+import type { PendingInvoiceDeps } from '../fiscal/pending-invoice-reversal.js'
 import { returnSaleItems } from './return-sale-items.js'
 
 const ctx: ExecutionContext = {
@@ -38,6 +39,7 @@ function venda(over: Partial<SaleToReturn> = {}): SaleToReturn {
     ],
     receivables: [recebivel({})],
     hasIssuedInvoice: false,
+    pendingInvoices: [],
     settledCents: 0,
     ...over,
   }
@@ -54,6 +56,7 @@ function mundo(sale: SaleToReturn) {
   }
   const tx: SaleReturnTransaction = {
     findSale: async () => sale,
+    withdrawInvoices: async () => undefined,
     restoreStock: async (itens) => void feito.estoque.push(...itens),
     markLinesReturned: async (l) => void feito.linhas.push(...l),
     reduceReceivable: async (id, novo) =>
@@ -65,6 +68,21 @@ function mundo(sale: SaleToReturn) {
   }
   const uow: SaleReturnUnitOfWork = { transaction: async (_c, fn) => fn(tx) }
   return { uow, feito }
+}
+
+/** Nenhuma destas vendas tem nota enviada: perguntar ao provedor seria defeito. */
+const unexpected = async () => {
+  throw new Error('nao devia perguntar ao provedor')
+}
+const NO_PROVIDER: PendingInvoiceDeps = {
+  nfce: {
+    requests: { withdraw: unexpected, closeNotSent: unexpected, save: unexpected },
+    issuer: { consult: unexpected },
+  },
+  nfse: {
+    requests: { withdraw: unexpected, closeNotSent: unexpected, record: unexpected },
+    issuer: { consult: unexpected },
+  },
 }
 
 const pedir = (quantity: number) => ({
@@ -89,7 +107,7 @@ describe('devolucao parcial — RF-044', () => {
       }),
     )
 
-    const r = await returnSaleItems({ returns: uow }, ctx, pedir(1))
+    const r = await returnSaleItems({ returns: uow, pendingInvoices: NO_PROVIDER }, ctx, pedir(1))
 
     expect(feito.estoque).toEqual([{ productId: 'p-1', quantity: 1 }])
     expect(r).toEqual({
@@ -115,7 +133,8 @@ describe('devolucao parcial — RF-044', () => {
       const { uow } = mundo(
         venda({ lines: [linha(ret)], receivables: [recebivel({ amountCents: 1000 })] }),
       )
-      soma += (await returnSaleItems({ returns: uow }, ctx, pedir(1))).refundCents
+      soma += (await returnSaleItems({ returns: uow, pendingInvoices: NO_PROVIDER }, ctx, pedir(1)))
+        .refundCents
     }
     expect(soma).toBe(1000)
   })
@@ -139,7 +158,7 @@ describe('devolucao parcial — RF-044', () => {
       }),
     )
 
-    const r = await returnSaleItems({ returns: uow }, ctx, pedir(1))
+    const r = await returnSaleItems({ returns: uow, pendingInvoices: NO_PROVIDER }, ctx, pedir(1))
 
     expect(feito.cancelados).toEqual(['fiado'])
     expect(feito.carteira).toBe(1000)
@@ -162,7 +181,7 @@ describe('devolucao parcial — RF-044', () => {
       }),
     )
 
-    const r = await returnSaleItems({ returns: uow }, ctx, pedir(1))
+    const r = await returnSaleItems({ returns: uow, pendingInvoices: NO_PROVIDER }, ctx, pedir(1))
 
     expect(r.status).toBe('returned')
     expect(feito.cancelados).toEqual(['r-1'])
@@ -172,7 +191,9 @@ describe('devolucao parcial — RF-044', () => {
   it('recusa devolver mais do que resta, sem mexer em nada', async () => {
     const { uow, feito } = mundo(venda())
 
-    await expect(returnSaleItems({ returns: uow }, ctx, pedir(4))).rejects.toMatchObject({
+    await expect(
+      returnSaleItems({ returns: uow, pendingInvoices: NO_PROVIDER }, ctx, pedir(4)),
+    ).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
     expect(feito.estoque).toEqual([])
@@ -181,7 +202,9 @@ describe('devolucao parcial — RF-044', () => {
   it('recusa venda com baixa lancada ou com nota', async () => {
     for (const over of [{ settledCents: 100 }, { hasIssuedInvoice: true }]) {
       const { uow } = mundo(venda(over))
-      await expect(returnSaleItems({ returns: uow }, ctx, pedir(1))).rejects.toMatchObject({
+      await expect(
+        returnSaleItems({ returns: uow, pendingInvoices: NO_PROVIDER }, ctx, pedir(1)),
+      ).rejects.toMatchObject({
         code: 'CONFLICT',
       })
     }

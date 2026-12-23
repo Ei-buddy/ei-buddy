@@ -2,6 +2,7 @@ import {
   type CancelInvoiceRequest,
   cancelInvoiceRequestSchema,
   type InvoiceCancellation,
+  type InvoiceConsultation,
   type InvoiceIssueResult,
   type IssueInvoiceRequest,
   LOCAL_REJECTION_CODES,
@@ -44,8 +45,8 @@ export type ProviderPassage = {
   ): Promise<InvoiceIssueResult>
   consult(
     request: { readonly companyId: string; readonly saleId: string },
-    reply: () => Promise<InvoiceIssueResult | undefined>,
-  ): Promise<InvoiceIssueResult | undefined>
+    reply: () => Promise<InvoiceConsultation | undefined>,
+  ): Promise<InvoiceConsultation | undefined>
   cancel(
     request: CancelInvoiceRequest,
     reply: () => Promise<InvoiceCancellation>,
@@ -89,10 +90,14 @@ export function criarEmissorFalsoComGuarda(
     async consult(request: {
       readonly companyId: string
       readonly saleId: string
-    }): Promise<InvoiceIssueResult | undefined> {
+    }): Promise<InvoiceConsultation | undefined> {
+      /* A memoria do falso e a da "SEFAZ": e ela que sabe da nota cuja resposta se
+         perdeu antes de chegar a guarda. */
       return passage.consult(
         request,
-        async () => (await store.findBySale(request.companyId, request.saleId))?.resultado,
+        async () =>
+          (await store.findBySale(request.companyId, request.saleId))?.resultado ??
+          (await falso.consult(request)),
       )
     },
 

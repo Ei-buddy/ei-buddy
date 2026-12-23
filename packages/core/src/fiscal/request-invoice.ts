@@ -1,13 +1,21 @@
-import { foiDenegada, type InvoiceItem, type IssueInvoiceRequest } from '@na-regua/contracts'
+import {
+  foiDenegada,
+  type InvoiceItem,
+  type InvoiceRejection,
+  type IssueInvoiceRequest,
+  LOCAL_REJECTION_CODES,
+} from '@na-regua/contracts'
 import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
+import type { InvoiceRequestStore } from '../ports/invoice-request.js'
 import type {
   FiscalReadiness,
   InvoiceQueue,
   ItemFiscalDaVenda,
   SaleFiscalReader,
   SaleInvoiceState,
+  VendaParaNota,
 } from '../ports/sale-fiscal.js'
 import type { UsageRecorder } from '../ports/usage-events.js'
 
@@ -20,7 +28,7 @@ import type { UsageRecorder } from '../ports/usage-events.js'
  * ## Enfileira, e nao emite
  *
  * A venda nao pode esperar a SEFAZ (RNF-004). Este caso de uso valida o que da
- * para validar aqui e poe o pedido na fila; quem fala com o provedor e o
+ * para validar aqui, grava o pedido e o poe na fila; quem fala com o provedor e o
  * worker, com espera crescente e fila de descarte.
  *
  * ## A pre-checagem e o coracao — RF-046
@@ -48,7 +56,7 @@ import type { UsageRecorder } from '../ports/usage-events.js'
 export type RequestInvoiceDeps = {
   readonly sales: SaleFiscalReader
   readonly queue: InvoiceQueue
-  readonly store: SaleInvoiceState
+  readonly store: SaleInvoiceState & Pick<InvoiceRequestStore, 'open'>
   /** Ausente quando o servidor nao fala com o provedor (emissor falso). */
   readonly readiness?: FiscalReadiness
   /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
@@ -69,7 +77,88 @@ export async function requestInvoice(
   assertCanWrite(ctx)
 
   const venda = await deps.sales.forInvoice(ctx.companyId, input.saleId)
+  /* Recusa antes de gravar e de enfileirar: classificacao que falta aparece na hora. */
+  const request = buildInvoiceRequest(venda, {
+    companyId: ctx.companyId,
+    requestedAt: ctx.now.toISOString(),
+    requestedBy: ctx.userId,
+  })
+  const queued = { status: 'queued', saleId: request.saleId } as const
 
+  const situacao = await deps.store.situationOf(ctx.companyId, request.saleId)
+  if (situacao?.status === 'authorized' || situacao?.status === 'contingency') {
+    /* Ja tem nota: a tela pergunta o estado e a encontra. */
+    return queued
+  }
+  if (situacao?.status === 'cancelled') {
+    throw AppError.conflict(
+      'A NFC-e desta venda foi cancelada. Uma venda não emite uma segunda NFC-e. Nada foi alterado.',
+    )
+  }
+  if (situacao?.status === 'rejected' && isFinalRefusal(situacao.rejection)) {
+    throw AppError.conflict(situacao.rejection.message)
+  }
+
+  const falta = await deps.readiness?.blockedBecause(ctx.companyId)
+  if (falta !== undefined) throw AppError.conflict(falta)
+
+  /*
+   * O pedido entra no BANCO antes da fila, com a venda travada — TRI-038. Sem isso
+   * o estorno nao via a nota a caminho, e ela saia de uma venda estornada.
+   */
+  const opened = await deps.store.open(ctx.companyId, request.saleId, {
+    requestedAt: ctx.now,
+    requestedBy: ctx.userId,
+  })
+  if (opened.status === 'sale-reversed') {
+    throw AppError.conflict(
+      'Esta venda foi estornada ou devolvida, e não emite mais nota. Nada foi alterado.',
+    )
+  }
+  if (opened.status === 'settled') return queued
+
+  if (opened.status === 'opened') {
+    deps.usage?.record(
+      ctx,
+      situacao?.status === 'rejected' ? 'invoice_corrected' : 'invoice_requested',
+    )
+  }
+
+  /* O pedido que ja andava volta para a fila com o instante DELE: o job pode ter
+     morrido, e se estiver vivo a fila ignora este. Se a fila cair agora, o pedido
+     gravado e retomado pela varredura do worker. */
+  await deps.queue.enqueue({
+    ...request,
+    requestedAt: opened.requestedAt,
+    ...(opened.requestedBy === null ? {} : { requestedBy: opened.requestedBy }),
+  })
+
+  /*
+   * "Na fila", e nao "emitida".
+   *
+   * Dizer "emitida" aqui seria mentir: a SEFAZ ainda nao viu a nota. A tela
+   * mostra o estado de verdade e acompanha — RF-054 pede exatamente que o
+   * estado fiscal seja explicito.
+   */
+  return queued
+}
+
+/** Pedir de novo nao resolve: a SEFAZ denegou, ou a referencia ficou presa a nota cancelada. */
+const isFinalRefusal = (rejection: InvoiceRejection): boolean =>
+  foiDenegada(rejection) || rejection.code === LOCAL_REJECTION_CODES.cancelledAtProvider
+
+/**
+ * A venda vira pedido de nota — RF-045, RF-046. Usado por quem pede e por quem
+ * retoma a nota parada: o conteudo sai sempre da venda, e nao de uma copia.
+ */
+export function buildInvoiceRequest(
+  venda: VendaParaNota | undefined,
+  pedido: {
+    readonly companyId: string
+    readonly requestedAt: string
+    readonly requestedBy: string | null
+  },
+): IssueInvoiceRequest {
   /* Venda de outra empresa responde como inexistente, nunca como proibida: 403
      confirmaria que ela existe. */
   if (venda === undefined) throw AppError.notFound('Venda não encontrada.')
@@ -98,23 +187,6 @@ export async function requestInvoice(
     ])
   }
 
-  const situacao = await deps.store.situationOf(ctx.companyId, venda.saleId)
-  if (situacao?.status === 'authorized' || situacao?.status === 'contingency') {
-    /* Ja tem nota: a tela pergunta o estado e a encontra. */
-    return { status: 'queued', saleId: venda.saleId }
-  }
-  if (situacao?.status === 'cancelled') {
-    throw AppError.conflict(
-      'A NFC-e desta venda foi cancelada. Uma venda não emite uma segunda NFC-e. Nada foi alterado.',
-    )
-  }
-  if (situacao?.status === 'rejected' && foiDenegada(situacao.rejection)) {
-    throw AppError.conflict(situacao.rejection.message)
-  }
-
-  const falta = await deps.readiness?.blockedBecause(ctx.companyId)
-  if (falta !== undefined) throw AppError.conflict(falta)
-
   /*
    * O desconto da venda e no TOTAL — NR-243. A NFS-e leva a parte dos
    * servicos (na proporcao do valor deles, como `montarServico` calcula), e a
@@ -126,8 +198,8 @@ export async function requestInvoice(
     bruto > 0 ? Math.round((desconto * (bruto - somaDosItens(mercadorias))) / bruto) : 0
   const descontoDaMercadoria = desconto - parteDosServicos
 
-  const request: IssueInvoiceRequest = {
-    companyId: ctx.companyId,
+  return {
+    companyId: pedido.companyId,
     saleId: venda.saleId,
     series: SERIE_PADRAO,
     items: comDesconto(mercadorias.map(paraItemDaNota), descontoDaMercadoria),
@@ -138,26 +210,9 @@ export async function requestInvoice(
       somaDosItens(mercadorias) - descontoDaMercadoria,
     ).map((p) => ({ method: p.method, amountCents: p.amountCents })),
     ...(venda.recipient === undefined ? {} : { recipient: venda.recipient }),
-    requestedAt: ctx.now.toISOString(),
-    requestedBy: ctx.userId,
+    requestedAt: pedido.requestedAt,
+    ...(pedido.requestedBy === null ? {} : { requestedBy: pedido.requestedBy }),
   }
-
-  /* A recusa sai ANTES do pedido novo: com ela la, o emissor devolveria a
-     resposta antiga e a tela mostraria o erro ja corrigido. */
-  const isCorrection = situacao?.status === 'rejected'
-  if (isCorrection) await deps.store.discardRejected(ctx.companyId, venda.saleId)
-
-  const hasEnqueued = await deps.queue.enqueue(request)
-  if (hasEnqueued) deps.usage?.record(ctx, isCorrection ? 'invoice_corrected' : 'invoice_requested')
-
-  /*
-   * "Na fila", e nao "emitida".
-   *
-   * Dizer "emitida" aqui seria mentir: a SEFAZ ainda nao viu a nota. A tela
-   * mostra o estado de verdade e acompanha — RF-054 pede exatamente que o
-   * estado fiscal seja explicito.
-   */
-  return { status: 'queued', saleId: venda.saleId }
 }
 
 const naoClassificado = (i: ItemFiscalDaVenda): boolean =>

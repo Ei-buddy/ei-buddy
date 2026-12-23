@@ -64,6 +64,8 @@ const { db, storePostgres } = vi.hoisted(() => {
       createConversationStore: vi.fn(() => storePostgres),
       createAiTurnRepository: vi.fn(vazio),
       createSubscriptionRepository: vi.fn(vazio),
+      createInvoiceStore: vi.fn(vazio),
+      createServiceInvoiceRepository: vi.fn(vazio),
     },
   }
 })

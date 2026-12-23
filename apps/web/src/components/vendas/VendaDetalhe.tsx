@@ -60,6 +60,9 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
       : { numero: venda.notaNumero, chave: venda.notaChave ?? '', ambiente: venda.notaAmbiente },
   )
   const [notaCancelada, setNotaCancelada] = useState(false)
+  /* O estorno recusado pode ter parado os envios da nota: muda, e ela e
+     consultada de novo — TRI-038. */
+  const [estornosRecusados, setEstornosRecusados] = useState(0)
   const [cancelandoNota, setCancelandoNota] = useState(false)
   const [justificativa, setJustificativa] = useState('')
 
@@ -93,6 +96,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
 
     if (!r.ok) {
       setEstornando(false)
+      setEstornosRecusados((n) => n + 1)
       setToast({ msg: r.error, tone: 'error' })
       return
     }
@@ -123,6 +127,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     setProcessando(false)
 
     if (!r.ok) {
+      setEstornosRecusados((n) => n + 1)
       setToast({ msg: r.error, tone: 'error' })
       return
     }
@@ -316,11 +321,11 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
             </div>
           ) : notaCancelada ? (
             <p className={styles.semNota}>NFC-e cancelada.</p>
-          ) : estornada ? (
-            <p className={styles.semNota}>Nenhuma NFC-e emitida para esta venda.</p>
           ) : (
             <EmitirNfce
+              key={estornosRecusados}
               vendaId={venda.id}
+              isSaleReversed={estornada}
               onEmitida={(n) => {
                 setNota(n)
                 /* O imposto da venda nasce com a nota: o topo recarrega. */

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ServiceInvoiceResult } from '@na-regua/contracts'
-import { InMemoryInvoiceStore } from '@na-regua/fiscal'
+import { InMemoryInvoices } from '@na-regua/core'
 import {
   FAKE_PROJECT_KEY,
   startFakePostHog,
@@ -53,6 +53,11 @@ class InMemoryServiceInvoices {
   async find(_companyId: string, saleId: string) {
     const invoice = this.invoices.get(saleId)
     return invoice && { ...invoice, requestedAt: REQUESTED_AT.toISOString() }
+  }
+
+  /** Os testes daqui pedem uma vez so: vale enquanto a nota espera. */
+  async markSent(_companyId: string, saleId: string) {
+    return this.invoices.get(saleId)?.status === 'processing'
   }
 
   async record(_companyId: string, saleId: string, result: ServiceInvoiceResult) {
@@ -133,7 +138,7 @@ describe('eventos de uso do worker — NR-413', () => {
 
   beforeAll(async () => {
     posthog = await startFakePostHog()
-    stores.invoices = new InMemoryInvoiceStore()
+    stores.invoices = new InMemoryInvoices()
     stores.services = services
     vi.stubEnv('NODE_ENV', 'test')
     vi.stubEnv('DATABASE_URL', 'postgresql://app:app@localhost:5432/ninguem')

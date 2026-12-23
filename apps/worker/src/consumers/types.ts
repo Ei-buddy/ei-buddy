@@ -5,9 +5,11 @@ import type {
   InvoiceIssuer,
   LowStockDigestDeps,
   MessageSender,
+  ResumeInvoicesDeps,
   ServiceInvoiceJobDeps,
   SendWeeklyDigestDeps,
   SweepSubscriptionDeps,
+  UsageRecorder,
 } from '@na-regua/core'
 
 /**
@@ -24,6 +26,17 @@ export type ConsumerDeps = {
   /** Onde este worker emite — NR-264. Pedido feito no outro ambiente nao sai. */
   readonly ambienteFiscal: AmbienteFiscal
   readonly invoices: InvoiceIssuer
+  /** O pedido gravado: diz se este job ainda vale, e carimba o envio — TRI-038. */
+  readonly invoiceRequests: ResumeInvoicesDeps['requests']
+  /** Retomada das notas paradas — TRI-039. `undefined` sem banco. */
+  readonly pendingInvoices?:
+    | {
+        readonly sales: ResumeInvoicesDeps['sales']
+        readonly listCompanies: () => Promise<readonly string[]>
+      }
+    | undefined
+  /** Conta o desfecho que a consulta descobriu — FR-030. */
+  readonly usage?: UsageRecorder | undefined
   readonly messages: MessageSender
   readonly overdue: OverdueReader
   readonly enqueue: Enqueuer

@@ -60,7 +60,9 @@ sequenceDiagram
         Note over M: RNF-003: ≤ 1,5 s<br/>sem esperar a SEFAZ — RNF-004
     end
 
+    Note over DB: o pedido da nota já está gravado,<br/>como "em processamento" (TRI-038)
     Q->>W: consome invoice-issue
+    W->>DB: o pedido ainda vale? carimba o envio
     W->>FI: emite NFC-e
     alt autorizada
         FI-->>W: chave de acesso + XML
@@ -97,6 +99,23 @@ sequenceDiagram
    [`dados.md`](dados.md#estados-da-venda).
    Falha no `registerSale` = nenhuma linha; falha na SEFAZ/Pix depois = venda
    existe com o estado filho explícito (RF-054, US-025).
+
+### O pedido da nota — TRI-038
+
+A fila só avisa que há um pedido. Quem diz se ele vale é a linha em `invoices` (NFC-e)
+ou `service_invoices` (NFS-e).
+
+1. **O pedido entra no banco antes da fila**, com a venda travada, como `processing`.
+   Venda estornada ou devolvida não abre pedido.
+2. **Antes de cada envio, o worker carimba `last_sent_at`.** Se o estorno retirou o
+   pedido (`withdrawn_at`), o carimbo é recusado e nada é enviado.
+3. **Quem já enviou uma vez consulta antes de enviar de novo.** A resposta do primeiro
+   envio pode ter se perdido com a nota emitida.
+4. **"Não saiu" só se grava com certeza**: nada foi enviado, o provedor recusou, ou ele
+   diz que não conhece a nota mais de 2 minutos depois do último envio.
+5. **Pedido parado não se perde.** `invoice-resume` roda a cada 2 minutos e retoma o que
+   ficou sem resposta. Depois da primeira hora, tenta cada nota a cada 15 minutos. Vale
+   para a NFC-e; a NFS-e tem a própria sequência de consultas.
 
 ## Venda pelo WhatsApp
 
@@ -226,7 +245,7 @@ pagamento e conciliação.
 1. **O saldo é lido com a linha travada.** Quem chega ao mesmo tempo espera e lê o
    saldo que sobrou. Estorno, cancelamento e devolução travam o mesmo título.
 2. **A ordem das travas é uma só**, senão duas operações se travam uma à outra:
-   chave da tentativa → venda ou compra → linha do extrato → títulos, por `id` →
+   chave da tentativa → venda ou compra → nota → linha do extrato → títulos, por `id` →
    clientes, por `id` → produtos. Quem mexe em vários títulos trava todos antes de
    gravar. O aviso de pagamento não entra nessa regra: baixa cada título numa
    transação própria.
@@ -340,6 +359,10 @@ flowchart TD
     START([lojista pede cancelamento]) --> HASINV{nota emitida?}
 
     HASINV -->|não| REVERT
+    HASINV -->|pedida, sem resposta| ASK{o provedor<br/>diz o que houve?}
+    ASK -->|não saiu| REVERT
+    ASK -->|saiu| DEADLINE
+    ASK -->|não responde| WAIT[recusa e diz quando<br/>tentar de novo<br/>TRI-038]
     HASINV -->|sim| DEADLINE{dentro do<br/>prazo legal?}
 
     DEADLINE -->|sim| CANCELNF[cancela na SEFAZ<br/>com justificativa]
@@ -353,6 +376,7 @@ flowchart TD
     REVERT --> DONE([venda marcada como cancelada<br/>nunca apagada — RNF-040])
 
     style REFUSE fill:#7c2d12,color:#fff
+    style WAIT fill:#7c2d12,color:#fff
     style FAIL fill:#7c2d12,color:#fff
     style DONE fill:#14532d,color:#fff
 ```
@@ -360,6 +384,17 @@ flowchart TD
 **A ordem importa:** cancela a nota **antes** de estornar. O contrário deixaria
 o sistema estornado e a SEFAZ com nota válida — divergência fiscal que ninguém
 percebe até a fiscalização.
+
+**Nota pedida e sem resposta** vale igual para o cancelamento e para a devolução:
+
+- A que nunca foi enviada é retirada na mesma transação do estorno.
+- A que já foi enviada pode ter saído. O estorno para os envios e pergunta ao provedor.
+  Enquanto ninguém souber, ele é recusado: aceitar e descobrir depois que a nota saiu
+  deixaria a loja com nota válida de venda desfeita, e só 30 minutos para cancelá-la.
+- **A loja não fica presa:** 24 horas depois do último envio sem resposta, o estorno é
+  aceito, e a nota nunca mais é reenviada. A NFC-e continua sendo consultada; se aparecer
+  autorizada, `invoice-resume` falha de propósito e o time é avisado. A NFS-e não tem esse
+  aviso: o desfecho chega pelo webhook da Focus ou quando alguém abre a venda.
 
 ## Onboarding até a primeira venda
 

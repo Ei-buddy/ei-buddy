@@ -82,7 +82,7 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
     find: async (_c, saleId) => notas.get(saleId),
     open: async (_c, saleId, p) => {
       const atual = notas.get(saleId)
-      if (atual !== undefined && atual.status !== 'rejected') return false
+      if (atual !== undefined && atual.status !== 'rejected') return 'already-open'
       notas.set(saleId, {
         environment: 'homologacao',
         status: 'processing',
@@ -96,11 +96,32 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
         publicUrl: null,
         rejection: null,
         requestedAt: p.requestedAt.toISOString(),
+        isWithdrawn: false,
         issuedAt: null,
         cancelledAt: null,
         lastCheckedAt: null,
         checks: 0,
       })
+      return 'opened'
+    },
+    markSent: async (_c, saleId, requestedAt) => {
+      const atual = notas.get(saleId)
+      return (
+        atual?.status === 'processing' &&
+        !atual.isWithdrawn &&
+        Date.parse(atual.requestedAt) === Date.parse(requestedAt)
+      )
+    },
+    withdraw: async (_c, saleId) => {
+      const atual = notas.get(saleId)
+      if (atual?.status !== 'processing') return undefined
+      notas.set(saleId, { ...atual, isWithdrawn: true })
+      return { lastSentAt: atual.requestedAt }
+    },
+    closeNotSent: async (_c, saleId, rejection) => {
+      const atual = notas.get(saleId)
+      if (atual?.status !== 'processing') return false
+      notas.set(saleId, { ...atual, status: 'rejected', rejection })
       return true
     },
     record: async (_c, saleId, r, em) => {

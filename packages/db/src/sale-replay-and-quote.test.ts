@@ -9,7 +9,12 @@ import { migrate } from './migrate.js'
 import { createQuoteRepository } from './quote-repository.js'
 import { createSaleCancellationUnitOfWork } from './sale-cancellation.js'
 import { createSaleUnitOfWork } from './sale-unit-of-work.js'
-import { cnpjDeTeste, conectarComoAplicacao, type ConexaoDeAplicacao } from './test-support.js'
+import {
+  cnpjDeTeste,
+  conectarComoAplicacao,
+  type ConexaoDeAplicacao,
+  withoutInvoices,
+} from './test-support.js'
 import { withTenant } from './tenant.js'
 
 /**
@@ -307,10 +312,17 @@ describe.skipIf(!DATABASE_URL)('uma venda so por tentativa e por orcamento', () 
           payments: [{ method: 'credit', amountCents: 1000, brand: 'visa' }],
         }),
       )
-      await cancelSale({ uow: createSaleCancellationUnitOfWork(sql, 'homologacao') }, context(), {
-        saleId: sale.id,
-        reason: 'cliente desistiu',
-      })
+      await cancelSale(
+        {
+          uow: createSaleCancellationUnitOfWork(sql, 'homologacao'),
+          pendingInvoices: withoutInvoices(sql),
+        },
+        context(),
+        {
+          saleId: sale.id,
+          reason: 'cliente desistiu',
+        },
+      )
 
       await expect(
         register(context({ idempotencyKey: newKey() }), oneCoffee({ quoteId })),

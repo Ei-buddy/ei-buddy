@@ -34,7 +34,12 @@ import {
 } from './sale-cancellation.js'
 import { createSaleUnitOfWork } from './sale-unit-of-work.js'
 import { createSettlementUnitOfWork } from './settlement-repository.js'
-import { cnpjDeTeste, conectarComoAplicacao, type ConexaoDeAplicacao } from './test-support.js'
+import {
+  cnpjDeTeste,
+  conectarComoAplicacao,
+  type ConexaoDeAplicacao,
+  withoutInvoices,
+} from './test-support.js'
 import { withTenant } from './tenant.js'
 
 /**
@@ -243,17 +248,31 @@ describe.skipIf(!DATABASE_URL)('o mesmo pagamento entra uma vez so', () => {
     })
 
   const cancel = (saleId: string) =>
-    cancelSale({ uow: createSaleCancellationUnitOfWork(sql, 'homologacao') }, context(), {
-      saleId,
-      reason: 'cliente desistiu',
-    })
+    cancelSale(
+      {
+        uow: createSaleCancellationUnitOfWork(sql, 'homologacao'),
+        pendingInvoices: withoutInvoices(sql),
+      },
+      context(),
+      {
+        saleId,
+        reason: 'cliente desistiu',
+      },
+    )
 
   const giveBack = (saleId: string, quantity: number) =>
-    returnSaleItems({ returns: createSaleReturnUnitOfWork(sql, 'homologacao') }, context(), {
-      saleId,
-      reason: 'defeito',
-      items: [{ productId: coffee, quantity }],
-    })
+    returnSaleItems(
+      {
+        returns: createSaleReturnUnitOfWork(sql, 'homologacao'),
+        pendingInvoices: withoutInvoices(sql),
+      },
+      context(),
+      {
+        saleId,
+        reason: 'defeito',
+        items: [{ productId: coffee, quantity }],
+      },
+    )
 
   /* ------------------------------ encontro ------------------------------ */
 

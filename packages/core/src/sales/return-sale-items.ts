@@ -2,10 +2,17 @@ import type { ReturnSaleItemsInput, SaleReturnOutput } from '@na-regua/contracts
 import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
+import {
+  type PendingInvoiceDeps,
+  reverseResolvingInvoices,
+  withdrawPendingInvoices,
+} from '../fiscal/pending-invoice-reversal.js'
 import type { RecebivelDaVenda, SaleReturnUnitOfWork } from '../ports/sale-return.js'
 
 export type ReturnSaleItemsDeps = {
   readonly returns: SaleReturnUnitOfWork
+  /** Como saber o que houve com a nota ja enviada — TRI-038. */
+  readonly pendingInvoices: PendingInvoiceDeps
 }
 
 /** O que o recibo da linha diz ter sido cobrado por `n` unidades, arredondado. */
@@ -43,7 +50,17 @@ export async function returnSaleItems(
 ): Promise<SaleReturnOutput> {
   assertCanWrite(ctx)
 
-  return deps.returns.transaction(ctx.companyId, async (tx) => {
+  return reverseResolvingInvoices(deps.pendingInvoices, ctx, input.saleId, () =>
+    returnInTransaction(deps.returns, ctx, input),
+  )
+}
+
+function returnInTransaction(
+  returns: SaleReturnUnitOfWork,
+  ctx: ExecutionContext,
+  input: ReturnSaleItemsInput,
+): Promise<SaleReturnOutput> {
+  return returns.transaction(ctx.companyId, async (tx) => {
     const venda = await tx.findSale(input.saleId)
     if (venda === undefined) throw AppError.notFound('Venda não encontrada.')
 
@@ -98,6 +115,8 @@ export async function returnSaleItems(
           valorDe(linha.totalCents, linha.returnedQuantity, linha.quantity)
       }
     }
+
+    await withdrawPendingInvoices(tx, venda)
 
     await tx.markLinesReturned(linhasDevolvidas)
 

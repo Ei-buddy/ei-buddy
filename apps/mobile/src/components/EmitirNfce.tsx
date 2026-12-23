@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import {
+  describeNfce,
   emitirNfce,
   estadoDaNota,
   paraNfceEmitida,
   prontidaoFiscal,
   type NfceEmitida,
+  type NfceView,
 } from '@/lib/vendas-api'
 import Botao from '@/components/ui/Botao'
+import { Etiqueta } from '@/components/ui/Cartao'
 import { criarEstilos } from '@/theme/estilos'
 import { cores, espaco, fonte, peso } from '@/theme/tokens'
 
@@ -16,19 +19,20 @@ import { cores, espaco, fonte, peso } from '@/theme/tokens'
  *
  * So o PDV emitia, no instante em que a venda fechava. Quem saia dali, por falta
  * de certificado ou por uma recusa da SEFAZ, nao tinha mais onde pedir a nota.
- * Mostra a recusa com o motivo, e o botao de tentar de novo depois de corrigir.
+ * Mostra a nota pedida e sem resposta (TRI-024) e a recusa com o motivo, com o botao de
+ * tentar de novo depois de corrigir. Em venda estornada so mostra.
  */
 export default function EmitirNfce({
   vendaId,
+  isSaleReversed,
   onEmitida,
 }: {
   vendaId: string
+  isSaleReversed: boolean
   onEmitida: (nota: NfceEmitida) => void
 }) {
-  const [carregou, setCarregou] = useState(false)
+  const [view, setView] = useState<NfceView | null>(null)
   const [podeEmitir, setPodeEmitir] = useState(false)
-  const [cancelada, setCancelada] = useState(false)
-  const [recusa, setRecusa] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [emitindo, setEmitindo] = useState(false)
 
@@ -42,51 +46,57 @@ export default function EmitirNfce({
         onEmitida(paraNfceEmitida(estado))
         return
       }
-      setRecusa(estado?.status === 'rejected' ? estado.rejection.message : null)
-      setCancelada(estado?.status === 'cancelled')
+      setView(describeNfce(estado, isSaleReversed))
       setPodeEmitir(fiscal.certificado === 'valido')
-      setCarregou(true)
     })()
     return () => {
       cancelado = true
     }
     /* So a venda decide a consulta: `onEmitida` muda a cada render da lista. */
-  }, [vendaId])
+  }, [vendaId, isSaleReversed])
 
   async function emitir() {
     setEmitindo(true)
     setErro(null)
     const r = await emitirNfce(vendaId)
     setEmitindo(false)
-    if (!r.ok) {
-      setRecusa(null)
+    if (r.ok) {
+      onEmitida(r.nota)
+      return
+    }
+    if (r.isPending !== true) {
+      setView(describeNfce({ status: 'pending' }, isSaleReversed))
       setErro(r.erro)
       return
     }
-    onEmitida(r.nota)
+
+    const estado = await estadoDaNota(vendaId)
+    if (estado?.status === 'authorized' || estado?.status === 'contingency') {
+      onEmitida(paraNfceEmitida(estado))
+      return
+    }
+    setView(describeNfce(estado, isSaleReversed))
   }
 
-  if (!carregou) return null
+  if (view === null) return null
+
+  const isRefused = view.badge?.tone === 'danger'
 
   return (
     <View style={estilos.bloco}>
       <Text style={estilos.titulo}>NFC-e — produtos</Text>
-      <Text style={recusa === null ? estilos.apoio : estilos.erro}>
-        {cancelada
-          ? 'NFC-e cancelada. A venda não emite uma segunda.'
-          : recusa === null
-            ? podeEmitir
-              ? 'Ainda não emitida para esta venda.'
-              : 'Para emitir, cadastre um certificado digital A1 válido pelo computador, em Empresa.'
-            : `Recusada: ${recusa}`}
-      </Text>
-      {podeEmitir && !cancelada ? (
+      {view.badge !== null ? (
+        <Etiqueta tom={isRefused ? 'erro' : 'atencao'}>{view.badge.label}</Etiqueta>
+      ) : null}
+      <Text style={isRefused ? estilos.erro : estilos.apoio}>{view.text}</Text>
+      {view.action !== null && !podeEmitir ? (
+        <Text style={estilos.apoio}>
+          Para emitir, cadastre um certificado digital A1 válido pelo computador, em Empresa.
+        </Text>
+      ) : null}
+      {podeEmitir && view.action !== null ? (
         <Botao onPress={() => void emitir()} carregando={emitindo} largura>
-          {emitindo
-            ? 'Emitindo...'
-            : recusa !== null || erro !== null
-              ? 'Tentar de novo'
-              : 'Emitir NFC-e'}
+          {emitindo ? 'Emitindo...' : erro !== null ? 'Tentar de novo' : view.action}
         </Botao>
       ) : null}
       {erro !== null ? <Text style={estilos.erro}>{erro}</Text> : null}

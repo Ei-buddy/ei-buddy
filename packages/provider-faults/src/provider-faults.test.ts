@@ -398,8 +398,8 @@ describe.skipIf(!REDIS_URL)('falha simulada nos provedores falsos — NR-422', (
         ),
       ])
       expect(payment).toEqual({ name: 'TimeoutError', seconds: 15 })
-      expect(invoice).toEqual({ name: 'AbortError', seconds: 20 })
-      expect(service).toEqual({ name: 'AbortError', seconds: 20 })
+      expect(invoice).toEqual({ name: 'ErroDeIntegracao', seconds: 20 })
+      expect(service).toEqual({ name: 'ErroDeIntegracao', seconds: 20 })
       expect(billing).toEqual({ name: 'ErroDeIntegracao', seconds: 15 })
       expect(bank).toEqual({ name: 'ErroDeIntegracao', seconds: 15 })
       expect(email).toEqual({ name: 'Error', seconds: SMTP_GREETING_TIMEOUT_MS / 1_000 })

@@ -3,6 +3,7 @@ import { consumirCobranca } from './charge-overdue.js'
 import { consumirExpurgo } from './conversation-purge.js'
 import { consumirVarreduraDeAssinatura } from './subscription-sweep.js'
 import { consumirEmissao } from './invoice-issue.js'
+import { consumeInvoiceResume } from './invoice-resume.js'
 import { consumirResumoDeEstoque } from './low-stock-digest.js'
 import { consumirGuardaDoXml } from './invoice-xml-archive.js'
 import { consumirConsultaDeServico, consumirEmissaoDeServico } from './service-invoice.js'
@@ -26,6 +27,7 @@ export type Consumidor = (deps: ConsumerDeps, payload: unknown) => Promise<Resul
  */
 const CONSUMIDORES: Partial<Record<QueueName, Consumidor>> = {
   [QUEUES.invoiceIssue]: consumirEmissao,
+  [QUEUES.invoiceResume]: (deps) => consumeInvoiceResume(deps),
   [QUEUES.whatsappSend]: consumirEnvio,
   /* A varredura ignora o payload: o gatilho e o agendamento, nao o conteudo. */
   [QUEUES.chargeOverdue]: (deps) => consumirCobranca(deps),
@@ -48,6 +50,7 @@ export function filasSemConsumidor(): readonly QueueName[] {
 }
 
 export {
+  consumeInvoiceResume,
   consumeWeeklyDigest,
   consumirCobranca,
   consumirConsultaDeServico,

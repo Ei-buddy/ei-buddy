@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { InMemoryInvoiceStore } from '@na-regua/fiscal'
+import { InMemoryInvoices } from '@na-regua/core'
 import { connectProviderFaults } from '@na-regua/provider-faults/control'
 import { Redis } from 'ioredis'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +14,7 @@ import { consumirEmissao } from './consumers/invoice-issue.js'
 const REDIS_URL = process.env.REDIS_URL
 
 const wasLoaded = vi.hoisted(() => vi.fn())
-const store = vi.hoisted(() => ({ current: undefined as unknown }))
+const store = vi.hoisted(() => ({ current: undefined as InMemoryInvoices | undefined }))
 
 vi.mock('@na-regua/provider-faults', async (importOriginal) => {
   wasLoaded()
@@ -64,7 +64,7 @@ const invoiceJob = (companyId: string) => ({
 describe('controle de falhas no worker — NR-422', () => {
   beforeEach(() => {
     wasLoaded.mockClear()
-    store.current = new InMemoryInvoiceStore()
+    store.current = new InMemoryInvoices()
   })
   afterEach(() => vi.unstubAllEnvs())
 
@@ -93,6 +93,11 @@ describe('controle de falhas no worker — NR-422', () => {
       const job = invoiceJob(companyId)
       const control = await connectProviderFaults(REDIS_URL)
       try {
+        const { requestedAt } = job
+        await store.current!.open(companyId, job.saleId, {
+          requestedAt: new Date(requestedAt),
+          requestedBy: null,
+        })
         await control.goDown('fiscal', companyId, { afterProcessing: true })
         await expect(consumirEmissao(deps, job)).rejects.toThrow('fetch failed')
         expect(await control.hits('fiscal', companyId)).toBe(1)

@@ -295,6 +295,7 @@ export type {
   SendCustomerChargeResult,
 } from './receivables/send-customer-charge.js'
 export { InMemoryManualReceivables, InMemoryReceivables } from './receivables/fakes.js'
+export { InMemoryInvoices } from './fiscal/fakes.js'
 export { InMemorySubscriptionRepository } from './subscriptions/fakes.js'
 export type {
   GrupoDeRecebimento,
@@ -597,6 +598,25 @@ export {
 
 /* O gatilho da emissao — NR-042, RF-045, RF-046. */
 export { requestInvoice } from './fiscal/request-invoice.js'
+export { issueInvoiceJob, NOT_SENT, resumePendingInvoices } from './fiscal/issue-invoice.js'
+export type {
+  InvoiceJob,
+  InvoiceJobOutcome,
+  IssueInvoiceDeps,
+  ResumedInvoices,
+  ResumeInvoicesDeps,
+} from './fiscal/issue-invoice.js'
+export type { PendingInvoiceDeps } from './fiscal/pending-invoice-reversal.js'
+export { JANELA_DO_ENVIO_MS, VEZ_DE_ENVIAR_MS } from './ports/invoice-request.js'
+export type {
+  InvoiceRequestKey,
+  InvoiceRequestStore,
+  OpenedInvoiceRequest,
+  PendingInvoiceRequest,
+  SendingTurn,
+} from './ports/invoice-request.js'
+export { ESPERA_MAXIMA_DO_PROVEDOR_MS } from './ports/pending-invoice.js'
+export type { PendingInvoice } from './ports/pending-invoice.js'
 export type { RequestInvoiceDeps } from './fiscal/request-invoice.js'
 export type {
   InvoiceQueue,

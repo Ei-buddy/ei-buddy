@@ -47,6 +47,7 @@ export const CRITICAL_ROUTES: Readonly<Record<string, CriticalOperation>> = {
 
 export const CRITICAL_QUEUES: Readonly<Record<string, CriticalOperation>> = {
   'invoice-issue': invoice('emitir uma nota'),
+  'invoice-resume': invoice('retomar as notas paradas'),
   'service-invoice-issue': invoice('emitir uma nota de serviço'),
   'service-invoice-check': invoice('consultar uma nota de serviço'),
   'whatsapp-send': charge('enviar uma mensagem de cobrança'),

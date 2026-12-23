@@ -15,6 +15,7 @@ import { idSchema } from '../common/primitives.js'
  */
 export const ROTULO_DA_FILA = {
   'invoice-issue': 'NFC-e: emissão',
+  'invoice-resume': 'NFC-e: retomada',
   'service-invoice-issue': 'NFS-e: emissão',
   'service-invoice-check': 'NFS-e: consulta',
   'invoice-xml-archive': 'XML das notas',

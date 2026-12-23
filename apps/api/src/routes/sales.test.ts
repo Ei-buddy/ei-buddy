@@ -106,6 +106,8 @@ function buildApp(
         throw new Error('nao executa neste teste')
       },
     },
+    /* Nenhuma venda daqui tem nota a caminho. */
+    pendingInvoices: {} as SaleRouteDeps['pendingInvoices'],
     ...over,
   }
 
