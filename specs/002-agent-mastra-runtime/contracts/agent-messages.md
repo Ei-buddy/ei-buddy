@@ -12,7 +12,7 @@ Harness de engenharia para exercitar `processMessage` sem WhatsApp. Mesmo contra
 | Ambiente                                 | Comportamento                                                   |
 | ---------------------------------------- | --------------------------------------------------------------- |
 | `NODE_ENV !== 'production'`              | Disponível se runtime configurado (`fake` ou `mastra`+chave)    |
-| `production` + `AGENT_PROVIDER=fake`     | **503** UNAVAILABLE (já implementado)                           |
+| `production` + `AGENT_PROVIDER=fake`     | **503** AGENT_NOT_CONFIGURED                                    |
 | `production` + harness sem canal produto | Tratar como indisponível ao lojista; eng. via NR-121/113 depois |
 | Runtime ausente                          | **503** com motivo claro                                        |
 
@@ -96,12 +96,18 @@ grava outra vez.
 
 ## Errors
 
-| HTTP | code        | Motivo                                       |
-| ---- | ----------- | -------------------------------------------- |
-| 401  | …           | Sem sessão                                   |
-| 429  | …           | Rate limit de escrita                        |
-| 503  | UNAVAILABLE | Sem runtime / fake em prod / config inválida |
-| 400  | VALIDATION  | Body fora do schema                          |
+| HTTP | code                 | Motivo                                       |
+| ---- | -------------------- | -------------------------------------------- |
+| 401  | …                    | Sem sessão                                   |
+| 429  | …                    | Rate limit de escrita                        |
+| 503  | AGENT_NOT_CONFIGURED | Sem runtime / fake em prod / config inválida |
+| 400  | VALIDATION           | Body fora do schema                          |
+
+**Sem resposta não é recusa** (TRI-056). Prazo esgotado, conexão que cai e 5xx sem
+`AGENT_NOT_CONFIGURED` querem dizer que o turno pode continuar no servidor, e gravar.
+Quem chama diz que não sabe se chegou e orienta a repetir o MESMO envio: o toque com o
+mesmo `confirmationId` ou a mesma mensagem. Pedido repetido vira outra proposta e fecha
+a anterior; aceite repetido grava uma vez só. Site e app esperam 45 s.
 
 ## Idempotency
 

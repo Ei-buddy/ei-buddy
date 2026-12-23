@@ -121,8 +121,9 @@ rota pelo BFF (`POST /api/assistente/mensagens`) com a sessão do lojista
 body. O botão de uma proposta manda também `confirmationId`, e o servidor recusa
 o de uma que não está mais aberta
 ([contrato](../../../specs/002-agent-mastra-runtime/contracts/agent-messages.md)).
-Sem chave a rota responde 503, e a tela cai nas perguntas prontas por
-palavra-chave. O Studio (NR-121) segue harness de engenharia: em produção só
+Sem chave a rota responde 503 com o código `AGENT_NOT_CONFIGURED`, e só com ele a
+tela cai nas perguntas prontas por palavra-chave. Qualquer outra falta de resposta
+vira "não sei se chegou", porque o turno pode continuar no servidor (TRI-056). O Studio (NR-121) segue harness de engenharia: em produção só
 monta com `AGENT_HARNESS=1` (`motivoDoStudioIndisponivel`). Teto de IA:
 `AGENT_MONTHLY_BUDGET_USD_CENTS` (degradação avisada; não executa tool que muta
 valor). A CI prova o laço com o modelo dublê do Mastra, sem OpenAI:
