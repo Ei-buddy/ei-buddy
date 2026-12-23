@@ -789,6 +789,12 @@ cita é apagado depois de um dia.
 | `deleted_at`   | `timestamptz`          | nulo = vigente             |
 | `created_at`   | `timestamptz NOT NULL` |                            |
 
+Usada pela baixa (NR-425), na mesma transação dela. `key` leva um prefixo:
+`settlement:` na baixa de uma pessoa ou do Buddy, `customer-charge:` na do aviso de
+pagamento. `response` guarda só o `settlementId`, e `request_hash` é um resumo do
+conteúdo, porque a observação pode ter dado pessoal. A venda não a usa: a chave dela
+fica em `sales`.
+
 ### `platform_test_companies` e `platform_admin_reads`
 
 As duas da 0066 (NR-410), com RLS sem política: só as funções
