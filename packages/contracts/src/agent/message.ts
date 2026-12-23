@@ -20,6 +20,8 @@ const agentImageInputSchema = z
   })
   .strict()
 
+const confirmationIdSchema = z.string().trim().min(1).max(100)
+
 export const agentMessageInputSchema = z
   .object({
     text: z.string().trim().max(4000, 'Mensagem longa demais. Resuma e envie de novo.').optional(),
@@ -29,7 +31,13 @@ export const agentMessageInputSchema = z
      * tinha os botoes. So o toque no botao manda; texto digitado, nao. Aplicativo
      * antigo nao manda — TRI-032.
      */
-    confirmationId: z.string().trim().min(1).max(100).optional(),
+    confirmationId: confirmationIdSchema.optional(),
+    /**
+     * A proposta com botoes na tela de quem DIGITOU; `null` = nenhuma. E so uma
+     * pista: decide se o "pode" vale para a proposta aberta, e nunca qual abrir.
+     * Aplicativo antigo nao manda — TRI-093.
+     */
+    visibleConfirmationId: confirmationIdSchema.nullable().optional(),
   })
   .strict()
   .superRefine((valor, ctx) => {
