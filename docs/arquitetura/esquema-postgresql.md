@@ -100,16 +100,16 @@ erDiagram
     SUBSCRIPTIONS ||--o{ SUBSCRIPTION_CYCLES : "ciclos"
 ```
 
-| Grupo                  | Tabelas                                                                                                                        | RLS                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
-| Empresa e acesso       | `companies`, `users`, `company_integrations`                                                                                   | sim (`companies` pela PK)      |
-| Cadastros e estoque    | `customers`, `products`, `inventory_movements`                                                                                 | sim                            |
-| Venda e nota           | `sales`, `sale_items`, `payments`, `invoices`                                                                                  | sim                            |
-| Financeiro             | `ledger_accounts`, `receivables`, `payables`, `settlements`                                                                    | sim                            |
-| Agenda / CRM / suporte | `appointments`, `crm_cards`, `support_tickets`, `ticket_messages`                                                              | sim                            |
-| Assistente             | `conversations`, `messages`, `confirmations`, `ai_turns`                                                                       | sim                            |
-| Assinatura SaaS        | `subscriptions`, `subscription_cycles`, `subscription_status_changes`, `partners`, `coupons`                                   | `partners` e `coupons` **não** |
-| Plataforma             | `attachments`, `idempotency_keys`, `outbox`, `audit_logs`, `webhook_events`, `platform_test_companies`, `platform_admin_reads` | `webhook_events` **não**       |
+| Grupo                  | Tabelas                                                                                                                                                   | RLS                            |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Empresa e acesso       | `companies`, `users`, `company_integrations`                                                                                                              | sim (`companies` pela PK)      |
+| Cadastros e estoque    | `customers`, `products`, `inventory_movements`                                                                                                            | sim                            |
+| Venda e nota           | `sales`, `sale_items`, `payments`, `invoices`                                                                                                             | sim                            |
+| Financeiro             | `ledger_accounts`, `receivables`, `payables`, `settlements`                                                                                               | sim                            |
+| Agenda / CRM / suporte | `appointments`, `crm_cards`, `support_tickets`, `ticket_messages`                                                                                         | sim                            |
+| Assistente             | `conversations`, `messages`, `confirmations`, `ai_turns`                                                                                                  | sim                            |
+| Assinatura SaaS        | `subscriptions`, `subscription_cycles`, `subscription_status_changes`, `partners`, `coupons`                                                              | `partners` e `coupons` **não** |
+| Plataforma             | `attachments`, `idempotency_keys`, `outbox`, `audit_logs`, `webhook_events`, `platform_test_companies`, `platform_usage_opt_outs`, `platform_admin_reads` | `webhook_events` **não**       |
 
 ---
 
@@ -799,6 +799,14 @@ conferem o Super Admin.
   `marked_at`. Sem linha = loja real. A mudança também entra em `audit_logs`.
 - `platform_admin_reads`: `admin_user_id`, `resource`, `filters`, `read_at`. Uma
   linha por leitura de todas as lojas. Não cabe em `audit_logs`, que exige loja.
+
+### `platform_usage_opt_outs`
+
+Da 0067 (NR-412), com RLS sem política: a loja que pediu para não ter o uso medido.
+`target_company_id` (PK), `is_measured`, `changed_by`, `changed_at`. Sem linha = nunca
+pediu. Só Super Admin lê e muda, por `platform_company_usage_measured` e
+`platform_company_set_usage_measured`; a mudança também entra em `audit_logs`. A cada lote
+de eventos a api pergunta a `company_usage_can_be_measured`, que só responde sim ou não.
 
 ### `outbox`
 
