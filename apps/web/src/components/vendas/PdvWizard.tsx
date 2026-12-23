@@ -1,9 +1,12 @@
 'use client'
 
+import { saleConflictNotice, type SaleConflict } from '@na-regua/contracts'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   criarVenda,
+  itensQueFaltaram,
+  juntarItens,
   totalCarrinho,
   type Desconto,
   type ItemCarrinho,
@@ -17,7 +20,7 @@ import {
   type ClienteDaLista,
 } from '@/lib/clientes-api'
 import { buscarCep, UFS } from '@/lib/empresa-api'
-import { carregarOrcamento, converterOrcamento, type Orcamento } from '@/lib/orcamentos-api'
+import { carregarOrcamento, type Orcamento } from '@/lib/orcamentos-api'
 import { formatDate, formatMoney } from '@/lib/format'
 import { novoId } from '@/lib/id'
 import {
@@ -38,6 +41,7 @@ import EtapaCatalogo from './EtapaCatalogo'
 import EtapaPagamento from './EtapaPagamento'
 import EtapaFiscal from './EtapaFiscal'
 import styles from './vendas.module.css'
+import ConfirmarDialog from '@/components/app/ConfirmarDialog'
 import { useDialogo } from '@/components/app/useDialogo'
 
 type Etapa = 1 | 2 | 3 | 4
@@ -94,6 +98,10 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null)
   /** O orcamento que esta virando venda — NR-159. */
   const [orcamento, setOrcamento] = useState<Orcamento | null>(null)
+  /** Uma tentativa ficou sem resposta: a venda pode ter entrado — TRI-017. */
+  const [podeTerEntrado, setPodeTerEntrado] = useState(false)
+  /** O servidor ja tem uma venda no lugar desta — TRI-017, TRI-023. */
+  const [conflito, setConflito] = useState<SaleConflict | null>(null)
 
   /** Escolhe o cliente e confere se ele tem conta vencida — RF-072. */
   const escolherCliente = useCallback((c: ClienteVenda) => {
@@ -132,17 +140,17 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
         })
       }
       const ativos = r.dados.items.filter((i) => i.isActive)
-      setItens(
-        ativos.map((i) => ({
-          produtoId: i.productId,
-          codigo: i.code,
-          descricao: i.description,
-          precoUnitario: i.unitPriceCents / 100,
-          precoCusto: i.costPriceCents / 100,
-          quantidade: i.quantity,
-          estoqueDisponivel: i.stock,
-        })),
-      )
+      const doOrcamento = ativos.map((i) => ({
+        produtoId: i.productId,
+        codigo: i.code,
+        descricao: i.description,
+        precoUnitario: i.unitPriceCents / 100,
+        precoCusto: i.costPriceCents / 100,
+        quantidade: i.quantity,
+        estoqueDisponivel: i.stock,
+      }))
+      /* O que a pessoa ja tinha posto enquanto ele carregava continua — TRI-016. */
+      setItens((atual) => juntarItens(doOrcamento, atual))
       if (r.dados.discountCents > 0) {
         setDesconto({ tipo: 'valor', quantia: r.dados.discountCents / 100 })
       }
@@ -184,6 +192,7 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
         itens,
         desconto,
         pagamentos,
+        ...(orcamento === null ? {} : { orcamentoId: orcamento.id }),
       },
       chaveDeFechamento.current,
     )
@@ -192,6 +201,8 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
     if (!r.ok) {
       /* A chave FICA: o erro pode ter sido a resposta se perdendo depois de a
          venda entrar, e uma chave nova na proxima tentativa criaria a segunda. */
+      if (r.conflito !== undefined) return setConflito(r.conflito)
+      if (r.semResposta) setPodeTerEntrado(true)
       setToast({ msg: r.error, tone: 'error' })
       return
     }
@@ -201,15 +212,6 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
       setToast({ msg: r.avisosDeEstoque.join(' '), tone: 'error' })
     } else if (r.reenvio) {
       setToast({ msg: `Esta venda já tinha sido fechada (nº ${r.numero}).`, tone: 'success' })
-    }
-
-    if (orcamento !== null) {
-      /* A venda ja entrou; marcar o orcamento e consequencia. Se falhar, a
-         venda continua valendo e o lojista fica sabendo. */
-      const c = await converterOrcamento(orcamento.id, r.id)
-      if (!c.ok && !r.reenvio) {
-        setToast({ msg: `Venda feita, mas o orçamento não foi marcado: ${c.erro}`, tone: 'error' })
-      }
     }
 
     setVendaId(r.id)
@@ -227,8 +229,32 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
     setCliente(null)
     setOrcamento(null)
     setEtapa(1)
-    setToast({ msg: 'Venda cancelada. O carrinho foi esvaziado.', tone: 'success' })
+    setPodeTerEntrado(false)
+    setToast(
+      podeTerEntrado
+        ? { msg: 'Carrinho esvaziado. Confira em Vendas se a venda entrou.', tone: 'error' }
+        : { msg: 'Venda cancelada. O carrinho foi esvaziado.', tone: 'success' },
+    )
   }
+
+  /** Outra venda, com chave nova, so com o que a gravada nao tem — TRI-017. */
+  function venderOQueFaltou(faltaram: { productId: string; quantity: number }[]) {
+    chaveDeFechamento.current = null
+    setItens(itensQueFaltaram(itens, faltaram))
+    setDesconto(null)
+    setPagamentos([])
+    setOrcamento(null)
+    setPodeTerEntrado(false)
+    setConflito(null)
+    setEtapa(2)
+  }
+
+  const aviso =
+    conflito &&
+    saleConflictNotice(
+      conflito,
+      itens.map((i) => ({ productId: i.produtoId, description: i.descricao })),
+    )
 
   return (
     <>
@@ -281,6 +307,7 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
         <EtapaCatalogo
           itens={itens}
           desconto={desconto}
+          podeTerEntrado={podeTerEntrado}
           onItens={setItens}
           onDesconto={setDesconto}
           clienteId={cliente?.id ?? null}
@@ -311,6 +338,33 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
           vendaNumero={vendaNumero ?? ''}
           total={total}
           onConcluir={() => router.push('/app/vendas')}
+        />
+      ) : null}
+
+      {conflito && aviso ? (
+        <ConfirmarDialog
+          titulo={aviso.title}
+          descricao={aviso.lines[0]!}
+          detalhe={
+            <ul className={styles.semEstoqueLista}>
+              {aviso.lines.slice(1).map((linha) => (
+                <li key={linha}>{linha}</li>
+              ))}
+            </ul>
+          }
+          rotuloConfirmar={
+            aviso.canSellMissing
+              ? 'Vender só o que faltou'
+              : `Ver a venda nº ${conflito.sale.number}`
+          }
+          rotuloDesistir="Voltar"
+          onConfirmar={() => {
+            if (aviso.canSellMissing && conflito.reason === 'sale_already_registered') {
+              return venderOQueFaltou(conflito.missingItems)
+            }
+            router.push(`/app/vendas/${conflito.sale.id}`)
+          }}
+          onCancelar={() => setConflito(null)}
         />
       ) : null}
 

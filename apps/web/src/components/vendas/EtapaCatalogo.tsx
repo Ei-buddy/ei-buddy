@@ -1,10 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useState, useRef, type Dispatch, type SetStateAction } from 'react'
 import {
   carregarCatalogo,
   type ProdutoDoCatalogo,
+  juntarItens,
   paraItemCarrinho,
   buscarPorEan,
   subtotalCarrinho,
@@ -31,6 +32,7 @@ import { useDialogo } from '@/components/app/useDialogo'
 export default function EtapaCatalogo({
   itens,
   desconto,
+  podeTerEntrado,
   onItens,
   onDesconto,
   clienteId,
@@ -41,7 +43,10 @@ export default function EtapaCatalogo({
 }: {
   itens: ItemCarrinho[]
   desconto: Desconto | null
-  onItens: (itens: ItemCarrinho[]) => void
+  /** Uma tentativa de fechar ficou sem resposta — TRI-017. */
+  podeTerEntrado: boolean
+  /** Sempre com funcao: quem espera a rede escreve sobre o carrinho de agora — TRI-016. */
+  onItens: Dispatch<SetStateAction<ItemCarrinho[]>>
   onDesconto: (desconto: Desconto | null) => void
   /** Nulo na venda sem cliente — e orcamento sem cliente nao se salva. */
   clienteId: string | null
@@ -52,6 +57,8 @@ export default function EtapaCatalogo({
 }) {
   const [busca, setBusca] = useState('')
   const [lendoCodigo, setLendoCodigo] = useState(false)
+  /** Codigos lidos que a rede ainda nao respondeu. Com algum, a venda nao sai daqui. */
+  const [leiturasPendentes, setLeiturasPendentes] = useState(0)
   const [carrinhoAberto, setCarrinhoAberto] = useState(false)
   const [dandoDesconto, setDandoDesconto] = useState(false)
   const [cancelando, setCancelando] = useState(false)
@@ -108,6 +115,7 @@ export default function EtapaCatalogo({
   const abatimento = valorDesconto(subtotal, desconto)
   const total = totalCarrinho(itens, desconto)
   const quantidadeTotal = itens.reduce((acc, i) => acc + i.quantidade, 0)
+  const buscandoCodigo = leiturasPendentes > 0
   /* Linhas que passam do saldo — RF-028: avisa e pede a decisao do operador. */
   const semEstoque = itens.filter((i) => i.quantidade > i.estoqueDisponivel)
 
@@ -138,18 +146,14 @@ export default function EtapaCatalogo({
           tone: 'error',
         })
       }
-      onItens(
-        itens.map((i) => (i.produtoId === produtoId ? { ...i, quantidade: i.quantidade + 1 } : i)),
-      )
-      return
     }
 
-    onItens([...itens, paraItemCarrinho(produto)])
+    onItens((atual) => juntarItens(atual, [paraItemCarrinho(produto)]))
   }
 
   function alterarQuantidade(produtoId: string, quantidade: number) {
     if (quantidade <= 0) {
-      onItens(itens.filter((i) => i.produtoId !== produtoId))
+      onItens((atual) => atual.filter((i) => i.produtoId !== produtoId))
       return
     }
     const item = itens.find((i) => i.produtoId === produtoId)
@@ -159,11 +163,13 @@ export default function EtapaCatalogo({
         tone: 'error',
       })
     }
-    onItens(itens.map((i) => (i.produtoId === produtoId ? { ...i, quantidade } : i)))
+    onItens((atual) => atual.map((i) => (i.produtoId === produtoId ? { ...i, quantidade } : i)))
   }
 
   async function lerCodigo(codigo: string) {
+    setLeiturasPendentes((n) => n + 1)
     const produto = await buscarPorEan(codigo)
+    setLeiturasPendentes((n) => n - 1)
     if (produto === null) {
       setToast({ msg: `Código ${codigo} não está no catálogo.`, tone: 'error' })
       return
@@ -175,14 +181,7 @@ export default function EtapaCatalogo({
      * operador a limpar o filtro antes de bipar seria o oposto do que o leitor
      * existe para fazer.
      */
-    const existente = itens.find((i) => i.produtoId === produto.id)
-    onItens(
-      existente
-        ? itens.map((i) =>
-            i.produtoId === produto.id ? { ...i, quantidade: i.quantidade + 1 } : i,
-          )
-        : [...itens, paraItemCarrinho(produto)],
-    )
+    onItens((atual) => juntarItens(atual, [paraItemCarrinho(produto)]))
     setToast({ msg: `${produto.descricao} adicionado.`, tone: 'success' })
   }
 
@@ -448,7 +447,7 @@ export default function EtapaCatalogo({
               variant="secondary"
               size="sm"
               onClick={() => void salvarComoOrcamento()}
-              disabled={itens.length === 0 || salvandoOrcamento}
+              disabled={itens.length === 0 || salvandoOrcamento || buscandoCodigo}
             >
               {salvandoOrcamento ? 'Salvando...' : 'Salvar como orçamento'}
             </Button>
@@ -456,17 +455,17 @@ export default function EtapaCatalogo({
               variant="danger"
               size="sm"
               onClick={() => setCancelando(true)}
-              disabled={itens.length === 0}
+              disabled={itens.length === 0 || buscandoCodigo}
             >
               Cancelar venda
             </Button>
           </div>
 
-          <Button block onClick={finalizar} disabled={itens.length === 0}>
-            Finalizar · {formatMoney(total)}
+          <Button block onClick={finalizar} disabled={itens.length === 0 || buscandoCodigo}>
+            {buscandoCodigo ? 'Buscando o código lido...' : `Finalizar · ${formatMoney(total)}`}
           </Button>
 
-          <Button variant="ghost" block onClick={onVoltar}>
+          <Button variant="ghost" block onClick={onVoltar} disabled={buscandoCodigo}>
             Trocar cliente
           </Button>
         </aside>
@@ -506,7 +505,11 @@ export default function EtapaCatalogo({
       {cancelando ? (
         <ConfirmarDialog
           titulo="Cancelar a venda"
-          descricao="O carrinho será esvaziado e o fluxo volta para a escolha do cliente. Nada é gravado."
+          descricao={
+            podeTerEntrado
+              ? 'O carrinho será esvaziado. A última tentativa de fechar ficou sem resposta e a venda pode ter sido gravada: confira em Vendas.'
+              : 'O carrinho será esvaziado e o fluxo volta para a escolha do cliente. Nada é gravado.'
+          }
           tom="perigo"
           rotuloConfirmar="Cancelar venda"
           detalhe={

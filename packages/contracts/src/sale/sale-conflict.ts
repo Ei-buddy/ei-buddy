@@ -1,4 +1,3 @@
-import { Money } from '@na-regua/money'
 import { z } from 'zod'
 import { idSchema } from '../common/primitives.js'
 
@@ -50,6 +49,9 @@ export type SaleConflictNotice = {
   readonly canSellMissing: boolean
 }
 
+/* `Money` usa BigInt, e o site compila para navegador sem ele. So para exibir. */
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+
 const listed = (items: readonly { quantity: number; description: string }[]): string =>
   items.map((i) => `${i.quantity}× ${i.description}`).join(', ')
 
@@ -78,7 +80,7 @@ export function saleConflictNotice(
     quantity: m.quantity,
     description: cart.find((i) => i.productId === m.productId)?.description ?? 'produto',
   }))
-  const total = Money.fromCents(conflict.sale.totalCents).format()
+  const total = brl.format(conflict.sale.totalCents / 100)
 
   return {
     title: `A venda nº ${number} já tinha sido gravada`,

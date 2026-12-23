@@ -22,7 +22,12 @@
  * inventario que ninguem consegue explicar depois.
  */
 
-import type { AmbienteFiscal } from '@na-regua/contracts'
+import {
+  SALE_WITHOUT_ANSWER,
+  saleConflictSchema,
+  type AmbienteFiscal,
+  type SaleConflict,
+} from '@na-regua/contracts'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { baixarArquivo } from './exportar-api'
 import { pedir } from './http'
@@ -101,6 +106,42 @@ export function paraItemCarrinho(produto: {
 }
 
 /**
+ * Poe itens no carrinho, somando a quantidade do produto que ja esta la.
+ *
+ * O preco do carrinho vale: num orcamento, e o prometido ao cliente.
+ */
+export function juntarItens(
+  carrinho: readonly ItemCarrinho[],
+  novos: readonly ItemCarrinho[],
+): ItemCarrinho[] {
+  return novos.reduce<ItemCarrinho[]>(
+    (atual, novo) =>
+      atual.some((i) => i.produtoId === novo.produtoId)
+        ? atual.map((i) =>
+            i.produtoId === novo.produtoId
+              ? { ...i, quantidade: i.quantidade + novo.quantidade }
+              : i,
+          )
+        : [...atual, novo],
+    [...carrinho],
+  )
+}
+
+/** O carrinho so com o que ficou de fora da venda gravada — TRI-017. */
+export function itensQueFaltaram(
+  itens: readonly ItemCarrinho[],
+  faltaram: readonly { productId: string; quantity: number }[],
+): ItemCarrinho[] {
+  return itens.flatMap((i) => {
+    const quantidade = faltaram.find((f) => f.productId === i.produtoId)?.quantity ?? 0
+    return quantidade > 0 ? [{ ...i, quantidade }] : []
+  })
+}
+
+/** O fechamento espera a leitura pendente: sem limite, a rede morta o travaria. */
+const ESPERA_DA_LEITURA_MS = 15_000
+
+/**
  * Busca pelo EAN lido na camera — RF-018, agora contra a api.
  *
  * `null` significa "a loja nao tem esse cadastro", e nao "erro": o balcao
@@ -114,6 +155,7 @@ export async function buscarPorEan(ean: string): Promise<ProdutoDoCatalogo | nul
   let resposta: Response
   try {
     resposta = await fetch(`/api/produtos?ean=${encodeURIComponent(limpo)}`, {
+      signal: AbortSignal.timeout(ESPERA_DA_LEITURA_MS),
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
     })
@@ -207,6 +249,8 @@ export type DadosVenda = {
   itens: ItemCarrinho[]
   desconto: Desconto | null
   pagamentos: Pagamento[]
+  /** O orcamento que esta virando venda: o servidor o fecha junto — TRI-023. */
+  orcamentoId?: string
 }
 
 /**
@@ -249,7 +293,14 @@ export type ResultadoDaVenda =
       /** Item vendido sem saldo — AVISO, nao erro (RF-028). */
       avisosDeEstoque: string[]
     }
-  | { ok: false; error: string }
+  | {
+      ok: false
+      error: string
+      /** Ninguem sabe se entrou: a mensagem nao pode dizer que nao. */
+      semResposta?: true
+      /** Ja existe uma venda no lugar desta — TRI-017, TRI-023. */
+      conflito?: SaleConflict
+    }
 
 /**
  * Fecha a venda contra a api — RF-024 a RF-030.
@@ -292,6 +343,7 @@ export async function criarVenda(
     ...(dados.desconto === null
       ? {}
       : { discountCents: emCentavos(valorDesconto(subtotal, dados.desconto)) }),
+    ...(dados.orcamentoId === undefined ? {} : { quoteId: dados.orcamentoId }),
   }
 
   let resposta: Response
@@ -303,18 +355,34 @@ export async function criarVenda(
       body: JSON.stringify(corpo),
     })
   } catch {
-    return { ok: false, error: 'Sem conexão. A venda não foi fechada — tente de novo.' }
+    return { ok: false, semResposta: true, error: `Sem conexão. ${SALE_WITHOUT_ANSWER}` }
   }
 
   const json = (await resposta.json().catch(() => ({}))) as {
     sale?: { id: string; number: number }
     stockWarnings?: string[]
     replayed?: boolean
-    error?: { message?: string }
+    error?: { code?: string; message?: string; details?: unknown }
+  }
+
+  /* `INTERNAL` e resposta da api: a transacao foi desfeita. Os outros 5xx sao do
+     caminho, e a venda pode ter entrado. O sucesso ilegivel, com certeza entrou. */
+  const respostaPerdida = resposta.status >= 500 && json.error?.code !== 'INTERNAL'
+  if (respostaPerdida || (resposta.ok && json.sale === undefined)) {
+    return {
+      ok: false,
+      semResposta: true,
+      error: `O servidor não respondeu. ${SALE_WITHOUT_ANSWER}`,
+    }
   }
 
   if (!resposta.ok || json.sale === undefined) {
-    return { ok: false, error: json.error?.message ?? 'Não foi possível fechar a venda.' }
+    const conflito = saleConflictSchema.safeParse(json.error?.details)
+    return {
+      ok: false,
+      error: json.error?.message ?? 'Não foi possível fechar a venda.',
+      ...(conflito.success ? { conflito: conflito.data } : {}),
+    }
   }
 
   return {
