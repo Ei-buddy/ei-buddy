@@ -58,6 +58,7 @@ import {
   IconShield,
   IconSparkles,
   IconStore,
+  IconTrendUp,
   IconTruck,
   IconUsers,
   IconWallet,
@@ -129,6 +130,8 @@ const itensDaPlataforma: NavItem[] = [
   { href: '/app/plataforma/chamados', label: 'Chamados', icon: IconHelp },
   /* Quem esta em teste, em dia, atrasado ou restrito — NR-216. */
   { href: '/app/plataforma/assinaturas', label: 'Assinaturas', icon: IconWallet },
+  /* M1 a M7, o funil por loja e o custo de IA — NR-411, spec 014. */
+  { href: '/app/plataforma/metricas', label: 'Métricas', icon: IconTrendUp },
   { href: '/app/plataforma/lista-vip', label: 'Lista de espera', icon: IconList },
   { href: '/app/plataforma/parceiros', label: 'Parceiros', icon: IconHeart },
   /* A trilha de todas as lojas — NR-251, DEC-033. */
