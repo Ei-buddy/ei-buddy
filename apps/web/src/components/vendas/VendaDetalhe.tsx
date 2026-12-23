@@ -372,7 +372,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
       {devolvendo ? (
         <ConfirmarDialog
           titulo="Devolver itens"
-          descricao="Escolha o que o cliente trouxe de volta. Os itens voltam ao estoque, e o valor proporcional sai primeiro do que ainda estava em aberto; o resto é entregue ao cliente."
+          descricao="Escolha o que o cliente trouxe de volta. Os itens voltam ao estoque, e a parte deles no que o cliente pagou, já com o desconto da venda, sai primeiro do que ainda estava em aberto; o resto é entregue a ele."
           rotuloConfirmar="Devolver"
           processando={processando}
           detalhe={
