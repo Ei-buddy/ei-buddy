@@ -69,6 +69,7 @@ import type {
   PartnerApplicationAlert,
   PasswordSetter,
   PlatformQueues,
+  UsageEventDeletionDeps,
   UsageEventsDeps,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
@@ -158,6 +159,7 @@ import {
   createSaleReturnUnitOfWork,
   createSaleUnitOfWork,
   createSupplierDirectory,
+  createUsageEventDeletionLog,
   createUsageMeasurement,
   createUsageMeasurementSwitch,
   createUserDirectory,
@@ -254,6 +256,10 @@ import {
   type UsageEvents,
   type UsageEventsConfig,
 } from './usage-events/posthog-sink.js'
+import {
+  createPostHogEventStore,
+  posthogDeletionOffReason,
+} from './usage-event-deletion/posthog-private-api.js'
 
 /**
  * Validado aqui, na raiz de composicao, antes de qualquer I/O — NR-006. Se
@@ -332,6 +338,33 @@ export function buildUsageEventsDeps({ sink }: UsageEvents): UsageEventsDeps {
   return {
     usageEvents: sink,
     usageMeasurement: createUsageMeasurement(getClient(env.DATABASE_URL)),
+  }
+}
+
+/**
+ * As contas encerradas e a exclusao dos eventos delas no PostHog — NR-416. Nao
+ * depende de `USAGE_EVENTS_ENABLED`: desligar o envio nao apaga o que ja foi.
+ */
+export function buildClosedAccountsDeps(
+  { outgoing }: UsageEvents,
+  log: UsageEventsConfig['log'],
+): UsageEventDeletionDeps {
+  const sql = getClient(env.DATABASE_URL)
+  const destination = {
+    key: env.POSTHOG_DELETION_KEY,
+    projectId: env.POSTHOG_PROJECT_ID,
+    host: env.POSTHOG_HOST,
+    environment: sentryEnvironment(env),
+  }
+  const offReason = posthogDeletionOffReason(destination)
+  /* Sem a chave e o normal. Com ela, e mesmo assim desligada, alguem errou. */
+  if (offReason !== undefined && destination.key !== undefined) {
+    log('exclusao de eventos de uso desligada', { motivo: offReason })
+  }
+  return {
+    platformAdmin: createPlatformAdminAccess(sql),
+    usageEventDeletions: createUsageEventDeletionLog(sql),
+    usageEventStore: createPostHogEventStore({ ...destination, outgoing, log }),
   }
 }
 

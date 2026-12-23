@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { usageEventRecordSchema, type UsageEventRecord } from '@na-regua/contracts'
 import { noopUsageEventSink, type UsageEventSink } from '@na-regua/core'
 import type { EventMessage } from 'posthog-node'
+import { trackOutgoingEvents, type OutgoingEvents } from './outgoing-events.js'
 import { POSTHOG_EU_HOST, posthogOffReason, type PostHogDestination } from './posthog-gate.js'
 
 /**
@@ -29,6 +30,8 @@ export type UsageEvents = {
   readonly offReason?: string
   /** Entrega o que esta na fila, ate o teto. Nunca lanca. So para encerrar. */
   close(timeoutMs: number): Promise<void>
+  /** Para apagar uma loja sem deixar evento a caminho — NR-416. */
+  readonly outgoing: OutgoingEvents
 }
 
 export type UsageEventsConfig = PostHogDestination & {
@@ -117,6 +120,7 @@ const off = (offReason: string): UsageEvents => ({
   sink: noopUsageEventSink,
   offReason,
   close: async () => {},
+  outgoing: { lastDeliveryOf: async () => undefined },
 })
 
 async function createPostHogEvents(
@@ -138,6 +142,7 @@ async function createPostHogEvents(
   client.on('error', createFailureLog(log))
 
   return {
+    outgoing: trackOutgoingEvents(client, MAX_QUEUED_EVENTS),
     sink: {
       isOn: true,
       send: (input) => {
