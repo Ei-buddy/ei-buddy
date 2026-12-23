@@ -49,6 +49,18 @@ describe('mensagem ao assistente', () => {
     ).toBe(false)
   })
 
+  it('o toque no botao diz a qual proposta responde; aplicativo antigo nao diz — TRI-032', () => {
+    const texto = 'Sim, pode confirmar.'
+    expect(
+      agentMessageInputSchema.parse({ text: texto, confirmationId: 'conf-1' }).confirmationId,
+    ).toBe('conf-1')
+    expect(agentMessageInputSchema.parse({ text: texto }).confirmationId).toBeUndefined()
+    expect(agentMessageInputSchema.safeParse({ confirmationId: 'conf-1' }).success).toBe(false)
+    expect(agentMessageInputSchema.safeParse({ text: texto, confirmationId: ' ' }).success).toBe(
+      false,
+    )
+  })
+
   it('aceita resposta com confirmacao opcional', () => {
     const r = agentReplySchema.parse({
       kind: 'confirmation',
