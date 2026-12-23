@@ -109,7 +109,7 @@ describe.skipIf(!DATABASE_URL)('conversa pelo WhatsApp, de ponta a ponta — NR-
     registerSession(app, authDeps.sessions)
     registerAuthRoutes(app, authDeps)
     registerCadastroRoutes(app, composition.buildCadastroDeps())
-    const agent = await composition.buildAgentDeps(model.modelo)
+    const agent = await composition.buildAgentDeps({ model: model.modelo })
     registerWhatsAppWebhookRoutes(app, composition.buildWhatsAppWebhookDeps(agent))
     await app.listen({ port: 0, host: '127.0.0.1' })
 

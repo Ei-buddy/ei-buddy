@@ -117,13 +117,15 @@ function describeDatabaseError(error: object, code: string): string {
   return [`sqlstate=${code}`, ...names].join(' ')
 }
 
+const isHttpStatus = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 100 && (value as number) <= 599
+
 /** `ErroDeIntegracao`: provedor e status. A resposta dele fica no log. */
 function describeIntegrationError(error: object): string | undefined {
   const provider = property(error, 'provedor')
   if (typeof provider !== 'string' || !/^[a-z]{2,20}$/.test(provider)) return undefined
   const status = property(error, 'status')
-  const isHttpStatus = typeof status === 'number' && status >= 100 && status <= 599
-  return `provider=${provider} status=${isHttpStatus ? status : 'none'}`
+  return `provider=${provider} status=${isHttpStatus(status) ? status : 'none'}`
 }
 
 /** O texto que vai no lugar da mensagem do erro. */
@@ -138,6 +140,10 @@ export function describeFailure(error: unknown): string {
 
   const integration = describeIntegrationError(error)
   if (integration !== undefined) return integration
+
+  /* `APICallError`, do modelo: 401 e chave recusada, 429 e limite, 500 e queda. */
+  const statusCode = property(error, 'statusCode')
+  if (isHttpStatus(statusCode)) return `code=HTTP_${statusCode}`
 
   const message = property(error, 'message')
   if (typeof message !== 'string') return OMITTED

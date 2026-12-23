@@ -14,6 +14,7 @@ import {
   type SnapshotDeTurno,
 } from './conversation-context.js'
 import { instrucoes } from './instructions.js'
+import type { ReportAgentFailure } from './report-failure.js'
 import {
   limparTermosTecnicos,
   processadorSemTermoTecnico,
@@ -79,6 +80,7 @@ export type CreateBuddyBrainOptions = {
   readonly useCases: AgentUseCases
   readonly confirmations: ConfirmationStore
   readonly ttlMs: number
+  readonly reportFailure?: ReportAgentFailure
 }
 
 const PEDE_CONFIRMACAO =
@@ -170,12 +172,15 @@ function textoDaPendente(fatos: string): string {
  * `RequestContext`, que não entra no prompt.
  */
 export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
-  const tools = comFalhaSemDetalhe({
-    ...ferramentasDeLeitura(opcoes.useCases),
-    ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
-    ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
-    ...ferramentasDeRecusa(),
-  })
+  const tools = comFalhaSemDetalhe(
+    {
+      ...ferramentasDeLeitura(opcoes.useCases),
+      ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeRecusa(),
+    },
+    opcoes.reportFailure,
+  )
 
   const proibidos = termosDasFerramentas(tools)
   const semAceite = Object.keys(tools).filter(

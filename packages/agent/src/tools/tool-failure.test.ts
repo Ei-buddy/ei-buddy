@@ -5,6 +5,7 @@ import { createAgentRuntime } from '../create-runtime.js'
 import { processMessage } from '../process-message.js'
 import { AGORA, criarLojaDeTeste } from '../test-support/loja-de-teste.js'
 import { roteiroDoModelo, type EtapaRoteirizada } from '../test-support/mock-model.js'
+import type { ReportAgentFailure } from '../report-failure.js'
 import { FALHA_DA_FERRAMENTA } from './shared.js'
 
 /**
@@ -93,11 +94,13 @@ async function rodar(caso: Caso) {
     { texto: 'Não consegui agora. Tenta de novo em instantes?' },
   ])
   const outcomes: string[] = []
+  const reportFailure = vi.fn<ReportAgentFailure>()
   const runtime = createAgentRuntime({
     model: modelo,
     useCases: { ...criarLojaDeTeste().useCases, ...caso.useCases },
     confirmations: caso.confirmations ?? new InMemoryConfirmations(),
     aiTurns: { record: async (t) => void outcomes.push(t.outcome) },
+    reportFailure,
   })
   for (const text of caso.falas) {
     await processMessage(runtime, {
@@ -115,7 +118,12 @@ async function rodar(caso: Caso) {
       },
     }).catch(() => undefined)
   }
-  return { chamadas, outcomes, escrito: log.mock.calls.flat().map(String).join('\n') }
+  return {
+    chamadas,
+    outcomes,
+    reportFailure,
+    escrito: log.mock.calls.flat().map(String).join('\n'),
+  }
 }
 
 afterEach(() => {
@@ -138,6 +146,14 @@ describe.each(CASOS)('$ferramenta quebra com dado pessoal no erro', (caso) => {
       `ferramenta=${caso.ferramenta} companyId=emp-A requestId=req-1 codigo=${CODIGO}`,
     )
     expect(escrito).not.toMatch(DADO_PESSOAL)
+  })
+
+  it('o time e avisado uma vez, com o erro original e de quem foi — NR-401', async () => {
+    const { reportFailure } = await rodar(caso)
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: CODIGO }),
+      expect.objectContaining({ companyId: 'emp-A', userId: 'user-A', requestId: 'req-1' }),
+    )
   })
 
   it('o turno termina como falha', async () => {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { createAgentRuntime, FRASE_DE_FALHA, InterruptedTurnError } from '@na-regua/agent'
 import { AppError } from '@na-regua/core'
 import { createErrorReporter } from '@na-regua/observability/node'
 import {
@@ -9,7 +10,8 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { registerErrorHandler } from './error-handler.js'
-import { registerErrorReporting } from './error-reporting.js'
+import { registerAgentRoutes } from '../routes/agent.js'
+import { agentFailureReporter, registerErrorReporting } from './error-reporting.js'
 import {
   buildLoggerOptions,
   generateRequestId,
@@ -43,6 +45,28 @@ let app: FastifyInstance
 afterEach(async () => {
   await app?.close()
 })
+
+/** O erro do provedor carrega a conversa e a chave junto. */
+class ProviderError extends Error {
+  readonly statusCode = 401
+  readonly requestBodyValues: unknown
+  constructor(conversation: string) {
+    super(`Incorrect API key provided: sk-segredo. ${conversation}`)
+    this.requestBodyValues = { conversation }
+  }
+}
+const modelIsDown = (conversation: string) =>
+  new InterruptedTurnError(
+    {
+      model: 'openai/gpt-6-luna',
+      steps: 0,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      isComplete: true,
+    },
+    new ProviderError(conversation),
+  )
 
 async function buildApp(transport = createCapturingTransport().transport) {
   const { reporter } = await createErrorReporter({
@@ -105,6 +129,12 @@ async function buildApp(transport = createCapturingTransport().transport) {
   app.get('/invalid', async () => {
     throw AppError.validation('Confira os campos.', [])
   })
+  registerAgentRoutes(app, {
+    runtime: createAgentRuntime({
+      brain: { conversar: async ({ texto }) => Promise.reject(modelIsDown(texto)) },
+      reportFailure: agentFailureReporter(reporter),
+    }),
+  })
   app.get('/malformed-id', async () => {
     throw Object.assign(new Error('invalid input syntax for type uuid'), { code: '22P02' })
   })
@@ -160,6 +190,39 @@ describe('erro inesperado', () => {
     expect(event?.tags.route).toBe('/explode')
     expect(event?.tags).not.toHaveProperty('companyId')
     expect(event).not.toHaveProperty('user')
+  })
+})
+
+/* A dona recebe 200 com uma frase: nada aqui passa pelo `error-handler`. */
+describe('assistente fora do ar', () => {
+  it('chega ao Sentry com a loja e o turno, sem a conversa nem a chave', async () => {
+    const sentry = createCapturingTransport()
+    const { flush } = await buildApp(sentry.transport)
+    const response = await app.inject({
+      method: 'POST',
+      url: '/agent/messages',
+      headers: { authorization: 'Bearer x' },
+      payload: { text: `quanto ${NAME} me deve? CPF ${CPF}, ${PHONE}` },
+    })
+    await flush()
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ kind: 'answer', text: FRASE_DE_FALHA })
+    expect(sentry.events()).toHaveLength(1)
+    expect(sentry.events()[0]).toMatchObject({
+      transaction: 'POST /agent/messages',
+      user: { id: USER_ID },
+      tags: {
+        route: '/agent/messages',
+        requestId: response.headers[REQUEST_ID_HEADER],
+        companyId: COMPANY_ID,
+      },
+    })
+    const everythingSent = sentry.envelopes.join('\n')
+    expect(everythingSent).toContain('ProviderError')
+    expect(everythingSent).toContain('code=HTTP_401')
+    expect(everythingSent).not.toMatch(ANY_PERSONAL)
+    expect(everythingSent).not.toMatch(/sk-segredo|quanto/)
   })
 })
 

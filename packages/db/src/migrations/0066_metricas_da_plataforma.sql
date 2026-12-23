@@ -28,6 +28,7 @@
 --   DROP FUNCTION company_metric_facts(uuid, text, date, date);
 --   DROP FUNCTION platform_company_is_test(uuid);
 --   DROP FUNCTION platform_admin_windows(uuid);
+--   DROP FUNCTION platform_check_reader(uuid);
 --   DROP TRIGGER subscriptions_registra_situacao ON subscriptions;
 --   DROP FUNCTION subscription_status_record();
 --   DROP TABLE subscription_status_changes, platform_test_companies, platform_admin_reads;
@@ -135,6 +136,27 @@ ALTER TABLE ai_turns ADD COLUMN is_by_platform_admin boolean NOT NULL DEFAULT fa
 COMMENT ON COLUMN ai_turns.is_by_platform_admin IS
   'Turno feito em sessao de Super Admin dentro da loja: custa, mas nao e uso dela (NR-410). Falso nos turnos anteriores a 0066, que nao guardaram quem falou.';
 
+/* As duas leituras de baixo passam por cima da RLS, entao conferem de quem e a
+   pergunta: a loja do contexto le so sobre si mesma. De todas, so dentro de
+   `platform_metrics_facts`, que confere o Super Admin, liga `app.platform_scope`
+   e desliga antes de devolver. Um `SET` na definicao dela faria isso sozinho, mas
+   so superusuario pode, e quem aplica as migrations nao e. */
+CREATE FUNCTION platform_check_reader(p_company_id uuid) RETURNS void
+  LANGUAGE plpgsql
+  STABLE
+  SET search_path = pg_catalog, public
+  AS $$
+BEGIN
+  IF current_setting('app.platform_scope', true) = 'on' THEN
+    RETURN;
+  END IF;
+  /* Sem contexto, `current_company_id` ja lanca. */
+  IF p_company_id IS DISTINCT FROM current_company_id() THEN
+    RAISE EXCEPTION 'Leitura da plataforma sobre outra loja que nao a do contexto.';
+  END IF;
+END;
+$$;
+
 /* Quando cada Super Admin esteve dentro da loja. Quem fecha o navegador nao
    "sai": o acesso fica sem fim, e vale ate a sessao ser encerrada ou expirar. A
    linha da sessao some no login seguinte, e ai o limite e a duracao dela, 12
@@ -142,11 +164,14 @@ COMMENT ON COLUMN ai_turns.is_by_platform_admin IS
    tambem e dono teria todo o uso seguinte descontado da loja. */
 CREATE FUNCTION platform_admin_windows(p_company_id uuid)
   RETURNS TABLE (user_id uuid, started_at timestamptz, ended_at timestamptz)
-  LANGUAGE sql
+  LANGUAGE plpgsql
   STABLE
   SECURITY DEFINER
   SET search_path = pg_catalog, public
   AS $$
+BEGIN
+  PERFORM platform_check_reader(p_company_id);
+  RETURN QUERY
     SELECT a.admin_user_id,
            a.started_at,
            COALESCE(
@@ -155,8 +180,9 @@ CREATE FUNCTION platform_admin_windows(p_company_id uuid)
                WHERE s.admin_access_id = a.id),
              a.started_at + interval '12 hours')
       FROM platform_admin_access a
-     WHERE a.target_company_id = p_company_id
-  $$;
+     WHERE a.target_company_id = p_company_id;
+END;
+$$;
 
 COMMENT ON FUNCTION platform_admin_windows(uuid) IS
   'De quando a quando cada Super Admin esteve dentro da loja (NR-410). So ids e horas, sem a justificativa.';
@@ -181,15 +207,18 @@ COMMENT ON TABLE platform_test_companies IS
   'Lojas do time, separadas das metricas (NR-410). Sem linha = loja real. RLS sem politica: acesso so por funcao.';
 
 CREATE FUNCTION platform_company_is_test(p_company_id uuid) RETURNS boolean
-  LANGUAGE sql
+  LANGUAGE plpgsql
   STABLE
   SECURITY DEFINER
   SET search_path = pg_catalog, public
   AS $$
-    SELECT COALESCE(
-      (SELECT t.is_test FROM platform_test_companies t WHERE t.target_company_id = p_company_id),
-      false)
-  $$;
+BEGIN
+  PERFORM platform_check_reader(p_company_id);
+  RETURN COALESCE(
+    (SELECT t.is_test FROM platform_test_companies t WHERE t.target_company_id = p_company_id),
+    false);
+END;
+$$;
 
 /* Repetir a mesma marca nao grava nada, nem na trilha. */
 CREATE FUNCTION platform_company_mark_test(
@@ -216,7 +245,9 @@ BEGIN
     RETURN 'not_found';
   END IF;
 
-  v_was_test := platform_company_is_test(p_company_id);
+  v_was_test := COALESCE(
+    (SELECT t.is_test FROM platform_test_companies t WHERE t.target_company_id = p_company_id),
+    false);
   IF v_was_test = p_is_test THEN
     RETURN 'unchanged';
   END IF;
@@ -392,7 +423,10 @@ BEGIN
   INSERT INTO platform_admin_reads (admin_user_id, resource, filters)
   VALUES (p_requested_by, 'platform_metrics', p_filters);
 
+  /* Se a leitura falhar, a transacao desfaz o ajuste junto. */
+  PERFORM set_config('app.platform_scope', 'on', true);
   RETURN QUERY SELECT * FROM company_metric_facts(NULL, p_time_zone, p_from, p_to);
+  PERFORM set_config('app.platform_scope', '', true);
 END;
 $$;
 
@@ -400,6 +434,7 @@ COMMENT ON FUNCTION platform_metrics_facts(uuid, text, date, date, jsonb) IS
   'Os fatos de todas as lojas, so para Super Admin. A leitura fica em platform_admin_reads (NR-410, RF-131).';
 
 -- Executaveis por todos, como as da 0008: quem decide e a checagem la dentro.
+GRANT EXECUTE ON FUNCTION platform_check_reader(uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_admin_windows(uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_company_is_test(uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_company_mark_test(uuid, uuid, boolean) TO PUBLIC;

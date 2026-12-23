@@ -227,7 +227,7 @@ async function registrarRotas(): Promise<void> {
   if (motivoDoAgente !== undefined) {
     app.log.warn({ motivo: motivoDoAgente }, `assistente desligado — ${motivoDoAgente}`)
   }
-  const agentDeps = await buildAgentDeps()
+  const agentDeps = await buildAgentDeps({ errorReporter: errorReporting.reporter })
   registerAgentRoutes(app, agentDeps, motivoDoAgente)
   const whatsappDeps = buildWhatsAppWebhookDeps(agentDeps)
   registerWhatsAppWebhookRoutes(app, whatsappDeps)

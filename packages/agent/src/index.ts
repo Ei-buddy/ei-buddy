@@ -21,6 +21,7 @@ export { InMemoryConversationStore } from './conversations.js'
 export { createAgentRuntime } from './create-runtime.js'
 export type { CreateRuntimeOptions } from './create-runtime.js'
 export { CONFIRMATION_TTL_MS, FRASE_DE_FALHA, processMessage } from './process-message.js'
+export type { ReportAgentFailure } from './report-failure.js'
 export type {
   AgentRuntime,
   BuddyBrain,

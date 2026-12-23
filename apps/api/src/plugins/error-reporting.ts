@@ -1,3 +1,4 @@
+import type { ReportAgentFailure } from '@na-regua/agent'
 import type { ErrorContext, ErrorReporter } from '@na-regua/observability'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
@@ -29,6 +30,22 @@ export function reportRequestError(request: FastifyRequest, error: unknown): voi
     /* Quem ainda nao escolheu a loja tem sessao, mas nao tem principal. */
     userId: request.principal?.userId ?? request.sessionClaims?.userId,
   })
+}
+
+/**
+ * A queda do assistente vira resposta 200 com uma frase, entao nao passa pelo
+ * `error-handler`: sem isto, chave recusada pela OpenAI para o Buddy de todas as
+ * lojas e ninguem do time fica sabendo — NR-401.
+ */
+export function agentFailureReporter(reporter: ErrorReporter): ReportAgentFailure {
+  return (error, ctx) =>
+    reporter.report(error, {
+      route: ctx.channel === 'whatsapp' ? '/webhooks/whatsapp' : '/agent/messages',
+      method: 'POST',
+      requestId: ctx.requestId,
+      companyId: ctx.companyId,
+      userId: ctx.userId,
+    })
 }
 
 declare module 'fastify' {
