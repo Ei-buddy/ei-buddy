@@ -43,7 +43,10 @@ export type SavedInvoice = NotaGuardada & { readonly isNew: boolean }
 export type OnInvoiceIssued = (request: IssueInvoiceRequest, result: InvoiceIssueResult) => void
 
 export type InvoiceStore = {
-  /** A nota desta venda, se ja existir. Base da idempotencia. */
+  /**
+   * A nota desta venda, se ja tiver DESFECHO. Base da idempotencia. O pedido que
+   * ainda espera resposta nao conta: devolve-lo impediria o envio (TRI-038).
+   */
   findBySale(companyId: string, saleId: string): Promise<NotaGuardada | undefined>
 
   /**
@@ -62,6 +65,9 @@ export type InvoiceStore = {
    * execucao gravou a mesma venda no meio do caminho, o indice unico decide e o
    * vencedor volta. Quem chama entao devolve a nota do vencedor, e nao a sua —
    * e assim duas emissoes simultaneas da mesma venda dao uma nota so.
+   *
+   * A excecao e a recusa: documento autorizado que chega depois dela vence,
+   * porque ele existe na SEFAZ e perde-lo aqui nao o desfaz.
    */
   save(nota: NotaGuardada): Promise<SavedInvoice>
 
@@ -84,12 +90,6 @@ export type InvoiceStore = {
    * `false` quando ela ja nao estava em contingencia.
    */
   markAuthorized(companyId: string, saleId: string, resultado: InvoiceIssueResult): Promise<boolean>
-
-  /**
-   * Tira a nota REJEITADA do caminho, para a venda ser pedida de novo — NR-265.
-   * So mexe em rejeitada: autorizada e contingencia sao documento.
-   */
-  discardRejected(companyId: string, saleId: string): Promise<void>
 
   /** Marca a nota como cancelada, guardando o XML do evento — RF-050. */
   markCancelled(
@@ -126,7 +126,9 @@ export class InMemoryInvoiceStore implements InvoiceStore {
   async save(nota: NotaGuardada): Promise<SavedInvoice> {
     const chave = InMemoryInvoiceStore.chaveDaVenda(nota.companyId, nota.saleId)
     const existente = this.porVenda.get(chave)
-    if (existente !== undefined) return { ...existente, isNew: false }
+    const isLateDocument =
+      existente?.resultado.status === 'rejected' && nota.resultado.status !== 'rejected'
+    if (existente !== undefined && !isLateDocument) return { ...existente, isNew: false }
 
     this.porVenda.set(chave, nota)
 
@@ -135,11 +137,6 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     }
 
     return { ...nota, isNew: true }
-  }
-
-  async discardRejected(companyId: string, saleId: string): Promise<void> {
-    const chave = InMemoryInvoiceStore.chaveDaVenda(companyId, saleId)
-    if (this.porVenda.get(chave)?.resultado.status === 'rejected') this.porVenda.delete(chave)
   }
 
   async listContingency(companyId: string): Promise<readonly NotaGuardada[]> {

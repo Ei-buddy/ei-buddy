@@ -1,7 +1,9 @@
 import {
+  CANCELLED_AT_PROVIDER,
   type CancelInvoiceRequest,
   ErroDeIntegracao,
   type InvoiceCancellation,
+  type InvoiceConsultation,
   type InvoiceIssueResult,
   cancelInvoiceRequestSchema,
   issueInvoiceRequestSchema,
@@ -14,6 +16,7 @@ import {
   falhaDoProvedor,
   provedorIndisponivel,
   referenciaFocus,
+  semCredencial,
 } from './focusnfe-http.js'
 import type { InvoiceStore, OnInvoiceIssued } from './invoice-store.js'
 
@@ -134,6 +137,11 @@ const FORMA_DE_PAGAMENTO: Record<string, string> = {
   wallet: '99',
 }
 
+/** A nota leva a hora do envio, e nao a do pedido, que pode ter esperado o provedor voltar. */
+const sentMoment = (r: IssueInvoiceRequest): string => r.sentAt ?? r.requestedAt
+
+const isCredentialRefused = (status: number): boolean => status === 401 || status === 403
+
 /** A unidade do cadastro para a sigla da nota. */
 const UNIDADE: Record<string, string> = {
   un: 'UN',
@@ -150,7 +158,7 @@ const UNIDADE: Record<string, string> = {
 export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
   issue(request: IssueInvoiceRequest): Promise<InvoiceIssueResult>
   cancel(request: CancelInvoiceRequest): Promise<InvoiceCancellation>
-  consult(request: { companyId: string; saleId: string }): Promise<InvoiceIssueResult | undefined>
+  consult(request: { companyId: string; saleId: string }): Promise<InvoiceConsultation | undefined>
 } {
   const base = FOCUS_NFE_URLS[opcoes.ambiente]
   const chamar = criarChamadaFocus({
@@ -167,9 +175,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
     ])
 
     if (token === undefined || cnpj === undefined) {
-      throw new Error(
-        `Empresa ${companyId} não tem emissão fiscal habilitada (token ou CNPJ ausente).`,
-      )
+      throw semCredencial(companyId, 'token ou CNPJ')
     }
 
     return { token, cnpj }
@@ -181,7 +187,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
   ): Record<string, unknown> {
     return {
       cnpj_emitente: cnpjEmitente,
-      data_emissao: request.requestedAt,
+      data_emissao: sentMoment(request),
       /* 1 = presencial. O balcao e presencial por definicao; entrega em
          domicilio (4) viria de outro fluxo, que ainda nao existe. */
       presenca_comprador: 1,
@@ -234,7 +240,11 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
   }
 
   /** A resposta do provedor para o resultado do contrato. */
-  function paraResultado(corpo: RespostaDeNota, request: IssueInvoiceRequest): InvoiceIssueResult {
+  function paraResultado(
+    httpStatus: number,
+    corpo: RespostaDeNota,
+    request: IssueInvoiceRequest,
+  ): InvoiceIssueResult {
     const rejeicao = (): InvoiceIssueResult => ({
       status: 'rejected',
       rejection: {
@@ -279,6 +289,15 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
       }
     }
 
+    /*
+     * "Falhou" so quando a resposta DIZ que falhou — TRI-038. Uma que nao se
+     * entende pode ser de uma nota que saiu, e gravar recusa liberaria o estorno
+     * e um segundo envio.
+     */
+    const isRefusal = corpo.status === 'erro_autorizacao' || httpStatus >= 400
+    if (corpo.status !== 'autorizado' && !isRefusal) {
+      throw respostaIncompreensivel(request.saleId, httpStatus, corpo)
+    }
     if (corpo.status !== 'autorizado') return rejeicao()
 
     const chave = corpo.chave_nfe
@@ -289,16 +308,11 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
      * `autorizado` sem chave, ou com numero ilegivel, e resposta quebrada do
      * provedor — nao uma autorizacao. Aceitar produziria uma nota sem chave no
      * banco, e a constraint recusaria a gravacao DEPOIS de a SEFAZ ja ter
-     * autorizado: a pior ordem possivel.
+     * autorizado: a pior ordem possivel. Tambem nao e recusa: a nota existe, e a
+     * fila pergunta de novo ate a chave aparecer.
      */
     if (chave === undefined || !Number.isInteger(numero) || numero <= 0) {
-      return {
-        status: 'rejected',
-        rejection: {
-          code: 'FOCUS-RESPOSTA-INCOMPLETA',
-          message: 'O provedor autorizou a nota mas não devolveu chave e número.',
-        },
-      }
+      throw respostaIncompreensivel(request.saleId, httpStatus, corpo)
     }
 
     /* Contingencia offline: a nota tem chave e numero, e ainda nao tem
@@ -310,7 +324,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
         number: numero,
         series: Number.isInteger(serie) && serie > 0 ? serie : request.series,
         xml: corpo.caminho_xml_nota_fiscal ?? '',
-        issuedAt: request.requestedAt,
+        issuedAt: sentMoment(request),
         reason: corpo.mensagem_sefaz ?? 'SEFAZ indisponível; nota emitida em contingência.',
       }
     }
@@ -322,7 +336,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
       series: Number.isInteger(serie) && serie > 0 ? serie : request.series,
       danfeUrl: `${base}${corpo.caminho_danfe ?? ''}`,
       xml: corpo.caminho_xml_nota_fiscal ?? '',
-      issuedAt: request.requestedAt,
+      issuedAt: sentMoment(request),
     }
   }
 
@@ -334,20 +348,35 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
    * resposta se perdeu no caminho (a rede caiu, o worker reiniciou). Gravar
    * isso como rejeicao diria ao lojista que a nota nao saiu, com ela valendo na
    * SEFAZ. Entao pergunta-se pela nota antes de acreditar na recusa.
+   *
+   * Menos com a credencial recusada: a consulta levaria a mesma porta na cara, e
+   * este envio com certeza nao entrou.
    */
   async function desfechoDe(
     token: string,
+    httpStatus: number,
     corpo: RespostaDeNota,
     request: IssueInvoiceRequest,
   ): Promise<InvoiceIssueResult> {
-    if (corpo.status === undefined) {
+    if (corpo.status === undefined && !isCredentialRefused(httpStatus)) {
       const existente = await consultar(token, request.saleId)
-      if (existente === 'processando') throw aindaProcessando(request.saleId)
+      if (existente?.status === 'processing') throw aindaProcessando(request.saleId)
+      if (existente?.status === 'cancelled') {
+        return { status: 'rejected', rejection: CANCELLED_AT_PROVIDER }
+      }
       if (existente !== undefined && existente.status !== 'rejected') return existente
     }
     if (corpo.status === 'processando_autorizacao') throw aindaProcessando(request.saleId)
-    return paraResultado(corpo, request)
+    return paraResultado(httpStatus, corpo, request)
   }
+
+  const respostaIncompreensivel = (saleId: string, status: number, corpo: RespostaDeNota) =>
+    new ErroDeIntegracao(`Focus NFe respondeu ${status} sem dizer o que houve com a nota.`, {
+      provedor: 'focusnfe',
+      operacao: `/nfce/${referenciaFocus(saleId)}`,
+      status,
+      resposta: JSON.stringify(corpo),
+    })
 
   /** Nem saiu nem foi recusada: a fila espera e pergunta de novo. */
   const aindaProcessando = (saleId: string) =>
@@ -359,20 +388,21 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
   async function consultar(
     token: string,
     saleId: string,
-  ): Promise<InvoiceIssueResult | 'processando' | undefined> {
+  ): Promise<InvoiceConsultation | undefined> {
     const caminho = `/nfce/${referenciaFocus(saleId)}`
     const { status, corpo } = await chamar(caminho, { method: 'GET', token })
 
     /* 404: o provedor nao conhece esta referencia. Nao e erro — e "essa venda
        nunca foi transmitida". */
     if (status === 404) return undefined
-    if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `GET ${caminho}`, corpo)
+    /* Qualquer outro erro nao diz nada sobre a nota: token recusado, por exemplo. */
+    if (status >= 400) throw falhaDoProvedor(status, `GET ${caminho}`, corpo)
 
     const resposta = corpo as RespostaDeNota
 
     /* Ainda processando nao e desfecho: devolver `rejected` aqui marcaria como
        recusada uma nota que talvez autorize em segundos. */
-    if (resposta.status === 'processando_autorizacao') return 'processando'
+    if (resposta.status === 'processando_autorizacao') return { status: 'processing' }
 
     /*
      * Ja cancelada tambem nao e desfecho de EMISSAO.
@@ -381,12 +411,12 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
      * voltava como `rejected`. Na reconciliacao de contingencia (RF-053) isso
      * TRAVA a fila: o laco para na primeira nao autorizada, e uma cancelada
      * ficaria ali para sempre, impedindo todas as posteriores de serem
-     * reconhecidas. `undefined` e "esta venda nao tem nota valendo", que e a
-     * verdade — e quem cuida de cancelamento e a guarda, nao a emissao.
+     * reconhecidas. Nem `undefined`, que diria "nunca foi enviada" e autorizaria
+     * um segundo envio com a referencia ja gasta (TRI-038).
      */
-    if (resposta.status === 'cancelado') return undefined
+    if (resposta.status === 'cancelado') return { status: 'cancelled' }
 
-    return paraResultado(resposta, {
+    return paraResultado(status, resposta, {
       saleId,
       series: Number(resposta.serie) || 1,
       requestedAt: new Date().toISOString(),
@@ -443,7 +473,7 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
        */
       if (provedorIndisponivel(status)) throw falhaDoProvedor(status, `POST ${caminho}`, corpo)
 
-      const resultado = await desfechoDe(token, corpo as RespostaDeNota, request)
+      const resultado = await desfechoDe(token, status, corpo as RespostaDeNota, request)
 
       /*
        * Guarda ate a REJEICAO, e nao so o sucesso.
@@ -489,10 +519,9 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
     async consult(request: {
       companyId: string
       saleId: string
-    }): Promise<InvoiceIssueResult | undefined> {
+    }): Promise<InvoiceConsultation | undefined> {
       const { token } = await credenciais(request.companyId)
-      const r = await consultar(token, request.saleId)
-      return r === 'processando' ? undefined : r
+      return consultar(token, request.saleId)
     },
 
     async cancel(request: CancelInvoiceRequest): Promise<InvoiceCancellation> {

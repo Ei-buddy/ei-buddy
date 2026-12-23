@@ -27,6 +27,24 @@ describe('emissor falso com guarda — NR-265', () => {
     expect(await store.findBySale('empresa-1', 'venda-1')).toBeUndefined()
   })
 
+  it('resposta perdida: a consulta acha a nota que a guarda ainda nao tem — TRI-038', async () => {
+    const store = new InMemoryInvoiceStore()
+    const emissor = criarEmissorFalsoComGuarda(store, {
+      issue: async (_pedido, responder) => {
+        await responder()
+        throw new Error('a resposta se perdeu')
+      },
+      consult: (_pedido, responder) => responder(),
+      cancel: (_pedido, responder) => responder(),
+    })
+
+    await expect(emissor.issue(pedidoValido())).rejects.toThrow('a resposta se perdeu')
+    expect(await store.findBySale('empresa-1', 'venda-1')).toBeUndefined()
+    expect(await emissor.consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toMatchObject({
+      status: 'authorized',
+    })
+  })
+
   it('avisa o desfecho uma vez, e nao a cada vez que o job roda — NR-413', async () => {
     const store = new InMemoryInvoiceStore()
     const desfechos: string[] = []
@@ -35,15 +53,16 @@ describe('emissor falso com guarda — NR-265', () => {
     )
     const recusavel = pedidoValido({ items: [itemValido({ cfop: '6102' })] })
 
+    const corrigida = pedidoValido({ saleId: 'venda-2' })
+
     await emissor.issue(recusavel)
     await emissor.issue(recusavel)
-    await store.discardRejected('empresa-1', 'venda-1')
-    await Promise.all([emissor.issue(pedidoValido()), emissor.issue(pedidoValido())])
+    await Promise.all([emissor.issue(corrigida), emissor.issue(corrigida)])
 
     expect(desfechos).toEqual(['rejected', 'authorized'])
   })
 
-  it('CFOP de fora do estado e recusado como na SEFAZ, e corrigido sai', async () => {
+  it('CFOP de fora do estado e recusado como na SEFAZ', async () => {
     const store = new InMemoryInvoiceStore()
     const emissor = criarEmissorFalsoComGuarda(store)
 
@@ -52,9 +71,5 @@ describe('emissor falso com guarda — NR-265', () => {
 
     /* O mesmo job, reprocessado: a recusa guardada responde. */
     expect(await emissor.issue(pedidoValido())).toEqual(recusada)
-
-    /* O lojista corrigiu e pediu de novo. */
-    await store.discardRejected('empresa-1', 'venda-1')
-    expect((await emissor.issue(pedidoValido())).status).toBe('authorized')
   })
 })

@@ -1,3 +1,4 @@
+import { ErroDeIntegracao } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import {
   criarEmissorFocusNfe,
@@ -39,6 +40,7 @@ function focusDeMentira(
     denegar?: boolean
     /** O GET devolve uma nota ja cancelada. */
     consultaCancelada?: boolean
+    consultaResponde?: readonly [number, unknown]
     corpoIlegivel?: boolean
     semChave?: boolean
     cancelamentoSemProtocolo?: boolean
@@ -135,6 +137,9 @@ function focusDeMentira(
 
     /* GET /nfce/{ref} — consulta. */
     if (method === 'GET') {
+      if (configurar.consultaResponde !== undefined) {
+        return responder(...configurar.consultaResponde)
+      }
       const refConsultada = endereco.split('/').pop() ?? ''
       if (configurar.consultaCancelada === true) {
         return responder(200, {
@@ -296,18 +301,16 @@ describe('o que so o adapter Focus NFe faz', () => {
     }
   })
 
-  it('`autorizado` sem chave vira rejeicao, e nao nota sem chave', async () => {
+  it('`autorizado` sem chave lanca: nem nota sem chave, nem recusa', async () => {
     const c = emissor({ semChave: true })
-
-    const r = await c.emissor.issue(pedidoValido())
 
     /*
      * Aceitar produziria uma nota sem chave, que a constraint do banco recusa —
      * DEPOIS de a SEFAZ ter autorizado. E a pior ordem possivel: o documento
-     * existe no mundo e nao existe aqui.
+     * existe no mundo e nao existe aqui. Gravar como recusa seria o mesmo erro
+     * com outro nome, e liberaria o estorno de uma venda com nota (TRI-038).
      */
-    expect(r.status).toBe('rejected')
-    if (r.status === 'rejected') expect(r.rejection.code).toBe('FOCUS-RESPOSTA-INCOMPLETA')
+    await expect(c.emissor.issue(pedidoValido())).rejects.toThrow(/sem dizer o que houve/)
   })
 
   it('corpo ilegivel LANCA, porque e infraestrutura e o job deve retentar', async () => {
@@ -372,6 +375,14 @@ describe('o que so o adapter Focus NFe faz', () => {
     await expect(c.emissor.issue(pedidoValido({ companyId: 'empresa-3' }))).rejects.toThrow(
       /emissão fiscal/i,
     )
+  })
+
+  /* O estorno pergunta antes de desfazer a venda: sem token a resposta e "nao sei", e
+     ela precisa chegar a tela explicada, e nao como erro interno — TRI-038. */
+  it('consulta sem credencial e falha de integracao, e nao "nota desconhecida"', async () => {
+    await expect(
+      emissor().emissor.consult({ companyId: 'empresa-3', saleId: 'venda-1' }),
+    ).rejects.toBeInstanceOf(ErroDeIntegracao)
   })
 
   it('cancelamento sem protocolo vira rejeicao', async () => {
@@ -439,12 +450,44 @@ describe('os cinco status que a SEFAZ devolve — RF-047', () => {
     const r = await e.emissor.consult?.({ companyId: 'empresa-1', saleId: 'venda-1' })
 
     /*
-     * `undefined` e "esta venda nao tem nota valendo". Como `rejected`, a
-     * reconciliacao de contingencia (RF-053) TRAVARIA: o laco para na primeira
-     * nao autorizada, e uma cancelada ficaria ali para sempre, impedindo todas
-     * as posteriores de serem reconhecidas.
+     * Como `rejected`, a reconciliacao de contingencia (RF-053) TRAVARIA: o laco
+     * para na primeira nao autorizada, e uma cancelada ficaria ali para sempre.
+     * Como `undefined`, diria "nunca foi enviada", e outra seria mandada (TRI-038).
      */
-    expect(r).toBeUndefined()
+    expect(r).toEqual({ status: 'cancelled' })
+  })
+
+  it('consulta de nota ainda processando diz isso, e nao "nunca enviada" — TRI-038', async () => {
+    const e = emissor({ consultaResponde: [200, { status: 'processando_autorizacao' }] })
+    expect(await e.emissor.consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toEqual({
+      status: 'processing',
+    })
+  })
+
+  /* So a resposta que DIZ que falhou vira recusa: gravar uma liberaria o estorno. */
+  it.each([
+    ['token recusado', 401, { codigo: 'permissao_negada' }],
+    ['corpo sem status', 200, {}],
+    ['status que nao conhecemos', 200, { status: 'em_analise' }],
+  ])('consulta com %s lanca, em vez de dizer que a nota falhou', async (_caso, status, corpo) => {
+    const e = emissor({ consultaResponde: [status, corpo] })
+    await expect(
+      e.emissor.consult({ companyId: 'empresa-1', saleId: 'venda-1' }),
+    ).rejects.toBeInstanceOf(ErroDeIntegracao)
+  })
+
+  it('token recusado no envio e recusa certa: esta nota nao entrou', async () => {
+    const e = emissor({ foraDoAr: 401 })
+    expect(await e.emissor.issue(pedidoValido())).toMatchObject({ status: 'rejected' })
+    expect(e.focus.chamadas.map((c) => c.method)).toEqual(['POST'])
+  })
+
+  it('a nota leva a hora do envio, e nao a do pedido que esperou', async () => {
+    const e = emissor()
+    const sentAt = '2026-09-02T18:00:00.000Z'
+    const r = await e.emissor.issue(pedidoValido({ sentAt }))
+    expect(r).toMatchObject({ issuedAt: sentAt })
+    expect(e.focus.chamadas[0]?.body).toMatchObject({ data_emissao: sentAt })
   })
 
   it('consulta devolve a nota autorizada quando ela existe', async () => {
