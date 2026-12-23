@@ -31,10 +31,16 @@ sequenceDiagram
     A->>C: registerSale(deps, ctx, input)
 
     C->>DB: verifica chave de idempotência
-    alt chave já usada
+    alt chave já usada, mesmo conteúdo
         DB-->>C: venda existente
         C-->>A: 200 com a mesma venda (RNF-043)
+    else chave já usada, outro conteúdo
+        DB-->>C: venda existente
+        C-->>A: 409 com a venda gravada e o que faltou
     else chave nova
+        opt venda de um orçamento
+            C->>DB: trava o orçamento, recusa se já virou venda (409)
+        end
         C->>D: calculateSaleTotals(itens, pagamentos, regras, tarifas)
         D-->>C: bruto, custo, imposto, tarifa, líquido, margem
 
@@ -44,6 +50,7 @@ sequenceDiagram
             C->>DB: baixa estoque (InventoryMovement)
             C->>DB: cria Receivable por parcela, com valor líquido
             C->>DB: atualiza carteira do cliente (se wallet)
+            C->>DB: marca o orçamento como vendido (se houver)
             C->>DB: grava AuditLog (autor, canal, antes/depois)
         end
 
@@ -69,15 +76,23 @@ sequenceDiagram
     end
 ```
 
-**Três decisões visíveis aqui:**
+**Decisões visíveis aqui:**
 
 1. **A venda fecha antes da nota.** A emissão é assíncrona porque a SEFAZ é
    instável e o balcão não pode parar por causa disso.
 2. **Uma transação para tudo que muda valor.** Ou venda, estoque, recebível e
    auditoria mudam juntos, ou nada muda.
 3. **A idempotência é verificada antes de qualquer cálculo.** Rede ruim gera
-   reenvio; reenvio não pode gerar venda dupla.
-4. **Estado visível ao lojista é composto**, não um `status` na venda. Nota,
+   reenvio; reenvio não pode gerar venda dupla. A chave identifica a tentativa, e
+   não o conteúdo: com outro carrinho, o 409 traz em `error.details` a venda que
+   entrou e o que ficou de fora (`saleConflictSchema`), e a tela oferece vender só
+   o resto, com chave nova. A comparação lê a própria venda gravada, então vale
+   também para as antigas.
+4. **Um orçamento vira uma venda só.** `quoteId` vai no `POST /sales`, e o
+   orçamento fecha na mesma transação. `POST /orcamentos/:id/converter` continua
+   para o aplicativo antigo, que vende e marca depois: nesse caminho, a segunda
+   venda não é impedida.
+5. **Estado visível ao lojista é composto**, não um `status` na venda. Nota,
    recebível e falha de job vivem nas tabelas deles — ver
    [`dados.md`](dados.md#estados-da-venda).
    Falha no `registerSale` = nenhuma linha; falha na SEFAZ/Pix depois = venda

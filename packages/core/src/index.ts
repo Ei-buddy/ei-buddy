@@ -103,7 +103,9 @@ export type {
   NewSale,
   NewSaleItem,
   NewSalePayment,
+  QuoteToSell,
   RegisteredSale,
+  RegisteredSaleContent,
   SaleProductReader,
   SaleProductSnapshot,
   SaleSettings,
@@ -392,6 +394,7 @@ export type {
 } from './ports/payment-fee-settings.js'
 export { InMemoryPaymentFeeSettings } from './sales/fee-settings-fake.js'
 export { registerSale } from './sales/register-sale.js'
+export { InMemoryUnitOfWork as InMemorySales } from './sales/fakes.js'
 export type { RegisterSaleDeps, RegisterSaleResult, StockWarning } from './sales/register-sale.js'
 
 /* --- Cadastros — NR-021 --- */

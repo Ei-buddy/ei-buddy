@@ -1,13 +1,10 @@
-import type { CreateSaleInput } from '@na-regua/contracts'
+import { type CreateSaleInput, saleConflictSchema } from '@na-regua/contracts'
 import type {
   CompanySettingsRepository,
-  RegisteredSale,
   SaleHistoryRepository,
-  SaleTransaction,
-  UnitOfWork,
   VendaDoHistorico,
 } from '@na-regua/core'
-import { createDefaultSaleSettings } from '@na-regua/core'
+import { createDefaultSaleSettings, InMemoryAuditTrail, InMemorySales } from '@na-regua/core'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { registerErrorHandler } from '../plugins/error-handler.js'
@@ -58,68 +55,21 @@ const PRINCIPAL: AuthenticatedPrincipal = {
   role: 'owner',
 }
 
-/** Unidade de trabalho minima, com idempotencia de verdade. */
-function unitOfWorkEmMemoria() {
-  const porChave = new Map<string, RegisteredSale>()
-  let sequencia = 0
+const PRODUTO = {
+  unitOfMeasure: 'un',
+  salePriceCents: 1_000,
+  costPriceCents: 600,
+  stockQuantity: 10,
+  taxRate: null,
+}
 
-  const uow: UnitOfWork = {
-    transaction: async (_companyId, fn) => {
-      const tx: SaleTransaction = {
-        /* A trilha entra na transacao desde a NR-087. Aqui ela nao e
-           inspecionada: quem testa a ROTA testa status e corpo. */
-        record: async (entrada) => ({
-          id: 'aud-1',
-          entity: entrada.entity,
-          entityId: entrada.entityId,
-          action: entrada.action,
-          actorId: entrada.actorId,
-          channel: entrada.channel,
-          occurredAt: entrada.occurredAt.toISOString(),
-          before: entrada.before,
-          after: entrada.after,
-        }),
-        products: {
-          findManyByIds: async (ids) =>
-            ids.map((id) => ({
-              id,
-              description: `Produto ${id}`,
-              unitOfMeasure: 'un',
-              salePriceCents: 1_000,
-              costPriceCents: 600,
-              stockQuantity: 10,
-              taxRate: null,
-            })),
-        },
-        insertSale: async (sale) => {
-          sequencia += 1
-          const gravada: RegisteredSale = {
-            id: `venda-${sequencia}`,
-            number: sequencia,
-            grossAmountCents: 1_000,
-            discountCents: 0,
-            costAmountCents: 600,
-            taxAmountCents: 0,
-            cardFeeAmountCents: 0,
-            netAmountCents: 1_000,
-            changeCents: 0,
-            createdAt: sale.createdAt.toISOString(),
-          }
-          if (sale.idempotencyKey !== undefined) porChave.set(sale.idempotencyKey, gravada)
-          return gravada
-        },
-        decreaseStock: async () => undefined,
-        findByIdempotencyKey: async (chave) => porChave.get(chave),
-
-        /* O saldo do fiado — RF-013. O teste da rota afirma status e corpo;
-           quanto subiu tem cobertura em core. */
-        chargeCustomerWallet: async () => ({ outcome: 'charged' as const }),
-      }
-      return fn(tx)
-    },
-  }
-
-  return uow
+/** As vendas em memoria de `core`, com a mesma idempotencia do banco. */
+function vendasEmMemoria(): InMemorySales {
+  const vendas = new InMemorySales(new InMemoryAuditTrail())
+  vendas.adicionarProduto('empresa-1', { ...PRODUTO, id: 'prod-1', description: 'Cafe' })
+  vendas.adicionarProduto('empresa-1', { ...PRODUTO, id: 'prod-2', description: 'Pao' })
+  vendas.adicionarOrcamento('empresa-1', 'orc-1')
+  return vendas
 }
 
 /* `principal` e `AuthenticatedPrincipal | null`, e nao opcional: passar
@@ -138,7 +88,7 @@ function buildApp(
   })
 
   const deps: SaleRouteDeps = {
-    unitOfWork: unitOfWorkEmMemoria(),
+    unitOfWork: vendasEmMemoria(),
     settings: createDefaultSaleSettings(),
     /* O historico e leitura e nao participa do fechamento; um falso vazio
        basta para os testes de escrita, e os de leitura o sobrescrevem. */
@@ -266,6 +216,63 @@ describe('idempotencia — RNF-043', () => {
     const b = await enviar('chave-2')
 
     expect(b.json().sale.id).not.toBe(a.json().sale.id)
+  })
+})
+
+/* O corpo do 409 e o que as telas leem para dizer o que entrou e o que faltou. */
+describe('recusas que apontam a venda que ja existe', () => {
+  const fechar = (chave: string, payload: object) =>
+    app.inject({
+      method: 'POST',
+      url: '/sales',
+      headers: { 'idempotency-key': chave },
+      payload,
+    })
+
+  it('mesma chave com outro conteudo: 409 com a venda e o que faltou — TRI-017', async () => {
+    app = buildApp()
+    const primeira = await fechar('chave-1', venda)
+
+    const r = await fechar('chave-1', {
+      items: [...venda.items, { productId: 'prod-2', quantity: 2, unitPriceCents: 1_000 }],
+      payments: [{ method: 'cash', amountCents: 3_000 }],
+    })
+
+    expect(r.statusCode).toBe(409)
+    expect(r.json().error).toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('A venda nº 1 já tinha sido gravada'),
+    })
+    expect(saleConflictSchema.parse(r.json().error.details)).toEqual({
+      reason: 'sale_already_registered',
+      sale: { id: primeira.json().sale.id, number: 1, totalCents: 1_000 },
+      registeredItems: [{ productId: 'prod-1', description: 'Cafe', quantity: 1 }],
+      missingItems: [{ productId: 'prod-2', quantity: 2 }],
+      extraItems: [],
+    })
+  })
+
+  it('segunda venda do mesmo orcamento: 409 com a venda dele — TRI-023', async () => {
+    app = buildApp()
+    const primeira = await fechar('aba-1', { ...venda, quoteId: 'orc-1' })
+    expect(primeira.statusCode).toBe(201)
+
+    const r = await fechar('aba-2', { ...venda, quoteId: 'orc-1' })
+
+    expect(r.statusCode).toBe(409)
+    expect(saleConflictSchema.parse(r.json().error.details)).toEqual({
+      reason: 'quote_already_sold',
+      sale: { id: primeira.json().sale.id, number: 1 },
+    })
+  })
+
+  it('outra recusa nao traz `details`', async () => {
+    app = buildApp()
+
+    const r = await fechar('chave-1', { ...venda, quoteId: 'orc-que-nao-existe' })
+
+    expect(r.statusCode).toBe(404)
+    expect(r.json().error).not.toHaveProperty('details')
   })
 })
 
