@@ -7,7 +7,8 @@ import {
   reverseResolvingInvoices,
   withdrawPendingInvoices,
 } from '../fiscal/pending-invoice-reversal.js'
-import type { RecebivelDaVenda, SaleReturnUnitOfWork } from '../ports/sale-return.js'
+import type { RecebivelDaVenda, SaleReturnUnitOfWork, SaleToReturn } from '../ports/sale-return.js'
+import { chargedCents, refundedCents } from './refunded-cents.js'
 
 export type ReturnSaleItemsDeps = {
   readonly returns: SaleReturnUnitOfWork
@@ -18,6 +19,23 @@ export type ReturnSaleItemsDeps = {
 /** O que o recibo da linha diz ter sido cobrado por `n` unidades, arredondado. */
 const valorDe = (totalCents: number, n: number, quantidade: number): number =>
   Math.round((totalCents * n) / quantidade)
+
+/**
+ * Quanto esta devolucao entrega ao cliente: a parte dela no que ele pagou — TRI-096.
+ *
+ * Nunca deixa a loja com menos do que vale o que ficou com o cliente. Sem esse limite, a
+ * venda devolvida em parte pela regra antiga, que ignorava o desconto, pagaria a mais
+ * outra vez; com ele, a proxima devolucao desconta o que ja saiu a mais.
+ */
+function refundOf(sale: SaleToReturn, grossCents: number): number {
+  const before = refundedCents(sale, sale.returnedAmountCents)
+  const after = refundedCents(sale, sale.returnedAmountCents + grossCents)
+  const keptByStore = sale.receivables
+    .filter((r) => r.status !== 'cancelled')
+    .reduce((sum, r) => sum + r.amountCents, 0)
+  const worthOfWhatStays = chargedCents(sale) - after
+  return Math.max(0, Math.min(after - before, keptByStore - worthOfWhatStays))
+}
 
 /**
  * Devolucao parcial — RF-044, US-021, NR-122.
@@ -37,6 +55,9 @@ const valorDe = (totalCents: number, n: number, quantidade: number): number =>
  * cada termo arredondado. Devolver 1 de 3 itens de R$ 10,00 tres vezes soma
  * exatamente R$ 10,00, e nao R$ 9,99: o arredondamento de cada devolucao
  * compensa o da anterior.
+ *
+ * Isso da o BRUTO devolvido. O cliente recebe a parte dele no que pagou, ja com o
+ * desconto da venda (`refundOf`, TRI-096).
  *
  * ## Recusa o mesmo que o cancelamento
  *
@@ -87,7 +108,7 @@ function returnInTransaction(
     }
 
     const linhasDevolvidas: { saleItemId: string; quantity: number }[] = []
-    let valor = 0
+    let bruto = 0
 
     for (const [productId, quantidade] of pedido) {
       const linhas = venda.lines.filter((l) => l.productId === productId)
@@ -110,7 +131,7 @@ function returnInTransaction(
         falta -= aqui
 
         linhasDevolvidas.push({ saleItemId: linha.saleItemId, quantity: aqui })
-        valor +=
+        bruto +=
           valorDe(linha.totalCents, linha.returnedQuantity + aqui, linha.quantity) -
           valorDe(linha.totalCents, linha.returnedQuantity, linha.quantity)
       }
@@ -127,6 +148,7 @@ function returnInTransaction(
       .filter((r) => r.status !== 'cancelled')
       .sort((a, b) => ordem(a) - ordem(b) || b.dueDate.localeCompare(a.dueDate))
 
+    const valor = refundOf(venda, bruto)
     let resta = valor
     let paidBackCents = 0
     let uncollectedCents = 0
@@ -156,10 +178,6 @@ function returnInTransaction(
       }
     }
 
-    /* Sobra so se os recebiveis somassem menos que a venda — nao deveria. Se
-       acontecer, o dinheiro sai do caixa, que e o lado seguro para o cliente. */
-    paidBackCents += resta
-
     /* Depois do cliente, como na venda — a ordem das travas esta em
        `settlement-writers.ts`. */
     await tx.restoreStock(
@@ -172,7 +190,7 @@ function returnInTransaction(
       (l) => l.returnedQuantity + (devolvidoPorLinha.get(l.saleItemId) ?? 0) === l.quantity,
     )
 
-    await tx.addReturnedAmount(venda.id, valor, inteira)
+    await tx.addReturnedAmount(venda.id, bruto, inteira)
 
     await tx.record({
       companyId: ctx.companyId,
