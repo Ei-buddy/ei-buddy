@@ -445,7 +445,7 @@ type VendaDaApi = {
   discountCents: number
   netAmountCents: number
   taxAmountCents: number
-  returnedAmountCents: number
+  refundedAmountCents: number
   changeCents?: number
   items: {
     productId: string | null
@@ -574,7 +574,7 @@ export async function listarHistoricoDeVendas(
             },
       /* Devolvida por inteiro conta como estornada: nada dela ficou vendido. */
       status: v.status === 'returned' || v.status === 'cancelled' ? 'estornada' : 'concluida',
-      devolvidoValor: v.returnedAmountCents / 100,
+      devolvidoValor: v.refundedAmountCents / 100,
       troco: (v.changeCents ?? 0) / 100,
     })),
   }
@@ -631,7 +631,7 @@ export type ResultadoDaDevolucao = {
  * Devolve parte da venda — RF-044, `POST /sales/:id/devolucao`.
  *
  * A tela diz produtos e quantidades; o valor quem calcula e o servidor,
- * proporcional ao que foi cobrado por item.
+ * proporcional ao que o cliente pagou.
  */
 export async function devolverItens(
   vendaId: string,
