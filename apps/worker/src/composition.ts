@@ -1,12 +1,12 @@
 import { ambienteDoAsaas, criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
 import { criarEnvioDeEmail, type MensagemDeEmail } from '@na-regua/email'
 import {
-  createFakeInvoiceIssuer,
   criarBaixadorDeXmlFocus,
   criarEmissorFalsoComGuarda,
   criarEmissorFocusNfe,
   criarEmissorNfsenFalso,
   criarEmissorNfsenFocus,
+  type InvoiceStore,
   type OnInvoiceIssued,
 } from '@na-regua/fiscal'
 import {
@@ -18,14 +18,17 @@ import {
   createFiscalCredentials,
   createInvoiceStore,
   createInvoiceXmlArchive,
+  createSaleFiscalReader,
   createServiceInvoiceRepository,
   createUsageMeasurement,
   getClient,
   lerChaveDeSegredo,
+  listCompaniesWithPendingInvoices,
   listCompanyIds,
 } from '@na-regua/db'
 import {
   createUsageRecorder,
+  InMemoryInvoices,
   recordInvoiceOutcome,
   type SendWeeklyDigestDeps,
   type UsageRecorder,
@@ -241,7 +244,32 @@ function montarExpurgo(): Pick<ConsumerDeps, 'conversations' | 'listTenantIds'> 
  * lojista vende, ve "nota emitida" e descobre meses depois, com o contador, que
  * nunca saiu documento nenhum.
  */
-function montarEmissor(usage: UsageRecorder | undefined): ConsumerDeps['invoices'] {
+/** O emissor, e o pedido gravado que ele obedece — TRI-038. */
+function montarNfce(
+  usage: UsageRecorder | undefined,
+): Pick<ConsumerDeps, 'invoices' | 'invoiceRequests' | 'pendingInvoices' | 'usage'> {
+  if (env.DATABASE_URL === undefined) {
+    const inMemory = new InMemoryInvoices()
+    return { invoices: montarEmissor(inMemory, usage), invoiceRequests: inMemory, usage }
+  }
+
+  const sql = getClient(env.DATABASE_URL)
+  const store = createInvoiceStore(sql, env.FISCAL_AMBIENTE)
+  return {
+    invoices: montarEmissor(store, usage),
+    invoiceRequests: store,
+    pendingInvoices: {
+      sales: createSaleFiscalReader(sql),
+      listCompanies: () => listCompaniesWithPendingInvoices(sql, env.FISCAL_AMBIENTE),
+    },
+    usage,
+  }
+}
+
+function montarEmissor(
+  store: InvoiceStore,
+  usage: UsageRecorder | undefined,
+): ConsumerDeps['invoices'] {
   const onIssued: OnInvoiceIssued = (request, result) =>
     recordInvoiceOutcome(
       usage,
@@ -257,13 +285,7 @@ function montarEmissor(usage: UsageRecorder | undefined): ConsumerDeps['invoices
   if (env.FISCAL_PROVIDER === 'fake') {
     /* Com banco, o falso GUARDA a nota: a api e a tela a enxergam, e a emissao
        funciona de ponta a ponta sem credencial nenhuma — NR-265. */
-    return env.DATABASE_URL === undefined
-      ? createFakeInvoiceIssuer()
-      : criarEmissorFalsoComGuarda(
-          createInvoiceStore(getClient(env.DATABASE_URL), env.FISCAL_AMBIENTE),
-          providerFaults?.invoices,
-          onIssued,
-        )
+    return criarEmissorFalsoComGuarda(store, providerFaults?.invoices, onIssued)
   }
 
   if (env.DATABASE_URL === undefined || env.SECRETS_KEY === undefined) {
@@ -280,7 +302,7 @@ function montarEmissor(usage: UsageRecorder | undefined): ConsumerDeps['invoices
   return criarEmissorFocusNfe({
     ambiente: env.FISCAL_AMBIENTE,
     credenciais: createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE }),
-    store: createInvoiceStore(sql, env.FISCAL_AMBIENTE),
+    store,
     onIssued,
   })
 }
@@ -494,7 +516,7 @@ export function montarDeps(
   const expurgo = montarExpurgo()
   return {
     ambienteFiscal: env.FISCAL_AMBIENTE,
-    invoices: montarEmissor(usage),
+    ...montarNfce(usage),
     messages: createFakeMessageSender(),
     overdue: leitorDeVencidosPendente,
     enqueue: {

@@ -1,3 +1,4 @@
+import { InMemoryInvoices } from '@na-regua/core'
 import type { ServiceInvoiceResult } from '@na-regua/contracts'
 import type { NfseGuardada, ServiceInvoiceCheck, ServiceInvoiceJobDeps } from '@na-regua/core'
 import { createFakeInvoiceIssuer } from '@na-regua/fiscal'
@@ -37,6 +38,7 @@ function nfse(resposta: ServiceInvoiceResult) {
   const deps: ServiceInvoiceJobDeps = {
     nfse: {
       find: async () => nota,
+      markSent: async () => true,
       record: async (_c, _s, r) => {
         gravados.push(r)
         return true
@@ -53,6 +55,7 @@ function deps(over: Partial<ConsumerDeps> = {}): ConsumerDeps {
   return {
     ambienteFiscal: 'homologacao',
     invoices: createFakeInvoiceIssuer(),
+    invoiceRequests: new InMemoryInvoices(),
     messages: createFakeMessageSender(),
     overdue: { listOverdue: async () => [] },
     enqueue: { add: async () => {} },

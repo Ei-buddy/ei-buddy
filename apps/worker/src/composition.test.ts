@@ -20,6 +20,7 @@ const createConversationPurgeRepository = vi.hoisted(() =>
 
 vi.mock('@na-regua/db', () => ({
   listCompanyIds,
+  listCompaniesWithPendingInvoices: vi.fn(async () => []),
   getClient,
   createConversationPurgeRepository,
   createFiscalCredentials: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('@na-regua/db', () => ({
   createInvoiceXmlArchive: vi.fn(),
   createLowStockNotices: vi.fn(() => ({})),
   createSubscriptionNotices: vi.fn(() => ({})),
+  createSaleFiscalReader: vi.fn(() => ({})),
   createServiceInvoiceRepository: vi.fn(() => ({})),
   lerChaveDeSegredo: vi.fn(),
   withPlatformScope: vi.fn(async () => {
@@ -35,7 +37,6 @@ vi.mock('@na-regua/db', () => ({
 }))
 
 vi.mock('@na-regua/fiscal', () => ({
-  createFakeInvoiceIssuer: () => ({ emit: async () => ({}) }),
   criarEmissorFalsoComGuarda: vi.fn(() => ({})),
   criarBaixadorDeXmlFocus: vi.fn(),
   criarEmissorFocusNfe: vi.fn(),

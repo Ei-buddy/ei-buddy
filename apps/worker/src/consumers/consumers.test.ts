@@ -1,4 +1,6 @@
-import { createFakeInvoiceIssuer } from '@na-regua/fiscal'
+import type { IssueInvoiceRequest } from '@na-regua/contracts'
+import { InMemoryInvoices } from '@na-regua/core'
+import { createFakeInvoiceIssuer, criarEmissorFalsoComGuarda } from '@na-regua/fiscal'
 import { createFakeMessageSender } from '@na-regua/whatsapp'
 import { describe, expect, it } from 'vitest'
 import { QUEUES } from '../queues.js'
@@ -6,6 +8,7 @@ import { ehPermanente } from '../retry.js'
 import { consumirCobranca } from './charge-overdue.js'
 import { consumidorDe, filasSemConsumidor } from './index.js'
 import { consumirEmissao } from './invoice-issue.js'
+import { consumeInvoiceResume } from './invoice-resume.js'
 import type { ConsumerDeps, RecebivelVencido } from './types.js'
 import { consumirEnvio, mascarar } from './whatsapp-send.js'
 
@@ -13,11 +16,19 @@ const AGORA = new Date('2026-09-02T12:00:00.000Z')
 
 type Enfileirado = { readonly queue: string; readonly payload: unknown }
 
+/** A guarda com o pedido da `venda-1` gravado, como a api deixa antes da fila. */
+function requested(): InMemoryInvoices {
+  const store = new InMemoryInvoices(() => AGORA)
+  void store.open('empresa-1', 'venda-1', { requestedAt: AGORA, requestedBy: null })
+  return store
+}
+
 function deps(over: Partial<ConsumerDeps> = {}) {
   const enfileirados: Enfileirado[] = []
   const d: ConsumerDeps = {
     ambienteFiscal: 'homologacao',
     invoices: createFakeInvoiceIssuer(),
+    invoiceRequests: requested(),
     messages: createFakeMessageSender(),
     overdue: { listOverdue: async () => [] },
     enqueue: { add: async (queue, payload) => void enfileirados.push({ queue, payload }) },
@@ -145,6 +156,18 @@ describe('emissao fiscal — RNF-004', () => {
     })
 
     await expect(consumirEmissao(d, pedidoDeEmissao)).rejects.toThrow('ECONNRESET')
+  })
+
+  /* A venda foi estornada enquanto o job esperava: o banco diz, e nao a fila — TRI-038. */
+  it('pedido retirado pelo estorno conclui sem emitir', async () => {
+    const invoiceRequests = requested()
+    await invoiceRequests.withdraw('empresa-1', 'venda-1')
+    const { d } = deps({ invoiceRequests })
+
+    const r = await consumirEmissao(d, pedidoDeEmissao)
+
+    expect(r.outcome).toBe('rejected')
+    expect(await d.invoices.consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toBeUndefined()
   })
 
   /* Payload malformado nao melhora na quinta tentativa: quem enfileirou errou. */
@@ -336,5 +359,76 @@ describe('registro de consumidores', () => {
      que jobs somem em silencio. */
   it('as filas sem consumidor sao declaradas, nao escondidas', () => {
     expect(filasSemConsumidor()).toEqual([QUEUES.bankSync, QUEUES.webhookProcess])
+  })
+})
+
+describe('retomar as notas paradas — TRI-039', () => {
+  const HOUR = 3_600_000
+  let now = AGORA
+
+  /** Uma loja com a nota da `venda-1` pedida e esquecida ha uma hora. */
+  function stuck() {
+    now = AGORA
+    const store = new InMemoryInvoices(() => now)
+    void store.open('empresa-1', 'venda-1', { requestedAt: AGORA, requestedBy: null })
+    now = new Date(AGORA.getTime() + HOUR)
+    const { items, payments } = pedidoDeEmissao as unknown as IssueInvoiceRequest
+    const { d } = deps({
+      now: () => now,
+      invoices: criarEmissorFalsoComGuarda(store),
+      invoiceRequests: store,
+      pendingInvoices: {
+        listCompanies: async () => ['empresa-1'],
+        sales: {
+          forInvoice: async (_companyId, saleId) => ({
+            saleId,
+            items,
+            payments,
+            recipient: undefined,
+          }),
+        },
+      },
+    })
+    return { d, store }
+  }
+
+  it('a nota sai sem ninguem pedir de novo, e a volta seguinte nao tem o que fazer', async () => {
+    const { d, store } = stuck()
+    expect(await consumeInvoiceResume(d)).toEqual({
+      outcome: 'resumed',
+      detalhes: { resolved: 1, stillPending: 0 },
+    })
+    expect(await store.situationOf('empresa-1', 'venda-1')).toEqual({ status: 'authorized' })
+    expect(await consumeInvoiceResume(d)).toMatchObject({ detalhes: { resolved: 0 } })
+  })
+
+  it('nota que aparece autorizada em venda estornada falha o job, para avisar o time', async () => {
+    const { d, store } = stuck()
+    await d.invoices.issue({ ...pedidoDeEmissao } as unknown as IssueInvoiceRequest)
+    const issued = await store.findBySale('empresa-1', 'venda-1')
+
+    /* O envio saiu e a resposta se perdeu: aqui a nota ainda consta como pedida. */
+    const lost = new InMemoryInvoices(() => now)
+    now = AGORA
+    await lost.open('empresa-1', 'venda-1', { requestedAt: AGORA, requestedBy: null })
+    await lost.markSent({
+      companyId: 'empresa-1',
+      saleId: 'venda-1',
+      requestedAt: AGORA.toISOString(),
+    })
+    lost.reversedSales.add('venda-1')
+    now = new Date(AGORA.getTime() + 25 * HOUR)
+
+    await expect(
+      consumeInvoiceResume({
+        ...d,
+        invoiceRequests: lost,
+        invoices: { ...d.invoices, consult: async () => issued?.resultado },
+      }),
+    ).rejects.toThrow(/venda ja estornada.*venda-1/)
+  })
+
+  it('sem banco nao ha o que varrer', async () => {
+    expect((await consumeInvoiceResume(deps().d)).outcome).toBe('skipped')
   })
 })

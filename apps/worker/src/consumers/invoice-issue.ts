@@ -1,4 +1,5 @@
 import { type IssueInvoiceRequest, issueInvoiceRequestSchema } from '@na-regua/contracts'
+import { issueInvoiceJob } from '@na-regua/core'
 import { FalhaPermanente } from '../retry.js'
 import type { ConsumerDeps, ResultadoDoJob } from './types.js'
 
@@ -20,6 +21,9 @@ import type { ConsumerDeps, ResultadoDoJob } from './types.js'
  *   invalido para receber a mesma recusa, cinco vezes, com espera crescente.
  *   O que resolve e alguem corrigir o cadastro, e para isso a rejeicao precisa
  *   ficar visivel AGORA, nao daqui a quarenta segundos.
+ *
+ * O job e so o aviso de que ha um pedido: quem diz se ele ainda vale e o banco. A
+ * venda pode ter sido estornada enquanto ele esperava (TRI-038).
  */
 export async function consumirEmissao(
   deps: ConsumerDeps,
@@ -46,9 +50,27 @@ export async function consumirEmissao(
   /* Nao ha try/catch: falha de infraestrutura DEVE subir, para o BullMQ
      retentar com espera crescente. Engolir aqui transformaria uma SEFAZ fora
      do ar em nota que nunca sai e ninguem procura. */
-  const r = await deps.invoices.issue(pedido)
+  const r = await issueInvoiceJob(
+    {
+      requests: deps.invoiceRequests,
+      invoices: deps.invoices,
+      now: deps.now,
+      usage: deps.usage,
+    },
+    {
+      companyId: pedido.companyId,
+      saleId: pedido.saleId,
+      requestedAt: pedido.requestedAt,
+      requestedBy: pedido.requestedBy ?? null,
+    },
+    async () => pedido,
+  )
 
   switch (r.status) {
+    case 'nothing-to-do':
+    case 'awaiting-provider':
+      return { outcome: r.status, detalhes: { saleId: pedido.saleId } }
+
     case 'authorized':
       return {
         outcome: 'authorized',

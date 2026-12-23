@@ -26,6 +26,7 @@ handler HTTP — desempacota o job, monta o contexto, chama o caso de uso.
 | Fila                 | O quê                                                                                                                                                                        | Requisito                                                  |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `invoice-issue`      | emissão fiscal assíncrona                                                                                                                                                    | [RNF-004](../../docs/produto/requisitos-nao-funcionais.md) |
+| `invoice-resume`     | retoma a NFC-e pedida que ficou sem resposta, **agendada** a cada 2 minutos. Falha só quando aparece nota autorizada em venda estornada                                      | TRI-038, TRI-039 / NR-426                                  |
 | `whatsapp-send`      | cobrança, comprovante, catálogo                                                                                                                                              | RF-048, RF-068                                             |
 | `charge-overdue`     | varredura diária de recebíveis vencidos                                                                                                                                      | RF-071                                                     |
 | `bank-sync`          | importação periódica de extrato                                                                                                                                              | RF-074                                                     |
@@ -96,6 +97,10 @@ A venda **fecha antes da nota**. A SEFAZ é instável e o balcão não pode para
 [RNF-004](../../docs/produto/requisitos-nao-funcionais.md). O caso de uso grava
 a venda e enfileira; o worker emite e atualiza o estado. Se a SEFAZ estiver
 fora, a nota entra em contingência e a venda continua válida.
+
+O job só avisa que há um pedido: quem diz se ele ainda vale é o banco, porque a venda
+pode ter sido estornada na espera. Ver
+[o pedido da nota](../../docs/arquitetura/fluxos.md#o-pedido-da-nota--tri-038).
 
 ## Variáveis de ambiente
 

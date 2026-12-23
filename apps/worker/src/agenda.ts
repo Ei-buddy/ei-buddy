@@ -52,6 +52,13 @@ export const AGENDA: readonly Agendamento[] = [
        nao para sempre: a pendencia mora na nota, e nao no job. */
     opts: { attempts: 1, removeOnComplete: { count: 48 }, removeOnFail: { age: 7 * 24 * 3600 } },
   },
+  /* A cada dois minutos: a loja espera por esta nota. Sem nada parado, e uma
+     consulta so. A volta seguinte ja e a nova tentativa, como na guarda do XML. */
+  {
+    fila: QUEUES.invoiceResume,
+    cron: '*/2 * * * *',
+    opts: { attempts: 1, removeOnComplete: { count: 30 }, removeOnFail: { age: 7 * 24 * 3600 } },
+  },
   { fila: QUEUES.weeklyDigest, cron: '0 8 * * 1', opts: WEEKLY_DIGEST_OPTS },
 ]
 
