@@ -32,6 +32,8 @@ async function ask({ user, screen }: View, question: string) {
 const sent = () =>
   fakeApi.callsTo('POST /agent/messages').map((call) => (call.body as { text: string }).text)
 
+const lastBody = () => fakeApi.callsTo('POST /agent/messages').at(-1)?.body
+
 /** O agente propoe no pedido e responde ao aceite ou a recusa. */
 function proposes() {
   fakeApi.on('POST /agent/messages', ({ body }) => {
@@ -221,6 +223,45 @@ describe('Assistente (Buddy)', () => {
       text: YES,
       confirmationId: PROPOSAL.confirmationId,
     })
+  })
+
+  it('a proposta se perdeu na volta: o texto digitado diz que a tela nao mostra nenhuma', async () => {
+    fakeApi.on('POST /agent/messages', unreadable(200))
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+    await view.screen.findByText(/Mande a mesma mensagem de novo/)
+
+    proposes()
+    await ask(view, 'pode')
+    expect(await view.screen.findByRole('button', { name: 'Sim' })).toBeOnTheScreen()
+    expect(lastBody()).toEqual({ text: 'pode', visibleConfirmationId: null })
+  })
+
+  it('app reaberto comeca sem conversa, e diz que nao mostra proposta', async () => {
+    proposes()
+    const before = await open()
+    await ask(before, 'Lance a conta de luz de 100')
+    await before.screen.findByRole('button', { name: 'Sim' })
+    before.screen.unmount()
+
+    const reopened = await open()
+    await ask(reopened, 'pode')
+    expect(lastBody()).toEqual({ text: 'pode', visibleConfirmationId: null })
+  })
+
+  it('com a proposta na tela, o texto digitado diz qual e; depois do toque, nenhuma', async () => {
+    proposes()
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+    await view.screen.findByRole('button', { name: 'Sim' })
+
+    await ask(view, 'pode')
+    expect(lastBody()).toEqual({ text: 'pode', visibleConfirmationId: PROPOSAL.confirmationId })
+
+    await view.user.press(await view.screen.findByRole('button', { name: 'Sim' }))
+    await view.screen.findByText(DONE.text)
+    await ask(view, 'obrigada')
+    expect(lastBody()).toEqual({ text: 'obrigada', visibleConfirmationId: null })
   })
 
   it('sem modelo na instalacao, o cadastro abre no formulario e nada e gravado pela conversa', async () => {

@@ -61,6 +61,15 @@ describe('mensagem ao assistente', () => {
     )
   })
 
+  it('a tela diz qual proposta mostra; nenhuma e diferente de nao dizer — TRI-093', () => {
+    const shown = (visibleConfirmationId?: unknown) =>
+      agentMessageInputSchema.safeParse({ text: 'pode', visibleConfirmationId })
+    expect(shown('conf-1').data?.visibleConfirmationId).toBe('conf-1')
+    expect(shown(null).data?.visibleConfirmationId).toBeNull()
+    expect(shown().data).toEqual({ text: 'pode' })
+    expect([shown(' ').success, shown('x'.repeat(101)).success]).toEqual([false, false])
+  })
+
   it('aceita resposta com confirmacao opcional', () => {
     const r = agentReplySchema.parse({
       kind: 'confirmation',

@@ -126,6 +126,11 @@ resposta chama `confirmDelivery()`; sem isso, ou na dúvida sobre a hora, nada �
 gravado e a proposta é mostrada de novo. Um teste ou canal novo que propõe e aceita
 precisa fazer essa chamada.
 
+No site e no app isso não basta: a api sabe que respondeu, mas não que a resposta
+chegou. A tela manda `visibleConfirmationId`, a proposta que ela mostra, e um "pode"
+digitado só vale para essa (TRI-093). A entrega marcada só decide para o aplicativo
+antigo, que não manda o campo.
+
 Depois do aceite, a resposta diz o que aconteceu mesmo que o modelo caia: o texto
 sai de `turn-closing.ts`, montado do resultado da gravação. O `executar` de uma
 proposta que termina sem mudar nada devolve `hasNoEffect`, para o texto não dizer

@@ -15,6 +15,8 @@ processMessage(runtime: AgentRuntime, input: IncomingMessage): Promise<AgentRepl
 - `AgentReply` mantém a forma atual.
 - `IncomingMessage` ganhou, na NR-427, `sentAt?` (quando a pessoa escreveu; no
   WhatsApp, ausente = nenhum aceite vale) e `confirmationId?` (a proposta do botão).
+  Na TRI-093, `visibleConfirmationId?` (a que a tela mostra; `null` = nenhuma), que no
+  site e no app decide se um aceite digitado vale. No WhatsApp é ignorado.
 - Quem entrega a resposta chama `confirmDelivery(runtime, companyId, reply, hora)`
   depois de ela sair. Sem isso, um "pode" digitado não grava (NR-427).
 - `AgentReply.kind` emitido: `confirmation` (com `confirmationId`) quando a

@@ -125,13 +125,16 @@ describe.skipIf(!DATABASE_URL)('aceite do Buddy quando algo falha — NR-427', (
     expect(product.statusCode).toBe(201)
     const [company] = await sql()<{ id: string }[]>`SELECT id FROM companies WHERE cnpj = ${cnpj}`
 
-    /** Uma mensagem pelo app ou pelo site; o botao manda tambem a proposta. */
-    const say = async (text: string, confirmationId?: string) => {
+    /**
+     * Uma mensagem pelo app ou pelo site. O botao manda a proposta dele; o texto
+     * digitado, a que esta na tela (`null` = nenhuma). Aplicativo antigo nao manda.
+     */
+    const say = async (text: string, confirmationId?: string, onScreen?: string | null) => {
       const response = await app.inject({
         method: 'POST',
         url: '/agent/messages',
         headers,
-        payload: { text, ...(confirmationId === undefined ? {} : { confirmationId }) },
+        payload: { text, confirmationId, visibleConfirmationId: onScreen },
       })
       expect(response.statusCode).toBe(200)
       const reply = agentReplySchema.parse(response.json())
@@ -529,6 +532,80 @@ describe.skipIf(!DATABASE_URL)('aceite do Buddy quando algo falha — NR-427', (
       modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
       await say(YES_BUTTON, shown.confirmationId)
       expect(await soldQuantities(companyId)).toEqual([2])
+    })
+
+    it('a proposta se perdeu na volta, ou a tela recarregou: o "pode" as cegas nao grava', async () => {
+      const { companyId, say } = await newShop()
+      modelAnswers(proposeSale(2), { texto: 'Dois cafés. Posso?' })
+      const lost = await say('vende 2 cafés no pix', undefined, null)
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      const shown = await say('pode', undefined, null)
+      expect(await soldQuantities(companyId)).toEqual([])
+      expect(shown).toMatchObject({
+        kind: 'confirmation',
+        confirmationId: lost.confirmationId,
+        text: expect.stringMatching(/2x café em grãos.*Posso confirmar\?/),
+      })
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      expect((await say('pode', undefined, shown.confirmationId)).text).toBe(
+        'Pronto, venda registrada.',
+      )
+      expect(await soldQuantities(companyId)).toEqual([2])
+    })
+
+    it('a tela mostra a proposta antiga e a nova se perdeu: o "pode" nao grava nenhuma', async () => {
+      const { companyId, say } = await newShop()
+      const { first, second } = await proposeTwice(say)
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      const shown = await say('pode', undefined, first.confirmationId)
+      expect(await soldQuantities(companyId)).toEqual([])
+      expect(shown).toMatchObject({
+        kind: 'confirmation',
+        confirmationId: second.confirmationId,
+        text: expect.stringMatching(/3x café em grãos/),
+      })
+    })
+
+    it('conversa digitada: com a proposta na tela, um "pode" so grava', async () => {
+      const { companyId, say } = await newShop()
+      modelAnswers(proposeSale(2), { texto: 'Dois cafés. Posso?' })
+      const { confirmationId } = await say('vende 2 cafés no pix', undefined, null)
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      const reply = await say('pode', undefined, confirmationId)
+      expect(reply.text).toBe('Pronto, venda registrada.')
+      expect(await soldQuantities(companyId)).toEqual([2])
+    })
+
+    it('aplicativo antigo, que nao diz o que mostra: um "pode" digitado continua gravando', async () => {
+      const { companyId, say } = await newShop()
+      modelAnswers(proposeSale(2), { texto: 'Dois cafés. Posso?' })
+      await say('vende 2 cafés no pix')
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      await say('pode')
+      expect(await soldQuantities(companyId)).toEqual([2])
+    })
+
+    it('dizer que mostra a proposta de outra loja nao grava, nao descreve e nao mexe nela', async () => {
+      const [mine, other] = [await newShop(), await newShop()]
+      modelAnswers(proposeSale(3), { texto: 'Três cafés. Posso?' })
+      const theirs = await other.say('vende 3 cafés no pix', undefined, null)
+      modelAnswers(proposeSale(2), { texto: 'Dois cafés. Posso?' })
+      const ours = await mine.say('vende 2 cafés no pix', undefined, null)
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      const reply = await mine.say('pode', undefined, theirs.confirmationId)
+      expect(reply.confirmationId).toBe(ours.confirmationId)
+      expect(reply.text).not.toMatch(/3x café/)
+      expect(await soldQuantities(mine.companyId)).toEqual([])
+      expect(await soldQuantities(other.companyId)).toEqual([])
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      await other.say('pode', undefined, theirs.confirmationId)
+      expect(await soldQuantities(other.companyId)).toEqual([3])
     })
 
     it('a proposta de uma loja nao e respondida, nem descrita, por outra', async () => {

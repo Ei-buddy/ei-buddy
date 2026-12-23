@@ -135,7 +135,9 @@ Studio: [quickstart NR-121](../../../specs/003-studio-harness/quickstart.md).
 - **O aceite só vale para proposta que chegou antes dele.** No WhatsApp, a Meta
   precisa ter aceitado todos os balões antes da hora da mensagem da dona. O carimbo
   da Meta vem em segundos: no mesmo segundo, com o relógio adiantado ou sem entrega
-  conhecida, nada é gravado e a proposta é mostrada de novo.
+  conhecida, nada é gravado e a proposta é mostrada de novo. No site e no app, quem
+  diz é a tela: `visibleConfirmationId` é a proposta que ela mostra, e `null` depois
+  de recarregar ou de perder a resposta (TRI-093).
 - **Depois de gravar, a resposta diz o que foi gravado**, com texto do código se o
   modelo cair (`packages/agent/src/turn-closing.ts`). O Mastra repete sozinho a
   chamada que cai por rede; as ferramentas que já rodaram não rodam de novo.
@@ -327,5 +329,5 @@ recusa o load (adapter não monta; API segue). Contrato:
 [studio-harness.md](../../../specs/003-studio-harness/contracts/studio-harness.md),
 [presets.md](../../../specs/003-studio-harness/contracts/presets.md).
 
-`POST /agent/messages` permanece estrito (`text`, `image`, `confirmationId`; `channel: 'app'`).
+`POST /agent/messages` permanece estrito (`text`, `image`, `confirmationId`, `visibleConfirmationId`; `channel: 'app'`).
 Studio não altera esse schema.

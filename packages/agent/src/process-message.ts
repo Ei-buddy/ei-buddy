@@ -150,9 +150,16 @@ function fixedReply(runtime: AgentRuntime, { text, proposal }: TurnClosing): Age
   return replyWith(readable(text, runtime.timeZone), proposal)
 }
 
-/** O botão só existe em quem já mostrou a proposta; o resto depende da hora. */
+/**
+ * O botão só existe em quem já mostrou a proposta. Para o texto digitado, a tela
+ * diz o que mostra: a api sabe que respondeu, mas não que a resposta chegou, nem
+ * que a página não foi recarregada — TRI-093. O resto depende da hora.
+ */
 function hasSeenProposal(pending: PendingConfirmation, input: IncomingMessage): boolean {
   if (input.confirmationId === pending.id) return true
+  if (input.channel !== 'whatsapp' && input.visibleConfirmationId !== undefined) {
+    return input.visibleConfirmationId === pending.id
+  }
   const sentAt = input.sentAt ?? (input.channel === 'whatsapp' ? undefined : input.now)
   return wasSeenBefore(pending, sentAt)
 }
@@ -170,9 +177,10 @@ async function answerToAnotherProposal(
   conversationKey: string,
   pending: PendingConfirmation | undefined,
 ): Promise<AgentReply | undefined> {
-  const { confirmationId } = input
+  const { confirmationId, visibleConfirmationId } = input
   if (confirmationId === undefined) {
-    if (pending === undefined || input.text.trim() !== YES_BUTTON_TEXT) return undefined
+    const isOldButton = visibleConfirmationId === undefined && input.text.trim() === YES_BUTTON_TEXT
+    if (pending === undefined || !isOldButton) return undefined
     const decided = await recentDecisions(runtime.confirmations, ctx, conversationKey)
     if (!decided.some(wasLeftUnanswered)) return undefined
     return fixedReply(runtime, { text: askWhichProposal(pending.summary) })
