@@ -1174,13 +1174,20 @@ const SEM_CONEXAO_COM_O_ASSISTENTE =
 /** O mesmo do site. Sem prazo, a rede que some deixaria a tela em "digitando...". */
 const ESPERA_DO_TURNO_MS = 45_000
 
-/** `confirmationId` so no toque de um botao: diz a qual proposta ele responde. */
-export type EnviarAoAgente = (texto: string, confirmationId?: string) => Promise<TurnoDoAgente>
+/**
+ * A proposta a que a mensagem se refere: a do botao tocado ou, no texto digitado, a
+ * que a tela mostra (`null` = nenhuma). O servidor nao sabe se a proposta chegou aqui,
+ * e sem isso um "pode" gravaria a que se perdeu no caminho — TRI-093.
+ */
+export type PropostaDaMensagem =
+  { confirmationId: string | undefined } | { visibleConfirmationId: string | null }
 
-export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto, confirmationId) => {
+export type EnviarAoAgente = (texto: string, proposta: PropostaDaMensagem) => Promise<TurnoDoAgente>
+
+export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto, proposta) => {
   const r = await chamarApi<RespostaDoAgente>('/agent/messages', {
     method: 'POST',
-    body: { text: texto, ...(confirmationId === undefined ? {} : { confirmationId }) },
+    body: { text: texto, ...proposta },
     timeoutMs: ESPERA_DO_TURNO_MS,
   })
   if (r.ok) return { status: 'respondeu', resposta: r.dados }
@@ -1206,9 +1213,28 @@ export function blocosVisiveis(
   propostaRespondida: string | null,
 ): BlocoResposta[] {
   const blocos = mensagem.blocos ?? []
-  const ultima = mensagens.filter((m) => m.blocos?.some(ehProposta)).at(-1)
-  if (mensagem.id === ultima?.id && mensagem.id !== propostaRespondida) return blocos
+  if (mensagem.id === mensagemComProposta(mensagens, propostaRespondida)?.id) return blocos
   return blocos.filter((bloco) => !ehProposta(bloco))
+}
+
+function mensagemComProposta(
+  mensagens: readonly Mensagem[],
+  propostaRespondida: string | null,
+): Mensagem | undefined {
+  const ultima = mensagens.filter((m) => m.blocos?.some(ehProposta)).at(-1)
+  return ultima?.id === propostaRespondida ? undefined : ultima
+}
+
+/** A proposta com botoes na tela agora; `null` = nenhuma, como ao recarregar. */
+export function propostaNaTela(
+  mensagens: readonly Mensagem[],
+  propostaRespondida: string | null,
+): string | null {
+  const blocos = mensagemComProposta(mensagens, propostaRespondida)?.blocos ?? []
+  for (const bloco of blocos) {
+    if (bloco.tipo === 'confirmacao' && ehProposta(bloco)) return bloco.confirmationId ?? null
+  }
+  return null
 }
 
 /** A resposta do agente no formato da tela. */
@@ -1246,12 +1272,13 @@ export function respostaDoAgente(r: RespostaDoAgente, contexto: Contexto): Respo
  * O contexto so muda no caminho por palavra-chave: o do agente fica no servidor.
  */
 export async function enviarMensagem(
-  texto: string,
+  { texto, propostaNaTela }: { texto: string; propostaNaTela: string | null },
   contexto: Contexto,
   agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
   fontes: FontesDoAssistente = FONTES_REAIS,
 ): Promise<Resposta> {
-  return conversar(texto, contexto, agente, fontes, REPITA_A_MENSAGEM)
+  const enviarComTela = (t: string) => agente(t, { visibleConfirmationId: propostaNaTela })
+  return conversar(texto, contexto, enviarComTela, fontes, REPITA_A_MENSAGEM)
 }
 
 /**
@@ -1269,11 +1296,11 @@ const REPITA_O_TOQUE =
 async function conversar(
   texto: string,
   contexto: Contexto,
-  agente: EnviarAoAgente,
+  enviar: (texto: string) => Promise<TurnoDoAgente>,
   fontes: FontesDoAssistente,
   comoRepetir: string,
 ): Promise<Resposta> {
-  const turno = await agente(texto)
+  const turno = await enviar(texto)
 
   if (turno.status === 'respondeu') return respostaDoAgente(turno.resposta, contexto)
 
@@ -1301,6 +1328,7 @@ export async function responderProposta(
   agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
   fontes: FontesDoAssistente = FONTES_REAIS,
 ): Promise<Resposta> {
-  const enviarComProposta: EnviarAoAgente = (texto) => agente(texto, resposta.confirmationId)
+  const enviarComProposta = (texto: string) =>
+    agente(texto, { confirmationId: resposta.confirmationId })
   return conversar(resposta.texto, contexto, enviarComProposta, fontes, REPITA_O_TOQUE)
 }

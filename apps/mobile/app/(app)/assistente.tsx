@@ -17,6 +17,7 @@ import {
   enviarMensagem,
   FALHA_DO_AGENTE,
   linhasDaTabela,
+  propostaNaTela,
   registrarUso,
   responderProposta,
   type BlocoResposta,
@@ -83,7 +84,10 @@ export default function Assistente() {
 
     const r = proposta
       ? await responderProposta({ texto: limpo, confirmationId: proposta.confirmationId }, contexto)
-      : await enviarMensagem(limpo, contexto)
+      : await enviarMensagem(
+          { texto: limpo, propostaNaTela: propostaNaTela(mensagens, propostaRespondida) },
+          contexto,
+        )
     if (proposta && r.intencao === FALHA_DO_AGENTE) setPropostaRespondida(null)
     registrarUso(r.intencao, limpo)
 
