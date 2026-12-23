@@ -3,6 +3,7 @@ import type { ErrorContext, ErrorReporter } from '../error-reporter.ts'
 import {
   errorAlertText,
   highErrorRateText,
+  isOrgSlug,
   stormText,
   type ErrorAlert,
   type MessageOrigin,
@@ -11,6 +12,7 @@ import { createAlertThrottle, type AlertStore } from './alert-throttle.ts'
 import { criticalOperationOf } from './critical-operations.ts'
 import { createDiscordChannel, discordOffReason, type TeamChannel } from './discord-channel.ts'
 import { fingerprintOf, identifyError } from './error-identity.ts'
+import { startIncidentLog, type IncidentStore } from './incident-log.ts'
 
 /**
  * Os alertas imediatos do time — spec 014, NR-405.
@@ -39,7 +41,7 @@ export type TeamAlertsConfig = Omit<MessageOrigin, 'webUrl' | 'sentryOrgSlug'> &
   readonly webhookUrl: string | undefined
   readonly webUrl?: string | undefined
   readonly sentryOrgSlug?: string | undefined
-  readonly store?: AlertStore | undefined
+  readonly store?: (AlertStore & IncidentStore) | undefined
   readonly log: Log
   /** So para teste. */
   readonly channel?: TeamChannel
@@ -54,9 +56,6 @@ export type TeamAlerts = {
   readonly offReason?: string
 }
 
-const isOrgSlug = (slug: string | undefined): slug is string =>
-  slug !== undefined && /^[a-z0-9][a-z0-9-]{0,60}$/.test(slug)
-
 export function createTeamAlerts(config: TeamAlertsConfig): TeamAlerts {
   const { webhookUrl, environment, log, now = Date.now } = config
   const offReason = discordOffReason(webhookUrl, environment)
@@ -70,6 +69,10 @@ export function createTeamAlerts(config: TeamAlertsConfig): TeamAlerts {
 
   const channel = config.channel ?? createDiscordChannel({ webhookUrl })
   const throttle = createAlertThrottle(config.store, now)
+  const incidents =
+    config.store === undefined
+      ? undefined
+      : startIncidentLog({ service: config.service, store: config.store, now })
   const origin: MessageOrigin = {
     service: config.service,
     environment,
@@ -109,12 +112,16 @@ export function createTeamAlerts(config: TeamAlertsConfig): TeamAlerts {
     if (await throttle.reserve(stormKey)) await deliver(stormKey, HOUR_MS, stormText(origin))
   }
 
-  function track(work: Promise<void>): void {
+  function track(work: Promise<void> | undefined): void {
+    if (work === undefined) return
     const settled = work
       .catch(() => log('warn', 'alerta nao foi montado', {}))
       .finally(() => inFlight.delete(settled))
     inFlight.add(settled)
   }
+
+  const scopeOf = (context: ErrorContext): string =>
+    context.level === 'fatal' ? 'crash' : (criticalOperationOf(context)?.area ?? 'new-error')
 
   function alertOf(context: ErrorContext): ErrorAlert | undefined {
     if (context.level === 'fatal') return { kind: 'crash' }
@@ -124,11 +131,11 @@ export function createTeamAlerts(config: TeamAlertsConfig): TeamAlerts {
   }
 
   async function raiseError(error: unknown, context: ErrorContext): Promise<void> {
+    /* Fila no contexto = job que parou de tentar: tentativa intermediaria nao chega aqui. */
+    if (context.queue !== undefined) track(incidents?.recordDiscardedJob(context.queue))
     const alert = alertOf(context)
-    if (alert === undefined) return
-    const isNewError = alert.kind === 'new-error'
     const identity = identifyError(error)
-    const scope = alert.kind === 'critical' ? alert.operation.area : alert.kind
+    const scope = scopeOf(context)
     const { route, method, queue, tool } = context
     const place = transactionOf({
       ...(route === undefined ? {} : { route }),
@@ -136,8 +143,13 @@ export function createTeamAlerts(config: TeamAlertsConfig): TeamAlerts {
       ...(queue === undefined ? {} : { queue }),
       ...(tool === undefined ? {} : { tool }),
     })
+    const fingerprint = fingerprintOf(scope, identity, place ?? config.service)
+    track(incidents?.recordError(fingerprint))
+    if (alert === undefined) return
+
+    const isNewError = alert.kind === 'new-error'
     await raise(
-      fingerprintOf(scope, identity, place ?? config.service),
+      fingerprint,
       isNewError ? 'new-error' : 'urgent',
       isNewError ? NEW_ERROR_PERIOD_MS : HOUR_MS,
       errorAlertText(alert, identity, context, origin),
