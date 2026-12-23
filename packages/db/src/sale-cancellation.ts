@@ -299,6 +299,12 @@ export function createSaleReturnUnitOfWork(
             const venda = await base.findSale(saleId)
             if (venda === undefined) return undefined
 
+            const [amounts] = await tx<{ gross: string; discount: string; returned: string }[]>`
+              SELECT gross_amount_cents AS gross, discount_cents AS discount,
+                     returned_amount_cents AS returned
+                FROM sales WHERE id = ${saleId}
+            `
+
             const linhas = await tx<
               {
                 saleItemId: string
@@ -336,6 +342,9 @@ export function createSaleReturnUnitOfWork(
               id: venda.id,
               status: venda.status,
               customerId: venda.customerId,
+              grossAmountCents: Number(amounts!.gross),
+              discountCents: Number(amounts!.discount),
+              returnedAmountCents: Number(amounts!.returned),
               hasIssuedInvoice: venda.hasIssuedInvoice,
               pendingInvoices: venda.pendingInvoices,
               settledCents: venda.settledCents,
