@@ -91,13 +91,17 @@ export type ServiceInvoiceRepository = {
       readonly requestedAt: Date
     },
   ): Promise<boolean>
-  /** Grava o que o provedor disse, e conta a consulta. */
+  /**
+   * Grava o que o provedor disse, e conta a consulta. `false` quando a nota ja nao
+   * estava processando: a fila, o aviso da Focus e a tela perguntam pela mesma, e
+   * so um deles a tira desse estado.
+   */
   record(
     companyId: CompanyId,
     saleId: string,
     resultado: ServiceInvoiceResult,
     em: Date,
-  ): Promise<void>
+  ): Promise<boolean>
   markCancelled(
     companyId: CompanyId,
     saleId: string,
@@ -125,6 +129,8 @@ export type ServiceInvoiceCheck = {
   readonly checks: number
   /** Avulsa (aviso da Focus — NR-245): consulta uma vez e nao agenda a proxima. */
   readonly oneOff?: true | undefined
+  /** Quem pediu a nota. Ausente no aviso da Focus, que nao sabe. */
+  readonly requestedBy?: string | undefined
 }
 
 export type ServiceInvoiceQueue = {

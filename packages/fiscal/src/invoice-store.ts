@@ -1,4 +1,4 @@
-import type { InvoiceIssueResult } from '@na-regua/contracts'
+import type { InvoiceIssueResult, IssueInvoiceRequest } from '@na-regua/contracts'
 
 /**
  * A guarda de notas — NR-042.
@@ -33,6 +33,15 @@ export type NotaGuardada = {
   readonly resultado: InvoiceIssueResult
 }
 
+/** O que `save` devolve. `isNew` e falso quando a venda ja tinha nota, e e ela que volta. */
+export type SavedInvoice = NotaGuardada & { readonly isNew: boolean }
+
+/**
+ * Avisado quando a venda GANHA um desfecho, e nao quando um job repetido encontra o
+ * que ja estava guardado — NR-413.
+ */
+export type OnInvoiceIssued = (request: IssueInvoiceRequest, result: InvoiceIssueResult) => void
+
 export type InvoiceStore = {
   /** A nota desta venda, se ja existir. Base da idempotencia. */
   findBySale(companyId: string, saleId: string): Promise<NotaGuardada | undefined>
@@ -54,7 +63,7 @@ export type InvoiceStore = {
    * vencedor volta. Quem chama entao devolve a nota do vencedor, e nao a sua —
    * e assim duas emissoes simultaneas da mesma venda dao uma nota so.
    */
-  save(nota: NotaGuardada): Promise<NotaGuardada>
+  save(nota: NotaGuardada): Promise<SavedInvoice>
 
   /**
    * As notas em contingencia desta empresa, DA MAIS ANTIGA para a mais nova —
@@ -71,8 +80,10 @@ export type InvoiceStore = {
    *
    * A chave e o numero NAO mudam: a nota e a mesma, o que mudou e a SEFAZ ter
    * confirmado. Por isso e uma atualizacao e nao uma nota nova.
+   *
+   * `false` quando ela ja nao estava em contingencia.
    */
-  markAuthorized(companyId: string, saleId: string, resultado: InvoiceIssueResult): Promise<void>
+  markAuthorized(companyId: string, saleId: string, resultado: InvoiceIssueResult): Promise<boolean>
 
   /**
    * Tira a nota REJEITADA do caminho, para a venda ser pedida de novo — NR-265.
@@ -112,10 +123,10 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     return this.porChave.get(`${companyId}:${accessKey}`)
   }
 
-  async save(nota: NotaGuardada): Promise<NotaGuardada> {
+  async save(nota: NotaGuardada): Promise<SavedInvoice> {
     const chave = InMemoryInvoiceStore.chaveDaVenda(nota.companyId, nota.saleId)
     const existente = this.porVenda.get(chave)
-    if (existente !== undefined) return existente
+    if (existente !== undefined) return { ...existente, isNew: false }
 
     this.porVenda.set(chave, nota)
 
@@ -123,7 +134,7 @@ export class InMemoryInvoiceStore implements InvoiceStore {
       this.porChave.set(`${nota.companyId}:${nota.resultado.accessKey}`, nota)
     }
 
-    return nota
+    return { ...nota, isNew: true }
   }
 
   async discardRejected(companyId: string, saleId: string): Promise<void> {
@@ -141,16 +152,17 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     companyId: string,
     saleId: string,
     resultado: InvoiceIssueResult,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const chave = InMemoryInvoiceStore.chaveDaVenda(companyId, saleId)
     const atual = this.porVenda.get(chave)
-    if (atual === undefined) return
+    if (atual?.resultado.status !== 'contingency') return false
 
     const nova = { ...atual, resultado }
     this.porVenda.set(chave, nova)
     if (resultado.status !== 'rejected') {
       this.porChave.set(`${companyId}:${resultado.accessKey}`, nova)
     }
+    return true
   }
 
   async markCancelled(

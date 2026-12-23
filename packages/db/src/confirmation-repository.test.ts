@@ -112,7 +112,12 @@ describe.skipIf(!DATABASE_URL)('store de confirmacao — NR-061 US2', () => {
       expiresAt: pending.expiresAt,
     })
 
-    await depoisDoReinicio.resolve(empresa, pending.id, 'accepted')
+    /* Duas respostas ao mesmo tempo: so uma decide — NR-413. */
+    const respostas = await Promise.all([
+      depoisDoReinicio.resolve(empresa, pending.id, 'accepted'),
+      depoisDoReinicio.resolve(empresa, pending.id, 'rejected'),
+    ])
+    expect(respostas.filter(Boolean)).toHaveLength(1)
     expect(await depoisDoReinicio.getOpen(empresa, conversationKey, agora)).toBeUndefined()
 
     const [mensagens] = await withTenant(

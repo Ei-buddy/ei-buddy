@@ -49,7 +49,8 @@ export type ConfirmationStore = {
 
   /**
    * Marca a decisao. No-op — nao lanca, nao vaza — se o id nao existe, ja
-   * esta resolvido, ou pertence a outra loja.
+   * esta resolvido, ou pertence a outra loja. `true` so para quem decidiu: duas
+   * respostas ao mesmo tempo nao decidem as duas.
    */
-  resolve(companyId: CompanyId, id: string, decision: ConfirmationDecision): Promise<void>
+  resolve(companyId: CompanyId, id: string, decision: ConfirmationDecision): Promise<boolean>
 }

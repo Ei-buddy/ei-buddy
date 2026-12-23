@@ -1,6 +1,8 @@
 import type { InvoiceIssueResult } from '@na-regua/contracts'
 import type { ExecutionContext } from '../context.js'
 import type { InvoiceIssuer } from '../ports/invoice-issuer.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
+import { recordInvoiceOutcome } from './invoice-usage.js'
 
 /**
  * Notas em contingencia que a SEFAZ ja aceitou — RF-053.
@@ -33,8 +35,11 @@ export type ReconcileContingencyDeps = {
   readonly invoices: InvoiceIssuer
   readonly store: {
     listContingency(companyId: string): Promise<readonly { readonly saleId: string }[]>
-    markAuthorized(companyId: string, saleId: string, r: InvoiceIssueResult): Promise<void>
+    /** `false` quando ela ja nao estava em contingencia: outra tela chegou antes. */
+    markAuthorized(companyId: string, saleId: string, r: InvoiceIssueResult): Promise<boolean>
   }
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 export type ResultadoDaReconciliacao = {
@@ -80,7 +85,8 @@ export async function reconcileContingency(
        posteriores nao podem passar na frente. */
     if (atual.status === 'rejected') break
 
-    await deps.store.markAuthorized(ctx.companyId, nota.saleId, atual)
+    const hasChanged = await deps.store.markAuthorized(ctx.companyId, nota.saleId, atual)
+    if (hasChanged) recordInvoiceOutcome(deps.usage, ctx, atual.status)
     autorizadas += 1
   }
 

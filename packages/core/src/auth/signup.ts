@@ -12,6 +12,7 @@ import type {
   PartnerApplicationRepository,
 } from '../ports/partner-application-repository.js'
 import type { CompanyRepository } from '../ports/registration-repositories.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 import { checkCoupon } from '../subscriptions/preview-coupon.js'
 import { startTrial, type StartTrialDeps } from '../subscriptions/start-trial.js'
 import {
@@ -69,6 +70,8 @@ export type SignupDeps = {
   readonly coupons: CouponRepository
   /** Periodo de teste — RF-110. Sem os prazos (QST-002) configurados, nao vem. */
   readonly assinatura?: StartTrialDeps
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /** Quanto tempo a sessao do cadastro vale. Igual a do login. */
@@ -262,6 +265,8 @@ export async function signup(
     { userId: usuario.id, companyId: empresa.id, role: 'owner' },
     expiraEm,
   )
+
+  deps.usage?.record({ companyId: empresa.id, userId: usuario.id, now: agora }, 'signup_completed')
 
   /*
    * Devolve a sessao ABERTA, e nao "cadastrado com sucesso".

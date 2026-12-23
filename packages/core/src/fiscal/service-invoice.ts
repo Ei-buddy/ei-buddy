@@ -12,7 +12,9 @@ import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { AuditTrail } from '../ports/audit-trail.js'
 import type { FiscalReadiness } from '../ports/sale-fiscal.js'
+import type { UsageMoment, UsageRecorder } from '../ports/usage-events.js'
 import { comProvedor } from './cancel-invoice.js'
+import { recordInvoiceOutcome } from './invoice-usage.js'
 import type {
   CityCodeLookup,
   ItemDaVendaParaNfse,
@@ -139,6 +141,8 @@ export type RequestServiceInvoiceDeps = {
   readonly cities: CityCodeLookup
   /** Ausente quando o servidor nao fala com o provedor (emissor falso). */
   readonly readiness?: FiscalReadiness
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /**
@@ -231,6 +235,7 @@ export async function requestServiceInvoice(
     ...(tomador === undefined ? {} : { recipient: tomador }),
     competenceDate: diaDeCompetencia(venda.soldAt),
     requestedAt: ctx.now.toISOString(),
+    requestedBy: ctx.userId,
   }
 
   /* O mesmo schema que o emissor usa: "valido aqui" e "valido la" nao podem
@@ -252,7 +257,11 @@ export async function requestServiceInvoice(
 
   /* So quem abriu enfileira: se outro clique chegou antes, a nota dele ja
      esta a caminho, e uma segunda na fila seria envio em dobro. */
-  if (abriu) await deps.queue.enqueueIssue(pedido)
+  if (abriu) {
+    await deps.queue.enqueueIssue(pedido)
+    const isCorrection = existente?.status === 'rejected'
+    deps.usage?.record(ctx, isCorrection ? 'invoice_corrected' : 'invoice_requested')
+  }
 
   const guardada = await deps.nfse.find(ctx.companyId, venda.saleId)
   if (guardada === undefined) throw AppError.notFound('Venda não encontrada.')
@@ -301,7 +310,35 @@ export type ServiceInvoiceJobDeps = {
   readonly issuer: Pick<ServiceInvoiceIssuer, 'issue' | 'consult'>
   readonly queue: Pick<ServiceInvoiceQueue, 'enqueueCheck'>
   readonly now: () => Date
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
+
+/** Grava a resposta do provedor, e conta o desfecho so se foi esta que mudou a nota. */
+async function recordAnswer(
+  deps: {
+    readonly nfse: Pick<ServiceInvoiceRepository, 'record'>
+    readonly usage?: UsageRecorder | undefined
+  },
+  moment: UsageMoment,
+  saleId: string,
+  answer: ServiceInvoiceResult,
+): Promise<void> {
+  const hasChanged = await deps.nfse.record(moment.companyId, saleId, answer, moment.now)
+  if (hasChanged) recordInvoiceOutcome(deps.usage, moment, answer.status)
+}
+
+/** O job nao tem sessao: a pessoa e a hora sao as do pedido, para o Super Admin nao contar. */
+const momentOfJob = (
+  deps: ServiceInvoiceJobDeps,
+  job: { readonly companyId: string; readonly requestedBy?: string | undefined },
+  requestedAt: string,
+): UsageMoment => ({
+  companyId: job.companyId,
+  userId: job.requestedBy ?? null,
+  now: deps.now(),
+  requestedAt: new Date(requestedAt),
+})
 
 /**
  * O trabalho da fila: envia a nota e, se ela ficar "processando", agenda a
@@ -330,10 +367,15 @@ export async function issueServiceInvoiceJob(
   }
 
   const r = await deps.issuer.issue(pedido)
-  await deps.nfse.record(pedido.companyId, pedido.saleId, r, deps.now())
+  await recordAnswer(deps, momentOfJob(deps, pedido, pedido.requestedAt), pedido.saleId, r)
   if (r.status === 'processing') {
     await deps.queue.enqueueCheck(
-      { companyId: pedido.companyId, saleId: pedido.saleId, checks: 0 },
+      {
+        companyId: pedido.companyId,
+        saleId: pedido.saleId,
+        checks: 0,
+        ...(pedido.requestedBy === undefined ? {} : { requestedBy: pedido.requestedBy }),
+      },
       esperaDaConsulta(0),
     )
   }
@@ -362,7 +404,7 @@ export async function checkServiceInvoiceJob(
     status: 'processing' as const,
   }
 
-  await deps.nfse.record(job.companyId, job.saleId, r, deps.now())
+  await recordAnswer(deps, momentOfJob(deps, job, atual.requestedAt), job.saleId, r)
 
   const proxima = job.checks + 1
   if (r.status === 'processing' && job.oneOff !== true && proxima < CONSULTAS_MAXIMAS) {
@@ -382,6 +424,8 @@ const NAO_ENVIADA: ServiceInvoiceResult = {
 export type GetServiceInvoiceDeps = {
   readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'record'>
   readonly issuer?: Pick<ServiceInvoiceIssuer, 'consult'>
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /**
@@ -412,9 +456,9 @@ export async function getSaleServiceInvoice(
       if (ctx.now.getTime() - Date.parse(nota.requestedAt) < PRAZO_DO_ENVIO_MS) {
         return paraTela(nota)
       }
-      await deps.nfse.record(ctx.companyId, input.saleId, NAO_ENVIADA, ctx.now)
+      await recordAnswer(deps, ctx, input.saleId, NAO_ENVIADA)
     } else {
-      await deps.nfse.record(ctx.companyId, input.saleId, r, ctx.now)
+      await recordAnswer(deps, ctx, input.saleId, r)
     }
   } catch (erro) {
     /* Provedor fora do ar nao derruba a tela: ela mostra o que ja sabe. */

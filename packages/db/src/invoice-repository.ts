@@ -167,7 +167,7 @@ export function createInvoiceStore(
       const emitida = r.status !== 'rejected'
       const documento = documentoOuEndereco(emitida ? r.xml : '')
 
-      await withTenant(
+      const inserted = await withTenant(
         sql,
         nota.companyId,
         (tx) => tx`
@@ -206,7 +206,8 @@ export function createInvoiceStore(
         `,
       )
 
-      return linha === undefined ? nota : paraNota(nota.companyId, linha)
+      const vencedora = linha === undefined ? nota : paraNota(nota.companyId, linha)
+      return { ...vencedora, isNew: inserted.count > 0 }
     },
 
     /**
@@ -237,10 +238,10 @@ export function createInvoiceStore(
      * que a confirmacao trouxe.
      */
     markAuthorized: async (companyId, saleId, resultado) => {
-      if (resultado.status === 'rejected') return
+      if (resultado.status === 'rejected') return false
       const documento = documentoOuEndereco(resultado.xml)
 
-      await withTenant(
+      const updated = await withTenant(
         sql,
         companyId,
         (tx) => tx`
@@ -251,8 +252,10 @@ export function createInvoiceStore(
               xml_path = ${documento.path},
               updated_at = now()
           WHERE company_id = ${companyId} AND sale_id = ${saleId} AND environment = ${ambiente}
+            AND status = 'contingency'
         `,
       )
+      return updated.count > 0
     },
 
     markCancelled: async (companyId, accessKey, cancelamento) => {

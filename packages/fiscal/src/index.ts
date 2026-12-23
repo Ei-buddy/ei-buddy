@@ -39,7 +39,7 @@ export { criarBaixadorDeXmlFocus } from './focusnfe-arquivos.js'
 export { criarGatilhosFocus, criarGatilhosFocusFalso } from './focusnfe-gatilhos.js'
 export type { GatilhosFocus, GatilhosFocusOptions } from './focusnfe-gatilhos.js'
 export { InMemoryInvoiceStore } from './invoice-store.js'
-export type { InvoiceStore, NotaGuardada } from './invoice-store.js'
+export type { InvoiceStore, NotaGuardada, OnInvoiceIssued, SavedInvoice } from './invoice-store.js'
 
 /* Cadastro da empresa da loja na Focus, como revenda — NR-183. */
 export {

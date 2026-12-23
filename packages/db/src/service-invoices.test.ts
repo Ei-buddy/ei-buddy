@@ -161,13 +161,19 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
     const venda = await criarVenda(empresaA)
     await repo.open(empresaA, venda, pedido)
     await repo.record(empresaA, venda, { status: 'processing' }, new Date())
-    await repo.record(empresaA, venda, AUTORIZADA, new Date())
-    await repo.record(
+    /* A fila e a tela descobrem juntas: so uma muda a nota — NR-413. */
+    const juntas = await Promise.all([
+      repo.record(empresaA, venda, AUTORIZADA, new Date()),
+      repo.record(empresaA, venda, AUTORIZADA, new Date()),
+    ])
+    expect(juntas.filter(Boolean)).toHaveLength(1)
+    const atrasada = await repo.record(
       empresaA,
       venda,
       { status: 'rejected', rejection: { code: 'X', message: 'tarde' } },
       new Date(),
     )
+    expect(atrasada).toBe(false)
 
     expect(await repo.find(empresaA, venda)).toMatchObject({
       status: 'authorized',

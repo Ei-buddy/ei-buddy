@@ -6,6 +6,7 @@ import type {
   ConfirmationStore,
   ExecutionContext,
   PendingConfirmation,
+  UsageRecorder,
 } from '@na-regua/core'
 import type { AgentUseCases } from './catalog.js'
 import {
@@ -81,6 +82,8 @@ export type CreateBuddyBrainOptions = {
   readonly confirmations: ConfirmationStore
   readonly ttlMs: number
   readonly onToolFailure?: OnToolFailure
+  /** Conta a proposta aceita e a recusada — FR-029. */
+  readonly usage?: UsageRecorder
 }
 
 const PEDE_CONFIRMACAO =
@@ -176,7 +179,7 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
     {
       ...ferramentasDeLeitura(opcoes.useCases),
       ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
-      ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations, opcoes.usage),
       ...ferramentasDeRecusa(),
     },
     opcoes.onToolFailure,

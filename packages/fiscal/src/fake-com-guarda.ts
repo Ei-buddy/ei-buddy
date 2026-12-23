@@ -7,7 +7,7 @@ import {
   LOCAL_REJECTION_CODES,
 } from '@na-regua/contracts'
 import { createFakeInvoiceIssuer, type FakeInvoiceIssuerOptions } from './fake-issuer.js'
-import type { InvoiceStore } from './invoice-store.js'
+import type { InvoiceStore, OnInvoiceIssued } from './invoice-store.js'
 
 /**
  * O emissor falso que LEMBRA das notas no banco — `FISCAL_PROVIDER=fake`, NR-265.
@@ -61,6 +61,7 @@ const DIRECT_PASSAGE: ProviderPassage = {
 export function criarEmissorFalsoComGuarda(
   store: InvoiceStore,
   passage: ProviderPassage = DIRECT_PASSAGE,
+  onIssued?: OnInvoiceIssued,
 ) {
   const falso = createFakeInvoiceIssuer()
 
@@ -81,6 +82,7 @@ export function criarEmissorFalsoComGuarda(
         saleId: request.saleId,
         resultado,
       })
+      if (gravada.isNew) onIssued?.(request, gravada.resultado)
       return gravada.resultado
     },
 

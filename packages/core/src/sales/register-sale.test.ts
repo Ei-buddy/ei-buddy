@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
 import { FakeCompanySettingsRepository, InMemoryUnitOfWork } from './fakes.js'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { registerSale } from './register-sale.js'
 
 const AGORA = new Date('2026-09-02T13:00:00.000Z')
@@ -49,6 +50,38 @@ beforeEach(() => {
   unitOfWork.adicionarProduto(EMPRESA, CAFE)
   /* Cliente com fiado liberado ate R$ 50,00. */
   unitOfWork.definirLimite('cli-1', 5000)
+})
+
+describe('a venda conta como uso uma vez so — NR-413', () => {
+  it('o reenvio da mesma chave, de qualquer canal, nao conta de novo', async () => {
+    const usage = new InMemoryUsage()
+    const ctx = contexto({ channel: 'whatsapp', idempotencyKey: 'toque-1' })
+
+    await registerSale({ ...deps(), usage }, ctx, venda())
+    const reenvio = await registerSale({ ...deps(), usage }, ctx, venda())
+
+    expect(reenvio.replayed).toBe(true)
+    expect(await usage.events()).toEqual([
+      {
+        name: 'sale_completed',
+        platform: 'server',
+        companyId: EMPRESA,
+        userId: 'usr-1',
+        occurredAt: AGORA,
+      },
+    ])
+  })
+
+  it('venda recusada nao conta', async () => {
+    const usage = new InMemoryUsage()
+    const recusada = registerSale(
+      { ...deps(), usage },
+      contexto(),
+      venda({ payments: [{ method: 'cash', amountCents: 1 }] }),
+    )
+    await expect(recusada).rejects.toThrow()
+    expect(await usage.names()).toEqual([])
+  })
 })
 
 describe('registerSale — o caminho comum', () => {

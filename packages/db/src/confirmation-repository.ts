@@ -174,7 +174,7 @@ export function createConfirmationStore(sql: Sql): ConfirmationStore {
 
     resolve: async (companyId, id, decision: ConfirmationDecision) => {
       /* Ja resolvida / id de outra loja / inexistente: o WHERE vira no-op. */
-      await withTenant(
+      const resolved = await withTenant(
         sql,
         companyId,
         (tx) => tx`
@@ -186,6 +186,7 @@ export function createConfirmationStore(sql: Sql): ConfirmationStore {
              AND resolved_at IS NULL
         `,
       )
+      return resolved.count > 0
     },
   }
 }

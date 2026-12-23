@@ -31,10 +31,13 @@ import type {
   UnitOfWork,
 } from '../ports/sale-writers.js'
 import { hojeDaLoja } from '../dia-no-fuso.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 
 export type RegisterSaleDeps = {
   readonly unitOfWork: UnitOfWork
   readonly settings: CompanySettingsRepository
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /** Item vendido sem saldo — aviso, nao erro (RF-028). */
@@ -99,7 +102,7 @@ export async function registerSale(
 
   const settings = await deps.settings.forSale(ctx.companyId, ctx.role)
 
-  return deps.unitOfWork.transaction(ctx.companyId, async (tx) => {
+  const registered = await deps.unitOfWork.transaction(ctx.companyId, async (tx) => {
     /*
      * Idempotencia DENTRO da transacao — RF-036. Entre uma consulta fora e a
      * gravacao cabe um segundo envio do PDV; aqui a leitura e a escrita estao
@@ -309,6 +312,9 @@ export async function registerSale(
 
     return { sale: venda, replayed: false, stockWarnings: avisos }
   })
+
+  if (!registered.replayed) deps.usage?.record(ctx, 'sale_completed')
+  return registered
 }
 
 /**

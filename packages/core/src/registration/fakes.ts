@@ -14,6 +14,7 @@ import type { CustomerContactRepository, NewCustomerContact } from '../ports/cus
 import type {
   CompanyChanges,
   CompanyRepository,
+  CompanyUpdate,
   CustomerPatch,
   CustomerRepository,
   NewCompany,
@@ -22,6 +23,7 @@ import type {
   ProductPatch,
   ProductRepository,
 } from '../ports/registration-repositories.js'
+import { isCompanyDataComplete } from './company-data.js'
 
 /**
  * Repositorios em memoria para teste dos casos de uso de cadastro.
@@ -57,6 +59,8 @@ export class InMemoryCompanyRepository implements CompanyRepository {
    */
   readonly coordinates = new Map<string, { latitude: number; longitude: number } | null>()
   private sequencia = 0
+  /** A `data_completed_at` do banco: marcada uma vez, nao sai mais. */
+  private readonly completed = new Set<string>()
 
   async create(company: NewCompany): Promise<CompanyOutput> {
     this.sequencia += 1
@@ -80,6 +84,7 @@ export class InMemoryCompanyRepository implements CompanyRepository {
       createdAt: company.createdAt.toISOString(),
     }
     this.registros.set(gravada.id, gravada)
+    if (isCompanyDataComplete(gravada)) this.completed.add(gravada.id)
     if (company.coordinates !== undefined) this.coordinates.set(gravada.id, company.coordinates)
     return gravada
   }
@@ -96,7 +101,7 @@ export class InMemoryCompanyRepository implements CompanyRepository {
    * inteiro, e o caso de uso passaria no teste enquanto o repositorio de
    * verdade — que so escreve o que veio — faria outra coisa.
    */
-  async update(companyId: CompanyId, mudancas: CompanyChanges): Promise<CompanyOutput> {
+  async update(companyId: CompanyId, mudancas: CompanyChanges): Promise<CompanyUpdate> {
     const atual = this.registros.get(companyId)
     if (atual === undefined) {
       throw new Error(`empresa ${companyId} nao encontrada`)
@@ -126,7 +131,9 @@ export class InMemoryCompanyRepository implements CompanyRepository {
 
     this.registros.set(companyId, atualizada)
     if (mudancas.coordinates !== undefined) this.coordinates.set(companyId, mudancas.coordinates)
-    return atualizada
+    const hasCompletedData = !this.completed.has(companyId) && isCompanyDataComplete(atualizada)
+    if (hasCompletedData) this.completed.add(companyId)
+    return { company: atualizada, hasCompletedData }
   }
 
   async cnpjTaken(cnpj: string): Promise<boolean> {
