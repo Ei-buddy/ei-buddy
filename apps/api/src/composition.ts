@@ -68,6 +68,7 @@ import type {
   IdentityRegistrar,
   ManualChargeDeps,
   PartnerApplicantNotice,
+  PendingInvoiceDeps,
   PartnerApplicationAlert,
   PasswordSetter,
   PlatformQueues,
@@ -255,7 +256,7 @@ import {
   type TeamAlertsConfig,
 } from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
-import { ANNOUNCED_POLICY_CHANGE, motivoDoErro } from '@na-regua/contracts'
+import { ANNOUNCED_POLICY_CHANGE, ErroDeIntegracao, motivoDoErro } from '@na-regua/contracts'
 import { createUsageEvents, type UsageEvents, type UsageEventsConfig } from '@na-regua/usage-events'
 import {
   createPostHogEventStore,
@@ -570,6 +571,35 @@ export function buildSaleDeps(): SaleRouteDeps {
        marco" e uma pergunta com fuso embutido, e a venda das 21h30 em Sao
        Paulo e 16 de marco em UTC. */
     history: createSaleHistoryRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
+    usage: usageRecorder,
+    pendingInvoices: buildPendingInvoiceDeps(sql),
+  }
+}
+
+/**
+ * Como o estorno descobre o que houve com a nota ja enviada — TRI-038.
+ *
+ * Sem `SECRETS_KEY` nao ha como perguntar, e os emissores de consulta daqui
+ * responderiam "nao conheco": para o estorno isso e a PROVA de que nada saiu. Sem
+ * chave a resposta e "nao sei", e o estorno espera.
+ */
+function buildPendingInvoiceDeps(sql: ReturnType<typeof getClient>): PendingInvoiceDeps {
+  const requests = createInvoiceStore(sql, env.FISCAL_AMBIENTE)
+  const canAsk = env.FISCAL_PROVIDER === 'fake' || env.SECRETS_KEY !== undefined
+  const cannotAsk = {
+    consult: async () => {
+      throw new ErroDeIntegracao('API sem SECRETS_KEY: não dá para consultar a nota.', {
+        provedor: 'focusnfe',
+        operacao: 'consultar nota',
+      })
+    },
+  }
+  return {
+    nfce: { requests, issuer: canAsk ? montarEmissorDaApi(sql, requests) : cannotAsk },
+    nfse: {
+      requests: createServiceInvoiceRepository(sql, env.FISCAL_AMBIENTE),
+      issuer: canAsk ? montarEmissorNfsenDaApi(sql) : cannotAsk,
+    },
     usage: usageRecorder,
   }
 }

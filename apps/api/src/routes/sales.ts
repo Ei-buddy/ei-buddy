@@ -191,6 +191,10 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
    * POST, e nao DELETE: a venda NAO e apagada (RNF-040). Ela fica no
    * historico, cancelada, com o motivo — que e o que permite responder depois
    * por que o caixa daquele dia nao fecha.
+   *
+   * 409 quando ha nota valendo (cancele a nota antes) ou nota enviada e ainda sem
+   * resposta: a mensagem diz quando tentar de novo. A nota pedida e nunca enviada e
+   * retirada junto (TRI-038).
    */
   app.post(
     '/sales/:id/cancelar',
@@ -214,6 +218,10 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
    * O corpo diz os produtos e quantidades; o valor quem calcula e o servidor.
    * A resposta diz quanto sai do caixa (`paidBackCents`) e quanto so deixa de
    * ser recebido (`uncollectedCents`) — o operador precisa saber o que entregar.
+   *
+   * 409, como no cancelamento, quando ha nota valendo (cancele a nota antes) ou nota enviada e ainda sem
+   * resposta: a mensagem diz quando tentar de novo. A nota pedida e nunca enviada e
+   * retirada junto (TRI-038).
    */
   app.post(
     '/sales/:id/devolucao',

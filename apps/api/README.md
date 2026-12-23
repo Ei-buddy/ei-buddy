@@ -120,6 +120,26 @@ trás da porta `IdentityProvider`. Consequência para este app: o principal sai
 de `company_users`, e não de um _claim_ de token de terceiro — trocar de
 provedor não toca em rota nenhuma.
 
+## Nota da venda
+
+| Rota                                 | O quê                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `POST /vendas/:id/nota`              | pede a NFC-e: `202`. Repetir enquanto ela anda também responde `202`, e é o mesmo pedido |
+| `GET /vendas/:id/nota`               | o estado: `status` e `environment`, mais os campos de cada estado                        |
+| `POST /vendas/:id/nota/cancelamento` | cancela a autorizada, até 30 minutos depois da emissão                                   |
+
+| `status`                    | O que quer dizer                                  | Campos                                                         |
+| --------------------------- | ------------------------------------------------- | -------------------------------------------------------------- |
+| `pending`                   | nunca foi pedida                                  | nenhum                                                         |
+| `processing`                | pedida e sem resposta (TRI-024)                   | `requestedAt`; `isWithdrawn`, quando o estorno parou os envios |
+| `authorized`, `contingency` | tem nota                                          | `accessKey`, `number`, `series`, `xml`, `issuedAt`             |
+| `rejected`                  | não saiu; dá para corrigir e pedir de novo        | `rejection.code`, `rejection.message`                          |
+| `cancelled`                 | saiu e foi cancelada; a venda não tem uma segunda | nenhum                                                         |
+
+`POST /sales/:id/cancelar` e `POST /sales/:id/devolucao` respondem `409` quando a venda tem
+NFC-e ou NFS-e valendo, ou enviada e ainda sem resposta. A mensagem diz o que fazer e quando
+tentar de novo ([o fluxo](../../docs/arquitetura/fluxos.md#cancelamento-de-venda-com-nota-emitida)).
+
 ## Webhooks
 
 | Regra                                                        | Requisito                                                  |
