@@ -49,7 +49,10 @@ export function roteiroDoModelo(
 
 /** O mesmo dublê, com a etapa decidida na hora a partir do que o Agent mandou. */
 export function modelThatAnswers(
-  nextStep: (chamada: ChamadaRecebida, indice: number) => EtapaRoteirizada,
+  nextStep: (
+    chamada: ChamadaRecebida,
+    indice: number,
+  ) => EtapaRoteirizada | Promise<EtapaRoteirizada>,
   modelId: string,
 ): ModeloRoteirizado {
   const chamadas: ChamadaRecebida[] = []
@@ -64,7 +67,7 @@ export function modelThatAnswers(
         tools: (opcoes.tools ?? []).map((t) => ({ name: t.name })),
       }
       chamadas.push(chamada)
-      const etapa = nextStep(chamada, indice)
+      const etapa = await nextStep(chamada, indice)
       if (etapa.aguarda !== undefined) await etapa.aguarda
       if ('erro' in etapa) throw new Error(etapa.erro)
       const id = `etapa-${indice}`

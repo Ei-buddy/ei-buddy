@@ -71,6 +71,26 @@ describe('modelo dublê de frases prontas', () => {
     expect(shop.gravacoes).toEqual([])
   })
 
+  it('entende os botoes do site, e so a primeira linha da rajada', async () => {
+    const { say, shop } = startConversation()
+
+    await say('vende 2 café no pix')
+    expect(await say('Não, cancela.')).toBe('Certo, não gravei nada.')
+    await say('vende 2 café no pix')
+    expect(await say('Sim, pode confirmar.')).toContain('Pronto')
+    await say('vende 2 café no pix')
+    expect(await say('pode\npode')).toContain('Pronto')
+    expect(shop.gravacoes).toHaveLength(2)
+  })
+
+  it('pede a gravacao mesmo com ressalva, e a trava do Buddy segura', async () => {
+    const { say, shop } = startConversation()
+
+    await say('vende 2 café no pix')
+    await say('pode, mas no dinheiro')
+    expect(shop.gravacoes).toEqual([])
+  })
+
   it('o que ele nao entende recebe a lista do que ele entende, quantas vezes for', async () => {
     const { say } = startConversation()
 

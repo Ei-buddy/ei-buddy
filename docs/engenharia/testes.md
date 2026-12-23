@@ -274,10 +274,15 @@ pnpm qa -- --headed                              # o que vem depois de -- vai pa
 pnpm qa:test                                     # os testes da própria campanha
 ```
 
-O comando faz o build do web e sobe api, web e worker em portas próprias (3933 e 3900), com
-todos os provedores falsos, mesmo que o seu `.env` tenha chaves. As lojas de teste ficam no
+O comando faz o build do web e sobe api, Buddy, web e worker em portas próprias (3933, 3934 e
+3900), com todos os provedores falsos, mesmo que o seu `.env` tenha chaves. As lojas de teste ficam no
 banco do `.env`. Para repetir rápido enquanto escreve um teste, use o `pnpm dev` aberto:
 `E2E_BASE_URL=http://localhost:3000 pnpm qa`. Aí valem os provedores do seu `.env`.
+
+O Buddy da campanha (`apps/api/src/local-chat/campaign-server.ts`) atende o assistente e o
+webhook do WhatsApp com o modelo dublê, e repassa o resto à api. O teste derruba ou segura o
+modelo com a fixture `model`, e cada teste sobe o Fake WhatsApp na porta 3935 com `whatsApp`,
+as duas em `qa/journeys/buddy-support.ts`. Por isso a jornada `buddy` não roda com `E2E_BASE_URL`.
 
 O relatório fica em `qa/output/report/report.md`:
 
