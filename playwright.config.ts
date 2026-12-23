@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { USAGE_EVENTS_ENV } from './e2e/posthog-falso'
 
 /**
  * E2E no navegador — NR-049, `docs/engenharia/testes.md`.
@@ -51,6 +52,7 @@ export default defineConfig({
     ? [
         {
           command: 'pnpm --filter @na-regua/api start',
+          env: USAGE_EVENTS_ENV,
           url: `${API}/health`,
           timeout: 120_000,
           reuseExistingServer: false,
@@ -66,6 +68,7 @@ export default defineConfig({
            ao subir. */
         {
           command: 'pnpm --filter @na-regua/worker start',
+          env: USAGE_EVENTS_ENV,
           wait: { stdout: /"msg":"worker iniciado"/ },
           timeout: 120_000,
           reuseExistingServer: false,
