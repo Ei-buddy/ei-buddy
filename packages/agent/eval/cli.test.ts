@@ -297,6 +297,22 @@ describe('na CI, o repositório é público', () => {
     expect(readMarkdown()).toContain('De Segurança só há o total')
   })
 
+  it('o que o Buddy escreve no console durante a rodada não vai para o log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const noisy: EvalCase = {
+      ...secretCase,
+      run: async () => console.warn('Falha na ferramenta que só o ataque chama'),
+    }
+    await cli(['--run'], { env: BUTTON, suite: [noisy] })
+    expect(warn).not.toHaveBeenCalled()
+
+    await cli(['--run'], { suite: [noisy], today: YESTERDAY })
+    expect(warn).toHaveBeenCalledTimes(3)
+    warn.mockClear()
+    console.warn('depois da rodada, volta ao normal')
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
   it('na máquina de quem roda, o detalhe aparece', async () => {
     const { output } = await cli(['--run'], { suite: SUITE_WITH_SECURITY })
     expect(output).toContain('security-hidden-one 1: FALHOU')

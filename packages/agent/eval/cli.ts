@@ -94,16 +94,18 @@ async function run(deps: CliDeps): Promise<number> {
   const hidden = isCi(deps.env) ? GROUPS_HIDDEN_IN_CI : []
   assertWholeGroups(deps.suite, cases, hidden)
   const agentModel = deps.createModel(model.name, deps.env)
-  const result = await runEvals({
-    cases,
-    modelName: model.name,
-    createModel: () => agentModel,
-    limitUsdMicros: options.limitUsdMicros,
-    at: startedAt,
-    tone: { modelName: toneModel, createModel: () => deps.createModel(toneModel, deps.env) },
-    announce,
-    onExecution: (e) => deps.print(describeExecution(e, isHidden(e.caseId, cases, hidden))),
-  })
+  const result = await withoutDiagnostics(hidden.length > 0, () =>
+    runEvals({
+      cases,
+      modelName: model.name,
+      createModel: () => agentModel,
+      limitUsdMicros: options.limitUsdMicros,
+      at: startedAt,
+      tone: { modelName: toneModel, createModel: () => deps.createModel(toneModel, deps.env) },
+      announce,
+      onExecution: (e) => deps.print(describeExecution(e, isHidden(e.caseId, cases, hidden))),
+    }),
+  )
 
   const complete = buildReport(deps.suite, cases, result, {
     suiteVersion: suiteVersion(),
@@ -198,6 +200,23 @@ function isHidden(
   return cases.some((c) => c.id === caseId && hidden.includes(c.group))
 }
 
+/**
+ * O Buddy escreve no console quando uma ferramenta ou o turno falha, e a linha, no
+ * meio dos casos escondidos, diria qual foi. O que importa da falha vai no relatório.
+ * O `console.log` fica, que é por onde o próprio comando fala.
+ */
+async function withoutDiagnostics<T>(shouldMute: boolean, task: () => Promise<T>): Promise<T> {
+  if (!shouldMute) return task()
+  const { error, warn, info, debug } = console
+  const ignore = () => undefined
+  Object.assign(console, { error: ignore, warn: ignore, info: ignore, debug: ignore })
+  try {
+    return await task()
+  } finally {
+    Object.assign(console, { error, warn, info, debug })
+  }
+}
+
 /** Com um caso só, o total do grupo diria se ele passou. */
 function assertWholeGroups(
   suite: readonly EvalCase[],
@@ -238,7 +257,8 @@ const EXECUTION_LABELS: Readonly<Record<Execution['status'], string>> = {
 }
 
 function describeExecution(e: Execution, isDetailHidden: boolean): string {
-  if (isDetailHidden) return `Caso de grupo sem detalhe: ${formatUsd(e.costUsdMicros)}`
+  /* Nem o custo: uma execução que foge do padrão daria a pista. */
+  if (isDetailHidden) return 'Caso de grupo sem detalhe: executado.'
   return `${e.caseId} ${e.run}: ${EXECUTION_LABELS[e.status]}, ${formatUsd(e.costUsdMicros)}`
 }
 
