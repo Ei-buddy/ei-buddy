@@ -1,4 +1,9 @@
-import { rotuloDaNota, type AmbienteFiscal } from '@na-regua/contracts'
+import {
+  rotuloDaNota,
+  saleConflictNotice,
+  type AmbienteFiscal,
+  type SaleConflict,
+} from '@na-regua/contracts'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -17,6 +22,7 @@ import {
   emitirNfce,
   faltaPagarCentavos,
   fecharVenda,
+  itensQueFaltaram,
   listarHistoricoDeVendas,
   margemEmPontos,
   novaChaveDeVenda,
@@ -31,6 +37,7 @@ import {
   FORMAS,
   taxaDoPagamento,
   paraItemCarrinho,
+  semOsVendidos,
   subtotalCarrinho,
   subtotalItem,
   valorDesconto,
@@ -38,12 +45,7 @@ import {
 } from '@/lib/vendas-api'
 import { buscarEan, type ProdutoLido } from '@/lib/produtos-api'
 import { vencidoDoCliente } from '@/lib/clientes-api'
-import {
-  carregarOrcamento,
-  converterOrcamento,
-  criarOrcamento,
-  type Orcamento,
-} from '@/lib/orcamentos-api'
+import { carregarOrcamento, criarOrcamento, type Orcamento } from '@/lib/orcamentos-api'
 import type { FormaPagamento } from '@/lib/types'
 import { compartilharComprovante } from '@/lib/comprovante-da-venda'
 import { diaLocal, formatMoney } from '@/lib/format'
@@ -51,6 +53,7 @@ import { tocarConfirmacao } from '@/lib/som'
 import { centavosDoTexto } from '@/lib/valor'
 import { parcelasOferecidas, rotuloDaTaxa, taxaDaForma } from '@/lib/taxas-api'
 import { useTaxasDaLoja } from '@/lib/use-taxas-da-loja'
+import { useSaleUsage } from '@/lib/use-sale-usage'
 import Botao from '@/components/ui/Botao'
 import { Vazio } from '@/components/ui/Cartao'
 import LeitorCodigo from '@/components/LeitorCodigo'
@@ -102,6 +105,8 @@ export default function Pdv() {
   const [partes, setPartes] = useState<Parte[] | null>(null)
   /** O que o cliente entregou em dinheiro, com uma forma so. Texto como digitado. */
   const [recebido, setRecebido] = useState('')
+  /* O dinheiro ja vem marcado: escolher e tocar numa forma ou aceitar ao fechar. */
+  const [escolheuPagamento, setEscolheuPagamento] = useState(false)
   const [fechando, setFechando] = useState(false)
   /** O texto da confirmacao do fechamento; nulo = janela fechada. */
   const [confirmacao, setConfirmacao] = useState<string | null>(null)
@@ -115,7 +120,14 @@ export default function Pdv() {
    * faria o reenvio virar uma segunda venda.
    */
   const chaveDoFechamento = useRef<string | null>(null)
+  /** A ultima tentativa ficou sem resposta: a venda pode ter entrado — TRI-017. */
+  const semResposta = useRef(false)
   const proximaParte = useRef(1)
+  const usage = useSaleUsage({
+    isStarted: cliente !== null || itens.length > 0,
+    items: itens,
+    paymentCount: escolheuPagamento ? (partes?.length ?? 1) : 0,
+  })
   /* A tabela da loja (DEC-027): a mesma que o servidor usa no fechamento. So
      oferece as parcelas que a loja configurou — e a tabela pode chegar depois
      da escolha. */
@@ -270,8 +282,12 @@ export default function Pdv() {
     )
   }
 
-  function limparVenda() {
-    setItens([])
+  /** Comeca outra venda. Com `vendidos`, o que entrou no carrinho depois deles fica. */
+  function limparVenda(vendidos?: ItemCarrinho[]) {
+    /* Chave nova: com a antiga, a proxima venda seria comparada com esta. */
+    chaveDoFechamento.current = null
+    semResposta.current = false
+    setItens((atual) => (vendidos === undefined ? [] : semOsVendidos(atual, vendidos)))
     setCliente(null)
     setVencido(null)
     setDesconto(null)
@@ -279,6 +295,7 @@ export default function Pdv() {
     setRecebido('')
     setParcelas(1)
     setOrcamento(null)
+    setEscolheuPagamento(false)
   }
 
   /**
@@ -305,21 +322,37 @@ export default function Pdv() {
     })
     setSalvandoOrcamento(false)
     if (!r.ok) return Alert.alert('Não deu para salvar o orçamento', r.erro)
-    limparVenda()
+    /* Virou orcamento: a venda acaba sem ser abandonada. */
+    usage.completed()
+    limparVenda(itens)
     Alert.alert('Orçamento salvo', `Orçamento nº ${r.dados.number} — compartilhe pela lista.`)
     router.push('/orcamentos')
   }
 
   function cancelar() {
-    Alert.alert('Cancelar a venda', 'O carrinho será esvaziado.', [
-      { text: 'Voltar', style: 'cancel' },
-      { text: 'Cancelar venda', style: 'destructive', onPress: limparVenda },
-    ])
+    Alert.alert(
+      'Cancelar a venda',
+      semResposta.current
+        ? 'O carrinho será esvaziado. A última tentativa ficou sem resposta e a venda pode ter sido gravada: confira em Vendas.'
+        : 'O carrinho será esvaziado.',
+      [
+        { text: 'Voltar', style: 'cancel' },
+        {
+          text: 'Cancelar venda',
+          style: 'destructive',
+          onPress: () => {
+            usage.abandon()
+            limparVenda()
+          },
+        },
+      ],
+    )
   }
 
   /** Divide: a forma escolhida vira a primeira parte, com o total. */
   function dividir() {
     proximaParte.current = 2
+    setEscolheuPagamento(true)
     setPartes([{ id: 'p1', forma, texto: emTexto(totalCentavos), parcelas }])
   }
 
@@ -361,6 +394,38 @@ export default function Pdv() {
     return null
   }
 
+  /** A venda ja existe — TRI-017, TRI-023. Nenhuma saida daqui cobra duas vezes. */
+  function avisarConflito(conflito: SaleConflict) {
+    const aviso = saleConflictNotice(
+      conflito,
+      itens.map((i) => ({ productId: i.produtoId, description: i.descricao })),
+    )
+    const seguir =
+      aviso.canSellMissing && conflito.reason === 'sale_already_registered'
+        ? {
+            text: 'Vender só o que faltou',
+            onPress: () => {
+              const entraram = semOsVendidos(itens, itensQueFaltaram(itens, conflito.missingItems))
+              /* A primeira ja entrou, e o servidor a contou: esta e outra. */
+              usage.completed()
+              usage.start()
+              setEscolheuPagamento(false)
+              chaveDoFechamento.current = null
+              semResposta.current = false
+              setItens((atual) => semOsVendidos(atual, entraram))
+              setDesconto(null)
+              setPartes(null)
+              setRecebido('')
+              setOrcamento(null)
+            },
+          }
+        : { text: 'Ver vendas', onPress: () => router.push('/vendas') }
+    Alert.alert(aviso.title, aviso.lines.join('\n\n'), [
+      { text: 'Voltar', style: 'cancel' },
+      seguir,
+    ])
+  }
+
   /**
    * Fecha a venda — RF-036, RNF-043.
    *
@@ -372,30 +437,32 @@ export default function Pdv() {
     setConfirmacao(null)
     chaveDoFechamento.current ??= novaChaveDeVenda()
     setFechando(true)
+    usage.closing()
 
     const r = await fecharVenda(itens, pagamentos, chaveDoFechamento.current, {
       ...(cliente === null ? {} : { clienteId: cliente.id }),
       ...(descontoCentavos > 0 ? { descontoCentavos } : {}),
+      ...(orcamento === null ? {} : { orcamentoId: orcamento.id }),
     })
 
     setFechando(false)
 
     if (!r.ok) {
       /* NAO limpa a chave: a proxima tentativa e do MESMO fechamento. */
+      if (r.foiRecusada) usage.refused()
+      if (r.conflito !== undefined) return avisarConflito(r.conflito)
+      if (r.semResposta) {
+        semResposta.current = true
+        return Alert.alert('Não sabemos se a venda entrou', r.erro)
+      }
       Alert.alert('Não deu para fechar', `${r.erro}\n\nO carrinho continua aqui. Tente de novo.`)
       return
     }
 
-    if (orcamento !== null) {
-      /* A venda ja entrou; marcar o orcamento e consequencia. */
-      const c = await converterOrcamento(orcamento.id, r.venda.id)
-      if (!c.ok) Alert.alert('Venda feita', `Mas o orçamento não foi marcado: ${c.erro}`)
-    }
-
-    chaveDoFechamento.current = null
     /* O "pronto" da venda fechada, como no web — NR-163. */
     tocarConfirmacao()
-    limparVenda()
+    usage.completed()
+    limparVenda(itens)
     setResumo(r.venda)
   }
 
@@ -407,6 +474,7 @@ export default function Pdv() {
       return
     }
 
+    setEscolheuPagamento(true)
     const taxasPrevistas = pagamentos.reduce((acc, p) => acc + taxaDoPagamento(p, tabela), 0)
     const formas = pagamentos
       .map(
@@ -568,7 +636,13 @@ export default function Pdv() {
               {/* No balcao todas as formas sao registradas e fecham na hora
                   (ADR-0004). As que um dia abrirem cobranca com QR ficam de fora
                   ate a cobranca existir no app. */}
-              <SeletorDeForma valor={forma} onChange={setForma} />
+              <SeletorDeForma
+                valor={forma}
+                onChange={(f) => {
+                  setForma(f)
+                  setEscolheuPagamento(true)
+                }}
+              />
 
               {forma === 'credito' ? (
                 <Parcelas

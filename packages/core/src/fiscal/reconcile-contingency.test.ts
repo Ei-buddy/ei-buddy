@@ -1,6 +1,7 @@
 import type { InvoiceIssueResult } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import type { ExecutionContext } from '../context.js'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { reconcileContingency } from './reconcile-contingency.js'
 
 /**
@@ -42,11 +43,17 @@ const emContingencia = (n: number): InvoiceIssueResult => ({
   reason: 'SEFAZ fora',
 })
 
-function cenario(pendentes: string[], respostas: Record<string, InvoiceIssueResult | undefined>) {
+function cenario(
+  pendentes: string[],
+  respostas: Record<string, InvoiceIssueResult | undefined>,
+  hasChanged = true,
+) {
+  const usage = new InMemoryUsage()
   const marcadas: string[] = []
   const consultadas: string[] = []
 
   return {
+    usage,
     marcadas,
     consultadas,
     deps: {
@@ -63,8 +70,12 @@ function cenario(pendentes: string[], respostas: Record<string, InvoiceIssueResu
       },
       store: {
         listContingency: async () => pendentes.map((saleId) => ({ saleId })),
-        markAuthorized: async (_c: string, saleId: string) => void marcadas.push(saleId),
+        markAuthorized: async (_c: string, saleId: string) => {
+          marcadas.push(saleId)
+          return hasChanged
+        },
       },
+      usage,
     } as never,
   }
 }
@@ -77,6 +88,17 @@ describe('reconciliar contingencia', () => {
 
     expect(r).toEqual({ pendentes: 1, autorizadas: 1 })
     expect(c.marcadas).toEqual(['v1'])
+  })
+
+  it('a nota conta como autorizada so agora, e so por quem a tirou da contingencia', async () => {
+    const primeira = cenario(['v1'], { v1: autorizada(1) })
+    const outraTela = cenario(['v1'], { v1: autorizada(1) }, false)
+
+    await reconcileContingency(primeira.deps, ctx)
+    await reconcileContingency(outraTela.deps, ctx)
+
+    expect(await primeira.usage.names()).toEqual(['invoice_authorized'])
+    expect(await outraTela.usage.names()).toEqual([])
   })
 
   it('PARA na primeira que ainda nao autorizou', async () => {

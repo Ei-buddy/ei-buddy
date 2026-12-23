@@ -22,9 +22,12 @@
  * inventario que ninguem consegue explicar depois.
  */
 
-import type { AmbienteFiscal } from '@na-regua/contracts'
+import type { AmbienteFiscal, SaleConflict } from '@na-regua/contracts'
+import { SALE_WITHOUT_ANSWER } from '@na-regua/contracts/sale-conflict-notice'
+import { isSaleRefusal } from '@na-regua/contracts/sale-usage'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { baixarArquivo } from './exportar-api'
+import { formatDateTime } from './format'
 import { pedir } from './http'
 import type { FormaPagamento } from './types'
 
@@ -101,6 +104,42 @@ export function paraItemCarrinho(produto: {
 }
 
 /**
+ * Poe itens no carrinho, somando a quantidade do produto que ja esta la.
+ *
+ * O preco do carrinho vale: num orcamento, e o prometido ao cliente.
+ */
+export function juntarItens(
+  carrinho: readonly ItemCarrinho[],
+  novos: readonly ItemCarrinho[],
+): ItemCarrinho[] {
+  return novos.reduce<ItemCarrinho[]>(
+    (atual, novo) =>
+      atual.some((i) => i.produtoId === novo.produtoId)
+        ? atual.map((i) =>
+            i.produtoId === novo.produtoId
+              ? { ...i, quantidade: i.quantidade + novo.quantidade }
+              : i,
+          )
+        : [...atual, novo],
+    [...carrinho],
+  )
+}
+
+/** O carrinho so com o que ficou de fora da venda gravada — TRI-017. */
+export function itensQueFaltaram(
+  itens: readonly ItemCarrinho[],
+  faltaram: readonly { productId: string; quantity: number }[],
+): ItemCarrinho[] {
+  return itens.flatMap((i) => {
+    const quantidade = faltaram.find((f) => f.productId === i.produtoId)?.quantity ?? 0
+    return quantidade > 0 ? [{ ...i, quantidade }] : []
+  })
+}
+
+/** O fechamento espera a leitura pendente: sem limite, a rede morta o travaria. */
+const ESPERA_DA_LEITURA_MS = 15_000
+
+/**
  * Busca pelo EAN lido na camera — RF-018, agora contra a api.
  *
  * `null` significa "a loja nao tem esse cadastro", e nao "erro": o balcao
@@ -114,6 +153,7 @@ export async function buscarPorEan(ean: string): Promise<ProdutoDoCatalogo | nul
   let resposta: Response
   try {
     resposta = await fetch(`/api/produtos?ean=${encodeURIComponent(limpo)}`, {
+      signal: AbortSignal.timeout(ESPERA_DA_LEITURA_MS),
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
     })
@@ -207,6 +247,8 @@ export type DadosVenda = {
   itens: ItemCarrinho[]
   desconto: Desconto | null
   pagamentos: Pagamento[]
+  /** O orcamento que esta virando venda: o servidor o fecha junto — TRI-023. */
+  orcamentoId?: string
 }
 
 /**
@@ -249,7 +291,16 @@ export type ResultadoDaVenda =
       /** Item vendido sem saldo — AVISO, nao erro (RF-028). */
       avisosDeEstoque: string[]
     }
-  | { ok: false; error: string }
+  | {
+      ok: false
+      error: string
+      /** O servidor respondeu que nao gravou. Falso = pode haver venda gravada. */
+      foiRecusada: boolean
+      /** Ninguem sabe se entrou: a mensagem nao pode dizer que nao. */
+      semResposta?: true
+      /** Ja existe uma venda no lugar desta — TRI-017, TRI-023. */
+      conflito?: SaleConflict
+    }
 
 /**
  * Fecha a venda contra a api — RF-024 a RF-030.
@@ -269,7 +320,7 @@ export async function criarVenda(
   chaveDeIdempotencia: string,
 ): Promise<ResultadoDaVenda> {
   if (dados.itens.length === 0) {
-    return { ok: false, error: 'O carrinho está vazio.' }
+    return { ok: false, error: 'O carrinho está vazio.', foiRecusada: true }
   }
 
   const subtotal = subtotalCarrinho(dados.itens)
@@ -292,6 +343,7 @@ export async function criarVenda(
     ...(dados.desconto === null
       ? {}
       : { discountCents: emCentavos(valorDesconto(subtotal, dados.desconto)) }),
+    ...(dados.orcamentoId === undefined ? {} : { quoteId: dados.orcamentoId }),
   }
 
   let resposta: Response
@@ -303,18 +355,41 @@ export async function criarVenda(
       body: JSON.stringify(corpo),
     })
   } catch {
-    return { ok: false, error: 'Sem conexão. A venda não foi fechada — tente de novo.' }
+    return {
+      ok: false,
+      foiRecusada: false,
+      semResposta: true,
+      error: `Sem conexão. ${SALE_WITHOUT_ANSWER}`,
+    }
   }
 
   const json = (await resposta.json().catch(() => ({}))) as {
     sale?: { id: string; number: number }
     stockWarnings?: string[]
     replayed?: boolean
-    error?: { message?: string }
+    error?: { code?: string; message?: string; details?: SaleConflict }
+  }
+
+  /* `INTERNAL` e resposta da api: a transacao foi desfeita. Os outros 5xx sao do
+     caminho, e a venda pode ter entrado. O sucesso ilegivel, com certeza entrou. */
+  const respostaPerdida = resposta.status >= 500 && json.error?.code !== 'INTERNAL'
+  if (respostaPerdida || (resposta.ok && json.sale === undefined)) {
+    return {
+      ok: false,
+      foiRecusada: false,
+      semResposta: true,
+      error: `O servidor não respondeu. ${SALE_WITHOUT_ANSWER}`,
+    }
   }
 
   if (!resposta.ok || json.sale === undefined) {
-    return { ok: false, error: json.error?.message ?? 'Não foi possível fechar a venda.' }
+    const conflito = json.error?.details
+    return {
+      ok: false,
+      foiRecusada: isSaleRefusal(resposta.status),
+      error: json.error?.message ?? 'Não foi possível fechar a venda.',
+      ...(conflito === undefined ? {} : { conflito }),
+    }
   }
 
   return {
@@ -517,7 +592,7 @@ type VendaDaApi = {
   netAmountCents: number
   taxAmountCents: number
   cardFeeAmountCents: number
-  returnedAmountCents: number
+  refundedAmountCents: number
   changeCents?: number
   items: {
     productId: string | null
@@ -550,7 +625,7 @@ const vendaParaTela = (v: VendaDaApi): VendaDoHistorico => ({
   liquido: reais(v.netAmountCents),
   imposto: reais(v.taxAmountCents),
   taxaCartao: reais(v.cardFeeAmountCents),
-  devolvidoValor: reais(v.returnedAmountCents),
+  devolvidoValor: reais(v.refundedAmountCents),
   troco: reais(v.changeCents ?? 0),
   itens: v.items.map((i) => ({
     produtoId: i.productId,
@@ -700,7 +775,7 @@ export type ResultadoDaDevolucao = {
 
 /**
  * Devolve parte da venda — RF-044. A tela diz produtos e quantidades; o valor
- * quem calcula e o servidor, proporcional ao que foi cobrado por item.
+ * quem calcula e o servidor, proporcional ao que o cliente pagou.
  */
 export async function devolverItens(
   id: string,
@@ -813,17 +888,21 @@ export async function carregarCatalogo(
 /* Emissao da nota — NR-042, RF-045, RF-054                                    */
 /* -------------------------------------------------------------------------- */
 
-export type EstadoDaNota = (
-  | { status: 'pending' }
-  | { status: 'authorized'; accessKey: string; number: number; danfeUrl: string }
-  | { status: 'contingency'; accessKey: string; number: number; reason: string }
-  | { status: 'rejected'; rejection: { code: string; message: string } }
-  /** Emitida e desfeita: a venda nao tem uma segunda NFC-e — NR-265. */
-  | { status: 'cancelled' }
-) & {
-  /** Onde o servidor emite — NR-264. */
-  environment?: AmbienteFiscal
-}
+export type EstadoDaNota =
+  /** Nunca pedida. */
+  (
+    | { status: 'pending' }
+    /** Pedida e sem resposta. `isWithdrawn`: o estorno parou os envios — TRI-038. */
+    | { status: 'processing'; requestedAt: string; isWithdrawn: boolean }
+    | { status: 'authorized'; accessKey: string; number: number; danfeUrl: string }
+    | { status: 'contingency'; accessKey: string; number: number; reason: string }
+    | { status: 'rejected'; rejection: { code: string; message: string } }
+    /** Emitida e desfeita: a venda nao tem uma segunda NFC-e — NR-265. */
+    | { status: 'cancelled' }
+  ) & {
+    /** Onde o servidor emite — NR-264. */
+    environment?: AmbienteFiscal
+  }
 
 /**
  * Pede a nota da venda — RF-045.
@@ -869,6 +948,71 @@ export async function estadoDaNota(vendaId: string): Promise<EstadoDaNota | null
   }
 }
 
+/** O que a venda mostra da NFC-e que nao esta valendo, e o que da para fazer. */
+export type NfceView = {
+  readonly badge: { readonly tone: 'danger' | 'warning'; readonly label: string } | null
+  readonly text: string
+  /** O rotulo do botao de pedir a nota. `null`: esta venda nao pede. */
+  readonly action: string | null
+}
+
+/**
+ * Traduz o estado da NFC-e para a tela — TRI-024.
+ *
+ * "Nenhuma NFC-e emitida" so aparece quando o servidor disse que nada foi pedido, ou
+ * quando a venda estornada ficou mesmo sem nota. A pedida e sem resposta diz que esta
+ * a caminho: lida como "nenhuma", ela era pedida de novo ou esquecida.
+ */
+export function describeNfce(
+  state: Exclude<EstadoDaNota, { status: 'authorized' | 'contingency' }> | null,
+  isSaleReversed: boolean,
+): NfceView {
+  const offer = (label: string) => (isSaleReversed ? null : label)
+
+  if (state === null) {
+    return {
+      badge: null,
+      text: 'Não foi possível consultar a NFC-e desta venda agora. Abra a venda de novo daqui a pouco.',
+      action: offer('Emitir NFC-e'),
+    }
+  }
+
+  if (state.status === 'processing') {
+    const requested = `Pedida em ${formatDateTime(state.requestedAt)}.`
+    const badge = { tone: 'warning', label: 'NFC-e em processamento' } as const
+    if (!state.isWithdrawn) {
+      return {
+        badge,
+        text: `${requested} Ela sai sozinha assim que a SEFAZ responder: não precisa pedir de novo.`,
+        action: offer('Tentar agora'),
+      }
+    }
+    return {
+      badge,
+      text: isSaleReversed
+        ? `${requested} A venda foi estornada, e nada mais é enviado. Falta a SEFAZ confirmar que a nota não saiu.`
+        : `${requested} Os envios estão parados por causa do estorno. Tente o estorno de novo ou continue a emissão.`,
+      action: offer('Continuar a emissão'),
+    }
+  }
+
+  if (state.status === 'cancelled') return { badge: null, text: 'NFC-e cancelada.', action: null }
+
+  if (state.status === 'rejected' && !isSaleReversed) {
+    return {
+      badge: { tone: 'danger', label: 'NFC-e recusada' },
+      text: state.rejection.message,
+      action: 'Tentar de novo',
+    }
+  }
+
+  return {
+    badge: null,
+    text: 'Nenhuma NFC-e emitida para esta venda.',
+    action: offer('Emitir NFC-e'),
+  }
+}
+
 /** A NFC-e que acabou de sair (autorizada ou em contingencia). */
 export type NfceEmitida = {
   numero: number
@@ -896,7 +1040,11 @@ const TENTATIVAS_DA_NOTA = 12
 export async function emitirNfce(
   vendaId: string,
   esperaMs = 1_000,
-): Promise<{ ok: true; nota: NfceEmitida } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; nota: NfceEmitida }
+  /** `isPending`: pedida, e ainda sem resposta. */
+  | { ok: false; error: string; isPending?: true }
+> {
   const pedido = await pedirNota(vendaId)
   /* A recusa por classificacao (RF-046) chega com o NOME dos produtos que
      faltam: a mensagem vai inteira. */
@@ -913,6 +1061,7 @@ export async function emitirNfce(
 
   return {
     ok: false,
+    isPending: true,
     error:
       'A nota ainda está sendo processada. A venda está registrada — confira o estado dela em Vendas daqui a pouco.',
   }

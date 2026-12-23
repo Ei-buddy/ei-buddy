@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createDeliveryRules } from './delivery-rules.js'
 import { handleGraphRequest } from './graph-api.js'
-import type { InterceptSend, PresenceSignal, SentMessage } from './graph-api.js'
+import type { GraphReply, InterceptSend, PresenceSignal, SentMessage } from './graph-api.js'
 import {
   batchPayload,
   newMessageId,
@@ -80,6 +80,8 @@ export type FakeMeta = {
   /** Adianta o relogio da janela de 24 horas. */
   advanceTime(ms: number): void
   removeFromWhatsApp(phone: string): void
+  /** Desfaz `removeFromWhatsApp`. */
+  returnToWhatsApp(phone: string): void
   /** Quantas mensagens ainda saem antes do limite; `undefined` tira o limite. */
   limitSends(remaining: number | undefined): void
   /** Para de atender, e quem envia ve conexao recusada. O estado continua. */
@@ -93,8 +95,12 @@ export type FakeMeta = {
   waitForMessages(to: string, count: number, timeoutMs?: number): Promise<readonly SentMessage[]>
   /** Avisa a cada mensagem que sai. Devolve a funcao que cancela. */
   onSent(listener: (message: SentMessage) => void): () => void
+  /** Avisa a cada envio bem formado que foi recusado. Devolve a funcao que cancela. */
+  onRefused(listener: RefusalListener): () => void
   stop(): Promise<void>
 }
+
+export type RefusalListener = (message: SentMessage, refusal: GraphReply) => void
 
 const DEFAULT_WAIT_MS = 15_000
 /* O nosso webhook so responde depois do turno inteiro, modelo incluido. */
@@ -107,6 +113,7 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
   /* Por id de mensagem recebida, o corpo em que ela veio. */
   const inboundPayloads = new Map<string, unknown>()
   const listeners = new Set<(message: SentMessage) => void>()
+  const refusalListeners = new Set<RefusalListener>()
   let webhookUrl: string | undefined
 
   const business = {
@@ -120,8 +127,12 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
         {
           phoneNumberId: options.phoneNumberId,
           apiToken: options.apiToken,
-          interceptSend: async (message) =>
-            (await options.interceptSend?.(message)) ?? rules.refusalFor(message),
+          interceptSend: async (message) => {
+            const refusal = (await options.interceptSend?.(message)) ?? rules.refusalFor(message)
+            if (refusal === undefined) return undefined
+            for (const listener of refusalListeners) listener(message, refusal)
+            return refusal
+          },
           isKnownInbound: (id) => inboundPayloads.has(id),
           onPresence: (signal) => presence.push(signal),
           onSent: (message) => {
@@ -216,9 +227,14 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
     deliver,
     sendBatch,
     onSent,
+    onRefused: (listener) => {
+      refusalListeners.add(listener)
+      return () => refusalListeners.delete(listener)
+    },
     openServiceWindow: (phone) => rules.recordInbound(phone, new Date()),
     advanceTime: rules.advanceTime,
     removeFromWhatsApp: rules.removeFromWhatsApp,
+    returnToWhatsApp: rules.returnToWhatsApp,
     limitSends: rules.limitSends,
     goDown: close,
     comeBack: () => listen(port),

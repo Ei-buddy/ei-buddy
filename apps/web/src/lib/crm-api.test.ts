@@ -23,6 +23,6 @@ describe('excluirCard', () => {
         Response.json({ error: { message: 'Card não encontrado.' } }, { status: 404 }),
       ),
     )
-    expect(await excluirCard('x')).toEqual({ ok: false, erro: 'Card não encontrado.' })
+    expect(await excluirCard('x')).toEqual({ ok: false, erro: 'Card não encontrado.', status: 404 })
   })
 })

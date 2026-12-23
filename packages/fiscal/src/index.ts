@@ -16,6 +16,7 @@ export type { FakeInvoiceIssuerOptions } from './fake-issuer.js'
 
 /* O falso que guarda as notas no banco, para o sistema rodando — NR-265. */
 export { criarEmissorFalsoComGuarda } from './fake-com-guarda.js'
+export type { ProviderPassage } from './fake-com-guarda.js'
 
 /* Emissor real — Focus NFe, NR-042 / DEC-004. A guarda de notas viaja junto:
    ela nao e cache, e o que torna o cancelamento por chave possivel e o que
@@ -38,7 +39,7 @@ export { criarBaixadorDeXmlFocus } from './focusnfe-arquivos.js'
 export { criarGatilhosFocus, criarGatilhosFocusFalso } from './focusnfe-gatilhos.js'
 export type { GatilhosFocus, GatilhosFocusOptions } from './focusnfe-gatilhos.js'
 export { InMemoryInvoiceStore } from './invoice-store.js'
-export type { InvoiceStore, NotaGuardada } from './invoice-store.js'
+export type { InvoiceStore, NotaGuardada, OnInvoiceIssued, SavedInvoice } from './invoice-store.js'
 
 /* Cadastro da empresa da loja na Focus, como revenda — NR-183. */
 export {

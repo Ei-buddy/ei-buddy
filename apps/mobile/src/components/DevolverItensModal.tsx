@@ -13,7 +13,7 @@ const MOTIVO_MINIMO = 3
  * Devolucao parcial pelo celular — RF-044.
  *
  * A pessoa diz quantas unidades de cada item voltam; o valor quem calcula e o
- * servidor, proporcional ao que foi cobrado. Item avulso (sem produto) nao
+ * servidor, proporcional ao que o cliente pagou. Item avulso (sem produto) nao
  * aparece: nao tem estoque para onde voltar.
  */
 export default function DevolverItensModal({
@@ -71,7 +71,8 @@ export default function DevolverItensModal({
           <ScrollView contentContainerStyle={estilos.conteudo} keyboardShouldPersistTaps="handled">
             <Text style={estilos.titulo}>Devolver itens da venda #{venda.numero}</Text>
             <Text style={estilos.apoio}>
-              Os itens voltam ao estoque. O valor é calculado pelo que foi cobrado em cada item.
+              Os itens voltam ao estoque. O valor é a parte deles no que o cliente pagou, já com o
+              desconto da venda.
             </Text>
 
             {devolviveis.map((i) => (

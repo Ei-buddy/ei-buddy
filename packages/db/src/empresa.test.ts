@@ -109,7 +109,7 @@ describe.skipIf(!DATABASE_URL)('cadastro da empresa — NR-072', () => {
   })
 
   it('grava as inscricoes e o ramo de atividade', async () => {
-    const atualizada = await repo.update(empresa, {
+    const { company: atualizada } = await repo.update(empresa, {
       stateRegistration: '9076288293',
       municipalRegistration: '112233',
       businessSegment: 'Mercearia e minimercado',
@@ -173,8 +173,30 @@ describe.skipIf(!DATABASE_URL)('cadastro da empresa — NR-072', () => {
     )
   })
 
+  it('diz que completou o cadastro so na gravacao que completou — NR-413', async () => {
+    const endereco = {
+      zipCode: '80010000',
+      street: 'Rua XV de Novembro',
+      number: '100',
+      district: 'Centro',
+      city: 'Curitiba',
+      state: 'PR',
+    } as const
+    const completou = async (mudancas: Parameters<typeof repo.update>[1]) =>
+      (await repo.update(empresa, mudancas)).hasCompletedData
+
+    expect(await completou({ businessSegment: 'Mercearia' })).toBe(false)
+    /* Duas abas salvando juntas: so uma completa. */
+    const juntas = await Promise.all([
+      completou({ address: endereco }),
+      completou({ address: endereco }),
+    ])
+    expect(juntas.filter(Boolean)).toHaveLength(1)
+    expect(await completou({ address: { ...endereco, number: '200' } })).toBe(false)
+  })
+
   it('aceita "ISENTO" como inscricao estadual — e valor legitimo', async () => {
-    const atualizada = await repo.update(empresa, { stateRegistration: 'ISENTO' })
+    const { company: atualizada } = await repo.update(empresa, { stateRegistration: 'ISENTO' })
 
     expect(atualizada.stateRegistration).toBe('ISENTO')
   })

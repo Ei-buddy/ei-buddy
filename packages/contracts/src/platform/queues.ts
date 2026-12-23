@@ -15,6 +15,7 @@ import { idSchema } from '../common/primitives.js'
  */
 export const ROTULO_DA_FILA = {
   'invoice-issue': 'NFC-e: emissão',
+  'invoice-resume': 'NFC-e: retomada',
   'service-invoice-issue': 'NFS-e: emissão',
   'service-invoice-check': 'NFS-e: consulta',
   'invoice-xml-archive': 'XML das notas',
@@ -25,6 +26,7 @@ export const ROTULO_DA_FILA = {
   'charge-overdue': 'Cobrança automática',
   'bank-sync': 'Extrato bancário',
   'webhook-process': 'Avisos recebidos',
+  'weekly-digest': 'Resumo da semana (time)',
 } as const
 
 export type NomeDeFila = keyof typeof ROTULO_DA_FILA

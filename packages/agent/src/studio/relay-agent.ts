@@ -4,6 +4,7 @@ import { Mastra } from '@mastra/core'
 import { createTool } from '@mastra/core/tools'
 import { agentMessageInputSchema, type AgentMessageInput } from '@na-regua/contracts'
 import { processMessage } from '../process-message.js'
+import { confirmDelivery } from '../proposal-delivery.js'
 import type { AgentRuntime, IncomingMessage } from '../types.js'
 import type { FixturePeerDirectory } from './fixture-peer-directory.js'
 import { resolverPeerDoStudio, studioRequestContextSchema } from './request-context.js'
@@ -73,6 +74,10 @@ export function createStudioHarnessAgent(opcoes: CreateStudioHarnessOptions): Ag
         opcoes.runtime,
         montarIncomingMessageRelay(input, requestId, startedAt, peer),
       )
+      const ligado = peer === undefined ? null : await opcoes.directory.resolve(peer)
+      if (ligado !== null) {
+        await confirmDelivery(opcoes.runtime, ligado.companyId, reply, now())
+      }
       const durationMs = Math.max(0, now().getTime() - startedAt.getTime())
       const kind = reply.kind
       const envelope = {
@@ -115,7 +120,9 @@ export function montarIncomingMessageRelay(
     text: input.text ?? '',
     requestId,
     now,
+    sentAt: now,
     channel: 'whatsapp',
+    ...(input.confirmationId === undefined ? {} : { confirmationId: input.confirmationId }),
     ...(peer === undefined ? {} : { peer }),
     ...(input.image === undefined
       ? {}

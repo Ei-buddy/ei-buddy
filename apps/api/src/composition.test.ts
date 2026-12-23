@@ -64,6 +64,8 @@ const { db, storePostgres } = vi.hoisted(() => {
       createConversationStore: vi.fn(() => storePostgres),
       createAiTurnRepository: vi.fn(vazio),
       createSubscriptionRepository: vi.fn(vazio),
+      createInvoiceStore: vi.fn(vazio),
+      createServiceInvoiceRepository: vi.fn(vazio),
     },
   }
 })
@@ -555,9 +557,11 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
 
     deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'whatsapp' })
     deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'app' })
+    deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'app' }, 'create_sale')
     expect(errorReporter.report.mock.calls).toEqual([
       [falha, { ...ids, method: 'POST', route: '/webhooks/whatsapp' }],
       [falha, { ...ids, method: 'POST', route: '/agent/messages' }],
+      [falha, { ...ids, tool: 'create_sale' }],
     ])
   })
 

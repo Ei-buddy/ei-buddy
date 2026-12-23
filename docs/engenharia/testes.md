@@ -202,12 +202,170 @@ A conversa da lojista com o Buddy (`conversa-pelo-whatsapp.test.ts`) usa o
 modelo dublê; webhook, adapter, agente e Postgres são os de verdade. As falhas da
 Meta (duplicata, atraso, recusa, queda) estão em `whatsapp-com-falhas.test.ts`.
 
+## Telas do app — NR-432 e NR-433
+
+O app tem dois executores, os dois no `pnpm test`: a lógica (`src/**/*.test.ts`) no vitest
+e as telas (`apps/mobile/test/screens/*.test.tsx`) no Jest, com o preset `jest-expo`, que é
+o que sabe rodar React Native sem aparelho.
+
+Para mais um teste de tela, copie [`produto-novo.test.tsx`](../../apps/mobile/test/screens/produto-novo.test.tsx):
+
+1. `signIn()`, se a tela exige sessão, e `fakeApi.serve({ 'GET /rota': reply(corpo) })` com
+   tudo o que ela pede. Rota não declarada reprova o teste. `HEADER_ROUTES` atende o cabeçalho.
+2. `const { user, screen } = await renderScreen('rota', Tela, { destinations: ['inicio'] })`.
+3. Ache por texto, papel ou rótulo e toque com `user`. O `Alert` do sistema se lê e se toca
+   por `nativeAlert`.
+4. Cubra o estado normal, o vazio e o de erro (`refusal` e `offline`), e confira que o
+   digitado continua lá.
+
+Não troque módulo nosso por dublê: o que se falsifica é a rede e o que só existe no aparelho
+([`setup.ts`](../../apps/mobile/test/jest/setup.ts)). Bug do produto ainda não corrigido fica em
+`it.failing`, com o motivo no comentário.
+
+```bash
+pnpm --filter @na-regua/mobile exec jest pdv
+```
+
+O cache de transformação fica em `apps/mobile/node_modules/.cache/jest`, e a CI o guarda
+entre execuções: sem ele, transformar o React Native é a maior parte do tempo.
+
+## Provedor fora do ar ou lento
+
+Pagamento, nota, banco, e-mail e mensalidade falsos caem e atrasam com o sistema no ar.
+Suba api e worker com `PROVIDER_FAULTS=1` (no `.env`, ou no ambiente do processo; a
+campanha de QA já liga); sem ela, nada muda. O teste liga e desliga a falha pelo Redis, sem reiniciar nada:
+
+```ts
+import { connectProviderFaults } from '@na-regua/provider-faults/control'
+
+const provedores = await connectProviderFaults() // REDIS_URL, o mesmo da api
+await provedores.goDown('fiscal', companyId)
+// ... a venda fecha, e a nota fica pendente
+expect(await provedores.hits('fiscal', companyId)).toBeGreaterThan(0)
+await provedores.comeBack('fiscal', companyId)
+await provedores.close() // no afterEach: desliga o que este teste ligou
+```
+
+- **`hits` maior que zero é obrigatório no teste.** Sem ele, esquecer `PROVIDER_FAULTS`
+  deixa o teste verde sem queda nenhuma.
+- **Em paralelo**, cada teste derruba só a própria loja (em `email`, o próprio
+  destinatário). `EVERYONE` atinge todas, e pede execução em série.
+- A falha usa o erro e o prazo do adapter verdadeiro. Vence sozinha em 10 minutos.
+
+Opções, limites e o que impede o uso em produção:
+[`packages/provider-faults`](../../packages/provider-faults/README.md).
+
+## Campanha de QA — suíte completa, só a mando
+
+São duas suítes no navegador. O E2E acima é o caminho crítico e roda em todo PR. A
+campanha ([spec 015](../../specs/015-qa-evals/spec.md)) cobre cinco jornadas em sete
+condições, mais a verificação básica das demais telas, no desktop e em tela de celular
+Android, e **nunca roda em PR, em push nem agendada**. Rode antes de promover `dev` para `main` com mudança grande.
+
+**No GitHub:** _Actions → Campanha de QA → Run workflow_, com a jornada e a tela. A matriz
+sai no resumo da rodada; gravações e capturas ficam no artefato por 7 dias.
+
+**Na sua máquina**, com a infra no ar, o `.env` pronto e o banco migrado:
+
+```bash
+pnpm qa                                          # tudo
+pnpm qa --journey primeira-venda --screen celular
+pnpm qa --journey demais-telas                   # so a verificacao basica das telas
+pnpm qa -- --headed                              # o que vem depois de -- vai para o Playwright
+pnpm qa:test                                     # os testes da própria campanha
+```
+
+O comando faz o build do web e sobe api, Buddy, web e worker em portas próprias (3933, 3934 e
+3900), com todos os provedores falsos, mesmo que o seu `.env` tenha chaves. As lojas de teste ficam no
+banco do `.env`. Para repetir rápido enquanto escreve um teste, use o `pnpm dev` aberto:
+`E2E_BASE_URL=http://localhost:3000 pnpm qa`. Aí valem os provedores do seu `.env`.
+
+O Buddy da campanha (`apps/api/src/local-chat/campaign-server.ts`) atende o assistente e o
+webhook do WhatsApp com o modelo dublê, e repassa o resto à api. O teste derruba ou segura o
+modelo com a fixture `model`, e cada teste sobe o Fake WhatsApp na porta 3935 com `whatsApp`,
+as duas em `qa/journeys/buddy-support.ts`. Por isso a jornada `buddy` não roda com `E2E_BASE_URL`.
+
+O relatório fica em `qa/output/report/report.md`:
+
+| Na matriz         | Significa                                                      | A rodada |
+| ----------------- | -------------------------------------------------------------- | -------- |
+| passou            | todos os casos da célula passaram                              | verde    |
+| **ERRO NOVO**     | falhou, e nenhum registro explica                              | vermelha |
+| conhecido TRI-xxx | falhou como o registro diz                                     | verde    |
+| CORRIGIDO TRI-xxx | o erro conhecido parou: tire a marca e feche o registro        | verde    |
+| instável          | falhou e passou na segunda tentativa; se repetir, vira TRI-xxx | verde    |
+| não se aplica     | com o motivo escrito                                           | verde    |
+| não terminou      | a rodada parou antes                                           | vermelha |
+| não coberta       | ainda não há teste                                             | verde    |
+| não rodou         | a rodada tinha filtro extra, ou nem começou                    | —        |
+
+### Demais telas — NR-428
+
+Cada tela do site abre nos dois tamanhos, e nela se confere: erro no console (`console.error`,
+erro de script e pedido que voltou com erro), a mesma acessibilidade das jornadas e a rolagem
+lateral. A lista **sai dos arquivos de rota** (`page.tsx` e `not-found.tsx` em
+`apps/web/src/app`), então tela nova entra sozinha: sem `[id]` no endereço, ela é aberta como
+visitante, lojista (`/app`) ou Super Admin (`/app/plataforma`).
+
+Tela com `[id]` pede uma receita em
+[`screens-support.ts`](../../qa/journeys/screens-support.ts), que diz qual dado abrir. Sem a
+receita, o relatório mostra **sem verificação** na linha dela. A rodada continua verde.
+
+Para o Super Admin, a campanha grava a concessão direto no banco (a api só deixa um Super Admin
+criar outro) e a apaga no fim do caso.
+
+### Acrescentar uma célula
+
+1. Abra `qa/journeys/<jornada>.spec.ts`, ou crie, com os nomes de [`qa/matrix.ts`](../../qa/matrix.ts).
+2. Escreva o teste com `cell`. Ele roda sozinho nas duas telas. Cada caso cria a própria loja.
+
+   ```ts
+   test(
+     'clicar duas vezes em fechar gera uma venda',
+     cell({ journey: 'pdv', condition: 'clique-duplo' }),
+     async ({ page }) => {
+       await lojaNova(page.request)
+       // ...
+       await checkAccessibility(page, 'pagamento')
+       expect(await query('select ...', [cnpj])).toEqual([...])
+     },
+   )
+   ```
+
+3. Em cada tela percorrida, chame `checkAccessibility` com a tela pronta e antes do próximo
+   clique: contraste, rótulo, foco do teclado e rolagem lateral. Ela não para a jornada.
+4. Confira o que ficou gravado com `query`, que só lê.
+5. Rode `pnpm qa --journey <jornada>`.
+
+Uma célula pode ter vários testes; vale o pior resultado. O modelo é
+[`primeira-venda.spec.ts`](../../qa/journeys/primeira-venda.spec.ts).
+
+**Achou um erro?** Registre em [`triagem/`](../processo/triagem.md) e cite-o no teste. S1 e
+falha de segurança não esperam: veja a triagem.
+
+```ts
+cell({
+  journey: 'pdv',
+  condition: 'clique-duplo',
+  known: [{ triage: 'TRI-xxx', error: 'duas vendas', screens: ['celular'] }],
+})
+```
+
+`error` é um trecho da mensagem com que o teste falha hoje. Se ele falhar por outro motivo, conta
+como erro novo. Registro que não existe reprova a rodada, e `test.fail()` direto também.
+
+**Não faz sentido?** `notApplicable({ journey, condition, reason })`.
+
 ## Evals do Buddy
 
 Medem se o modelo real acerta, em `packages/agent/eval/cases/`. Custam dinheiro e só
 rodam quando alguém manda: `pnpm --filter @na-regua/agent eval` mostra a estimativa, e
 `--run` roda. O `pnpm test` cobre só o executor, com o modelo dublê e a rede bloqueada.
 Como rodar e escrever um caso: [`packages/agent`](../../packages/agent/README.md#testes-e-avaliação-spec-013).
+
+**No GitHub:** _Actions → Evals do Buddy → Run workflow_, que compara com a rodada
+anterior. Como criar a chave, quanto custa e como ler:
+[pelo botão no GitHub](../../packages/agent/README.md#pelo-botão-no-github).
 
 ## O que não testar
 
@@ -272,6 +430,7 @@ para baixo sem significado.
 | Formatação                                       | ✅                       |
 | Testes contra sandbox de provedor                | ❌ agendado, fora do PR  |
 | E2E                                              | ✅ só no caminho crítico |
+| Campanha de QA                                   | ❌ só a mando            |
 
 Detalhes em [`ci-cd.md`](ci-cd.md).
 

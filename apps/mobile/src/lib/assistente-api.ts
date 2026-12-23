@@ -13,8 +13,8 @@
  * nao sabe e aponta a tela — nunca preenche com exemplo.
  *
  * Quem responde e o agente (Buddy, ADR-0010), o mesmo do site e do WhatsApp —
- * NR-281. Sem modelo na instalacao (a api responde 503), a frase e reconhecida
- * aqui por palavra-chave.
+ * NR-281. Sem modelo na instalacao (a api responde `AGENT_NOT_CONFIGURED`), a frase
+ * e reconhecida aqui por palavra-chave.
  *
  * ACAO SEMPRE CONFIRMA. Consulta responde direto. O que grava, o agente propoe
  * e espera o "sim" (NR-061): a tela desenha os botoes, e o toque manda a
@@ -84,6 +84,8 @@ export type BlocoResposta =
       acao: string
       /** O que o "Não" faz. Ausente = so dispensa na tela. */
       acaoRecusar?: string
+      /** A proposta do agente a que os botoes respondem. */
+      confirmationId?: string
     }
 
 /**
@@ -1135,6 +1137,9 @@ export const ACAO_RESPONDER = 'responder:'
 export const RESPOSTA_SIM = 'Sim, pode confirmar.'
 export const RESPOSTA_NAO = 'Não, cancela.'
 
+/** A `intencao` de um pedido que nao teve resposta do agente. */
+export const FALHA_DO_AGENTE = 'agente:falha'
+
 /** O que `POST /agent/messages` devolve — `AgentReply` em `@na-regua/contracts`. */
 export type RespostaDoAgente = {
   kind: 'answer' | 'clarify' | 'unknown' | 'confirmation' | 'ignored'
@@ -1145,25 +1150,91 @@ export type RespostaDoAgente = {
 /**
  * Como o pedido ao agente terminou.
  *
- * `indisponivel` e so o 503 da api (instalacao sem modelo): ai a tela cai no
- * caminho por palavra-chave. Qualquer outra falha e mostrada como falha —
- * responder com outro "cerebro" depois de um erro faria a mesma pergunta ter
- * duas respostas diferentes conforme o humor da rede.
+ * `indisponivel` e so quando a PROPRIA api diz que a instalacao nao tem modelo:
+ * ai a tela cai no caminho por palavra-chave. Qualquer outra falha e mostrada como
+ * falha — responder com outro "cerebro" depois de um erro faria a mesma pergunta
+ * ter duas respostas diferentes conforme o humor da rede.
+ *
+ * `falhou` e a recusa da api: nada aconteceu. `sem_resposta` e nao saber: o servidor
+ * continua o turno depois que a tela desiste, e pode gravar — TRI-056.
  */
 export type TurnoDoAgente =
   | { status: 'respondeu'; resposta: RespostaDoAgente }
   | { status: 'indisponivel' }
   | { status: 'falhou'; erro: string }
+  | { status: 'sem_resposta'; motivo: string }
 
-export type EnviarAoAgente = (texto: string) => Promise<TurnoDoAgente>
+/** O codigo da api sem modelo. O status nao basta: proxy e prazo tambem dao 503. */
+const SEM_MODELO = 'AGENT_NOT_CONFIGURED'
 
-export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto) => {
+const RESPOSTA_PERDIDA = 'A resposta do assistente demorou ou se perdeu no caminho.'
+const SEM_CONEXAO_COM_O_ASSISTENTE =
+  'Sem conexão com o servidor, ou a resposta demorou demais. Verifique a internet.'
+
+/** O mesmo do site. Sem prazo, a rede que some deixaria a tela em "digitando...". */
+const ESPERA_DO_TURNO_MS = 45_000
+
+/**
+ * A proposta a que a mensagem se refere: a do botao tocado ou, no texto digitado, a
+ * que a tela mostra (`null` = nenhuma). O servidor nao sabe se a proposta chegou aqui,
+ * e sem isso um "pode" gravaria a que se perdeu no caminho — TRI-093.
+ */
+export type PropostaDaMensagem =
+  { confirmationId: string | undefined } | { visibleConfirmationId: string | null }
+
+export type EnviarAoAgente = (texto: string, proposta: PropostaDaMensagem) => Promise<TurnoDoAgente>
+
+export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto, proposta) => {
   const r = await chamarApi<RespostaDoAgente>('/agent/messages', {
     method: 'POST',
-    body: { text: texto },
+    body: { text: texto, ...proposta },
+    timeoutMs: ESPERA_DO_TURNO_MS,
   })
   if (r.ok) return { status: 'respondeu', resposta: r.dados }
-  return r.status === 503 ? { status: 'indisponivel' } : { status: 'falhou', erro: r.message }
+  if (r.status === 503 && r.code === SEM_MODELO) return { status: 'indisponivel' }
+  /* `0` = o app nao teve resposta: sem rede, prazo esgotado ou resposta cortada. */
+  if (r.status === 0) return { status: 'sem_resposta', motivo: SEM_CONEXAO_COM_O_ASSISTENTE }
+  if (r.status >= 500) return { status: 'sem_resposta', motivo: RESPOSTA_PERDIDA }
+  return { status: 'falhou', erro: r.message }
+}
+
+const ehProposta = (bloco: BlocoResposta): boolean =>
+  bloco.tipo === 'confirmacao' && bloco.acao.startsWith(ACAO_RESPONDER)
+
+/**
+ * Os blocos que ainda valem — TRI-032.
+ *
+ * So a ultima proposta tem botoes, e so ate o toque: o "Sim" de uma antiga
+ * parecia aceitar o que estava escrito nela, e gravava a nova.
+ */
+export function blocosVisiveis(
+  mensagem: Mensagem,
+  mensagens: readonly Mensagem[],
+  propostaRespondida: string | null,
+): BlocoResposta[] {
+  const blocos = mensagem.blocos ?? []
+  if (mensagem.id === mensagemComProposta(mensagens, propostaRespondida)?.id) return blocos
+  return blocos.filter((bloco) => !ehProposta(bloco))
+}
+
+function mensagemComProposta(
+  mensagens: readonly Mensagem[],
+  propostaRespondida: string | null,
+): Mensagem | undefined {
+  const ultima = mensagens.filter((m) => m.blocos?.some(ehProposta)).at(-1)
+  return ultima?.id === propostaRespondida ? undefined : ultima
+}
+
+/** A proposta com botoes na tela agora; `null` = nenhuma, como ao recarregar. */
+export function propostaNaTela(
+  mensagens: readonly Mensagem[],
+  propostaRespondida: string | null,
+): string | null {
+  const blocos = mensagemComProposta(mensagens, propostaRespondida)?.blocos ?? []
+  for (const bloco of blocos) {
+    if (bloco.tipo === 'confirmacao' && ehProposta(bloco)) return bloco.confirmationId ?? null
+  }
+  return null
 }
 
 /** A resposta do agente no formato da tela. */
@@ -1177,6 +1248,7 @@ export function respostaDoAgente(r: RespostaDoAgente, contexto: Contexto): Respo
           pergunta: 'Confirma?',
           acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
           acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+          ...(r.confirmationId === undefined ? {} : { confirmationId: r.confirmationId }),
         },
       ],
       contexto,
@@ -1200,18 +1272,63 @@ export function respostaDoAgente(r: RespostaDoAgente, contexto: Contexto): Respo
  * O contexto so muda no caminho por palavra-chave: o do agente fica no servidor.
  */
 export async function enviarMensagem(
-  texto: string,
+  { texto, propostaNaTela }: { texto: string; propostaNaTela: string | null },
   contexto: Contexto,
   agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
   fontes: FontesDoAssistente = FONTES_REAIS,
 ): Promise<Resposta> {
-  const turno = await agente(texto)
+  const enviarComTela = (t: string) => agente(t, { visibleConfirmationId: propostaNaTela })
+  return conversar(texto, contexto, enviarComTela, fontes, REPITA_A_MENSAGEM)
+}
+
+/**
+ * Repetir a MESMA mensagem e seguro: o pedido vira outra proposta, que fecha a
+ * anterior, e o aceite repetido responde o que ja foi gravado. Pedir de novo depois
+ * de um aceite e que vende duas vezes.
+ */
+const REPITA_A_MENSAGEM =
+  'Não sei se a sua mensagem chegou. Mande a mesma mensagem de novo, sem mudar nada: ' +
+  'pedido só é gravado com a sua confirmação, e confirmação repetida não grava duas vezes.'
+
+const REPITA_O_TOQUE =
+  'Não sei se a sua resposta chegou. Toque de novo na proposta, que ela não grava duas vezes.'
+
+async function conversar(
+  texto: string,
+  contexto: Contexto,
+  enviar: (texto: string) => Promise<TurnoDoAgente>,
+  fontes: FontesDoAssistente,
+  comoRepetir: string,
+): Promise<Resposta> {
+  const turno = await enviar(texto)
 
   if (turno.status === 'respondeu') return respostaDoAgente(turno.resposta, contexto)
 
   if (turno.status === 'falhou') {
-    return { texto: turno.erro, blocos: [], contexto, intencao: 'agente:falha' }
+    return { texto: turno.erro, blocos: [], contexto, intencao: FALHA_DO_AGENTE }
+  }
+
+  if (turno.status === 'sem_resposta') {
+    const aviso = `${turno.motivo} ${comoRepetir}`
+    return { texto: aviso, blocos: [], contexto, intencao: FALHA_DO_AGENTE }
   }
 
   return responder(texto, contexto, fontes, diaLocal(new Date()))
+}
+
+/**
+ * O toque no botao de uma proposta — NR-427.
+ *
+ * Sem resposta, a gravacao pode ter acontecido. Repetir o toque e seguro, porque
+ * ele diz a proposta; repetir o pedido criaria outra.
+ */
+export async function responderProposta(
+  resposta: { texto: string; confirmationId?: string | undefined },
+  contexto: Contexto,
+  agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
+  fontes: FontesDoAssistente = FONTES_REAIS,
+): Promise<Resposta> {
+  const enviarComProposta = (texto: string) =>
+    agente(texto, { confirmationId: resposta.confirmationId })
+  return conversar(resposta.texto, contexto, enviarComProposta, fontes, REPITA_O_TOQUE)
 }

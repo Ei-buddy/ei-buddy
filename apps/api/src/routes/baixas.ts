@@ -11,6 +11,7 @@ import {
   settlePayable,
   settleReceivable,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -26,6 +27,9 @@ import { validate } from '../plugins/validate.js'
  *
  * A verificacao de papel fica em `core` (`assertCanWrite`), e nao aqui: senao o
  * canal WhatsApp (NR-060) daria a mesma baixa sem ela.
+ *
+ * As duas baixas aceitam `idempotency-key`, como a venda — TRI-035. Opcional: o
+ * aplicativo antigo nao manda. 201 na baixa nova, 200 na que ja tinha entrado.
  */
 
 export type BaixasDeps = SettleDeps & ListSettlementsDeps
@@ -53,7 +57,8 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         payableId: id,
       })
 
-      return reply.code(201).send(await settlePayable(deps, ctx, input))
+      const baixa = await traced(settlePayable)(deps, ctx, input)
+      return reply.code(baixa.replayed ? 200 : 201).send(baixa)
     },
   )
 
@@ -76,7 +81,8 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         receivableId: id,
       })
 
-      return reply.code(201).send(await settleReceivable(deps, ctx, input))
+      const baixa = await traced(settleReceivable)(deps, ctx, input)
+      return reply.code(baixa.replayed ? 200 : 201).send(baixa)
     },
   )
 
@@ -127,7 +133,7 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         settlementId: id,
       })
 
-      return reply.code(201).send(await reverseSettlement(deps, ctx, input))
+      return reply.code(201).send(await traced(reverseSettlement)(deps, ctx, input))
     },
   )
 }

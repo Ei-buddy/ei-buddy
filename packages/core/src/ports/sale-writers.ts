@@ -1,4 +1,4 @@
-import type { CardBrand, PaymentMethod } from '@na-regua/contracts'
+import type { CardBrand, PaymentMethod, QuoteStatus } from '@na-regua/contracts'
 import type { CardFeeTable, DiscountPolicy, TaxRules } from '@na-regua/domain'
 import type { CompanyId, UserId } from '../context.js'
 import type { TransactionalAuditTrail } from './audit-trail.js'
@@ -150,6 +150,41 @@ export type RegisteredSale = {
 }
 
 /**
+ * O que foi informado numa venda ja gravada — TRI-017.
+ *
+ * Existe para comparar com o reenvio da mesma chave. Desconto e troco ja estao em
+ * `RegisteredSale`.
+ */
+export type RegisteredSaleContent = {
+  readonly customerId: string | null
+  readonly notes: string | null
+  /** O orcamento que esta venda fechou. */
+  readonly quoteId: string | null
+  readonly items: readonly {
+    /** Nulo no item avulso. */
+    readonly productId: string | null
+    readonly description: string
+    readonly quantity: number
+    readonly unitPriceCents: number
+    readonly discountCents: number
+  }[]
+  /** Ja sem o troco. */
+  readonly payments: readonly {
+    readonly method: PaymentMethod
+    readonly amountCents: number
+    readonly installments: number | null
+    readonly brand: CardBrand | null
+  }[]
+}
+
+/** O orcamento que vai virar venda, ja travado. */
+export type QuoteToSell = {
+  readonly status: QuoteStatus
+  /** A venda que ele virou. Nula enquanto nao virou. */
+  readonly sale: { readonly id: string; readonly number: number } | null
+}
+
+/**
  * Autoria da baixa de estoque feita pela venda — RF-024, NR-023.
  *
  * A baixa da venda e o movimento de estoque mais frequente da loja. Sem estes
@@ -211,8 +246,24 @@ export type SaleTransaction = TransactionalAuditTrail & {
    * um segundo envio do PDV. O indice unico do banco e a garantia final; esta
    * consulta existe para o reenvio devolver a venda original em vez de um erro
    * de chave duplicada.
+   *
+   * Espera quem estiver fechando com a mesma chave: dois envios ao mesmo tempo
+   * nao veem a chave livre os dois.
    */
   findByIdempotencyKey(key: string): Promise<RegisteredSale | undefined>
+
+  /** O conteudo de uma venda da empresa, para comparar com o reenvio — TRI-017. */
+  readSaleContent(saleId: string): Promise<RegisteredSaleContent>
+
+  /**
+   * Trava o orcamento ate o fim da transacao — TRI-023. A segunda venda dele
+   * espera aqui, e so le a situacao depois que a primeira terminou. `undefined`
+   * quando nao existe nesta empresa.
+   */
+  lockQuote(quoteId: string): Promise<QuoteToSell | undefined>
+
+  /** Fecha o orcamento travado com a venda que nasceu dele. */
+  markQuoteSold(quoteId: string, sale: { id: string; closedAt: Date }): Promise<void>
 
   /**
    * Soma no que o cliente deve — RF-013.

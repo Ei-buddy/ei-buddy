@@ -3,6 +3,7 @@ import {
   recordCustomerChargeInputSchema,
 } from '@na-regua/contracts'
 import { prepareManualCharge, recordManualCharge, type ManualChargeDeps } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -20,7 +21,9 @@ export function registerCobrancasRoutes(app: FastifyInstance, deps: ManualCharge
     const { id } = request.params as { id: string }
     const { titulo } = validate(customerChargeDraftQuerySchema, request.query ?? {})
 
-    return reply.code(200).send(await prepareManualCharge(deps, ctx, id, { receivableId: titulo }))
+    return reply
+      .code(200)
+      .send(await traced(prepareManualCharge)(deps, ctx, id, { receivableId: titulo }))
   })
 
   app.post(
@@ -31,7 +34,7 @@ export function registerCobrancasRoutes(app: FastifyInstance, deps: ManualCharge
       const { id } = request.params as { id: string }
       const input = validate(recordCustomerChargeInputSchema, request.body)
 
-      return reply.code(201).send(await recordManualCharge(deps, ctx, id, input))
+      return reply.code(201).send(await traced(recordManualCharge)(deps, ctx, id, input))
     },
   )
 }

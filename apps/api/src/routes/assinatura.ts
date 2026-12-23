@@ -22,7 +22,9 @@ import {
   type FaturaDeps,
   type GetSubscriptionDeps,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { reportRequestError } from '../plugins/error-reporting.js'
 import { requireContext } from '../plugins/execution-context.js'
 import { validate } from '../plugins/validate.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -95,7 +97,7 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
     const ctx = requireContext(request)
     const entrada = validate(subscribeInputSchema, request.body)
     return comProvedor(request, reply, async () => {
-      const subscription = await assinar(cobranca, ctx, entrada)
+      const subscription = await traced(assinar)(cobranca, ctx, entrada)
       return reply.code(200).send({ subscription })
     })
   })
@@ -112,7 +114,7 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
       if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
       const ctx = requireContext(request)
       return comProvedor(request, reply, async () => {
-        const subscription = await cancelarAssinatura(cobranca, ctx)
+        const subscription = await traced(cancelarAssinatura)(cobranca, ctx)
         return reply.code(200).send({ subscription })
       })
     },
@@ -144,7 +146,7 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
     if (cobranca === undefined) return reply.code(503).send(COBRANCA_DESLIGADA)
     const ctx = requireContext(request)
     return comProvedor(request, reply, async () => {
-      const corpo: OpenInvoiceOutput = { invoice: await faturaEmAberto(cobranca, ctx) }
+      const corpo: OpenInvoiceOutput = { invoice: await traced(faturaEmAberto)(cobranca, ctx) }
       return reply.code(200).send(corpo)
     })
   })
@@ -160,7 +162,7 @@ export function registerAssinaturaRoutes(app: FastifyInstance, deps: AssinaturaD
     const { id } = request.params as { id: string }
     const invoiceId = validate(idSchema, id)
     return comProvedor(request, reply, async () => {
-      const status = await situacaoDaFatura(cobranca, ctx, invoiceId)
+      const status = await traced(situacaoDaFatura)(cobranca, ctx, invoiceId)
       return reply.code(200).send({ status })
     })
   })
@@ -194,6 +196,8 @@ async function comProvedor(
         },
       })
     }
+    /* A loja tentou pagar e nao conseguiu: o time precisa saber — NR-405. */
+    reportRequestError(request, erro)
     return reply.code(502).send({
       error: {
         code: 'PROVIDER_UNAVAILABLE',

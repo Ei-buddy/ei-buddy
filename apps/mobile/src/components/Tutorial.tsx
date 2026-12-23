@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Modal, Pressable, Text, View } from 'react-native'
 import Botao from '@/components/ui/Botao'
 import { assinarTutorial, encerrarTutorial, tutorialAtivo } from '@/lib/tutorial'
+import { trackUsage } from '@/lib/usage-events'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -84,8 +85,18 @@ export default function Tutorial() {
   const atual = PASSOS[passo]!
   const ultimo = passo === PASSOS.length - 1
 
+  function pular() {
+    trackUsage('tutorial_skipped')
+    encerrarTutorial()
+  }
+
   return (
-    <Modal visible={aberto} transparent animationType="fade" onRequestClose={encerrarTutorial}>
+    <Modal
+      visible={aberto}
+      transparent
+      animationType="fade"
+      onRequestClose={ultimo ? encerrarTutorial : pular}
+    >
       <View style={estilos.fundo}>
         <View style={estilos.cartao} accessibilityLiveRegion="polite">
           <Text style={estilos.contador}>
@@ -107,7 +118,7 @@ export default function Tutorial() {
 
           <View style={estilos.acoes}>
             {ultimo ? null : (
-              <Pressable onPress={encerrarTutorial} accessibilityRole="button" hitSlop={10}>
+              <Pressable onPress={pular} accessibilityRole="button" hitSlop={10}>
                 <Text style={estilos.pular}>Pular</Text>
               </Pressable>
             )}

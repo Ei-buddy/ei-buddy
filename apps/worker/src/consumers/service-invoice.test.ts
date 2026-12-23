@@ -1,3 +1,4 @@
+import { InMemoryInvoices } from '@na-regua/core'
 import type { ServiceInvoiceResult } from '@na-regua/contracts'
 import type { NfseGuardada, ServiceInvoiceCheck, ServiceInvoiceJobDeps } from '@na-regua/core'
 import { createFakeInvoiceIssuer } from '@na-regua/fiscal'
@@ -36,8 +37,29 @@ function nfse(resposta: ServiceInvoiceResult) {
   } as NfseGuardada
   const deps: ServiceInvoiceJobDeps = {
     nfse: {
+      saleForNfse: async (_c, saleId) => ({
+        saleId,
+        soldAt: AGORA,
+        discountCents: 0,
+        returnedAmountCents: 0,
+        items: [
+          {
+            description: 'Corte',
+            quantity: 1,
+            returnedQuantity: 0,
+            unitPriceCents: 6000,
+            nbsCode: '101011000',
+          },
+        ],
+        customer: undefined,
+      }),
       find: async () => nota,
-      record: async (_c, _s, r) => void gravados.push(r),
+      markSent: async () => true,
+      closeNotSent: async () => true,
+      record: async (_c, _s, r) => {
+        gravados.push(r)
+        return true
+      },
     },
     issuer: { issue: async () => resposta, consult: async () => resposta },
     queue: { enqueueCheck: async (check, delayMs) => void consultas.push({ check, delayMs }) },
@@ -50,6 +72,7 @@ function deps(over: Partial<ConsumerDeps> = {}): ConsumerDeps {
   return {
     ambienteFiscal: 'homologacao',
     invoices: createFakeInvoiceIssuer(),
+    invoiceRequests: new InMemoryInvoices(),
     messages: createFakeMessageSender(),
     overdue: { listOverdue: async () => [] },
     enqueue: { add: async () => {} },

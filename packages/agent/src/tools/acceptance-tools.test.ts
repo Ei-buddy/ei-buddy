@@ -1,4 +1,4 @@
-import type { PendingConfirmation } from '@na-regua/core'
+import { InMemoryUsage, type PendingConfirmation } from '@na-regua/core'
 import { describe, expect, it, vi } from 'vitest'
 import { InMemoryConfirmations } from '../confirmations.js'
 import { RESUMO_VAZIO } from '../conversation-context.js'
@@ -25,7 +25,8 @@ function montar(
 ) {
   const confirmations = new InMemoryConfirmations()
   const proposta = ferramentasDeProposta(loja.useCases, confirmations) as unknown as Ferramentas
-  const aceite = ferramentasDeAceite(loja.useCases, confirmations) as unknown as Ferramentas
+  const usage = new InMemoryUsage()
+  const aceite = ferramentasDeAceite(loja.useCases, confirmations, usage) as unknown as Ferramentas
   const resolve = vi.spyOn(confirmations, 'resolve')
 
   const turno = (texto: string, sobrescreve: Partial<EstadoDoTurno> = {}): EstadoDoTurno => ({
@@ -35,6 +36,7 @@ function montar(
     coletor: new ColetorDoTurno(),
     conversationKey: CHAVE,
     ttlMs: 300_000,
+    hasSeenPending: true,
     ...sobrescreve,
   })
 
@@ -62,7 +64,7 @@ function montar(
     return { saida, turno: t }
   }
 
-  return { loja, confirmations, resolve, propor, aceitar, aceite, turno }
+  return { loja, usage, confirmations, resolve, propor, aceitar, aceite, turno }
 }
 
 describe('accept_proposal — trava do aceite (US3)', () => {
@@ -97,6 +99,23 @@ describe('accept_proposal — trava do aceite (US3)', () => {
       expect(m.loja.gravacoes).toEqual([])
       expect(m.resolve).not.toHaveBeenCalledWith('emp-A', pendente.id, 'accepted')
       expect(turno.coletor.decidiuPendente).toBe(false)
+    },
+  )
+
+  it.each([{ hasSeenPending: false }, { hasSeenPending: undefined }])(
+    'proposta que ela nao viu ($hasSeenPending) nao grava e continua aberta — NR-427',
+    async ({ hasSeenPending }) => {
+      const m = montar()
+      const pendente = await m.propor()
+      const { hasSeenPending: _visto, ...naoVista } = m.turno('pode', { pendente })
+      const turno = hasSeenPending === undefined ? naoVista : { ...naoVista, hasSeenPending }
+      const saida = await m.aceite.accept_proposal!.execute(
+        {},
+        { requestContext: contextoDoTurno(turno) },
+      )
+      expect(saida).toMatchObject({ status: 'proposta_nao_vista' })
+      expect(m.loja.gravacoes).toEqual([])
+      expect((await m.confirmations.getOpen('emp-A', CHAVE, AGORA))?.id).toBe(pendente.id)
     },
   )
 
@@ -173,6 +192,7 @@ describe('accept_proposal — cadastro no meio do pedido (US5)', () => {
       resumo: RESUMO_VAZIO,
       conversationKey: CHAVE,
       ttlMs: 300_000,
+      hasSeenPending: true,
     }
     await proposta.create_customer!.execute(
       { ...CADASTRO_CLIENTE, phone: '11988887777' },
@@ -210,7 +230,12 @@ describe('accept_proposal — cadastro no meio do pedido (US5)', () => {
       jaDito: { produto: 'café' },
       aguardando: 'cadastro_cliente' as const,
     }
-    const base = { execucao: ctxDaEmpresa('A'), conversationKey: CHAVE, ttlMs: 300_000 }
+    const base = {
+      execucao: ctxDaEmpresa('A'),
+      conversationKey: CHAVE,
+      ttlMs: 300_000,
+      hasSeenPending: true,
+    }
     await proposta.create_customer!.execute(
       { ...CADASTRO_CLIENTE },
       {
@@ -245,6 +270,50 @@ describe('accept_proposal — cadastro no meio do pedido (US5)', () => {
     expect(snapshot.entidades).toContainEqual(
       expect.objectContaining({ tipo: 'cliente', rotulo: 'João' }),
     )
+  })
+})
+
+describe('o que a proposta conta como uso — NR-413', () => {
+  it('dois aceites ao mesmo tempo: grava uma vez e conta uma vez', async () => {
+    const m = montar()
+    const pendente = await m.propor()
+    const respostas = await Promise.all([m.aceitar('sim', pendente), m.aceitar('sim', pendente)])
+
+    expect(respostas.map(({ saida }) => (saida as { status: string }).status).sort()).toEqual([
+      'gravado',
+      'ja_decidida',
+    ])
+    expect(m.loja.gravacoes).toHaveLength(1)
+    expect(await m.usage.names()).toEqual(['proposal_accepted'])
+  })
+
+  it('a recusada conta uma vez, e nao depois de aceita', async () => {
+    const recusada = montar()
+    const cancelar = async (m: typeof recusada, pendente: PendingConfirmation) =>
+      m.aceite.cancel_proposal!.execute(
+        {},
+        { requestContext: contextoDoTurno(m.turno('cancela', { pendente })) },
+      )
+    const pendente = await recusada.propor()
+    await cancelar(recusada, pendente)
+    await cancelar(recusada, pendente)
+    expect(await recusada.usage.names()).toEqual(['proposal_declined'])
+
+    const aceita = montar()
+    const outra = await aceita.propor()
+    await aceita.aceitar('sim', outra)
+    await cancelar(aceita, outra)
+    expect(await aceita.usage.names()).toEqual(['proposal_accepted'])
+  })
+
+  it('corrigir a proposta ou deixar vencer nao e aceitar nem recusar', async () => {
+    const m = montar()
+    const pendente = await m.propor()
+    await m.aceitar('não, são 3', pendente)
+    await m.aceitar('sim', pendente, {
+      execucao: ctxDaEmpresa('A', { now: new Date(AGORA.getTime() + 301_000) }),
+    })
+    expect(await m.usage.names()).toEqual([])
   })
 })
 

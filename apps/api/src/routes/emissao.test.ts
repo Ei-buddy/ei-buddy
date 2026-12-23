@@ -55,7 +55,7 @@ async function montar(
       listContingency: async () => [],
       markAuthorized: naoUsado,
       situationOf: async () => situacao,
-      discardRejected: naoUsado,
+      open: naoUsado,
     },
     invoices: { issue: naoUsado, consult: naoUsado, cancel: naoUsado },
     audit: { record: naoUsado },
@@ -108,6 +108,18 @@ describe('GET /vendas/:id/nota — NR-264', () => {
     await montar('producao', undefined, { status: 'cancelled' })
     const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota' })
     expect(r.json()).toEqual({ status: 'cancelled', environment: 'producao' })
+  })
+
+  /* TRI-024: aparecia igual a "nunca pedida", e a loja pedia de novo ou desistia. */
+  it('pedida e sem resposta diz que esta processando, e desde quando', async () => {
+    const processing = {
+      status: 'processing',
+      requestedAt: '2026-12-22T12:00:00.000Z',
+      isWithdrawn: false,
+    } as const
+    await montar('producao', undefined, processing)
+    const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota' })
+    expect(r.json()).toEqual({ ...processing, environment: 'producao' })
   })
 
   it('sem nota, segue "pending", com o ambiente', async () => {

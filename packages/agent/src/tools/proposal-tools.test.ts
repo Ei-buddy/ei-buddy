@@ -92,6 +92,76 @@ describe('create_sale — perguntar e assumir (US2)', () => {
     expect(JSON.stringify(pendente?.args)).not.toMatch(/discount/)
   })
 
+  /* O desconto vive so no total da venda — TRI-097. */
+  it.each([
+    {
+      name: 'no item, com troco',
+      items: [{ productId: 'café', quantity: 2, discountCents: 500 }],
+      paid: 5_000,
+      saved: { discountCents: 500, payments: [{ method: 'cash', amountCents: 5_000 }] },
+      facts: ['desconto: R$ 5,00', 'total: R$ 45,00', 'troco: R$ 5,00'],
+    },
+    {
+      name: 'no item, sem dizer quanto pagou',
+      items: [{ productId: 'café', quantity: 2, discountCents: 500 }],
+      saved: { discountCents: 500, payments: [{ method: 'cash', amountCents: 4_500 }] },
+      facts: ['desconto: R$ 5,00', 'total: R$ 45,00'],
+    },
+    {
+      name: 'no item e na venda, somados',
+      items: [{ productId: 'café', quantity: 2, discountCents: 500 }],
+      saleDiscount: 300,
+      saved: { discountCents: 800, payments: [{ method: 'cash', amountCents: 4_200 }] },
+      facts: ['desconto: R$ 8,00', 'total: R$ 42,00'],
+    },
+    {
+      name: 'em dois itens, somados',
+      items: [
+        { productId: 'café', discountCents: 500 },
+        { productId: 'café', discountCents: 250 },
+      ],
+      saved: { discountCents: 750, payments: [{ method: 'cash', amountCents: 4_250 }] },
+      facts: ['desconto: R$ 7,50', 'total: R$ 42,50'],
+    },
+  ])('desconto $name', async ({ items, paid, saleDiscount, saved, facts }) => {
+    const { chamar, confirmations, turno } = montar()
+    const output = (await chamar('create_sale', {
+      items,
+      payments: [{ method: 'cash', ...(paid === undefined ? {} : { amountCents: paid }) }],
+      ...(saleDiscount === undefined ? {} : { discountCents: saleDiscount }),
+    })) as { fatos: string[] }
+
+    const amounts = output.fatos.map((f) => f.replace(/\s/g, ' ')).slice(-facts.length)
+    expect(amounts).toEqual(facts)
+    const pending = await confirmations.getOpen('emp-A', turno.conversationKey, AGORA)
+    const { entrada } = pending?.args as { entrada: { items: object[] } }
+    expect(entrada).toMatchObject(saved)
+    for (const item of entrada.items) expect(item).not.toHaveProperty('discountCents')
+  })
+
+  it.each([
+    {
+      name: 'desconto maior que o valor do item',
+      input: {
+        items: [{ productId: 'café', discountCents: 2_501 }, { productId: 'café' }],
+        payments: [{ method: 'cash' }],
+      },
+      message: /desconto.*café.*25,00/i,
+    },
+    {
+      name: 'dinheiro que nao cobre o total',
+      input: { items: [{ productId: 'café' }], payments: [{ method: 'cash', amountCents: 2_000 }] },
+      message: /faltam.*5,00/i,
+    },
+  ])('$name e recusado sem proposta', async ({ input, message }) => {
+    const { chamar, put } = montar()
+    expect(await chamar('create_sale', input)).toMatchObject({
+      status: 'recusado',
+      mensagem: expect.stringMatching(message),
+    })
+    expect(put).not.toHaveBeenCalled()
+  })
+
   it('parcela unica fora do credito e a vista: nao recusa o pix', async () => {
     const { chamar, confirmations, turno } = montar(criarLojaDeTeste({ clientes: [pedro] }))
     const saida = (await chamar('create_sale', {

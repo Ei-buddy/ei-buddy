@@ -3,6 +3,7 @@ import type { AgentUseCases } from '../catalog.js'
 import { InMemoryConfirmations } from '../confirmations.js'
 import { createAgentRuntime } from '../create-runtime.js'
 import { processMessage } from '../process-message.js'
+import { confirmDelivery } from '../proposal-delivery.js'
 import { AGORA, criarLojaDeTeste } from '../test-support/loja-de-teste.js'
 import { roteiroDoModelo, type EtapaRoteirizada } from '../test-support/mock-model.js'
 import type { ReportAgentFailure } from '../report-failure.js'
@@ -36,7 +37,7 @@ class ConfirmacoesQueQuebram extends InMemoryConfirmations {
   override put(...args: Parameters<InMemoryConfirmations['put']>): Promise<void> {
     return this.metodo === 'put' ? quebra() : super.put(...args)
   }
-  override resolve(...args: Parameters<InMemoryConfirmations['resolve']>): Promise<void> {
+  override resolve(...args: Parameters<InMemoryConfirmations['resolve']>): Promise<boolean> {
     return this.metodo === 'resolve' ? quebra() : super.resolve(...args)
   }
 }
@@ -54,6 +55,8 @@ const PEDIDO = 'vende um café pra Maria no pix'
 
 type Caso = {
   readonly ferramenta: string
+  /** O que o time precisa saber que quebrou, quando nao e a propria ferramenta. */
+  readonly relatada?: string
   readonly etapas: readonly EtapaRoteirizada[]
   readonly falas: readonly string[]
   readonly useCases?: Partial<AgentUseCases>
@@ -75,6 +78,7 @@ const CASOS: readonly Caso[] = [
   },
   {
     ferramenta: 'accept_proposal',
+    relatada: 'create_sale',
     etapas: [...PROPOR, { tool: 'accept_proposal' }],
     falas: [PEDIDO, 'fechou'],
     useCases: { registerSale: quebra },
@@ -94,7 +98,9 @@ async function rodar(caso: Caso) {
     { texto: 'Não consegui agora. Tenta de novo em instantes?' },
   ])
   const outcomes: string[] = []
-  const reportFailure = vi.fn<ReportAgentFailure>()
+  const reportFailure = vi.fn<ReportAgentFailure>(() => {
+    throw new Error('o destino do aviso tambem quebrou')
+  })
   const runtime = createAgentRuntime({
     model: modelo,
     useCases: { ...criarLojaDeTeste().useCases, ...caso.useCases },
@@ -103,7 +109,7 @@ async function rodar(caso: Caso) {
     reportFailure,
   })
   for (const text of caso.falas) {
-    await processMessage(runtime, {
+    const reply = await processMessage(runtime, {
       text,
       requestId: 'req-1',
       now: AGORA,
@@ -117,6 +123,7 @@ async function rodar(caso: Caso) {
         now: AGORA,
       },
     }).catch(() => undefined)
+    if (reply !== undefined) await confirmDelivery(runtime, 'emp-A', reply, AGORA)
   }
   return {
     chamadas,
@@ -153,6 +160,7 @@ describe.each(CASOS)('$ferramenta quebra com dado pessoal no erro', (caso) => {
     expect(reportFailure).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ code: CODIGO }),
       expect.objectContaining({ companyId: 'emp-A', userId: 'user-A', requestId: 'req-1' }),
+      caso.relatada ?? caso.ferramenta,
     )
   })
 

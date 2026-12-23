@@ -14,6 +14,7 @@ import {
   FRASE_PEDIDO_DE_TEXTO_WHATSAPP,
   registerWhatsAppWebhookRoutes,
 } from '../routes/whatsapp-webhook.js'
+import { nextSecond } from './next-second.js'
 
 /**
  * O que a lojista recebe, e o que fica no banco, quando a Meta falha — NR-419,
@@ -184,6 +185,7 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
       const { owner, companyId } = await newShop()
       modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
       await fake.sendText({ from: owner, text: 'cadastra caneca, custo 20, vende a 49,90' })
+      await nextSecond()
 
       modelAnswers(acceptProposal, { texto: 'Pronto, caneca cadastrada.' })
       const id = `wamid.aceite-${companyId}`
@@ -392,6 +394,7 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
       const { owner, companyId } = await newShop()
       modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
       await fake.sendText({ from: owner, text: 'cadastra caneca, custo 20, vende a 49,90' })
+      await nextSecond()
 
       modelAnswers(acceptProposal, { texto: 'Pronto, caneca cadastrada.' })
       await fake.goDown()

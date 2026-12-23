@@ -18,6 +18,7 @@ type LinhaItem = {
   product_id: string | null
   description: string
   quantity: number
+  returned_quantity: number
   unit_price_cents: string | number
   unit_of_measure: string
   ncm: string | null
@@ -31,9 +32,14 @@ export function createSaleFiscalReader(sql: Sql): SaleFiscalReader {
     forInvoice: async (companyId, saleId): Promise<VendaParaNota | undefined> => {
       return withTenant(sql, companyId, async (tx) => {
         const [venda] = await tx<
-          { id: string; customer_id: string | null; discount_cents: string | number }[]
+          {
+            id: string
+            customer_id: string | null
+            discount_cents: string | number
+            returned_amount_cents: string | number
+          }[]
         >`
-          SELECT id, customer_id, discount_cents FROM sales
+          SELECT id, customer_id, discount_cents, returned_amount_cents FROM sales
           WHERE id = ${saleId} AND status <> 'cancelled'
         `
 
@@ -43,7 +49,7 @@ export function createSaleFiscalReader(sql: Sql): SaleFiscalReader {
 
         const [itens, pagamentos, cliente] = await Promise.all([
           tx<LinhaItem[]>`
-            SELECT i.product_id, i.description, i.quantity, i.unit_price_cents,
+            SELECT i.product_id, i.description, i.quantity, i.returned_quantity, i.unit_price_cents,
                    i.unit_of_measure,
                    p.ncm, p.cfop, p.tax_situation_code, p.nbs_code
             FROM sale_items i
@@ -66,10 +72,12 @@ export function createSaleFiscalReader(sql: Sql): SaleFiscalReader {
         return {
           saleId: venda.id,
           discountCents: numero(venda.discount_cents),
+          returnedAmountCents: numero(venda.returned_amount_cents),
           items: itens.map((i): ItemFiscalDaVenda => ({
             productId: i.product_id,
             description: i.description,
             quantity: i.quantity,
+            returnedQuantity: i.returned_quantity,
             unitPriceCents: numero(i.unit_price_cents),
             unitOfMeasure: i.unit_of_measure as ItemFiscalDaVenda['unitOfMeasure'],
             ncm: i.ncm,

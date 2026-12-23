@@ -100,6 +100,11 @@ E é também por isso que `issue` é **idempotente por `saleId`**: fila
 reprocessa, e nota duplicada não é inconveniência, é problema fiscal que o
 lojista resolve com o contador — [RNF-043](../../docs/produto/requisitos-nao-funcionais.md).
 
+`consult` responde o que houve com um envio cuja resposta se perdeu (TRI-038): a nota, a
+recusa, `processing`, ou `undefined` quando o provedor **não conhece** a nota. O estorno
+trata esse `undefined` como prova de que nada saiu. Por isso "não consegui perguntar" (rede,
+5xx, credencial recusada) lança `ErroDeIntegracao`, e nunca devolve `undefined`.
+
 ## NFS-e no padrão nacional (NR-240)
 
 A NFS-e sai pelo padrão **nacional** da Focus (`/v2/nfsen`), e não pela API

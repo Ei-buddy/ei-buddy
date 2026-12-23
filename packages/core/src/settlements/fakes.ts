@@ -3,6 +3,7 @@ import type { SettlementOutput } from '@na-regua/contracts'
 import type { CompanyId } from '../context.js'
 import type {
   NewSettlement,
+  SettlementAttempt,
   SettlementTransaction,
   SettlementUnitOfWork,
   TituloSnapshot,
@@ -25,6 +26,7 @@ export class InMemorySettlements implements SettlementUnitOfWork {
   private titulos: TituloGuardado[] = []
   private baixas: (SettlementOutput & { readonly companyId: CompanyId })[] = []
   private saldos = new Map<string, number>()
+  private attempts = new Map<string, SettlementAttempt>()
   private sequencia = 0
   /** Liga para simular falha depois de gravar a linha da baixa. */
   falharDepoisDaBaixa = false
@@ -83,6 +85,7 @@ export class InMemorySettlements implements SettlementUnitOfWork {
     const titulosAntes = [...this.titulos]
     const baixasAntes = [...this.baixas]
     const saldosAntes = new Map(this.saldos)
+    const attemptsBefore = new Map(this.attempts)
     const sequenciaAntes = this.sequencia
 
     try {
@@ -92,6 +95,7 @@ export class InMemorySettlements implements SettlementUnitOfWork {
       this.titulos = titulosAntes
       this.baixas = baixasAntes
       this.saldos = saldosAntes
+      this.attempts = attemptsBefore
       this.sequencia = sequenciaAntes
       throw erro
     }
@@ -109,6 +113,11 @@ export class InMemorySettlements implements SettlementUnitOfWork {
     return {
       /* A trilha entra NA transacao — NR-087. Ver `TransactionalAuditTrail`. */
       record: (entrada) => this.trilha.record(entrada),
+
+      findAttempt: async (empresa, key) => this.attempts.get(`${empresa}:${key}`),
+      saveAttempt: async (empresa, attempt) => {
+        this.attempts.set(`${empresa}:${attempt.key}`, attempt)
+      },
 
       findPayable: async (empresa, id) => this.acharTitulo(empresa, 'payable', id),
       findReceivable: async (empresa, id) => this.acharTitulo(empresa, 'receivable', id),

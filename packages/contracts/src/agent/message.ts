@@ -20,10 +20,24 @@ const agentImageInputSchema = z
   })
   .strict()
 
+const confirmationIdSchema = z.string().trim().min(1).max(100)
+
 export const agentMessageInputSchema = z
   .object({
     text: z.string().trim().max(4000, 'Mensagem longa demais. Resuma e envie de novo.').optional(),
     image: agentImageInputSchema.optional(),
+    /**
+     * A qual proposta esta mensagem responde: o `confirmationId` da resposta que
+     * tinha os botoes. So o toque no botao manda; texto digitado, nao. Aplicativo
+     * antigo nao manda — TRI-032.
+     */
+    confirmationId: confirmationIdSchema.optional(),
+    /**
+     * A proposta com botoes na tela de quem DIGITOU; `null` = nenhuma. E so uma
+     * pista: decide se o "pode" vale para a proposta aberta, e nunca qual abrir.
+     * Aplicativo antigo nao manda — TRI-093.
+     */
+    visibleConfirmationId: confirmationIdSchema.nullable().optional(),
   })
   .strict()
   .superRefine((valor, ctx) => {
@@ -53,6 +67,7 @@ export const agentReplySchema = z
   .object({
     kind: agentReplyKindSchema,
     text: z.string(),
+    /** So em `confirmation`: a proposta aberta. O botao a devolve no aceite. */
     confirmationId: z.string().optional(),
   })
   .strict()

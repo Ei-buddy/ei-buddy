@@ -25,6 +25,16 @@ const semSessao = () =>
     { status: 401 },
   )
 
+/**
+ * A chave de idempotencia que a tela mandou, para seguir com o pedido — RNF-043.
+ *
+ * Repassada, nunca gerada aqui: uma chave nova por tentativa nao protege nada.
+ */
+export function chaveDaTentativa(request: Request): Pick<OpcoesDeEncaminhamento, 'headers'> {
+  const chave = request.headers.get('idempotency-key')
+  return chave === null ? {} : { headers: { 'idempotency-key': chave } }
+}
+
 export type OpcoesDeEncaminhamento = {
   readonly method?: string
   readonly body?: unknown

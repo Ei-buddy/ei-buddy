@@ -1,4 +1,10 @@
-import type { ConfirmationDecision, ConfirmationStore, PendingConfirmation } from '@na-regua/core'
+import type {
+  ConfirmationDecision,
+  ConfirmationOutcome,
+  ConfirmationStore,
+  DecidedConfirmation,
+  PendingConfirmation,
+} from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
 import { withTenant } from './tenant.js'
 
@@ -14,7 +20,13 @@ import { withTenant } from './tenant.js'
  * `expires_at` — a expirada ainda aberta volta para o laço marcar `expired`.
  * `number_from` vazio recusa o `put` (fail-closed; UNIQUE com NULL nao impede
  * duplicata). Nao grava `messages` — historico e NR-062.
+ *
+ * A entrega e o desfecho (NR-427) moram no `payload`, que ja e jsonb: a coluna
+ * `decision` diz so quem decidiu, e o CHECK dela nao muda.
  */
+
+/** Teto da leitura: a tela do aplicativo nao guarda mais propostas que isto. */
+const MAXIMO_DE_DECIDIDAS = 50
 
 type CanalDaIdentidade = 'app' | 'whatsapp'
 
@@ -28,6 +40,16 @@ type Payload = {
   readonly args: unknown
   readonly summary: string
   readonly conversationKey: string
+  /** ISO-8601. */
+  readonly deliveredAt?: string
+  readonly outcome?: ConfirmationOutcome
+}
+
+type LinhaDecidida = {
+  id: string
+  payload: Payload
+  decision: ConfirmationDecision
+  resolved_at: Date
 }
 
 type LinhaAberta = {
@@ -68,6 +90,20 @@ function paraPendencia(linha: LinhaAberta): PendingConfirmation {
     args: linha.payload.args,
     summary: linha.payload.summary,
     expiresAt: linha.expires_at,
+    ...(linha.payload.deliveredAt === undefined
+      ? {}
+      : { deliveredAt: new Date(linha.payload.deliveredAt) }),
+  }
+}
+
+function paraDecidida(linha: LinhaDecidida): DecidedConfirmation {
+  const { summary, outcome } = linha.payload
+  return {
+    id: linha.id,
+    summary,
+    decision: linha.decision,
+    decidedAt: linha.resolved_at,
+    ...(outcome === undefined ? {} : { outcome }),
   }
 }
 
@@ -174,7 +210,7 @@ export function createConfirmationStore(sql: Sql): ConfirmationStore {
 
     resolve: async (companyId, id, decision: ConfirmationDecision) => {
       /* Ja resolvida / id de outra loja / inexistente: o WHERE vira no-op. */
-      await withTenant(
+      const resolved = await withTenant(
         sql,
         companyId,
         (tx) => tx`
@@ -186,6 +222,60 @@ export function createConfirmationStore(sql: Sql): ConfirmationStore {
              AND resolved_at IS NULL
         `,
       )
+      return resolved.count > 0
+    },
+
+    markDelivered: async (companyId, id, deliveredAt) => {
+      const entrega = { deliveredAt: deliveredAt.toISOString() }
+      await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          UPDATE confirmations
+             SET payload = payload || ${sql.json(entrega)}
+           WHERE id = ${id}
+             AND company_id = ${companyId}
+             AND resolved_at IS NULL
+             AND payload->>'deliveredAt' IS NULL
+        `,
+      )
+    },
+
+    recordOutcome: async (companyId, id, outcome) => {
+      await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          UPDATE confirmations
+             SET payload = payload || ${sql.json({ outcome } as unknown as Parameters<Sql['json']>[0])}
+           WHERE id = ${id}
+             AND company_id = ${companyId}
+             AND resolved_at IS NOT NULL
+        `,
+      )
+    },
+
+    listDecided: async (companyId, conversationKey, since) => {
+      const identidade = identidadeDaChave(conversationKey)
+      if (identidade === undefined || identidade.numberFrom.trim() === '') return []
+
+      const linhas = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<LinhaDecidida[]>`
+          SELECT c.id, c.payload, c.decision, c.resolved_at
+            FROM confirmations c
+            JOIN conversations v ON v.id = c.conversation_id
+           WHERE c.company_id = ${companyId}
+             AND v.channel = ${identidade.channel}
+             AND v.number_from = ${identidade.numberFrom}
+             AND v.deleted_at IS NULL
+             AND c.resolved_at >= ${since}
+           ORDER BY c.resolved_at DESC
+           LIMIT ${MAXIMO_DE_DECIDIDAS}
+        `,
+      )
+      return linhas.map(paraDecidida)
     },
   }
 }

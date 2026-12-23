@@ -7,6 +7,7 @@ import {
   buildAgendaDeps,
   buildAgentDeps,
   buildAuthDeps,
+  buildLegalDeps,
   buildCadastroDeps,
   buildConciliacaoDeps,
   buildConnectionsDeps,
@@ -23,6 +24,8 @@ import {
   buildWhatsAppWebhookDeps,
   buildEmissaoDeps,
   buildErrorReporting,
+  buildPerformanceMonitor,
+  buildTeamAlerts,
   buildNfseDeps,
   buildFocusWebhookDeps,
   buildFiscalDeps,
@@ -42,6 +45,9 @@ import {
   buildRelatoriosDeps,
   getRedis,
   buildSaleDeps,
+  buildClosedAccountsDeps,
+  buildUsageEvents,
+  buildUsageEventsDeps,
   checkDatabase,
   checkIsolation,
   checkRedis,
@@ -51,8 +57,10 @@ import {
   modoDoEmail,
 } from './composition.js'
 import { registerErrorHandler } from './plugins/error-handler.js'
+import { registerErrorRate } from './plugins/error-rate.js'
 import { registerErrorReporting } from './plugins/error-reporting.js'
 import { buildLoggerOptions, generateRequestId, registerLogging } from './plugins/logging.js'
+import { registerPerformance } from './plugins/performance.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
 import { registerSession } from './plugins/session.js'
 import { registerAdminRoutes } from './routes/admin.js'
@@ -92,9 +100,11 @@ import { registerArquivosRoutes } from './routes/arquivos.js'
 import { registerAssinaturaRoutes } from './routes/assinatura.js'
 import { registerSaleRoutes } from './routes/sales.js'
 import { registerAgentRoutes } from './routes/agent.js'
+import { registerClosedAccountRoutes } from './routes/closed-accounts.js'
+import { registerUsageEventRoutes } from './routes/usage-events.js'
 import { montarStudio } from './studio.js'
 import { motivoDoErro } from '@na-regua/contracts'
-import { FLUSH_TIMEOUT_MS, reportCrashes } from '@na-regua/observability/node'
+import { FLUSH_TIMEOUT_MS, reportCrashes, withTeamAlerts } from '@na-regua/observability/node'
 
 import { criarTaxaDeErros } from './sinais.js'
 
@@ -109,13 +119,40 @@ const app = Fastify({
 registerLogging(app)
 
 /* Spec 014. Antes das rotas, para nenhuma nascer sem ter a quem relatar. */
-const errorReporting = await buildErrorReporting()
+const sentry = await buildErrorReporting()
+const teamAlerts = buildTeamAlerts(sentry, (level, message, fields) =>
+  app.log[level](fields, message),
+)
+const errorReporting = withTeamAlerts(sentry, teamAlerts)
 registerErrorReporting(app, errorReporting.reporter)
 reportCrashes(errorReporting, (erro) => app.log.fatal({ err: erro }, 'a api caiu'))
-if (errorReporting.offReason !== undefined) {
+if (sentry.offReason !== undefined) {
   /* Sem chave e o esperado fora do servidor; chave que nao liga e aviso. */
   const nivel = env.SENTRY_DSN === undefined ? 'info' : 'warn'
-  app.log[nivel]({ motivo: errorReporting.offReason }, 'envio de erros desligado')
+  app.log[nivel]({ motivo: sentry.offReason }, 'envio de erros desligado')
+}
+if (teamAlerts.offReason !== undefined) {
+  const nivel = env.DISCORD_ALERTS_WEBHOOK_URL === undefined ? 'info' : 'warn'
+  app.log[nivel]({ motivo: teamAlerts.offReason }, 'alertas no Discord desligados')
+}
+
+/* NR-407. Antes das rotas e da sessao: o tempo comeca quando o pedido chega. */
+const performanceMonitor = await buildPerformanceMonitor((message, fields) =>
+  app.log.warn(fields, message),
+)
+registerPerformance(app, performanceMonitor)
+if (performanceMonitor.tracesOffReason !== undefined) {
+  const nivel = env.SENTRY_DSN === undefined ? 'info' : 'warn'
+  app.log[nivel]({ motivo: performanceMonitor.tracesOffReason }, 'tracos desligados')
+}
+
+/* NR-412. Desligado e o normal; ligado e sem conseguir enviar e aviso. */
+const usageEvents = await buildUsageEvents((message, fields) => app.log.warn(fields, message))
+if (usageEvents.offReason !== undefined) {
+  app.log[env.USAGE_EVENTS_ENABLED ? 'warn' : 'info'](
+    { motivo: usageEvents.offReason },
+    'eventos de uso desligados',
+  )
 }
 
 /* Antes de qualquer rota: erro de rota nao registrada tambem passa por aqui. */
@@ -127,7 +164,7 @@ registerErrorHandler(app)
  * responde 200 nao serve para nada.
  */
 const taxaDeErros = criarTaxaDeErros()
-app.addHook('onResponse', async (_request, reply) => taxaDeErros.contar(reply.statusCode))
+registerErrorRate(app, taxaDeErros, teamAlerts.highErrorRate)
 
 app.get('/health', async (_request, reply) => {
   const [database, redis] = await Promise.all([checkDatabase(), checkRedis()])
@@ -179,8 +216,7 @@ async function registrarRotas(): Promise<void> {
   registerAuthRoutes(app, authDeps)
   registerAdminRoutes(app, authDeps)
   registerPartnersRoutes(app, authDeps)
-  /* Reaceite dos documentos legais (RF-03). `authDeps` ja tem `legalConsents`. */
-  registerLegalRoutes(app, authDeps)
+  registerLegalRoutes(app, buildLegalDeps(authDeps))
 
   /* `buildSaleDeps()` abre a conexao, entao e chamada aqui e nao no topo do
      modulo — ver o comentario em composition.ts. */
@@ -217,6 +253,11 @@ async function registrarRotas(): Promise<void> {
   registerPrivacidadeRoutes(app, buildPrivacidadeDeps())
   registerEmissaoRoutes(app, buildEmissaoDeps())
   registerNfseRoutes(app, buildNfseDeps())
+  registerUsageEventRoutes(app, buildUsageEventsDeps(usageEvents))
+  registerClosedAccountRoutes(
+    app,
+    buildClosedAccountsDeps(usageEvents, (message, fields) => app.log.warn(fields, message)),
+  )
 
   /*
    * Assistente sem runtime utilizavel desliga a ROTA, e nao a api — mesmo
@@ -317,6 +358,11 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     void (async () => {
       app.log.info(`${signal} recebido, encerrando`)
       await app.close()
+      /* Antes do `shutdown`, que fecha o Redis onde o tempo de resposta e gravado. */
+      await Promise.all([
+        performanceMonitor.close(FLUSH_TIMEOUT_MS),
+        usageEvents.close(FLUSH_TIMEOUT_MS),
+      ])
       await shutdown()
       await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
       process.exit(0)

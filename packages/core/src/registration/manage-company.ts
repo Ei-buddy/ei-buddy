@@ -5,6 +5,7 @@ import type { ExecutionContext } from '../context.js'
 import type { AuditTrail } from '../ports/audit-trail.js'
 import type { AddressGeocoder, CepLookup } from '../ports/cep-lookup.js'
 import type { CompanyRepository } from '../ports/registration-repositories.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 import { resolveCoordinates } from './geocoding.js'
 
 export type ManageCompanyDeps = {
@@ -14,6 +15,8 @@ export type ManageCompanyDeps = {
   readonly geocoder?: AddressGeocoder
   /** Trilha — RF-123. Opcional para os testes de regra; a composicao entrega. */
   readonly audit?: AuditTrail
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /**
@@ -82,7 +85,7 @@ export async function updateCompany(
 
   const coordinates = await resolveCoordinates(deps.cepLookup, input.address, deps.geocoder)
 
-  const atualizada = await deps.companies.update(ctx.companyId, {
+  const { company, hasCompletedData } = await deps.companies.update(ctx.companyId, {
     ...input,
     ...(coordinates === undefined ? {} : { coordinates }),
   })
@@ -100,5 +103,7 @@ export async function updateCompany(
     after: { campos: Object.keys(input).sort() },
   })
 
-  return atualizada
+  if (hasCompletedData) deps.usage?.record(ctx, 'company_completed')
+
+  return company
 }

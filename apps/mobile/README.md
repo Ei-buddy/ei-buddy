@@ -96,6 +96,10 @@ recebe o código do erro. Vai para o servidor do site, que repassa ao Sentry; na
 disco do aparelho. Sem internet o erro espera em memória e só segue depois que a api
 respondeu de novo.
 
+A tela de erro (`ErroDaTela`) mostra esse código e "Avisar o suporte"
+(`src/lib/screen-report.ts`), que abre um chamado comum só com o código, a rota modelo e a
+versão.
+
 ## Desenvolvimento
 
 ```bash

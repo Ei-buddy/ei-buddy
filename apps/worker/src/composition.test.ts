@@ -1,3 +1,4 @@
+import { Redis } from 'ioredis'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -19,6 +20,7 @@ const createConversationPurgeRepository = vi.hoisted(() =>
 
 vi.mock('@na-regua/db', () => ({
   listCompanyIds,
+  listCompaniesWithPendingInvoices: vi.fn(async () => []),
   getClient,
   createConversationPurgeRepository,
   createFiscalCredentials: vi.fn(),
@@ -26,6 +28,7 @@ vi.mock('@na-regua/db', () => ({
   createInvoiceXmlArchive: vi.fn(),
   createLowStockNotices: vi.fn(() => ({})),
   createSubscriptionNotices: vi.fn(() => ({})),
+  createSaleFiscalReader: vi.fn(() => ({})),
   createServiceInvoiceRepository: vi.fn(() => ({})),
   lerChaveDeSegredo: vi.fn(),
   withPlatformScope: vi.fn(async () => {
@@ -34,7 +37,6 @@ vi.mock('@na-regua/db', () => ({
 }))
 
 vi.mock('@na-regua/fiscal', () => ({
-  createFakeInvoiceIssuer: () => ({ emit: async () => ({}) }),
   criarEmissorFalsoComGuarda: vi.fn(() => ({})),
   criarBaixadorDeXmlFocus: vi.fn(),
   criarEmissorFocusNfe: vi.fn(),
@@ -69,7 +71,7 @@ describe('composicao do expurgo — T056', () => {
 
   it('listTenantIds chama listCompanyIds, nao SELECT cru em companies', async () => {
     const { montarDeps } = await carregar()
-    const deps = montarDeps(new Map())
+    const deps = montarDeps(new Map(), new Redis({ lazyConnect: true }))
 
     const ids = await deps.listTenantIds()
 

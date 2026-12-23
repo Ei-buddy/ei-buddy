@@ -36,16 +36,17 @@ export function reportRequestError(request: FastifyRequest, error: unknown): voi
  * A queda do assistente vira resposta 200 com uma frase, entao nao passa pelo
  * `error-handler`: sem isto, chave recusada pela OpenAI para o Buddy de todas as
  * lojas e ninguem do time fica sabendo — NR-401.
+ *
+ * Com `tool`, foi uma ferramenta que quebrou, e e ela que diz o que nao gravou:
+ * o alerta do time escolhe a operacao por esse nome — NR-405.
  */
 export function agentFailureReporter(reporter: ErrorReporter): ReportAgentFailure {
-  return (error, ctx) =>
-    reporter.report(error, {
-      route: ctx.channel === 'whatsapp' ? '/webhooks/whatsapp' : '/agent/messages',
-      method: 'POST',
-      requestId: ctx.requestId,
-      companyId: ctx.companyId,
-      userId: ctx.userId,
-    })
+  return (error, ctx, tool) => {
+    const who = { requestId: ctx?.requestId, companyId: ctx?.companyId, userId: ctx?.userId }
+    if (tool !== undefined) return reporter.report(error, { tool, ...who })
+    const route = ctx?.channel === 'whatsapp' ? '/webhooks/whatsapp' : '/agent/messages'
+    return reporter.report(error, { route, method: 'POST', ...who })
+  }
 }
 
 declare module 'fastify' {

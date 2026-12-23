@@ -18,8 +18,8 @@ import type { QuoteChanges, QuoteRepository } from '../ports/quote-repository.js
  *
  * Proposta ao cliente: nao baixa estoque, nao gera financeiro. Os precos
  * prometidos ficam gravados. Aceito, vira venda pelo PDV — a venda entra pelo
- * caminho normal (estoque, pagamento, nota) e o orcamento so registra de qual
- * venda ele virou.
+ * caminho normal (estoque, pagamento, nota), em `registerSale`, que fecha o
+ * orcamento na mesma transacao.
  */
 export type QuoteDeps = {
   readonly quotes: QuoteRepository
@@ -239,7 +239,7 @@ export async function cancelQuote(
   return fechar(deps, ctx, id, 'cancelled', null)
 }
 
-/** Registra a venda que nasceu do orcamento. A venda ja existe — veio do PDV. */
+/** So o aplicativo antigo usa: a venda ja existe, e aqui o orcamento e marcado depois. */
 export async function convertQuote(
   deps: QuoteDeps,
   ctx: ExecutionContext,

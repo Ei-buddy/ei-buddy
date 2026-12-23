@@ -5,7 +5,9 @@ import type {
   AiTurnUsage,
   ConfirmationStore,
   ExecutionContext,
+  DecidedConfirmation,
   PendingConfirmation,
+  UsageRecorder,
 } from '@na-regua/core'
 import type { AgentUseCases } from './catalog.js'
 import {
@@ -32,6 +34,7 @@ import {
   turnoDe,
   type EstadoDoTurno,
 } from './tools/shared.js'
+import { closeTurn, mustUseClosing, type TurnClosing } from './turn-closing.js'
 import { InterruptedTurnError, modelName, TurnUsageCollector } from './turn-usage.js'
 
 /** No máximo 5 etapas de modelo por mensagem (FR-036). */
@@ -48,6 +51,10 @@ export type ConversarInput = {
   }[]
   readonly resumo: ResumoDeEntidades
   readonly pendente?: PendingConfirmation
+  /** A pendente chegou antes desta mensagem. Ausente = não se sabe: não grava. */
+  readonly hasSeenPending?: boolean
+  /** Sem pendente e com um aceite repetido: a última que ela aceitou. */
+  readonly lastAccepted?: DecidedConfirmation
   /** Fatos que o laço quer que o modelo saiba neste turno (ex.: proposta venceu). */
   readonly avisos?: readonly string[]
   /** AAAA-MM-DD no fuso da loja. */
@@ -60,6 +67,8 @@ export type ConversarSaida = {
   readonly texto: string
   readonly snapshot: SnapshotDeTurno
   readonly propostaNova?: { readonly id: string }
+  /** O que dizer no lugar de `texto`: aqui o código sabe, e o modelo não. */
+  readonly closing?: TurnClosing
   /** A pendente foi aceita ou cancelada por tool neste turno. */
   readonly decidiuPendente?: boolean
   /** Soma de todas as chamadas ao modelo neste turno. */
@@ -81,6 +90,8 @@ export type CreateBuddyBrainOptions = {
   readonly confirmations: ConfirmationStore
   readonly ttlMs: number
   readonly reportFailure?: ReportAgentFailure
+  /** Conta a proposta aceita e a recusada — FR-029. */
+  readonly usage?: UsageRecorder
 }
 
 const PEDE_CONFIRMACAO =
@@ -176,7 +187,7 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
     {
       ...ferramentasDeLeitura(opcoes.useCases),
       ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
-      ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations, opcoes.usage),
       ...ferramentasDeRecusa(),
     },
     opcoes.reportFailure,
@@ -186,6 +197,13 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
   const semAceite = Object.keys(tools).filter(
     (id) => !(TOOLS_DE_ACEITE as readonly string[]).includes(id),
   )
+
+  /** O aceite repetido passa pela mesma ferramenta, que diz o que já foi gravado. */
+  const activeToolsFor = ({ pendente, lastAccepted }: ConversarInput) => {
+    if (pendente !== undefined) return {}
+    if (lastAccepted === undefined) return { activeTools: semAceite }
+    return { activeTools: [...semAceite, 'accept_proposal'] }
+  }
 
   const agent = new Agent({
     id: 'buddy',
@@ -207,6 +225,8 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
         textoDaDona: input.texto,
         resumo: input.resumo,
         ...(input.pendente === undefined ? {} : { pendente: input.pendente }),
+        ...(input.hasSeenPending === undefined ? {} : { hasSeenPending: input.hasSeenPending }),
+        ...(input.lastAccepted === undefined ? {} : { lastAccepted: input.lastAccepted }),
         coletor,
         conversationKey: input.conversationKey,
         ttlMs: opcoes.ttlMs,
@@ -230,7 +250,7 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
         maxProcessorRetries: 1,
         requestContext: contextoDoTurno(estado),
         system: sistema,
-        ...(input.pendente === undefined ? { activeTools: semAceite } : {}),
+        ...activeToolsFor(input),
         /* A última etapa sai sem tool: o modelo diz o que entendeu e pergunta
            como seguir, em vez de travar ou de pedir uma sexta chamada (FR-036). */
         prepareStep: async ({ stepNumber }: { readonly stepNumber: number }) =>
@@ -239,16 +259,27 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
             : undefined,
       })
       const result = await generation.catch((cause: unknown) => {
-        throw new InterruptedTurnError(consumption.total(), cause)
+        const closing = closeTurn(coletor, input.pendente, input.lastAccepted)
+        throw new InterruptedTurnError(
+          consumption.total(),
+          cause,
+          closing === undefined ? undefined : { closing, snapshot: coletor.snapshot() },
+        )
       })
 
       const texto = limparTermosTecnicos(semRepeticao(result.text.trim()), proibidos)
+
+      const closing =
+        texto === '' || mustUseClosing(coletor)
+          ? closeTurn(coletor, input.pendente, input.lastAccepted)
+          : undefined
 
       return {
         /* Mensagem vazia não chega ao WhatsApp; a dona ficaria sem resposta. */
         texto: texto === '' ? TEXTO_SEM_RESPOSTA_LIMPA : texto,
         snapshot: coletor.snapshot(),
         ...(coletor.propostaNova === undefined ? {} : { propostaNova: coletor.propostaNova }),
+        ...(closing === undefined ? {} : { closing }),
         ...(coletor.decidiuPendente ? { decidiuPendente: true } : {}),
         usage: consumption.total(),
         outcome: outcomeOf(coletor, texto === '' || consumption.hasBrokenTool),

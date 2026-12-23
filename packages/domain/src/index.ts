@@ -19,6 +19,7 @@ export {
 } from './calculate-card-fee.js'
 export { calculateChange } from './calculate-change.js'
 export { calculateInstallmentPlan } from './calculate-installment-plan.js'
+export { calculateRefundedAmount } from './calculate-refunded-amount.js'
 export { calculateSaleTotals } from './calculate-sale-totals.js'
 export { calcularDre, calcularDreGerencial } from './dre.js'
 export type {

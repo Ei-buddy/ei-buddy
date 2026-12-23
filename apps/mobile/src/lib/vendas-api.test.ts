@@ -194,7 +194,7 @@ describe('listarHistoricoDeVendas — RF-036, US-021', () => {
     discountCents: 500,
     netAmountCents: 9200,
     taxAmountCents: 300,
-    returnedAmountCents: 0,
+    refundedAmountCents: 0,
     items: [
       {
         productId: 'p-1',
@@ -233,7 +233,7 @@ describe('listarHistoricoDeVendas — RF-036, US-021', () => {
         ...PAGINA,
         sales: [
           vendaDaApi({
-            returnedAmountCents: 4750,
+            refundedAmountCents: 4750,
             items: [
               {
                 productId: 'p-1',

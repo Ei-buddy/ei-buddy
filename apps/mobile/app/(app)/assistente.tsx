@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,14 +12,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
   ACAO_RESPONDER,
+  blocosVisiveis,
   CONTEXTO_VAZIO,
   enviarMensagem,
+  FALHA_DO_AGENTE,
   linhasDaTabela,
+  propostaNaTela,
   registrarUso,
+  responderProposta,
   type BlocoResposta,
   type Contexto,
   type Mensagem,
 } from '@/lib/assistente-api'
+import { trackUsage } from '@/lib/usage-events'
 import { COMANDOS_DESTAQUE } from '@/lib/comandos'
 import { hoje } from '@/lib/format'
 import Cabecalho from '@/components/Cabecalho'
@@ -46,11 +51,20 @@ export default function Assistente() {
     if (pergunta) setEntrada(pergunta)
   }, [pergunta])
   const [pensando, setPensando] = useState(false)
+  /* A mensagem cuja proposta ja recebeu o toque: os botoes dela somem. */
+  const [propostaRespondida, setPropostaRespondida] = useState<string | null>(null)
+
+  /* No foco, e nao na montagem: o menu guarda a tela montada entre uma visita e
+     outra — NR-414. */
+  useFocusEffect(useCallback(() => trackUsage('buddy_opened', '/assistente'), []))
 
   const rolagem = useRef<ScrollView>(null)
   const proximoId = useRef(0)
 
-  async function perguntar(texto: string) {
+  async function perguntar(
+    texto: string,
+    proposta?: { mensagemId: string; confirmationId?: string | undefined },
+  ) {
     const limpo = texto.trim()
     if (!limpo || pensando) return
 
@@ -66,8 +80,15 @@ export default function Assistente() {
     ])
     setEntrada('')
     setPensando(true)
+    if (proposta) setPropostaRespondida(proposta.mensagemId)
 
-    const r = await enviarMensagem(limpo, contexto)
+    const r = proposta
+      ? await responderProposta({ texto: limpo, confirmationId: proposta.confirmationId }, contexto)
+      : await enviarMensagem(
+          { texto: limpo, propostaNaTela: propostaNaTela(mensagens, propostaRespondida) },
+          contexto,
+        )
+    if (proposta && r.intencao === FALHA_DO_AGENTE) setPropostaRespondida(null)
     registrarUso(r.intencao, limpo)
 
     setContexto(r.contexto)
@@ -129,12 +150,14 @@ export default function Assistente() {
                     {m.texto}
                   </Text>
 
-                  {m.blocos?.map((b, i) => (
+                  {blocosVisiveis(m, mensagens, propostaRespondida).map((b, i) => (
                     <Bloco
                       key={i}
                       bloco={b}
                       ocupado={pensando}
-                      onResponder={(texto) => void perguntar(texto)}
+                      onResponder={(texto, confirmationId) =>
+                        void perguntar(texto, { mensagemId: m.id, confirmationId })
+                      }
                     />
                   ))}
                 </View>
@@ -199,7 +222,7 @@ function Bloco({
   bloco: BlocoResposta
   ocupado: boolean
   /** O toque em Sim/Nao de uma proposta volta ao agente como mensagem. */
-  onResponder: (texto: string) => void
+  onResponder: (texto: string, confirmationId?: string) => void
 }) {
   const router = useRouter()
   const [dispensado, setDispensado] = useState(false)
@@ -264,14 +287,12 @@ function Bloco({
    */
   if (dispensado) return null
 
-  /* Proposta do agente (NR-061): so grava com o "sim", e cada proposta se
-     responde uma vez — os botoes somem depois do toque. */
-  const { acao, acaoRecusar } = bloco
+  /* Proposta do agente (NR-061): so grava com o "sim". Quem tira os botoes
+     depois do toque, ou quando chega outra, e `blocosVisiveis`. */
+  const { acao, acaoRecusar, confirmationId } = bloco
   if (acao.startsWith(ACAO_RESPONDER)) {
-    const responder = (escolha: string) => {
-      setDispensado(true)
-      onResponder(escolha.slice(ACAO_RESPONDER.length))
-    }
+    const responder = (escolha: string) =>
+      onResponder(escolha.slice(ACAO_RESPONDER.length), confirmationId)
     return (
       <View style={estilos.confirmacao}>
         <Text style={estilos.confirmacaoTexto}>{bloco.pergunta}</Text>

@@ -105,7 +105,7 @@ function cadastroEmMemoria() {
       }
 
       empresas[i] = atualizada
-      return atualizada
+      return { company: atualizada, hasCompletedData: false }
     },
   }
 

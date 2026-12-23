@@ -133,18 +133,29 @@ export function createReceivableRepository(sql: Sql): ReceivableQueries {
 export function createChargeLog(sql: Sql): ChargeLog {
   return {
     recordCharge: async ({ companyId, receivableIds, channel, at }) => {
-      if (receivableIds.length === 0) return
-      await withTenant(
-        sql,
-        companyId,
-        (tx) => tx`
+      if (receivableIds.length === 0) return { previousAt: null }
+      return withTenant(sql, companyId, async (tx) => {
+        /* A trava faz o segundo clique esperar e ler o que o primeiro gravou. */
+        const before = await tx<{ charged_at: Date | null }[]>`
+          SELECT CASE WHEN last_charge_channel = ${channel} THEN last_charged_at END AS charged_at
+            FROM receivables
+           WHERE id = ANY(${receivableIds as string[]}::uuid[])
+           ORDER BY id
+             FOR UPDATE
+        `
+        await tx`
           UPDATE receivables
              SET last_charged_at = ${at},
                  last_charge_channel = ${channel},
                  updated_at = ${at}
            WHERE id = ANY(${receivableIds as string[]}::uuid[])
-        `,
-      )
+        `
+        const charged = before.flatMap((r) => (r.charged_at === null ? [] : [r.charged_at]))
+        const wereAllCharged = charged.length > 0 && charged.length === before.length
+        return {
+          previousAt: wereAllCharged ? new Date(Math.min(...charged.map(Number))) : null,
+        }
+      })
     },
   }
 }

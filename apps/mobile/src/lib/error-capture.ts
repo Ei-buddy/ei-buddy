@@ -16,7 +16,7 @@ import { WEB_URL } from './web-url'
  */
 
 /** O commit do pacote. Sem ele (no desenvolvimento) nada e enviado. */
-const RELEASE = process.env.EXPO_PUBLIC_RELEASE || undefined
+export const RELEASE = process.env.EXPO_PUBLIC_RELEASE || undefined
 
 const SEND_TIMEOUT_MS = 10_000
 /** Quanto o app espera o ultimo erro sair antes de fechar. */
@@ -65,12 +65,27 @@ export function setCurrentScreen(segments: readonly string[]): void {
   currentScreen = `/${names.join('/')}`
 }
 
+/** A rota modelo da tela aberta, para quem registra o uso dela — NR-414. */
+export const currentScreenName = (): string | undefined => currentScreen
+
 /**
  * O ponto unico de captura de uma tela que quebrou. Devolve o codigo do erro,
  * que e o id dele no Sentry. Chamar de novo com o mesmo erro devolve o mesmo
  * codigo, entao pode ficar dentro do `render` da tela de erro (NR-404).
  */
 export const captureScreenError = (error: unknown): string => reporter.capture(error)
+
+/** O que a tela de erro sabe do erro: o codigo e a rota modelo de onde ele foi. */
+export type ScreenFailure = { readonly code: string; readonly screen: string | undefined }
+
+/**
+ * `captureScreenError` para a tela de erro. A tela vai junto, e nao se pergunta
+ * depois: assim que a de erro toma o lugar do menu, o expo-router so enxerga `/`.
+ */
+export const captureScreenFailure = (error: unknown): ScreenFailure => ({
+  code: captureScreenError(error),
+  screen: currentScreen,
+})
 
 /** Para quando o app vai fechar: envia como fatal e espera um instante. */
 export async function captureLastError(error: unknown): Promise<void> {

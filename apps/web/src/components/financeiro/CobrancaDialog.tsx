@@ -12,6 +12,7 @@ import {
 import { formatCentavos } from '@/lib/format'
 import { abrirWhatsApp, enderecoDoWeb } from '@/lib/whatsapp'
 import { useDialogo } from '@/components/app/useDialogo'
+import { useTrackOnOpen } from '@/components/uso/use-track-on-open'
 import { Button } from '@/components/ui/Button'
 import { SkeletonLinhas } from '@/components/ui/Skeleton'
 import { IconClose } from '@/components/Icons'
@@ -49,6 +50,7 @@ export default function CobrancaDialog({
   const ref = useRef<HTMLDivElement>(null)
 
   useDialogo(ref, onFechar, abrindo)
+  useTrackOnOpen('charge_started')
 
   useEffect(() => {
     let cancelado = false

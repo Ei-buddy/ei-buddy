@@ -47,13 +47,19 @@ export type ReceivableQueries = {
  * quem cobra nao precisa de mais nada da escrita de recebiveis.
  */
 export type ChargeLog = {
-  /** Carimba os titulos com a data e o canal. Os de outra loja sao ignorados. */
+  /**
+   * Carimba os titulos com a data e o canal. Os de outra loja sao ignorados.
+   *
+   * `previousAt` e quando todos eles ja tinham sido cobrados por ESTE canal; nulo
+   * se algum ainda nao tinha. Lido e gravado na mesma transacao: dois cliques ao
+   * mesmo tempo nao leem os dois "nunca".
+   */
   recordCharge(entrada: {
     readonly companyId: CompanyId
     readonly receivableIds: readonly string[]
     readonly channel: ChargeChannel
     readonly at: Date
-  }): Promise<void>
+  }): Promise<{ readonly previousAt: Date | null }>
 }
 
 export type NewManualReceivable = {

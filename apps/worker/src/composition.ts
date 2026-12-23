@@ -1,14 +1,16 @@
 import { ambienteDoAsaas, criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
-import { criarEnvioDeEmail } from '@na-regua/email'
+import { criarEnvioDeEmail, type MensagemDeEmail } from '@na-regua/email'
 import {
-  createFakeInvoiceIssuer,
   criarBaixadorDeXmlFocus,
   criarEmissorFalsoComGuarda,
   criarEmissorFocusNfe,
   criarEmissorNfsenFalso,
   criarEmissorNfsenFocus,
+  type InvoiceStore,
+  type OnInvoiceIssued,
 } from '@na-regua/fiscal'
 import {
+  createCompanyMetrics,
   createConversationPurgeRepository,
   createLowStockNotices,
   createSubscriptionNotices,
@@ -16,18 +18,53 @@ import {
   createFiscalCredentials,
   createInvoiceStore,
   createInvoiceXmlArchive,
+  createSaleFiscalReader,
   createServiceInvoiceRepository,
+  createUsageMeasurement,
   getClient,
   lerChaveDeSegredo,
+  listCompaniesWithPendingInvoices,
   listCompanyIds,
 } from '@na-regua/db'
+import {
+  createUsageRecorder,
+  InMemoryInvoices,
+  recordInvoiceOutcome,
+  type SendWeeklyDigestDeps,
+  type UsageRecorder,
+  type WeeklyDigestContentDeps,
+} from '@na-regua/core'
+import { createUsageEvents, type UsageEvents } from '@na-regua/usage-events'
 import { createFakeMessageSender } from '@na-regua/whatsapp'
+import { motivoDoErro } from '@na-regua/contracts'
 import type { Queue } from 'bullmq'
+import type { Redis } from 'ioredis'
+import { FUSO } from './agenda.js'
 import type { ConsumerDeps, OverdueReader } from './consumers/types.js'
 import { loadWorkerEnv, sentryEnvironment } from '@na-regua/env'
-import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
+import {
+  createDiscordChannel,
+  createErrorReporter,
+  createPerformanceMonitor,
+  createTeamAlerts,
+  discordOffReason,
+  environmentLabel,
+  isOrgSlug,
+  queueTrace,
+  readIncidents,
+  readResponseTimes,
+  sentryIssuesUrl,
+  withEmailDelivery,
+  type ErrorReporting,
+  type PerformanceMonitor,
+  type ResponseTimeStore,
+  type TeamAlerts,
+  type TeamAlertsConfig,
+  type TeamChannel,
+} from '@na-regua/observability/node'
 import { log } from './logging.js'
 import { QUEUES, type QueueName } from './queues.js'
+import { createWeeklyDigestLog } from './weekly-digest-log.js'
 
 /**
  * RAIZ DE COMPOSICAO do worker.
@@ -68,6 +105,17 @@ const leitorDeVencidosPendente: OverdueReader = {
 /* Validado uma vez, aqui na raiz de composicao — NR-006. */
 const env = loadWorkerEnv()
 
+/**
+ * Queda e lentidao simuladas nos provedores falsos — NR-422.
+ *
+ * `import()` e nao `import`: a imagem de deploy nao tem o codigo, e so quem
+ * pediu (`PROVIDER_FAULTS=1`, recusada em producao) o carrega.
+ */
+const providerFaults =
+  env.NODE_ENV !== 'production' && env.PROVIDER_FAULTS
+    ? (await import('@na-regua/provider-faults')).createProviderFaults({ redisUrl: env.REDIS_URL })
+    : undefined
+
 /** Para onde vao os erros inesperados — spec 014. Sem chave, para lugar nenhum. */
 export function buildErrorReporting(): Promise<ErrorReporting> {
   return createErrorReporter({
@@ -76,6 +124,83 @@ export function buildErrorReporting(): Promise<ErrorReporting> {
     environment: sentryEnvironment(env),
     release: env.DEPLOY_TAG,
   })
+}
+
+/** Os alertas imediatos no Discord — NR-405. Sem webhook, nenhum. */
+export function buildTeamAlerts(
+  sentry: ErrorReporting,
+  store: TeamAlertsConfig['store'],
+): TeamAlerts {
+  return createTeamAlerts({
+    service: 'worker',
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    webhookUrl: env.DISCORD_ALERTS_WEBHOOK_URL,
+    webUrl: env.WEB_URL,
+    sentryOrgSlug: sentry.offReason === undefined ? env.SENTRY_ORG_SLUG : undefined,
+    store,
+    log,
+  })
+}
+
+/** O tempo de cada fila e de cada provedor, e o traco — NR-407. */
+export function buildPerformanceMonitor(store: ResponseTimeStore): Promise<PerformanceMonitor> {
+  return createPerformanceMonitor({
+    service: 'worker',
+    dsn: env.SENTRY_DSN,
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+    store,
+    log: (message, fields) => log('warn', message, fields),
+  })
+}
+
+export type UsageRecording = Pick<UsageEvents, 'offReason' | 'close'> & {
+  /** Ausente quando nada pode ser medido. */
+  readonly recorder?: UsageRecorder
+}
+
+/**
+ * Os eventos de uso que so o worker conhece: a nota autorizada e a recusada —
+ * NR-413. O mesmo envio, o mesmo portao e o mesmo interruptor da api. Sem banco nao
+ * ha como saber se a loja pediu para nao ser medida, e entao nao se mede.
+ */
+export async function buildUsageRecording(): Promise<UsageRecording> {
+  const usageEvents = await createUsageEvents({
+    isEnabled: env.USAGE_EVENTS_ENABLED,
+    projectKey: env.POSTHOG_PROJECT_KEY,
+    host: env.POSTHOG_HOST,
+    environment: sentryEnvironment(env),
+    log: (message, fields) => log('warn', message, fields),
+  })
+  if (usageEvents.offReason !== undefined) return usageEvents
+  if (env.DATABASE_URL === undefined) {
+    return { offReason: 'DATABASE_URL ausente', close: usageEvents.close }
+  }
+
+  const recorder = createUsageRecorder({
+    usageEvents: usageEvents.sink,
+    usageMeasurement: createUsageMeasurement(getClient(env.DATABASE_URL)),
+  })
+  return {
+    recorder,
+    close: async (timeoutMs) => {
+      await recorder.settle(timeoutMs)
+      await usageEvents.close(timeoutMs)
+    },
+  }
+}
+
+/**
+ * O envio que LANCA: so conta como avisado o que saiu de verdade. O de log nao e
+ * provedor externo, e por isso nao e medido.
+ */
+function montarEnvioDeEmail(): { readonly send: (mensagem: MensagemDeEmail) => Promise<void> } {
+  const montado = criarEnvioDeEmail(env)
+  const envio = providerFaults?.email(montado) ?? montado
+  if (envio.mode === 'log') return { send: envio.enviarOuFalhar }
+  return { send: (mensagem) => withEmailDelivery(() => envio.enviarOuFalhar(mensagem)) }
 }
 
 /**
@@ -119,15 +244,48 @@ function montarExpurgo(): Pick<ConsumerDeps, 'conversations' | 'listTenantIds'> 
  * lojista vende, ve "nota emitida" e descobre meses depois, com o contador, que
  * nunca saiu documento nenhum.
  */
-function montarEmissor(): ConsumerDeps['invoices'] {
+/** O emissor, e o pedido gravado que ele obedece — TRI-038. */
+function montarNfce(
+  usage: UsageRecorder | undefined,
+): Pick<ConsumerDeps, 'invoices' | 'invoiceRequests' | 'pendingInvoices' | 'usage'> {
+  if (env.DATABASE_URL === undefined) {
+    const inMemory = new InMemoryInvoices()
+    return { invoices: montarEmissor(inMemory, usage), invoiceRequests: inMemory, usage }
+  }
+
+  const sql = getClient(env.DATABASE_URL)
+  const store = createInvoiceStore(sql, env.FISCAL_AMBIENTE)
+  return {
+    invoices: montarEmissor(store, usage),
+    invoiceRequests: store,
+    pendingInvoices: {
+      sales: createSaleFiscalReader(sql),
+      listCompanies: () => listCompaniesWithPendingInvoices(sql, env.FISCAL_AMBIENTE),
+    },
+    usage,
+  }
+}
+
+function montarEmissor(
+  store: InvoiceStore,
+  usage: UsageRecorder | undefined,
+): ConsumerDeps['invoices'] {
+  const onIssued: OnInvoiceIssued = (request, result) =>
+    recordInvoiceOutcome(
+      usage,
+      {
+        companyId: request.companyId,
+        userId: request.requestedBy ?? null,
+        now: new Date(),
+        requestedAt: new Date(request.requestedAt),
+      },
+      result.status,
+    )
+
   if (env.FISCAL_PROVIDER === 'fake') {
     /* Com banco, o falso GUARDA a nota: a api e a tela a enxergam, e a emissao
        funciona de ponta a ponta sem credencial nenhuma — NR-265. */
-    return env.DATABASE_URL === undefined
-      ? createFakeInvoiceIssuer()
-      : criarEmissorFalsoComGuarda(
-          createInvoiceStore(getClient(env.DATABASE_URL), env.FISCAL_AMBIENTE),
-        )
+    return criarEmissorFalsoComGuarda(store, providerFaults?.invoices, onIssued)
   }
 
   if (env.DATABASE_URL === undefined || env.SECRETS_KEY === undefined) {
@@ -144,7 +302,8 @@ function montarEmissor(): ConsumerDeps['invoices'] {
   return criarEmissorFocusNfe({
     ambiente: env.FISCAL_AMBIENTE,
     credenciais: createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE }),
-    store: createInvoiceStore(sql, env.FISCAL_AMBIENTE),
+    store,
+    onIssued,
   })
 }
 
@@ -192,8 +351,7 @@ function montarVarreduraDeAssinatura(): ConsumerDeps['assinatura'] {
         }),
     avisar: {
       notices: createSubscriptionNotices(sql),
-      /* O envio que LANCA: so conta como avisado o que saiu de verdade. */
-      email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+      email: montarEnvioDeEmail(),
       webUrl: env.WEB_URL,
     },
   }
@@ -212,7 +370,10 @@ function montarVarreduraDeAssinatura(): ConsumerDeps['assinatura'] {
  * Consulta a mais nao faz mal — a de uma nota que ja saiu de "processando"
  * termina sem perguntar nada ao provedor.
  */
-function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
+function montarNfse(
+  queues: Map<QueueName, Queue>,
+  usage: UsageRecorder | undefined,
+): ConsumerDeps['nfse'] {
   if (env.DATABASE_URL === undefined) {
     if (env.FISCAL_PROVIDER === 'fake') return undefined
     throw new Error('FISCAL_PROVIDER=focusnfe exige DATABASE_URL para a NFS-e.')
@@ -221,7 +382,8 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
   const sql = getClient(env.DATABASE_URL)
   let issuer: NonNullable<ConsumerDeps['nfse']>['issuer']
   if (env.FISCAL_PROVIDER === 'fake') {
-    issuer = criarEmissorNfsenFalso()
+    const falso = criarEmissorNfsenFalso()
+    issuer = providerFaults?.serviceInvoices(falso) ?? falso
   } else {
     if (env.SECRETS_KEY === undefined) {
       throw new Error('FISCAL_PROVIDER=focusnfe exige SECRETS_KEY para a NFS-e.')
@@ -241,10 +403,11 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
       enqueueCheck: async (check, delayMs) => {
         const fila = queues.get(QUEUES.serviceInvoiceCheck)
         if (fila === undefined) throw new Error(`Fila desconhecida: ${QUEUES.serviceInvoiceCheck}`)
-        await fila.add(QUEUES.serviceInvoiceCheck, check, { delay: delayMs })
+        await fila.add(QUEUES.serviceInvoiceCheck, check, { delay: delayMs, ...queueTrace() })
       },
     },
     now: () => new Date(),
+    usage,
   }
 }
 
@@ -279,16 +442,81 @@ function montarResumoDeEstoque(): ConsumerDeps['estoqueBaixo'] {
   return {
     stock: createLowStockNotices(sql),
     recipients: createSubscriptionNotices(sql),
-    email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+    email: montarEnvioDeEmail(),
     webUrl: env.WEB_URL,
   }
 }
 
-export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
+/** De onde sai o resumo da semana — NR-406. Serve ao envio e ao comando manual. */
+export function buildWeeklyDigestContent(redis: Redis): WeeklyDigestContentDeps {
+  const { DATABASE_URL, SENTRY_DSN, SENTRY_ORG_SLUG } = env
+  const webUrl = env.WEB_URL.replace(/\/+$/, '')
+  const sql = DATABASE_URL === undefined ? undefined : getClient(DATABASE_URL)
+  return {
+    timeZone: FUSO,
+    sources: {
+      incidents: (period) => readIncidents(redis, period),
+      responseTimes: (period) => readResponseTimes(redis, period),
+    },
+    usage:
+      sql === undefined
+        ? undefined
+        : { companyMetrics: createCompanyMetrics(sql), listCompanyIds: () => listCompanyIds(sql) },
+    origin: {
+      environment: environmentLabel(sentryEnvironment(env)),
+      links: {
+        metrics: `${webUrl}/app/plataforma/metricas`,
+        queues: `${webUrl}/app/plataforma/filas`,
+        ...(SENTRY_DSN !== undefined && isOrgSlug(SENTRY_ORG_SLUG)
+          ? { newErrors: sentryIssuesUrl(SENTRY_ORG_SLUG, 'firstSeen:-7d', '14d') }
+          : {}),
+      },
+    },
+    onSourceFailure: (source, error) =>
+      log('warn', 'fonte do resumo da semana nao respondeu', {
+        source,
+        motivo: motivoDoErro(error),
+      }),
+  }
+}
+
+/** O canal do time, ou por que ele esta desligado: a mesma regra dos alertas. */
+export function buildTeamChannel(): TeamChannel | { readonly offReason: string } {
+  const webhookUrl = env.DISCORD_ALERTS_WEBHOOK_URL
+  const offReason = discordOffReason(webhookUrl, sentryEnvironment(env))
+  if (webhookUrl === undefined || offReason !== undefined) {
+    return { offReason: offReason ?? 'DISCORD_ALERTS_WEBHOOK_URL ausente' }
+  }
+  return createDiscordChannel({ webhookUrl })
+}
+
+/**
+ * Sozinho, so em producao: a VM de dev le o mesmo secret, e seriam dois resumos
+ * por semana no canal. E a regra do "erro novo" da NR-405. O comando manual vale
+ * em qualquer ambiente.
+ */
+function buildWeeklyDigest(redis: Redis): SendWeeklyDigestDeps | { readonly offReason: string } {
+  if (sentryEnvironment(env) !== 'production') {
+    return { offReason: 'o resumo da semana so sai sozinho em producao' }
+  }
+  const channel = buildTeamChannel()
+  if ('offReason' in channel) return channel
+  return {
+    ...buildWeeklyDigestContent(redis),
+    channel,
+    digestLog: createWeeklyDigestLog(redis),
+  }
+}
+
+export function montarDeps(
+  queues: Map<QueueName, Queue>,
+  redis: Redis,
+  usage?: UsageRecorder,
+): ConsumerDeps {
   const expurgo = montarExpurgo()
   return {
     ambienteFiscal: env.FISCAL_AMBIENTE,
-    invoices: montarEmissor(),
+    ...montarNfce(usage),
     messages: createFakeMessageSender(),
     overdue: leitorDeVencidosPendente,
     enqueue: {
@@ -299,15 +527,16 @@ export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
              execucao: melhor estourar aqui do que enfileirar no vazio. */
           throw new Error(`Fila desconhecida: ${queue}`)
         }
-        await fila.add(queue, payload)
+        await fila.add(queue, payload, queueTrace())
       },
     },
     now: () => new Date(),
     conversations: expurgo.conversations,
     listTenantIds: expurgo.listTenantIds,
     assinatura: montarVarreduraDeAssinatura(),
-    nfse: montarNfse(queues),
+    nfse: montarNfse(queues, usage),
     xml: montarGuardaDoXml(),
     estoqueBaixo: montarResumoDeEstoque(),
+    weeklyDigest: buildWeeklyDigest(redis),
   }
 }

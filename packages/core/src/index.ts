@@ -103,7 +103,9 @@ export type {
   NewSale,
   NewSaleItem,
   NewSalePayment,
+  QuoteToSell,
   RegisteredSale,
+  RegisteredSaleContent,
   SaleProductReader,
   SaleProductSnapshot,
   SaleSettings,
@@ -235,7 +237,9 @@ export type {
 export type { ReminderScheduler } from './ports/reminder-scheduler.js'
 export type {
   ConfirmationDecision,
+  ConfirmationOutcome,
   ConfirmationStore,
+  DecidedConfirmation,
   PendingConfirmation,
 } from './ports/confirmations.js'
 export type {
@@ -291,6 +295,7 @@ export type {
   SendCustomerChargeResult,
 } from './receivables/send-customer-charge.js'
 export { InMemoryManualReceivables, InMemoryReceivables } from './receivables/fakes.js'
+export { InMemoryInvoices } from './fiscal/fakes.js'
 export { InMemorySubscriptionRepository } from './subscriptions/fakes.js'
 export type {
   GrupoDeRecebimento,
@@ -369,9 +374,11 @@ export type {
   SaleToCancel,
 } from './ports/sale-cancellation.js'
 export type { SettleDeps } from './settlements/settle.js'
+export type { SettleResult } from './settlements/settle-once.js'
 export { mexeNoSaldoDoCliente } from './settlements/customer-balance.js'
 export type {
   NewSettlement,
+  SettlementAttempt,
   SettlementQueries,
   SettlementTransaction,
   SettlementUnitOfWork,
@@ -392,6 +399,9 @@ export type {
 } from './ports/payment-fee-settings.js'
 export { InMemoryPaymentFeeSettings } from './sales/fee-settings-fake.js'
 export { registerSale } from './sales/register-sale.js'
+export { calculateSaleCharge } from './sales/sale-charge.js'
+export type { SaleCharge } from './sales/sale-charge.js'
+export { InMemoryUnitOfWork as InMemorySales } from './sales/fakes.js'
 export type { RegisterSaleDeps, RegisterSaleResult, StockWarning } from './sales/register-sale.js'
 
 /* --- Cadastros — NR-021 --- */
@@ -590,6 +600,30 @@ export {
 
 /* O gatilho da emissao — NR-042, RF-045, RF-046. */
 export { requestInvoice } from './fiscal/request-invoice.js'
+export {
+  invoiceRequestFromSale,
+  issueInvoiceJob,
+  NOT_SENT,
+  resumePendingInvoices,
+} from './fiscal/issue-invoice.js'
+export type {
+  InvoiceJob,
+  InvoiceJobOutcome,
+  IssueInvoiceDeps,
+  ResumedInvoices,
+  ResumeInvoicesDeps,
+} from './fiscal/issue-invoice.js'
+export type { PendingInvoiceDeps } from './fiscal/pending-invoice-reversal.js'
+export { JANELA_DO_ENVIO_MS, VEZ_DE_ENVIAR_MS } from './ports/invoice-request.js'
+export type {
+  InvoiceRequestKey,
+  InvoiceRequestStore,
+  OpenedInvoiceRequest,
+  PendingInvoiceRequest,
+  SendingTurn,
+} from './ports/invoice-request.js'
+export { ESPERA_MAXIMA_DO_PROVEDOR_MS } from './ports/pending-invoice.js'
+export type { PendingInvoice } from './ports/pending-invoice.js'
 export type { RequestInvoiceDeps } from './fiscal/request-invoice.js'
 export type {
   InvoiceQueue,
@@ -803,6 +837,26 @@ export { markTestCompany, readPlatformMetrics } from './platform/platform-metric
 export type { MetricsSettings, PlatformMetricsDeps } from './platform/platform-metrics.js'
 export { readUsageDigest } from './platform/usage-digest.js'
 export type { UsageDigest, UsageDigestDeps, UsageDigestInput } from './platform/usage-digest.js'
+
+/* O resumo de segunda-feira no canal do time — spec 014, NR-406. */
+export { isDigestOverdue, previousWeek } from './platform/digest-week.js'
+export type { DigestWeek } from './platform/digest-week.js'
+export {
+  composeWeeklyDigest,
+  sendWeeklyDigest,
+  WeeklyDigestNotSentError,
+} from './platform/weekly-digest.js'
+export type { SendWeeklyDigestDeps, WeeklyDigestContentDeps } from './platform/weekly-digest.js'
+export type { DigestOrigin } from './platform/weekly-digest-text.js'
+export type {
+  Interval,
+  NoData,
+  TeamMessenger,
+  WeekIncidents,
+  WeeklyDigestLog,
+  WeeklyDigestSources,
+  WeekResponseTimes,
+} from './ports/weekly-digest.js'
 export { isCompanyDataComplete } from './registration/company-data.js'
 export type {
   AiTurnFacts,
@@ -817,11 +871,55 @@ export type {
 } from './ports/platform-metrics.js'
 export type { EmailTester, TestEmailDeps } from './email/test-email.js'
 
+/* Eventos de uso, e o pedido para nao ser medida — spec 014, NR-412. */
+export {
+  recordAnonymousUsageEvent,
+  recordServerUsageEvent,
+  recordUsageEvents,
+} from './usage/record-usage-events.js'
+export type { UsageEventsDeps } from './usage/record-usage-events.js'
+export { createUsageRecorder } from './usage/usage-recorder.js'
+export { InMemoryUsage } from './usage/fakes.js'
+export { recordInvoiceOutcome } from './fiscal/invoice-usage.js'
+export { readUsageMeasurement, setUsageMeasurement } from './usage/usage-measurement.js'
+export type { UsageMeasurementDeps } from './usage/usage-measurement.js'
+export { noopUsageEventSink } from './ports/usage-events.js'
+export type {
+  UsageEventSink,
+  UsageMeasurement,
+  UsageMeasurementChange,
+  UsageMeasurementSwitch,
+  UsageMoment,
+  UsageRecorder,
+  UsageSubject,
+} from './ports/usage-events.js'
+
+/* Apagar os eventos de uso da loja encerrada — spec 014, FR-037, NR-416. */
+export {
+  checkUsageEventDeletion,
+  deleteUsageEvents,
+  listClosedAccounts,
+} from './usage/delete-usage-events.js'
+export type { UsageEventDeletionDeps } from './usage/delete-usage-events.js'
+export { UsageEventStoreError } from './ports/usage-event-deletion.js'
+export type {
+  ClosedAccountRecord,
+  StoredDeletionStatus,
+  StoredUsageProfile,
+  UsageEventDeletionLog,
+  UsageEventDeletionOutcome,
+  UsageEventStore,
+} from './ports/usage-event-deletion.js'
+
 /* Consentimento dos documentos legais — RF-02, RF-03, LGPD art. 8 §1. */
 export { pendingLegalAcceptance, recordLegalAcceptance } from './legal/legal-consent.js'
 export type { LegalConsentDeps, OrigemDoAceite } from './legal/legal-consent.js'
 export type { LegalConsentRepository } from './ports/legal-consent-repository.js'
-export { InMemoryLegalConsentRepository } from './legal/fakes.js'
+export { InMemoryLegalConsentRepository, InMemoryPolicyNoticeViews } from './legal/fakes.js'
+/* O aviso de que a politica vai mudar, antes de valer — NR-415. */
+export { pendingPolicyChange, recordPolicyChangeSeen } from './legal/policy-change-notice.js'
+export type { PolicyChangeNoticeDeps, PolicyChangeViewer } from './legal/policy-change-notice.js'
+export type { PolicyNoticeViews } from './ports/policy-notice-views.js'
 export {
   addCashMovement,
   cashHistory,

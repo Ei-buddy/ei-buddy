@@ -4,6 +4,7 @@ import {
   type LookupCepDeps,
   type LookupCnpjDeps,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -42,7 +43,7 @@ export function registerConsultasRoutes(app: FastifyInstance, deps: ConsultasDep
       requireContext(request)
       const { cep } = request.params as { cep: string }
 
-      return reply.code(200).send(await lookupAddressByCep(deps, cep))
+      return reply.code(200).send(await traced(lookupAddressByCep)(deps, cep))
     },
   )
 
@@ -53,7 +54,7 @@ export function registerConsultasRoutes(app: FastifyInstance, deps: ConsultasDep
       requireContext(request)
       const { cnpj } = request.params as { cnpj: string }
 
-      return reply.code(200).send(await lookupCompanyByCnpj(deps, cnpj))
+      return reply.code(200).send(await traced(lookupCompanyByCnpj)(deps, cnpj))
     },
   )
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { RETENCAO_MENSAGENS_MS, type ConversationPurgeRepository } from '@na-regua/core'
+import {
+  InMemoryInvoices,
+  RETENCAO_MENSAGENS_MS,
+  type ConversationPurgeRepository,
+} from '@na-regua/core'
 import { createFakeInvoiceIssuer } from '@na-regua/fiscal'
 import { createFakeMessageSender } from '@na-regua/whatsapp'
 import type { ConsumerDeps } from './types.js'
@@ -39,6 +43,7 @@ function deps(over: Partial<ConsumerDeps> = {}): ConsumerDeps {
   return {
     ambienteFiscal: 'homologacao',
     invoices: createFakeInvoiceIssuer(),
+    invoiceRequests: new InMemoryInvoices(),
     messages: createFakeMessageSender(),
     overdue: { listOverdue: async () => [] },
     enqueue: { add: async () => undefined },

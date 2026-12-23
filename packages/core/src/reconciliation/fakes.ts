@@ -352,6 +352,8 @@ export class InMemoryConciliacaoComBaixa implements ConciliacaoComBaixaUnitOfWor
             })
             return criado
           },
+          /* Em memoria nao ha dois ao mesmo tempo: a trava se prova no banco. */
+          lockPairs: async () => undefined,
           setSettlement: async (_empresa, transactionId, settlementId) =>
             this.conciliacao.definirBaixa(transactionId, settlementId),
         }),

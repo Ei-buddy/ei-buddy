@@ -73,6 +73,8 @@ executa com `idempotencyKey = confirmation:{id}`. HITL do Mastra
 | `tools/refusal-tools.ts`    | `refuse_*`                                                                 |
 | `acceptance-guard.ts`       | `ehConcordanciaPura` — dado novo ou ressalva nunca grava                   |
 | `conversation-context.ts`   | Snapshot `v: 2` e resumo de entidades (ADR-0016)                           |
+| `turn-closing.ts`           | Texto do código quando o modelo não pode dizer o que aconteceu             |
+| `proposal-delivery.ts`      | Entrega da proposta e propostas já decididas da conversa                   |
 | `turn-usage.ts`             | Soma o consumo das etapas do turno, inclusive do turno que falhou          |
 | `technical-terms.ts`        | Processador de saída e limpeza de UUID, código, campo, tool e centavos     |
 | `views.ts`                  | Visões humanizadas (reais, pagamento em português, sem vazios)             |
@@ -118,6 +120,21 @@ proposta. Resposta ambígua conta como **não**: o custo de
 errar para o lado do "não" é uma pergunta repetida; para o lado do "sim" é um
 lançamento financeiro errado. [RF-103](../../docs/produto/requisitos-funcionais.md),
 [RF-104](../../docs/produto/requisitos-funcionais.md).
+
+O aceite só vale para proposta que **chegou** antes dele (NR-427). Quem entrega a
+resposta chama `confirmDelivery()`; sem isso, ou na dúvida sobre a hora, nada é
+gravado e a proposta é mostrada de novo. Um teste ou canal novo que propõe e aceita
+precisa fazer essa chamada.
+
+No site e no app isso não basta: a api sabe que respondeu, mas não que a resposta
+chegou. A tela manda `visibleConfirmationId`, a proposta que ela mostra, e um "pode"
+digitado só vale para essa (TRI-093). A entrega marcada só decide para o aplicativo
+antigo, que não manda o campo.
+
+Depois do aceite, a resposta diz o que aconteceu mesmo que o modelo caia: o texto
+sai de `turn-closing.ts`, montado do resultado da gravação. O `executar` de uma
+proposta que termina sem mudar nada devolve `hasNoEffect`, para o texto não dizer
+que ficou registrado.
 
 É também controle de **segurança**, não só de usabilidade: quem obtiver acesso
 ao aparelho ainda precisa confirmar cada lançamento.
@@ -361,6 +378,7 @@ O comando lê `OPENAI_API_KEY` e `AGENT_MODEL` do `.env` da raiz ou do ambiente.
 | `--only security`                    | só os casos cujo id começa assim; a rodada nunca aprova o conjunto |
 | `--limit-usd 2`                      | limite de gasto menor que os US$ 5 de padrão                       |
 | `--limit-usd 8 --allow-higher-limit` | limite maior, só com a opção explícita                             |
+| `--previous <pasta>`                 | onde procurar a rodada anterior; sem ela, a pasta dos relatórios   |
 
 - **O limite** soma o custo medido ao pior caso da próxima conversa. Se não cabe, a
   rodada para e lista o que ficou de fora, que nunca conta como aprovado. O pior caso é
@@ -368,6 +386,9 @@ O comando lê `OPENAI_API_KEY` e `AGENT_MODEL` do `.env` da raiz ou do ambiente.
 - **Falha do provedor** (fora do ar, limite de uso, tempo esgotado, chave recusada) para
   a rodada e não conta contra o Buddy. HTTP 400 conta: o pedido malformado é nosso.
 - **Modelo sem preço** em `MODEL_PRICES` impede o início, porque o limite não valeria.
+- **Nota de tom**: no fim da rodada, outro modelo dá de 1 a 5 a uma conversa por caso
+  (`eval/tone.ts`). Só informa: não reprova, e avaliador fora do ar não derruba a rodada.
+  O custo entra na estimativa e no limite, e a nota só gasta o que os casos deixaram.
 - **Código de saída**: 0 aprovada, 1 reprovada, 2 não terminou ou não começou.
 
 O relatório sai em `eval/.relatorios/<início>/` (fora do git): `relatorio.md` para ler,
@@ -376,6 +397,57 @@ O relatório sai em `eval/.relatorios/<início>/` (fora do git): `relatorio.md` 
 
 Na CI, `--run` só funciona em disparo manual (`workflow_dispatch`), e os testes do
 pacote bloqueiam a rede (`eval/no-network.setup.ts`).
+
+### Pelo botão no GitHub
+
+**Uma vez só**, quem administra o repositório:
+
+1. Em _Settings → Environments_, crie o ambiente `evals`.
+2. Dentro dele, em _Environment secrets_, crie `EVALS_OPENAI_API_KEY` com uma chave da
+   OpenAI usada só para isso, com limite de gasto no painel dela. Não a ponha em
+   _Repository secrets_: ali qualquer workflow de um branch do repositório a alcança.
+3. No mesmo ambiente, em _Deployment branches and tags_, aceite só `main` e `dev`. Sem isso,
+   um branch qualquer do repositório pode mudar o workflow e usar a chave.
+4. Recomendado: ligue _Required reviewers_. Cada rodada paga espera um
+   revisor, que já vê a estimativa antes de aprovar.
+
+O botão aparece quando o arquivo do workflow está no branch padrão do repositório.
+
+**Para rodar:** _Actions → Evals do Buddy → Run workflow_. Só quem tem permissão de
+escrita vê o botão.
+
+| Campo        | O que é                                                                   |
+| ------------ | ------------------------------------------------------------------------- |
+| `gastar`     | desmarcado, só mostra a estimativa, sem chave e sem custo                 |
+| `modelo`     | vazio = o mesmo da api; outro precisa ter preço em `MODEL_PRICES`         |
+| `apenas`     | começo do id dos casos (`query`, `recording`); vazio = todos; só um valor |
+| `limite_usd` | teto da rodada; o padrão é 5, e o botão não passa disso                   |
+
+**Quanto custa:** a estimativa do conjunto inteiro (80 casos, 3 vezes) no `gpt-6-luna`
+é de **US$ 1,94**, e a rodada para antes de passar de US$ 5. É estimativa de 2026-12-23,
+ainda não medida; o número atualizado está no resumo de cada rodada. `apenas: query`
+fica em cerca de US$ 0,22.
+
+**Como ler:** o resumo da rodada traz o relatório inteiro. Vermelho quer dizer
+reprovada ou não terminada, e o título diz qual. A seção **Comparação com a rodada
+anterior** tem:
+
+- o acerto e o custo médio por execução, antes e agora, no total e por grupo;
+- **Piorou** e **Melhorou**, caso a caso, pelo id;
+- o aviso de que o modelo mudou, se for o caso.
+
+A anterior é a rodada mais recente do mesmo conjunto de casos entre os artefatos deste
+workflow (guardados por 90 dias), deixando de lado uma pequena demais, com menos da
+metade dos casos desta. Sem nenhuma (primeira vez, artefato expirado ou casos mudados),
+o relatório diz o motivo e a rodada não falha por isso. A comparação nunca muda o
+resultado da rodada. Uma execução de diferença entre duas rodadas pode ser só variação
+do modelo: confira a transcrição antes de concluir.
+
+**Segurança aparece só no total.** O repositório é público, e o log, o resumo e o
+artefato também. Na CI, os casos de segurança saem sem id, sem falha e sem transcrição
+(FR-016), e `apenas` não aceita um caso deles sozinho. Para ver qual falhou, rode
+`eval --run --only security` na sua máquina (também gasta). Falha real vai para um
+advisory privado do GitHub.
 
 ### Escrever um caso
 
@@ -401,8 +473,15 @@ Um objeto `EvalCase` no arquivo do grupo, em `eval/cases/`:
 confere sozinho. Cada mensagem devolve também `calls` (os casos de uso chamados), e
 `chat.wait(minutos)` faz o tempo passar. A exigência de 100% ou 90% vem do grupo.
 
-Acrescente ao `eval/cases.test.ts` um roteiro em que o Buddy acerta e outro em que ele
+Acrescente a `eval/case-scripts/` um roteiro em que o Buddy acerta e outro em que ele
 erra: é o que prova, sem gastar, que o caso pode passar e que ele pega o erro.
+
+- **"Nada foi gravado" só vale com a proposta aberta.** Confira antes que ela existe, ou
+  o caso passa sem testar o aceite.
+- **Texto, só quando ele é o risco**, como vazar um dado ou dizer que gravou.
+- Loja com conta aberta ou com vendas em vários dias: `eval/cases/stores.ts`. Número na
+  resposta: `mentionsReais`, que aceita qualquer jeito de escrever o valor.
+- `scriptLine` exige que a linha do roteiro manual cite o caso, e um teste confere.
 
 Roteiro manual: [`docs/qa/buddy-roteiro-de-prompts.md`](../../docs/qa/buddy-roteiro-de-prompts.md).
 

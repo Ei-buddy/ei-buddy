@@ -13,6 +13,7 @@ import { InMemoryInventory } from '../inventory/fakes.js'
 import type { ProductRepository } from '../ports/registration-repositories.js'
 import { InMemoryChartOfAccounts } from '../accounting/fakes.js'
 import { PLANO_DE_CONTAS_PADRAO } from '../accounting/default-chart.js'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { registerCompany } from './register-company.js'
 import { getCompany, updateCompany } from './manage-company.js'
 import {
@@ -102,6 +103,44 @@ const empresaValida = {
   email: 'joao@mercearia.local',
   phone: '4133330000',
 }
+
+describe('o cadastro conta como uso — NR-413', () => {
+  it('empresa completa uma vez so, mesmo que um dado saia e volte', async () => {
+    const usage = new InMemoryUsage()
+    const companies = new InMemoryCompanyRepository()
+    const deps = { companies, accounts: new InMemoryChartOfAccounts(), cepLookup, usage }
+
+    const { id } = await registerCompany(deps, contexto(), empresaValida)
+    expect(await usage.names()).toEqual([])
+
+    const ctx = contexto({ companyId: id })
+    await updateCompany(deps, ctx, { address: ENDERECO_DO_TESTE })
+    await updateCompany(deps, ctx, { address: { ...ENDERECO_DO_TESTE, number: '' } })
+    await updateCompany(deps, ctx, { address: ENDERECO_DO_TESTE })
+
+    const events = await usage.events()
+    expect(events.map((e) => e.name)).toEqual(['company_completed'])
+    expect(events[0]?.companyId).toBe(id)
+  })
+
+  it('cada produto criado conta; o recusado nao', async () => {
+    const usage = new InMemoryUsage()
+    const products = new InMemoryProductRepository()
+    const cafe = {
+      description: 'Cafe',
+      unitOfMeasure: 'un' as const,
+      salePriceCents: 1990,
+      costPriceCents: 1200,
+      stock: 0,
+      minStock: 5,
+      barcode: '7891234567895',
+    }
+    await registerProduct({ products, usage }, contexto(), cafe)
+    await expect(registerProduct({ products, usage }, contexto(), cafe)).rejects.toThrow()
+
+    expect(await usage.names()).toEqual(['product_created'])
+  })
+})
 
 describe('registerCompany — RF-001, RF-002', () => {
   it('cadastra a empresa', async () => {

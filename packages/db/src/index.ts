@@ -89,8 +89,15 @@ export {
 export { createAiTurnRepository } from './ai-turn-repository.js'
 /* Fatos de M1 a M7 e do funil: entre lojas (Super Admin) e uma por vez — NR-410. */
 export { createCompanyMetrics, createPlatformMetrics } from './platform-metrics-repository.js'
+/* Quem pediu para nao ter o uso medido — NR-412. */
+export {
+  createUsageMeasurement,
+  createUsageMeasurementSwitch,
+} from './usage-measurement-repository.js'
+/* O pedido para apagar os eventos de uso da loja encerrada — NR-416. */
+export { createUsageEventDeletionLog } from './usage-event-deletion-repository.js'
 /* Ids de empresa para varredura de plataforma — SECURITY DEFINER, so id. */
-export { listCompanyIds } from './list-company-ids.js'
+export { listCompaniesWithPendingInvoices, listCompanyIds } from './list-company-ids.js'
 
 /* Segredo de lojista cifrado em coluna — RF-004, RNF-022, NR-042. */
 export { ChaveDeSegredoInvalida, cifrar, decifrar, lerChaveDeSegredo } from './secret-box.js'
@@ -151,6 +158,8 @@ export { createConnectionRequests, createSupplierDirectory } from './connection-
 export { createPartnerApplicationRepository } from './partner-application-repository.js'
 /* Consentimento dos documentos legais — RF-02/RF-03, migration 0015. */
 export { createLegalConsentRepository } from './legal-consent-repository.js'
+/* Quem viu o aviso de que a politica vai mudar — NR-415, migration 0069. */
+export { createPolicyNoticeViews } from './policy-notice-repository.js'
 
 /* Baixa e estorno de titulo — NR-029, RF-063 a RF-067. */
 export {
