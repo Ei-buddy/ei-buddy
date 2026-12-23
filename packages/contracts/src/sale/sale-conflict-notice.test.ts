@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { saleConflictNotice, type SaleConflict } from './sale-conflict.js'
+import type { SaleConflict } from './sale-conflict.js'
+import { saleConflictNotice } from './sale-conflict-notice.js'
 
 const registered = (
   over: Partial<Extract<SaleConflict, { reason: 'sale_already_registered' }>> = {},

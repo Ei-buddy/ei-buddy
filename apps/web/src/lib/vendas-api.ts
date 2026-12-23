@@ -22,12 +22,8 @@
  * inventario que ninguem consegue explicar depois.
  */
 
-import {
-  SALE_WITHOUT_ANSWER,
-  saleConflictSchema,
-  type AmbienteFiscal,
-  type SaleConflict,
-} from '@na-regua/contracts'
+import type { AmbienteFiscal, SaleConflict } from '@na-regua/contracts'
+import { SALE_WITHOUT_ANSWER } from '@na-regua/contracts/sale-conflict-notice'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { baixarArquivo } from './exportar-api'
 import { pedir } from './http'
@@ -362,7 +358,7 @@ export async function criarVenda(
     sale?: { id: string; number: number }
     stockWarnings?: string[]
     replayed?: boolean
-    error?: { code?: string; message?: string; details?: unknown }
+    error?: { code?: string; message?: string; details?: SaleConflict }
   }
 
   /* `INTERNAL` e resposta da api: a transacao foi desfeita. Os outros 5xx sao do
@@ -377,11 +373,11 @@ export async function criarVenda(
   }
 
   if (!resposta.ok || json.sale === undefined) {
-    const conflito = saleConflictSchema.safeParse(json.error?.details)
+    const conflito = json.error?.details
     return {
       ok: false,
       error: json.error?.message ?? 'Não foi possível fechar a venda.',
-      ...(conflito.success ? { conflito: conflito.data } : {}),
+      ...(conflito === undefined ? {} : { conflito }),
     }
   }
 

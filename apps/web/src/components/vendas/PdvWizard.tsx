@@ -1,6 +1,7 @@
 'use client'
 
-import { saleConflictNotice, type SaleConflict } from '@na-regua/contracts'
+import type { SaleConflict } from '@na-regua/contracts'
+import { saleConflictNotice } from '@na-regua/contracts/sale-conflict-notice'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
