@@ -178,6 +178,14 @@ O que sai é uma lista fechada, em
 [`packages/observability`](../../packages/observability/README.md). Sem
 `SENTRY_DSN`, nada é enviado e o resto funciona igual.
 
+### Tempo de resposta
+
+Toda requisição é medida, menos `/health` e `/health/live`, e uma parte vira traço no
+Sentry (NR-407). `pnpm --filter @na-regua/api tempos-de-resposta` mostra o p95 de cada rota
+e de cada provedor contra a meta. Caso de uso que grava dinheiro ou chama provedor é chamado
+por `traced(...)`, para aparecer no traço com o nome dele. Detalhes em
+[`packages/observability`](../../packages/observability/README.md#tempo-de-resposta-nr-407).
+
 ### O que nunca entra no log
 
 O Fastify não serializa cabeçalho nem corpo por padrão: registra só
@@ -213,7 +221,7 @@ const cobranca = await withExternalCallLogging(request.log, {
 ## Variáveis de ambiente
 
 `API_PORT`, `LOG_LEVEL`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `SENTRY_DSN`,
-`SENTRY_ENVIRONMENT`, `DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
+`SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
 ## Desenvolvimento
 

@@ -13,6 +13,7 @@ import {
   type SendTextRequest,
 } from '@na-regua/contracts'
 import type { WebhookInbox } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
   dividirRespostaWhatsapp,
@@ -21,6 +22,7 @@ import {
   type criarRemetenteMeta,
 } from '@na-regua/whatsapp'
 import { reportError } from '../plugins/error-reporting.js'
+import { recordBuddyReply } from '../plugins/performance.js'
 
 export type WhatsAppWebhookRouteDeps = {
   /**
@@ -476,7 +478,7 @@ export function registerWhatsAppWebhookRoutes(
     const ultimo = fragmentos[fragmentos.length - 1]
     if (primeiro === undefined || ultimo === undefined) return
 
-    const turno = meta.executarTurno ?? ((runtime, input) => processMessage(runtime, input))
+    const turno = meta.executarTurno ?? traced(processMessage)
     const texto = fragmentos.map((fragmento) => fragmento.texto).join('\n')
     const montar = (partes: readonly string[], isProposta = false) =>
       criarResposta({
@@ -490,6 +492,7 @@ export function registerWhatsAppWebhookRoutes(
         isProposta,
       })
     let resposta = montar([])
+    let respondida: AgentReply['kind'] = 'ignored'
 
     aposentarPropostas(chave)
 
@@ -510,6 +513,7 @@ export function registerWhatsAppWebhookRoutes(
         if (RESPOSTAS_VISIVEIS.has(kind) && text.trim() !== '') {
           const partes = dividirRespostaWhatsapp(formatarTextoWhatsApp(text))
           resposta = montar(partes, kind === 'confirmation')
+          respondida = kind
         }
       } catch (erro) {
         /* Ela recebe um pedido de desculpas, e a falha precisa aparecer para
@@ -523,6 +527,8 @@ export function registerWhatsAppWebhookRoutes(
     }
 
     await responder(meta, resposta)
+    /* Da ultima mensagem dela ate a nossa sair, que e como a RNF-006 mede. */
+    recordBuddyReply(respondida, Date.now() - ultimo.now.getTime())
   }
 
   function criarResposta(

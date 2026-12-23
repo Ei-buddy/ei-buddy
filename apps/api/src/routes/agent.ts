@@ -1,7 +1,9 @@
 import { processMessage, type AgentRuntime, type IncomingMessage } from '@na-regua/agent'
 import { agentMessageInputSchema, type AgentReply } from '@na-regua/contracts'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
+import { recordBuddyReply } from '../plugins/performance.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
 import { validate } from '../plugins/validate.js'
 import type { RotulosDoOperador } from '../rotulos-do-operador.js'
@@ -81,7 +83,8 @@ export function registerAgentRoutes(
             }),
       }
 
-      const resposta: AgentReply = await processMessage(deps.runtime, mensagem)
+      const resposta: AgentReply = await traced(processMessage)(deps.runtime, mensagem)
+      recordBuddyReply(resposta.kind, reply.elapsedTime)
       return reply.code(200).send(resposta)
     },
   )

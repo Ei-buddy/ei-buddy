@@ -2,16 +2,17 @@
 
 Leva o erro inesperado para fora do servidor, sem dado pessoal.
 
-**Estado:** 🟢 em uso por `api`, `worker`, `web` e `mobile` · `NR-401`, `NR-403`,
+**Estado:** 🟢 em uso por `api`, `worker`, `web` e `mobile` · `NR-401`, `NR-403`, `NR-407`,
 [ADR-0018](../../docs/decisoes/adr/0018-sentry-e-posthog.md)
 
 ## Responsabilidade
 
 Receber um erro e alguns ids, montar um evento só com o que pode sair e entregar ao
-Sentry. E avisar o time no Discord quando o erro exige ação imediata (NR-405).
+Sentry. Avisar o time no Discord quando o erro exige ação imediata (NR-405). E medir
+quanto cada rota, provedor e fila demora (NR-407).
 
-**O que não faz:** decidir se um erro é inesperado (é do app), gravar log, medir
-tempo (NR-407) ou contar cliques (NR-412).
+**O que não faz:** decidir se um erro é inesperado (é do app), gravar log ou contar
+cliques (NR-412).
 
 ## Fronteiras
 
@@ -21,13 +22,13 @@ tempo (NR-407) ou contar cliques (NR-412).
 | **Proibido importar** | `core`, `db`, `domain`, `agent` — regra `observabilidade-nao-importa-nucleo` |
 | **Quem depende**      | só os apps — regra `nucleo-nao-conhece-observabilidade`                      |
 
-| Entrada          | O que tem                                                                          | Quem usa          |
-| ---------------- | ---------------------------------------------------------------------------------- | ----------------- |
-| `.`              | a porta `ErrorReporter`, a lista (`createBeforeSend`), o portão                    | qualquer app      |
-| `./node`         | `createErrorReporter`, `createTeamAlerts`, `createDiscordChannel`, `reportCrashes` | `api`, `worker`   |
-| `./client`       | `createClientErrorReporter`: o erro de tela, sem SDK                               | `web`, `mobile`   |
-| `./relay`        | `createErrorRelay`: do servidor do site para o Sentry                              | servidor do `web` |
-| `./test-support` | o Sentry e o Discord de mentira, que guardam os bytes                              | testes            |
+| Entrada          | O que tem                                                                                                                           | Quem usa          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `.`              | a porta `ErrorReporter`, a lista (`createBeforeSend`), o portão                                                                     | qualquer app      |
+| `./node`         | `createErrorReporter`, `createTeamAlerts`, `createDiscordChannel`, `reportCrashes`, `createPerformanceMonitor`, `readResponseTimes` | `api`, `worker`   |
+| `./client`       | `createClientErrorReporter`: o erro de tela, sem SDK                                                                                | `web`, `mobile`   |
+| `./relay`        | `createErrorRelay`: do servidor do site para o Sentry                                                                               | servidor do `web` |
+| `./test-support` | o Sentry e o Discord de mentira, que guardam os bytes                                                                               | testes            |
 
 As entradas `.` e `./client` não carregam SDK nenhum.
 
@@ -98,11 +99,84 @@ Rota, fila ou ferramenta nova de venda, nota ou cobrança fora da lista reprova
 `critical-operations.test.ts`, na api e no worker. Sistema fora do ar, worker parado e fila
 atrasada são do vigia externo, `scripts/vigia.mjs`.
 
+## Tempo de resposta (NR-407)
+
+São duas medidas independentes, em `src/performance/`:
+
+|                | Tempo de resposta                    | Traço                                         |
+| -------------- | ------------------------------------ | --------------------------------------------- |
+| O que responde | "qual é o p95 desta rota na semana?" | "onde esta requisição gastou o tempo?"        |
+| Quanto entra   | **todas** as respostas               | uma em cada dez (`SENTRY_TRACES_SAMPLE_RATE`) |
+| Onde fica      | Redis, contagem por faixa e por hora | Sentry                                        |
+| Sem Sentry     | continua                             | não existe                                    |
+| Guardado por   | 35 dias                              | o prazo do plano do Sentry                    |
+
+A gravação é a cada 15 s, fora da requisição. Com o Redis fora, a soma espera em memória
+(até 48 horas). Um processo morto à força perde os últimos 15 s.
+
+### Ler o p95 de um período
+
+```ts
+const reading = await readResponseTimes(redis, {
+  from: new Date('2026-12-14T03:00:00Z'), // segunda, 0h em Brasília
+  to: new Date('2026-12-21T03:00:00Z'), // a segunda seguinte, que não entra
+})
+if (reading.status === 'no_data') return 'sem dado' // Redis fora, ou nada medido
+const over = reading.times.filter(({ status }) => status === 'over')
+```
+
+Nunca lança e nunca espera mais de 5 s. Cada item tem `kind` (`route`, `provider`, `job`
+ou `buddy`), `name`, `count`, `p95Ms`, `target` e `status` (`within`, `over` ou
+`no_target`). `p95Ms` é o **teto da faixa** em que o p95 caiu, então se escreve "até
+500 ms"; `Infinity` é acima de 60 s. As metas são tetos de faixa: dentro ou fora é exato.
+`count` baixo pesa pouco: em cinco respostas, uma lenta já é o p95. `measuredHours` diz
+em quantas horas houve medida.
+
+Na mão: `pnpm --filter @na-regua/api tempos-de-resposta`.
+
+### Metas
+
+Ficam só em `response-time-targets.ts`, copiadas dos
+[requisitos](../../docs/produto/requisitos-nao-funcionais.md); um teste compara os dois.
+Provedor, fila, `POST /agent/messages` e `POST /webhooks/whatsapp` não têm meta própria. A
+do Buddy (RNF-006) é medida por resposta, em `buddy`: `answer` e `proposal`.
+
+### O que sai no traço
+
+A lista é `allowed-trace.ts`, separada da do erro. Saem a rota modelo ou a fila, o método, o
+status HTTP, o nome da função do caso de uso, o nome do provedor, os tempos e o
+`requestId`. O id do traço **é** o `requestId` sem hifens. Loja e usuário não saem: o log
+tem os dois. Nenhum passo de banco: SQL não sai.
+
+| Passo         | De onde vem                                                         |
+| ------------- | ------------------------------------------------------------------- |
+| `handler`     | toda rota, sozinho                                                  |
+| `use_case`    | `traced(registerSale)(deps, ctx, input)`; no Buddy, toda ferramenta |
+| `http.client` | todo `fetch` do processo, sozinho (`provider-calls.ts`)             |
+| `email`       | `withEmailDelivery`                                                 |
+
+Provedor novo nasce medido como `other`; o servidor dele entra na lista de
+`provider-calls.ts`. Fila nova leva `...queueTrace()` nas opções do `add`, e o job continua o
+traço de quem o pediu.
+
+### A cota
+
+O Sentry inclui 5 milhões de spans por mês, no plano grátis e no Team
+([preços](https://sentry.io/pricing/), consultado em 22/12/2026), e a própria requisição
+conta como um. Com 4 por requisição e 10% de amostra: 5.000.000 ÷ (4 × 0,1) = 12,5 milhões
+de requisições por mês, umas 400 mil por dia. Acima disso, baixe a taxa. Cada traço para em 50 passos.
+
+### Quanto custa
+
+`pnpm --filter @na-regua/api medir:instrumentacao` compara a mesma rota com e sem medida. O
+teto é 20 ms no p95 (SC-007). Fica fora da CI, porque tempo em máquina dividida oscila.
+
 ## Quando não envia
 
 `sentryOffReason` diz por quê, e o app registra na subida: sem chave, chave ilegível,
 chave fora da União Europeia, ou produção sem o Sentry em `OPERADORES_DECLARADOS`
-(`contracts`), que é o portão da política de privacidade (NR-402).
+(`contracts`), que é o portão da política de privacidade (NR-402). Os traços seguem os
+mesmos portões, e `SENTRY_TRACES_SAMPLE_RATE=0` desliga só eles.
 
 ## Testes
 
@@ -117,6 +191,6 @@ não prova nada aqui.
 
 ## Variáveis de ambiente
 
-`SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `DEPLOY_TAG`, `DISCORD_ALERTS_WEBHOOK_URL` e
+`SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `DEPLOY_TAG`, `DISCORD_ALERTS_WEBHOOK_URL` e
 `SENTRY_ORG_SLUG`, lidas pelo app
 ([`ambientes.md`](../../docs/engenharia/ambientes.md)).

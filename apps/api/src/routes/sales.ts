@@ -18,6 +18,7 @@ import {
   returnSaleItems,
   type ReturnSaleItemsDeps,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { IDEMPOTENCY_HEADER, requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -166,7 +167,7 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
 
     const input = validate(createSaleInputSchema, request.body)
 
-    const resultado = await registerSale(deps, ctx, input)
+    const resultado = await traced(registerSale)(deps, ctx, input)
 
     /*
      * 200 no reenvio, 201 na venda nova.
@@ -202,7 +203,7 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
         ...(request.body as Record<string, unknown>),
       })
 
-      await cancelSale(deps, ctx, input)
+      await traced(cancelSale)(deps, ctx, input)
 
       return reply.code(204).send()
     },
@@ -225,7 +226,7 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
         ...(request.body as Record<string, unknown>),
       })
 
-      return reply.code(200).send(await returnSaleItems(deps, ctx, input))
+      return reply.code(200).send(await traced(returnSaleItems)(deps, ctx, input))
     },
   )
 }

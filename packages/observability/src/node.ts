@@ -1,20 +1,11 @@
-import type { ErrorEvent, NodeOptions } from '@sentry/node'
+import type { ErrorEvent } from '@sentry/node'
 import type { TeamAlerts } from './alerts/team-alerts.ts'
 import { createBeforeSend } from './allowed-event.ts'
 import { noopErrorReporter, type ErrorContext, type ErrorReporter } from './error-reporter.ts'
+import { createSentryClient, type SentryTransport } from './sentry-client.ts'
 import { sentryOffReason } from './sentry-gate.ts'
 
-/**
- * O Sentry dos processos Node (api e worker) — NR-401.
- *
- * Um `NodeClient` isolado, e nao `Sentry.init`. O `init` le o ambiente
- * (`SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_SPOTLIGHT`...), instala integracoes que
- * copiam a requisicao e vira o cliente global que qualquer biblioteca alcanca.
- * Aqui so sai o que alguem mandou por `report`. Quem ligar o tracing (NR-407)
- * vai precisar do `init`, e ai rever o que passa a sair.
- */
-
-type Transport = NonNullable<NodeOptions['transport']>
+/** O Sentry dos processos Node (api e worker) — NR-401. */
 
 export type ErrorReporterConfig = {
   readonly service: 'api' | 'worker'
@@ -23,7 +14,7 @@ export type ErrorReporterConfig = {
   /** O commit que gerou a imagem (`DEPLOY_TAG`). */
   readonly release: string | undefined
   /** So para teste: o destino no lugar da rede. */
-  readonly transport?: Transport
+  readonly transport?: SentryTransport
   /** So para teste: os operadores que a politica declara. */
   readonly declaredProcessors?: readonly string[]
 }
@@ -33,21 +24,6 @@ export type ErrorReporting = {
   /** Por que nao esta enviando; ausente quando esta. */
   readonly offReason?: string
 }
-
-const NOTHING_COLLECTED = {
-  userInfo: false,
-  cookies: false,
-  httpHeaders: false,
-  httpBodies: [],
-  urlQueryParams: false,
-  graphQL: { document: false, variables: false },
-  genAI: { inputs: false, outputs: false },
-  mcp: { inputs: false, outputs: false },
-  databaseQueryData: false,
-  queues: false,
-  stackFrameVariables: false,
-  frameContextLines: 0,
-} satisfies NodeOptions['dataCollection']
 
 function toEvent(service: string, context: ErrorContext): ErrorEvent {
   const { level = 'error', userId, ...tags } = context
@@ -72,24 +48,9 @@ export async function createErrorReporter(config: ErrorReporterConfig): Promise<
 }
 
 async function createSentryReporter(config: ErrorReporterConfig): Promise<ErrorReporter> {
-  /* So com chave: sem ela, ninguem paga a carga do SDK na subida. */
-  const { NodeClient, Scope, defaultStackParser, makeNodeTransport } = await import('@sentry/node')
-
-  const client = new NodeClient({
-    dsn: config.dsn,
-    environment: config.environment,
-    release: config.release,
-    transport: config.transport ?? makeNodeTransport,
-    stackParser: defaultStackParser,
-    integrations: [],
-    beforeSend: createBeforeSend(defaultStackParser),
-    dataCollection: NOTHING_COLLECTED,
-    includeServerName: false,
-    maxBreadcrumbs: 0,
-    sendClientReports: false,
-    enableRuntimeChannelInjection: false,
-    traceLifecycle: 'static',
-  })
+  const { client, newScope } = await createSentryClient(config, (stackParser) => ({
+    beforeSend: createBeforeSend(stackParser),
+  }))
 
   return {
     report: (error, context = {}) => {
@@ -99,7 +60,7 @@ async function createSentryReporter(config: ErrorReporterConfig): Promise<ErrorR
         client.captureEvent(
           toEvent(config.service, context),
           { originalException: error },
-          new Scope(),
+          newScope(),
         )
       } catch {
         /* O erro que importa ja esta no log de quem chamou. */
@@ -164,6 +125,19 @@ export function reportCrashes(
   })
 }
 
+export { createPerformanceMonitor } from './performance/monitor.ts'
+export type {
+  PerformanceMonitor,
+  PerformanceMonitorConfig,
+  RequestTimer,
+} from './performance/monitor.ts'
+export { readResponseTimes } from './performance/read-response-times.ts'
+export type { MeasuredTime, ResponseTimesReading } from './performance/read-response-times.ts'
+export { responseTimeTarget } from './performance/response-time-targets.ts'
+export type { ResponseTimeTarget } from './performance/response-time-targets.ts'
+export { recordResponseTime } from './performance/response-times.ts'
+export type { ResponseTimeKind, ResponseTimeStore } from './performance/response-times.ts'
+export { queueTrace, traced, tracedAll, withEmailDelivery } from './performance/trace.ts'
 export { CRITICAL_QUEUES, CRITICAL_ROUTES, CRITICAL_TOOLS } from './alerts/critical-operations.ts'
 export { createDiscordChannel, discordOffReason } from './alerts/discord-channel.ts'
 export type { DeliveryResult, TeamChannel } from './alerts/discord-channel.ts'

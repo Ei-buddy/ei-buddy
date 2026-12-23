@@ -23,6 +23,7 @@ import {
   buildWhatsAppWebhookDeps,
   buildEmissaoDeps,
   buildErrorReporting,
+  buildPerformanceMonitor,
   buildTeamAlerts,
   buildNfseDeps,
   buildFocusWebhookDeps,
@@ -55,6 +56,7 @@ import { registerErrorHandler } from './plugins/error-handler.js'
 import { registerErrorRate } from './plugins/error-rate.js'
 import { registerErrorReporting, reportToolFailure } from './plugins/error-reporting.js'
 import { buildLoggerOptions, generateRequestId, registerLogging } from './plugins/logging.js'
+import { registerPerformance } from './plugins/performance.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
 import { registerSession } from './plugins/session.js'
 import { registerAdminRoutes } from './routes/admin.js'
@@ -126,6 +128,16 @@ if (sentry.offReason !== undefined) {
 if (teamAlerts.offReason !== undefined) {
   const nivel = env.DISCORD_ALERTS_WEBHOOK_URL === undefined ? 'info' : 'warn'
   app.log[nivel]({ motivo: teamAlerts.offReason }, 'alertas no Discord desligados')
+}
+
+/* NR-407. Antes das rotas e da sessao: o tempo comeca quando o pedido chega. */
+const performanceMonitor = await buildPerformanceMonitor((message, fields) =>
+  app.log.warn(fields, message),
+)
+registerPerformance(app, performanceMonitor)
+if (performanceMonitor.tracesOffReason !== undefined) {
+  const nivel = env.SENTRY_DSN === undefined ? 'info' : 'warn'
+  app.log[nivel]({ motivo: performanceMonitor.tracesOffReason }, 'tracos desligados')
 }
 
 /* Antes de qualquer rota: erro de rota nao registrada tambem passa por aqui. */
@@ -327,6 +339,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     void (async () => {
       app.log.info(`${signal} recebido, encerrando`)
       await app.close()
+      /* Antes do `shutdown`, que fecha o Redis onde o tempo de resposta e gravado. */
+      await performanceMonitor.close(FLUSH_TIMEOUT_MS)
       await shutdown()
       await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
       process.exit(0)

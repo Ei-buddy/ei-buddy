@@ -1,5 +1,5 @@
 import { ambienteDoAsaas, criarProvedorDeAssinaturaAsaas } from '@na-regua/billing'
-import { criarEnvioDeEmail } from '@na-regua/email'
+import { criarEnvioDeEmail, type MensagemDeEmail } from '@na-regua/email'
 import {
   createFakeInvoiceIssuer,
   criarBaixadorDeXmlFocus,
@@ -27,8 +27,13 @@ import type { ConsumerDeps, OverdueReader } from './consumers/types.js'
 import { loadWorkerEnv, sentryEnvironment } from '@na-regua/env'
 import {
   createErrorReporter,
+  createPerformanceMonitor,
   createTeamAlerts,
+  queueTrace,
+  withEmailDelivery,
   type ErrorReporting,
+  type PerformanceMonitor,
+  type ResponseTimeStore,
   type TeamAlerts,
   type TeamAlertsConfig,
 } from '@na-regua/observability/node'
@@ -99,6 +104,29 @@ export function buildTeamAlerts(
     store,
     log,
   })
+}
+
+/** O tempo de cada fila e de cada provedor, e o traco — NR-407. */
+export function buildPerformanceMonitor(store: ResponseTimeStore): Promise<PerformanceMonitor> {
+  return createPerformanceMonitor({
+    service: 'worker',
+    dsn: env.SENTRY_DSN,
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+    store,
+    log: (message, fields) => log('warn', message, fields),
+  })
+}
+
+/**
+ * O envio que LANCA: so conta como avisado o que saiu de verdade. O de log nao e
+ * provedor externo, e por isso nao e medido.
+ */
+function montarEnvioDeEmail(): { readonly send: (mensagem: MensagemDeEmail) => Promise<void> } {
+  const envio = criarEnvioDeEmail(env)
+  if (envio.mode === 'log') return { send: envio.enviarOuFalhar }
+  return { send: (mensagem) => withEmailDelivery(() => envio.enviarOuFalhar(mensagem)) }
 }
 
 /**
@@ -215,8 +243,7 @@ function montarVarreduraDeAssinatura(): ConsumerDeps['assinatura'] {
         }),
     avisar: {
       notices: createSubscriptionNotices(sql),
-      /* O envio que LANCA: so conta como avisado o que saiu de verdade. */
-      email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+      email: montarEnvioDeEmail(),
       webUrl: env.WEB_URL,
     },
   }
@@ -264,7 +291,7 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
       enqueueCheck: async (check, delayMs) => {
         const fila = queues.get(QUEUES.serviceInvoiceCheck)
         if (fila === undefined) throw new Error(`Fila desconhecida: ${QUEUES.serviceInvoiceCheck}`)
-        await fila.add(QUEUES.serviceInvoiceCheck, check, { delay: delayMs })
+        await fila.add(QUEUES.serviceInvoiceCheck, check, { delay: delayMs, ...queueTrace() })
       },
     },
     now: () => new Date(),
@@ -302,7 +329,7 @@ function montarResumoDeEstoque(): ConsumerDeps['estoqueBaixo'] {
   return {
     stock: createLowStockNotices(sql),
     recipients: createSubscriptionNotices(sql),
-    email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+    email: montarEnvioDeEmail(),
     webUrl: env.WEB_URL,
   }
 }
@@ -322,7 +349,7 @@ export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
              execucao: melhor estourar aqui do que enfileirar no vazio. */
           throw new Error(`Fila desconhecida: ${queue}`)
         }
-        await fila.add(queue, payload)
+        await fila.add(queue, payload, queueTrace())
       },
     },
     now: () => new Date(),

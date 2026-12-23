@@ -11,6 +11,7 @@ import {
   settlePayable,
   settleReceivable,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -53,7 +54,7 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         payableId: id,
       })
 
-      return reply.code(201).send(await settlePayable(deps, ctx, input))
+      return reply.code(201).send(await traced(settlePayable)(deps, ctx, input))
     },
   )
 
@@ -76,7 +77,7 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         receivableId: id,
       })
 
-      return reply.code(201).send(await settleReceivable(deps, ctx, input))
+      return reply.code(201).send(await traced(settleReceivable)(deps, ctx, input))
     },
   )
 
@@ -127,7 +128,7 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         settlementId: id,
       })
 
-      return reply.code(201).send(await reverseSettlement(deps, ctx, input))
+      return reply.code(201).send(await traced(reverseSettlement)(deps, ctx, input))
     },
   )
 }
