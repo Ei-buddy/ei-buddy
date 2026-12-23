@@ -36,9 +36,23 @@ Cookie: <session fixture>
 }
 ```
 
-| Campo | Regras                                                 |
-| ----- | ------------------------------------------------------ |
-| text  | string trim, min 1, max 4000; único campo; `.strict()` |
+O toque no botão de uma proposta diz qual é ela:
+
+```json
+{
+  "text": "Sim, pode confirmar.",
+  "confirmationId": "7f6d0b1e-…"
+}
+```
+
+| Campo          | Regras                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| text           | string trim, min 1, max 4000; opcional só com `image`                                                             |
+| image          | opcional; ver `agentImageInputSchema`                                                                             |
+| confirmationId | opcional, 1 a 100 caracteres: o `confirmationId` da resposta que tinha o botão. Texto digitado não manda (NR-427) |
+
+O corpo é `.strict()`: campo desconhecido é 400. Por isso a api vai ao ar antes
+do site e do app que mandam `confirmationId`.
 
 ## Response 200
 
@@ -63,6 +77,23 @@ Cookie: <session fixture>
 2. Cliente envia nova mensagem `"sim"` / `"não"` / ambíguo.
 3. Aceite → executa tool → `answer`. Recusa/expiração → `answer` sem efeito.
 
+**A qual proposta o aceite responde** (NR-427, TRI-032):
+
+| Situação                                                         | Resposta                                                                                |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `confirmationId` da proposta aberta                              | Segue para o aceite                                                                     |
+| `confirmationId` de outra, com uma aberta                        | Nada é gravado; `confirmation` com o que houve com a antiga e a proposta aberta de novo |
+| `confirmationId` de outra, sem nenhuma aberta                    | Nada é gravado; `answer` com o que houve: já registrada (e o quê), vencida ou fechada   |
+| Texto exato do botão, sem `confirmationId`, e só uma proposta    | Segue para o aceite (aplicativo antigo)                                                 |
+| Texto exato do botão, sem `confirmationId`, e outra sem resposta | Nada é gravado; `answer` diz qual está aberta e pede para escrever `pode gravar`        |
+| Aceite digitado antes de a proposta chegar                       | Nada é gravado; `confirmation` com a mesma proposta                                     |
+
+**Depois de gravar, a resposta diz o que foi gravado.** Se o modelo cai ao
+escrever, o texto é montado do resultado da gravação e nunca pede para tentar de
+novo. Falha no meio da gravação responde que não se sabe se entrou e manda
+conferir. Repetir o mesmo `confirmationId` devolve o que já foi registrado e não
+grava outra vez.
+
 ## Errors
 
 | HTTP | code        | Motivo                                       |
@@ -85,5 +116,4 @@ Venda pelo agent usa `idempotencyKey` derivado de `agent:${requestId}` na compos
 Harness Studio (NR-121): rotas `/api/agents/*` do adapter Fastify — agent
 `studio-harness`, tool `process_message` → o mesmo `processMessage`. Ver
 [studio-harness.md](../../003-studio-harness/contracts/studio-harness.md).
-Este contrato (`POST /agent/messages`, `text` só, `channel: 'app'`) **não**
-muda.
+Este contrato (`POST /agent/messages`, `channel: 'app'`) **não** muda com ele.
