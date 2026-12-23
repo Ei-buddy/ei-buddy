@@ -51,8 +51,23 @@ O toque no botão de uma proposta diz qual é ela:
 | image          | opcional; ver `agentImageInputSchema`                                                                             |
 | confirmationId | opcional, 1 a 100 caracteres: o `confirmationId` da resposta que tinha o botão. Texto digitado não manda (NR-427) |
 
+O texto digitado diz qual proposta a tela mostra com botões, ou `null` se não mostra
+nenhuma (TRI-093):
+
+```json
+{
+  "text": "pode",
+  "visibleConfirmationId": null
+}
+```
+
+| Campo                 | Regras                                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| visibleConfirmationId | opcional, 1 a 100 caracteres ou `null`. É uma pista da tela: só é comparado com a proposta aberta de quem fala, e nunca busca outra. Ausente = aplicativo antigo |
+
 O corpo é `.strict()`: campo desconhecido é 400. Por isso a api vai ao ar antes
-do site e do app que mandam `confirmationId`.
+do site e do app que mandam `confirmationId` e `visibleConfirmationId`. Ao voltar
+uma versão, a ordem é a inversa: a api por último.
 
 ## Response 200
 
@@ -77,16 +92,18 @@ do site e do app que mandam `confirmationId`.
 2. Cliente envia nova mensagem `"sim"` / `"não"` / ambíguo.
 3. Aceite → executa tool → `answer`. Recusa/expiração → `answer` sem efeito.
 
-**A qual proposta o aceite responde** (NR-427, TRI-032):
+**A qual proposta o aceite responde** (NR-427, TRI-032, TRI-093):
 
-| Situação                                                         | Resposta                                                                                |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `confirmationId` da proposta aberta                              | Segue para o aceite                                                                     |
-| `confirmationId` de outra, com uma aberta                        | Nada é gravado; `confirmation` com o que houve com a antiga e a proposta aberta de novo |
-| `confirmationId` de outra, sem nenhuma aberta                    | Nada é gravado; `answer` com o que houve: já registrada (e o quê), vencida ou fechada   |
-| Texto exato do botão, sem `confirmationId`, e só uma proposta    | Segue para o aceite (aplicativo antigo)                                                 |
-| Texto exato do botão, sem `confirmationId`, e outra sem resposta | Nada é gravado; `answer` diz qual está aberta e pede para escrever `pode gravar`        |
-| Aceite digitado antes de a proposta chegar                       | Nada é gravado; `confirmation` com a mesma proposta                                     |
+| Situação                                                         | Resposta                                                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `confirmationId` da proposta aberta                              | Segue para o aceite                                                                                        |
+| `confirmationId` de outra, com uma aberta                        | Nada é gravado; `confirmation` com o que houve com a antiga e a proposta aberta de novo                    |
+| `confirmationId` de outra, sem nenhuma aberta                    | Nada é gravado; `answer` com o que houve: já registrada (e o quê), vencida ou fechada                      |
+| Texto exato do botão, sem `confirmationId`, e só uma proposta    | Segue para o aceite (aplicativo antigo)                                                                    |
+| Texto exato do botão, sem `confirmationId`, e outra sem resposta | Nada é gravado; `answer` diz qual está aberta e pede para escrever `pode gravar`                           |
+| Aceite digitado, `visibleConfirmationId` da proposta aberta      | Segue para o aceite                                                                                        |
+| Aceite digitado, `visibleConfirmationId` `null` ou de outra      | Nada é gravado; `confirmation` com a proposta aberta: ela se perdeu no caminho, ou a tela recarregou       |
+| Aceite digitado, sem `visibleConfirmationId`                     | Vale se a api respondeu com a proposta antes (aplicativo antigo); senão, nada é gravado e a proposta volta |
 
 **Depois de gravar, a resposta diz o que foi gravado.** Se o modelo cai ao
 escrever, o texto é montado do resultado da gravação e nunca pede para tentar de
