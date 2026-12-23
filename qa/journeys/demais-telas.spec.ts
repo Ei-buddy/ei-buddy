@@ -34,7 +34,8 @@ async function expectOpened(page: Page, target: Target, recipe: Recipe): Promise
   await expect(page.getByRole('heading').first()).toBeVisible()
   expect(new URL(page.url()).pathname).toBe(recipe.arrivesAt ?? target.path)
   if (target.shows !== undefined) {
-    await expect(page.getByText(target.shows).first()).toBeVisible()
+    /* So no miolo: o nome da pessoa esta tambem no menu, ate escondido. */
+    await expect(page.getByRole('main').getByText(target.shows).first()).toBeVisible()
   }
   if (target.filled !== undefined) {
     await expect

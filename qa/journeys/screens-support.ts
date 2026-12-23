@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import { expect, type KnownError } from '../campaign'
 import { openDatabase } from '../database'
 import { visitorOf } from '../routes'
-import { HIDDEN_MENU, HIDDEN_PANELS } from './sales-support'
+import { HIDDEN_MENU } from './sales-support'
 
 /**
  * Como chegar a cada tela fora das jornadas — NR-428. Tela sem parametro no
@@ -58,7 +58,7 @@ export async function openStore(page: Page): Promise<Store> {
     stock: 10,
   })
   const item = { productId, quantity: 2, unitPriceCents: PRICE_CENTS }
-  const sale = await created<{ id: string }>(
+  const { sale } = await created<{ sale: { id: string } }>(
     page,
     '/api/vendas',
     { items: [item], payments: [{ method: 'pix', amountCents: 2 * PRICE_CENTS }], customerId },
@@ -189,8 +189,13 @@ export function recipeFor(route: string): Recipe | undefined {
 /* Erros ja registrados                                                       */
 /* -------------------------------------------------------------------------- */
 
+const UNMARKED_SEARCH: KnownError = {
+  triage: 'TRI-072',
+  error: 'input "Buscar fornecedor" · não mostra que está com o foco',
+}
+
 /** O que ja esta na triagem, por tela. O menu fechado do celular e de todo o painel. */
 export function knownErrorsOf(route: string): KnownError[] {
   if (visitorOf(route) === 'visitor') return []
-  return route === '/app/vendas/nova' ? HIDDEN_PANELS : [HIDDEN_MENU]
+  return route === '/app/cadastros/fornecedores' ? [HIDDEN_MENU, UNMARKED_SEARCH] : [HIDDEN_MENU]
 }
