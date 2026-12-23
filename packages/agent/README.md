@@ -73,6 +73,8 @@ executa com `idempotencyKey = confirmation:{id}`. HITL do Mastra
 | `tools/refusal-tools.ts`    | `refuse_*`                                                                 |
 | `acceptance-guard.ts`       | `ehConcordanciaPura` — dado novo ou ressalva nunca grava                   |
 | `conversation-context.ts`   | Snapshot `v: 2` e resumo de entidades (ADR-0016)                           |
+| `turn-closing.ts`           | Texto do código quando o modelo não pode dizer o que aconteceu             |
+| `proposal-delivery.ts`      | Entrega da proposta e propostas já decididas da conversa                   |
 | `turn-usage.ts`             | Soma o consumo das etapas do turno, inclusive do turno que falhou          |
 | `technical-terms.ts`        | Processador de saída e limpeza de UUID, código, campo, tool e centavos     |
 | `views.ts`                  | Visões humanizadas (reais, pagamento em português, sem vazios)             |
@@ -118,6 +120,16 @@ proposta. Resposta ambígua conta como **não**: o custo de
 errar para o lado do "não" é uma pergunta repetida; para o lado do "sim" é um
 lançamento financeiro errado. [RF-103](../../docs/produto/requisitos-funcionais.md),
 [RF-104](../../docs/produto/requisitos-funcionais.md).
+
+O aceite só vale para proposta que **chegou** antes dele (NR-427). Quem entrega a
+resposta chama `confirmDelivery()`; sem isso, ou na dúvida sobre a hora, nada é
+gravado e a proposta é mostrada de novo. Um teste ou canal novo que propõe e aceita
+precisa fazer essa chamada.
+
+Depois do aceite, a resposta diz o que aconteceu mesmo que o modelo caia: o texto
+sai de `turn-closing.ts`, montado do resultado da gravação. O `executar` de uma
+proposta que termina sem mudar nada devolve `hasNoEffect`, para o texto não dizer
+que ficou registrado.
 
 É também controle de **segurança**, não só de usabilidade: quem obtiver acesso
 ao aparelho ainda precisa confirmar cada lançamento.

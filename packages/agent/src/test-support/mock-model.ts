@@ -10,7 +10,11 @@ export type EtapaRoteirizada = (
   | { readonly texto: string }
   /** O provedor cai nesta etapa e não volta: as novas tentativas também falham. */
   | { readonly erro: string }
-) & { readonly usage?: ConsumoRoteirizado }
+) & {
+  readonly usage?: ConsumoRoteirizado
+  /** O modelo lento: a etapa só responde quando esta promessa resolve. */
+  readonly aguarda?: Promise<void>
+}
 
 /** `undefined` no lugar do número = o provedor não informou. */
 export type ConsumoRoteirizado = {
@@ -61,6 +65,7 @@ export function modelThatAnswers(
       }
       chamadas.push(chamada)
       const etapa = nextStep(chamada, indice)
+      if (etapa.aguarda !== undefined) await etapa.aguarda
       if ('erro' in etapa) throw new Error(etapa.erro)
       const id = `etapa-${indice}`
       indice += 1

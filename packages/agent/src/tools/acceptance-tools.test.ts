@@ -36,6 +36,7 @@ function montar(
     coletor: new ColetorDoTurno(),
     conversationKey: CHAVE,
     ttlMs: 300_000,
+    hasSeenPending: true,
     ...sobrescreve,
   })
 
@@ -98,6 +99,23 @@ describe('accept_proposal — trava do aceite (US3)', () => {
       expect(m.loja.gravacoes).toEqual([])
       expect(m.resolve).not.toHaveBeenCalledWith('emp-A', pendente.id, 'accepted')
       expect(turno.coletor.decidiuPendente).toBe(false)
+    },
+  )
+
+  it.each([{ hasSeenPending: false }, { hasSeenPending: undefined }])(
+    'proposta que ela nao viu ($hasSeenPending) nao grava e continua aberta — NR-427',
+    async ({ hasSeenPending }) => {
+      const m = montar()
+      const pendente = await m.propor()
+      const { hasSeenPending: _visto, ...naoVista } = m.turno('pode', { pendente })
+      const turno = hasSeenPending === undefined ? naoVista : { ...naoVista, hasSeenPending }
+      const saida = await m.aceite.accept_proposal!.execute(
+        {},
+        { requestContext: contextoDoTurno(turno) },
+      )
+      expect(saida).toMatchObject({ status: 'proposta_nao_vista' })
+      expect(m.loja.gravacoes).toEqual([])
+      expect((await m.confirmations.getOpen('emp-A', CHAVE, AGORA))?.id).toBe(pendente.id)
     },
   )
 
@@ -174,6 +192,7 @@ describe('accept_proposal — cadastro no meio do pedido (US5)', () => {
       resumo: RESUMO_VAZIO,
       conversationKey: CHAVE,
       ttlMs: 300_000,
+      hasSeenPending: true,
     }
     await proposta.create_customer!.execute(
       { ...CADASTRO_CLIENTE, phone: '11988887777' },
@@ -211,7 +230,12 @@ describe('accept_proposal — cadastro no meio do pedido (US5)', () => {
       jaDito: { produto: 'café' },
       aguardando: 'cadastro_cliente' as const,
     }
-    const base = { execucao: ctxDaEmpresa('A'), conversationKey: CHAVE, ttlMs: 300_000 }
+    const base = {
+      execucao: ctxDaEmpresa('A'),
+      conversationKey: CHAVE,
+      ttlMs: 300_000,
+      hasSeenPending: true,
+    }
     await proposta.create_customer!.execute(
       { ...CADASTRO_CLIENTE },
       {

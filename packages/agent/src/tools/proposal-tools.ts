@@ -45,6 +45,8 @@ export type ArgsGuardados = {
 export type ResultadoDaExecucao = {
   readonly status: 'gravado' | 'parecido'
   readonly fatos: readonly string[]
+  /** Terminou sem mudar nada, como a cobrança de quem não deve. Não vai ao modelo. */
+  readonly hasNoEffect?: true
   readonly entidades?: readonly EntidadeDaConversa[]
   readonly opcoes?: readonly {
     readonly ref: string
@@ -469,13 +471,16 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
       preparar: (input, turno, casos) => prepararVenda(input as VendaDoModelo, turno, casos),
       executar: async (casos, ctx, g) => {
         const out = await casos.registerSale(ctx, g.entrada as CreateSaleInput)
+        /* O que a cliente paga, como na proposta. O liquido ja tira imposto e
+           tarifa, e ela leria um total diferente do que confirmou. */
+        const chargedCents = out.sale.grossAmountCents - out.sale.discountCents
         return {
           status: 'gravado',
           fatos: [
             out.replayed
               ? `a venda nº ${out.sale.number} já estava registrada`
               : `venda nº ${out.sale.number} registrada`,
-            `total ${reais(out.sale.netAmountCents)}`,
+            `total ${reais(chargedCents)}`,
           ],
           entidades: [{ tipo: 'venda', ref: out.sale.id, rotulo: `venda nº ${out.sale.number}` }],
         }
@@ -721,6 +726,7 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
         const primeira = out[0]
         return {
           status: 'gravado',
+          ...(primeira === undefined ? { hasNoEffect: true as const } : {}),
           fatos:
             primeira === undefined
               ? ['nenhuma conta foi lançada']
@@ -913,12 +919,14 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
         if (out.status === 'nothing_to_charge') {
           return {
             status: 'gravado',
+            hasNoEffect: true,
             fatos: [`${out.customerName} não tem dívida em aberto; nada foi enviado`],
           }
         }
         if (out.status === 'rejected') {
           return {
             status: 'gravado',
+            hasNoEffect: true,
             fatos: [`não deu para enviar a cobrança para ${out.customerName}`],
           }
         }
@@ -942,6 +950,13 @@ export function ferramentasDeProposta(casos: AgentUseCases, confirmations: Confi
       inputSchema: entrada(def.entrada),
       execute: async (input, context) => {
         const turno = turnoDe(context)
+        if (turno.coletor.pendingOutcome === 'failed') {
+          return {
+            status: 'gravacao_incerta',
+            orientacao:
+              'A gravação que ela confirmou falhou no meio e pode ter entrado. Não proponha de novo: peça para ela conferir antes.',
+          }
+        }
         if (turno.coletor.propostaNova !== undefined) {
           return {
             status: 'ja_tem_proposta',
@@ -975,7 +990,7 @@ export function ferramentasDeProposta(casos: AgentUseCases, confirmations: Confi
             expiresAt: new Date(turno.execucao.now.getTime() + turno.ttlMs),
           })
           await confirmations.put(pendente)
-          turno.coletor.propostaNova = { id: pendente.id }
+          turno.coletor.propostaNova = { id: pendente.id, summary: pendente.summary }
           turno.coletor.intencao = preparo.intencao
           turno.coletor.registrar(...(preparo.entidades ?? []))
           return { status: 'proposta', fatos: preparo.fatos, assumido: preparo.assumido ?? [] }
