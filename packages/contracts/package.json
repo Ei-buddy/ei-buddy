@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./declared-processors": "./src/legal/declared-processors.ts",
     "./sale-conflict-notice": "./src/sale/sale-conflict-notice.ts",
+    "./sale-usage": "./src/usage/sale-usage.ts",
     "./usage-catalog": "./src/usage/usage-catalog.ts"
   },
   "scripts": {

@@ -65,6 +65,9 @@ export function setCurrentScreen(segments: readonly string[]): void {
   currentScreen = `/${names.join('/')}`
 }
 
+/** A rota modelo da tela aberta, para quem registra o uso dela — NR-414. */
+export const currentScreenName = (): string | undefined => currentScreen
+
 /**
  * O ponto unico de captura de uma tela que quebrou. Devolve o codigo do erro,
  * que e o id dele no Sentry. Chamar de novo com o mesmo erro devolve o mesmo

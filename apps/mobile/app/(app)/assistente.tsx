@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import {
   KeyboardAvoidingView,
   Platform,
@@ -20,6 +20,7 @@ import {
   type Contexto,
   type Mensagem,
 } from '@/lib/assistente-api'
+import { trackUsage } from '@/lib/usage-events'
 import { COMANDOS_DESTAQUE } from '@/lib/comandos'
 import { hoje } from '@/lib/format'
 import Cabecalho from '@/components/Cabecalho'
@@ -46,6 +47,10 @@ export default function Assistente() {
     if (pergunta) setEntrada(pergunta)
   }, [pergunta])
   const [pensando, setPensando] = useState(false)
+
+  /* No foco, e nao na montagem: o menu guarda a tela montada entre uma visita e
+     outra — NR-414. */
+  useFocusEffect(useCallback(() => trackUsage('buddy_opened', '/assistente'), []))
 
   const rolagem = useRef<ScrollView>(null)
   const proximoId = useRef(0)

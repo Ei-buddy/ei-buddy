@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createSaleUsage, type CartLine, type SaleUsage } from '@/lib/sale-usage'
+import { createSaleUsage, type CartLine, type SaleUsage } from '@na-regua/contracts/sale-usage'
 import { flushUsage, trackUsage } from '@/lib/usage-events'
 
 /** Escrita, e nao lida do endereco: ao sair da tela ele ja e o da proxima. */

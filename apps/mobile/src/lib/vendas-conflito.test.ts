@@ -59,6 +59,7 @@ describe('fecharVenda', () => {
     expect(await fecharVenda([item('cafe', 1)], pagamentos, 'chave')).toEqual({
       ok: false,
       erro: 'mensagem da api',
+      foiRecusada: true,
     })
   })
 

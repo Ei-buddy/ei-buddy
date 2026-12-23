@@ -1,5 +1,5 @@
 import Pdv from '../../app/(app)/pdv'
-import { fakeApi, offline, refusal, reply } from '../support/fake-api'
+import { fakeApi, offline, refusal, reply, unreadable } from '../support/fake-api'
 import { nativeAlert } from '../support/native-alert'
 import { renderScreen, signIn } from '../support/render-screen'
 
@@ -14,6 +14,13 @@ const RICE = {
   category: null,
   isActive: true,
   photoId: null,
+}
+
+const MAY_BE_RECORDED = {
+  title: 'Não sabemos se a venda entrou',
+  message:
+    'Sem resposta. A venda pode já ter sido gravada. ' +
+    'Toque em "Fechar venda" de novo: ela não entra duas vezes.',
 }
 
 const SALE = {
@@ -135,12 +142,18 @@ describe('PDV', () => {
     [
       'a api recusa',
       refusal('Caixa fechado. Abra o caixa para vender.'),
-      'Caixa fechado. Abra o caixa para vender.',
+      {
+        title: 'Não deu para fechar',
+        message:
+          'Caixa fechado. Abra o caixa para vender.\n\nO carrinho continua aqui. Tente de novo.',
+      },
     ],
-    ['sem conexao', offline, 'Sem conexão com o servidor. Verifique a internet e tente de novo.'],
+    ['sem conexao', offline, MAY_BE_RECORDED],
+    /* A venda entrou e a resposta veio cortada — TRI-017. */
+    ['a resposta chega ilegivel', unreadable(201), MAY_BE_RECORDED],
   ])(
     'quando %s, avisa em portugues, mantem o carrinho e reenvia a mesma venda',
-    async (_, answer, message) => {
+    async (_, answer, warning) => {
       fakeApi.on('POST /sales', answer)
       const view = await open()
       await addByName(view)
@@ -148,10 +161,7 @@ describe('PDV', () => {
 
       await closeSale(view)
 
-      expect(nativeAlert.last()).toEqual({
-        title: 'Não deu para fechar',
-        message: `${message}\n\nO carrinho continua aqui. Tente de novo.`,
-      })
+      expect(nativeAlert.last()).toEqual(warning)
       expect(view.screen.getByText('Arroz 5kg')).toBeOnTheScreen()
       expect(view.screen.getByLabelText('Valor recebido em dinheiro').props.value).toBe('50,00')
 

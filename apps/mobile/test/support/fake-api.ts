@@ -11,9 +11,13 @@ export type ApiCall = {
   readonly headers: Readonly<Record<string, string>>
 }
 
-type Reply = { readonly status: number; readonly body: unknown } | 'offline'
+type Reply =
+  { readonly status: number; readonly body: unknown; readonly isUnreadable?: true } | 'offline'
 /* Promessa: a resposta fica presa ate o teste soltar, como numa rede lenta. */
 type Handler = Reply | ((call: ApiCall) => Reply | Promise<Reply>)
+
+/** O servidor atendeu, e a resposta se cortou no caminho. */
+export const unreadable = (status: number): Reply => ({ status, body: null, isUnreadable: true })
 
 export const reply = (body: unknown, status = 200): Reply => ({ status, body })
 
@@ -80,7 +84,10 @@ class FakeApi {
     return {
       ok: result.status < 300,
       status: result.status,
-      json: async () => result.body,
+      json: async () => {
+        if (result.isUnreadable) throw new SyntaxError('Unexpected end of JSON input')
+        return result.body
+      },
     }
   }
 }

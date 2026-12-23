@@ -92,7 +92,13 @@ export async function chamarApi<T>(
        apareceria na tela como falta de conexao. */
     noteApiResponse(resposta.status, undefined)
     if (resposta.status === 204) return { ok: true, dados: undefined as T }
-    return { ok: true, dados: (await resposta.json()) as T }
+    try {
+      return { ok: true, dados: (await resposta.json()) as T }
+    } catch {
+      /* O servidor atendeu e a resposta se cortou no caminho. Para quem espera e o
+         mesmo que nao ter resposta; lancar deixaria a tela presa — TRI-017. */
+      return { ok: false, status: 0, code: 'UNREADABLE', message: SEM_CONEXAO, corpo: null }
+    }
   }
 
   /* Rota com sessao so responde 401 quando a SESSAO nao vale; senha errada, no

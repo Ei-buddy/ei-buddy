@@ -1,5 +1,7 @@
 /**
- * Os passos de uma venda no balcao, como eventos de uso — FR-029, NR-413.
+ * Os passos de uma venda no balcao, como eventos de uso — FR-029, NR-413, NR-414.
+ *
+ * Do site e do app, com entrada propria no `package.json` como o `usage-catalog`.
  *
  * ABANDONADA e a venda iniciada e nao concluida que a pessoa limpou, deixou para
  * tras saindo da tela ou perdeu fechando a aba. A ultima acao dela e o evento
@@ -9,6 +11,15 @@
  * a resposta ainda nao veio ou se perdeu, a venda nao e abandonada: fica sem fim no
  * funil, o que e melhor que ter dois.
  */
+
+/**
+ * A resposta diz que a venda NAO foi gravada: so o 4xx. Ficam de fora a demora (408) e
+ * a chave ja usada com outro carrinho (409): nas duas, uma tentativa anterior pode ter
+ * entrado.
+ */
+export const isSaleRefusal = (status: number): boolean =>
+  status >= 400 && status < 500 && status !== 408 && status !== 409
+
 type SaleEvent = 'sale_started' | 'sale_item_added' | 'sale_payment_chosen' | 'sale_abandoned'
 
 export type SaleUsage = {

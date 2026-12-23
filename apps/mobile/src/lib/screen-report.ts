@@ -1,5 +1,6 @@
 import { RELEASE, type ScreenFailure } from './error-capture'
 import { abrirChamado, listarChamados } from './suporte-api'
+import { trackUsage } from './usage-events'
 
 /**
  * "Avisar o suporte", da tela de erro — spec 014, NR-404. O par de
@@ -75,7 +76,10 @@ export function reportScreen(failure: ScreenFailure): Promise<ReportOutcome> {
   const report = Promise.race([send(failure), giveUp()])
     .catch((): ReportOutcome => ({ status: 'not-sent' }))
     .then((outcome) => {
-      if (outcome.status === 'sent') return outcome
+      if (outcome.status === 'sent') {
+        trackUsage('error_ticket_opened', failure.screen)
+        return outcome
+      }
       reports.delete(code)
       unconfirmed.add(code)
       return outcome
