@@ -74,6 +74,22 @@ const leitorDeVencidosPendente: OverdueReader = {
 /* Validado uma vez, aqui na raiz de composicao — NR-006. */
 const env = loadWorkerEnv()
 
+/**
+ * Queda e lentidao simuladas nos provedores falsos — NR-422.
+ *
+ * `import()` e nao `import`: a imagem de deploy nao tem o codigo, e so quem
+ * pediu (`PROVIDER_FAULTS=1`, recusada em producao) o carrega.
+ */
+const providerFaults =
+  env.NODE_ENV !== 'production' && env.PROVIDER_FAULTS
+    ? (await import('@na-regua/provider-faults')).createProviderFaults({ redisUrl: env.REDIS_URL })
+    : undefined
+
+function montarEnvioDeEmail(): ReturnType<typeof criarEnvioDeEmail> {
+  const envio = criarEnvioDeEmail(env)
+  return providerFaults?.email(envio) ?? envio
+}
+
 /** Para onde vao os erros inesperados — spec 014. Sem chave, para lugar nenhum. */
 export function buildErrorReporting(): Promise<ErrorReporting> {
   return createErrorReporter({
@@ -150,6 +166,7 @@ function montarEmissor(): ConsumerDeps['invoices'] {
       ? createFakeInvoiceIssuer()
       : criarEmissorFalsoComGuarda(
           createInvoiceStore(getClient(env.DATABASE_URL), env.FISCAL_AMBIENTE),
+          providerFaults?.invoices,
         )
   }
 
@@ -216,7 +233,7 @@ function montarVarreduraDeAssinatura(): ConsumerDeps['assinatura'] {
     avisar: {
       notices: createSubscriptionNotices(sql),
       /* O envio que LANCA: so conta como avisado o que saiu de verdade. */
-      email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+      email: { send: montarEnvioDeEmail().enviarOuFalhar },
       webUrl: env.WEB_URL,
     },
   }
@@ -244,7 +261,8 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
   const sql = getClient(env.DATABASE_URL)
   let issuer: NonNullable<ConsumerDeps['nfse']>['issuer']
   if (env.FISCAL_PROVIDER === 'fake') {
-    issuer = criarEmissorNfsenFalso()
+    const falso = criarEmissorNfsenFalso()
+    issuer = providerFaults?.serviceInvoices(falso) ?? falso
   } else {
     if (env.SECRETS_KEY === undefined) {
       throw new Error('FISCAL_PROVIDER=focusnfe exige SECRETS_KEY para a NFS-e.')
@@ -302,7 +320,7 @@ function montarResumoDeEstoque(): ConsumerDeps['estoqueBaixo'] {
   return {
     stock: createLowStockNotices(sql),
     recipients: createSubscriptionNotices(sql),
-    email: { send: criarEnvioDeEmail(env).enviarOuFalhar },
+    email: { send: montarEnvioDeEmail().enviarOuFalhar },
     webUrl: env.WEB_URL,
   }
 }

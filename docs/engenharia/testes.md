@@ -202,6 +202,32 @@ A conversa da lojista com o Buddy (`conversa-pelo-whatsapp.test.ts`) usa o
 modelo dublê; webhook, adapter, agente e Postgres são os de verdade. As falhas da
 Meta (duplicata, atraso, recusa, queda) estão em `whatsapp-com-falhas.test.ts`.
 
+## Provedor fora do ar ou lento
+
+Pagamento, nota, banco, e-mail e mensalidade falsos caem e atrasam com o sistema no ar.
+Suba api e worker com `PROVIDER_FAULTS=1` (no `.env`, ou no ambiente do processo); sem
+ela, nada muda. O teste liga e desliga a falha pelo Redis, sem reiniciar nada:
+
+```ts
+import { connectProviderFaults } from '@na-regua/provider-faults/control'
+
+const provedores = await connectProviderFaults() // REDIS_URL, o mesmo da api
+await provedores.goDown('fiscal', companyId)
+// ... a venda fecha, e a nota fica pendente
+expect(await provedores.hits('fiscal', companyId)).toBeGreaterThan(0)
+await provedores.comeBack('fiscal', companyId)
+await provedores.close() // no afterEach: desliga o que este teste ligou
+```
+
+- **`hits` maior que zero é obrigatório no teste.** Sem ele, esquecer `PROVIDER_FAULTS`
+  deixa o teste verde sem queda nenhuma.
+- **Em paralelo**, cada teste derruba só a própria loja (em `email`, o próprio
+  destinatário). `EVERYONE` atinge todas, e pede execução em série.
+- A falha usa o erro e o prazo do adapter verdadeiro. Vence sozinha em 10 minutos.
+
+Opções, limites e o que impede o uso em produção:
+[`packages/provider-faults`](../../packages/provider-faults/README.md).
+
 ## Evals do Buddy
 
 Medem se o modelo real acerta, em `packages/agent/eval/cases/`. Custam dinheiro e só

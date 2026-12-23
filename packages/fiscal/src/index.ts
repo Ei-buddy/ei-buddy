@@ -16,6 +16,7 @@ export type { FakeInvoiceIssuerOptions } from './fake-issuer.js'
 
 /* O falso que guarda as notas no banco, para o sistema rodando — NR-265. */
 export { criarEmissorFalsoComGuarda } from './fake-com-guarda.js'
+export type { ProviderPassage } from './fake-com-guarda.js'
 
 /* Emissor real — Focus NFe, NR-042 / DEC-004. A guarda de notas viaja junto:
    ela nao e cache, e o que torna o cancelamento por chave possivel e o que

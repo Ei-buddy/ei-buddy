@@ -26,6 +26,9 @@ importers:
       '@eslint/js':
         specifier: ^9.39.5
         version: 9.39.5
+      '@na-regua/provider-faults':
+        specifier: workspace:*
+        version: link:packages/provider-faults
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1
@@ -119,6 +122,9 @@ importers:
       '@na-regua/payments':
         specifier: workspace:*
         version: link:../../packages/payments
+      '@na-regua/provider-faults':
+        specifier: workspace:*
+        version: link:../../packages/provider-faults
       '@na-regua/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
@@ -380,6 +386,9 @@ importers:
       '@na-regua/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@na-regua/provider-faults':
+        specifier: workspace:*
+        version: link:../../packages/provider-faults
       '@na-regua/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
@@ -665,6 +674,40 @@ importers:
       '@na-regua/money':
         specifier: workspace:*
         version: link:../money
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@4.1.12)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/provider-faults:
+    dependencies:
+      '@na-regua/billing':
+        specifier: workspace:*
+        version: link:../billing
+      '@na-regua/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@na-regua/email':
+        specifier: workspace:*
+        version: link:../email
+      '@na-regua/fiscal':
+        specifier: workspace:*
+        version: link:../fiscal
+      '@na-regua/payments':
+        specifier: workspace:*
+        version: link:../payments
+      ioredis:
+        specifier: ^6.2.0
+        version: 6.2.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^26.6.12

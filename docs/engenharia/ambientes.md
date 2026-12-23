@@ -249,6 +249,10 @@ Isso é decisão de arquitetura, não conveniência:
 Regra: **o adapter falso implementa a mesma porta**, inclusive os caminhos de
 erro. Falso que só devolve sucesso esconde exatamente o que precisa ser testado.
 
+`PROVIDER_FAULTS=1` (vazia por padrão, api e worker) deixa um teste derrubar ou atrasar
+os provedores falsos: [`testes.md`](testes.md#provedor-fora-do-ar-ou-lento). Só `1` liga;
+em produção, com `1` o processo não sobe.
+
 ## Gestão de segredos
 
 | Ambiente             | Onde ficam                                                                                     |

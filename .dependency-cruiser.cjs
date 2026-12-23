@@ -54,7 +54,7 @@ module.exports = {
         'A seta aponta para dentro. Adapter que conhece core nao e substituivel — ' +
         'ele implementa uma porta declarada por core, e so.',
       severity: 'error',
-      from: { path: '^packages/(fiscal|whatsapp|banking|billing|payments|email)' },
+      from: { path: '^packages/(fiscal|whatsapp|banking|billing|payments|email|provider-faults)' },
       to: { path: '^packages/(core|db|domain)' },
     },
     {
@@ -94,6 +94,28 @@ module.exports = {
         pathNot: '(\\.test\\.ts$|^packages/whatsapp/src/fake-meta/)',
       },
       to: { path: '^packages/whatsapp/src/fake-meta/' },
+    },
+    {
+      name: 'falha-simulada-so-na-composicao',
+      comment:
+        'A queda simulada dos provedores (NR-422) so e carregada pela raiz de ' +
+        'composicao. A imagem de deploy nao tem o codigo (.dockerignore).',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot:
+          '(\\.test\\.ts$|^apps/(api|worker)/src/composition\\.ts$|^packages/provider-faults/)',
+      },
+      to: { path: '^packages/provider-faults/' },
+    },
+    {
+      name: 'falha-simulada-so-por-import-dinamico',
+      comment:
+        'Com `import` estatico, ate de tipo, o processo de producao nao subiria: ' +
+        'o arquivo nao existe na imagem. Use `await import()` dentro da guarda.',
+      severity: 'error',
+      from: { path: '^apps/(api|worker)/src/composition\\.ts$' },
+      to: { path: '^packages/provider-faults/', dynamic: false },
     },
     {
       name: 'sem-ciclo',
