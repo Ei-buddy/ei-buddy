@@ -133,12 +133,12 @@ cartão presencial não passa pelo PSP.
 
 A tela da venda **compõe** os estados das tabelas ligadas:
 
-| Pergunta do lojista                         | Onde vive                                                                              | Requisito      |
-| ------------------------------------------- | -------------------------------------------------------------------------------------- | -------------- |
-| A venda existe, foi cancelada ou devolvida? | `sales` — nunca `DELETE`                                                               | RNF-040        |
-| A nota saiu?                                | `invoices` — `autorizada`, `contingencia`, `rejeitada`, `cancelada`; sem sucesso falso | RF-054, US-025 |
-| O dinheiro entrou?                          | `receivables` + `settlements` (`cash`/`pix` já liquidado; `credit`/`wallet` em aberto) | RF-063, RF-064 |
-| A integração falhou com qual resposta?      | `requestId` + corpo do provedor; job reprocessa até o limite                           | RF-129, RF-130 |
+| Pergunta do lojista                         | Onde vive                                                                                                  | Requisito      |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------- |
+| A venda existe, foi cancelada ou devolvida? | `sales` — nunca `DELETE`                                                                                   | RNF-040        |
+| A nota saiu?                                | `invoices` — `em processamento`, `autorizada`, `contingencia`, `rejeitada`, `cancelada`; sem sucesso falso | RF-054, US-025 |
+| O dinheiro entrou?                          | `receivables` + `settlements` (`cash`/`pix` já liquidado; `credit`/`wallet` em aberto)                     | RF-063, RF-064 |
+| A integração falhou com qual resposta?      | `requestId` + corpo do provedor; job reprocessa até o limite                                               | RF-129, RF-130 |
 
 Duas falhas distintas, dois desfechos:
 
