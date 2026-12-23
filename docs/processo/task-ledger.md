@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     302 |  511 |
+| ✅ Concluídas                 |     303 |  512 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      12 |   22 |
+| ⬜ A fazer, pode começar hoje |      11 |   21 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -589,7 +589,7 @@ pelas que não dependem de ninguém.
 | NR-428 | Verificação básica das demais telas do site ([detalhe](../../specs/015-qa-evals/tickets/NR-428.md))                                                    |   🟢   | `web`                                 |   1 | NR-421                                         | —    | RNF-055, RNF-056                            |   ⬜   |
 | NR-429 | Evals de segurança e de gravação (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-429.md))                                                    |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-103, RNF-021                             |   ⬜   |
 | NR-430 | Evals de consulta, contexto, pedido incompleto e recusa (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-430.md))                             |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-096, RF-100, RF-105                      |   ✅   |
-| NR-431 | Evals por botão no GitHub, comparados com a rodada anterior ([detalhe](../../specs/015-qa-evals/tickets/NR-431.md))                                    |   🟠   | `agent` `repo`                        |   1 | NR-417                                         | —    | RNF-022, RNF-072                            |   ⬜   |
+| NR-431 | Evals por botão no GitHub, comparados com a rodada anterior ([detalhe](../../specs/015-qa-evals/tickets/NR-431.md))                                    |   🟠   | `agent` `repo`                        |   1 | NR-417                                         | —    | RNF-022, RNF-072                            |   ✅   |
 | NR-432 | Testes de tela no app: primeira venda e PDV ([detalhe](../../specs/015-qa-evals/tickets/NR-432.md))                                                    |   🟢   | `mobile`                              |   2 | —                                              | —    | RNF-054, RNF-056                            |   ⬜   |
 | NR-433 | Testes de tela no app: cobrança, nota e Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-433.md))                                                  |   🟢   | `mobile`                              |   2 | NR-432                                         | —    | RNF-054, RNF-056                            |   ✅   |
 | NR-434 | CodeRabbit comentando os PRs, sem bloquear ([detalhe](../../specs/015-qa-evals/tickets/NR-434.md))                                                     |   —    | `repo`                                |   1 | —                                              | —    | RNF-065                                     |   ⬜   |

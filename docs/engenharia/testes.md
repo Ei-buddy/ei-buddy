@@ -342,6 +342,10 @@ rodam quando alguém manda: `pnpm --filter @na-regua/agent eval` mostra a estima
 `--run` roda. O `pnpm test` cobre só o executor, com o modelo dublê e a rede bloqueada.
 Como rodar e escrever um caso: [`packages/agent`](../../packages/agent/README.md#testes-e-avaliação-spec-013).
 
+**No GitHub:** _Actions → Evals do Buddy → Run workflow_, que compara com a rodada
+anterior. Como criar a chave, quanto custa e como ler:
+[pelo botão no GitHub](../../packages/agent/README.md#pelo-botão-no-github).
+
 ## O que não testar
 
 | Não teste                            | Por quê                                |

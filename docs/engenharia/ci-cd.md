@@ -17,6 +17,7 @@ Os pipelines do GitHub Actions, o que cada um barra, e o que ainda não existe.
 | [`vigia.yml`](../../.github/workflows/vigia.yml)                 | a cada 20 min / manual | confere de fora se a produção está no ar: site, api, banco, Redis, worker, filas, taxa de erro e certificado ([RNF-009](../produto/requisitos-nao-funcionais.md), [RNF-061](../produto/requisitos-nao-funcionais.md)) | —                    |
 | [`restore-drill.yml`](../../.github/workflows/restore-drill.yml) | mensal / manual        | restaura o backup mais recente num Postgres descartável e confere ([RNF-014](../produto/requisitos-nao-funcionais.md))                                                                                                | —                    |
 | [`campanha-qa.yml`](../../.github/workflows/campanha-qa.yml)     | manual                 | suíte completa das jornadas, em desktop e celular, com relatório ([testes.md](testes.md#campanha-de-qa--suíte-completa-só-a-mando))                                                                                   | —                    |
+| [`evals-buddy.yml`](../../.github/workflows/evals-buddy.yml)     | manual                 | evals do Buddy com o modelo real, comparados com a rodada anterior ([como usar](../../packages/agent/README.md#pelo-botão-no-github))                                                                                 | —                    |
 | [`mobile-build.yml`](../../.github/workflows/mobile-build.yml)   | manual                 | **esqueleto** — EAS; nome nas lojas: EiBuddy ([ADR-0011](../decisoes/adr/0011-eibuddy-nome-e-dominio.md))                                                                                                             | —                    |
 
 ## `ci.yml` — a verificação principal
@@ -203,14 +204,15 @@ E os requisitos que o deploy precisa atender:
 
 ## Segredos da CI
 
-| Segredo           | Usado por    | Estado                         |
-| ----------------- | ------------ | ------------------------------ |
-| `GITHUB_TOKEN`    | CI em geral  | automático                     |
-| `EXPO_TOKEN`      | build mobile | ⏳ falta conta EAS             |
-| `VPS_HOST`        | deploy       | endereço da VPS                |
-| `VPS_USER`        | deploy       | usuário do SSH                 |
-| `VPS_SSH_KEY`     | deploy       | chave privada do deploy        |
-| `VPS_KNOWN_HOSTS` | deploy       | opcional — fingerprint do host |
+| Segredo                | Usado por      | Estado                                  |
+| ---------------------- | -------------- | --------------------------------------- |
+| `GITHUB_TOKEN`         | CI em geral    | automático                              |
+| `EXPO_TOKEN`           | build mobile   | ⏳ falta conta EAS                      |
+| `VPS_HOST`             | deploy         | endereço da VPS                         |
+| `VPS_USER`             | deploy         | usuário do SSH                          |
+| `VPS_SSH_KEY`          | deploy         | chave privada do deploy                 |
+| `VPS_KNOWN_HOSTS`      | deploy         | opcional — fingerprint do host          |
+| `EVALS_OPENAI_API_KEY` | evals do Buddy | do Environment `evals`; só o botão a lê |
 
 Segredos de produção ficam em _Environments_ com **aprovação obrigatória**, não
 em _Repository secrets_: assim um workflow de PR de fork não os alcança.
