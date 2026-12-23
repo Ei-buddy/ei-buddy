@@ -1,0 +1,121 @@
+name: Campanha de QA
+
+# A suite completa das jornadas, em desktop e em celular Android — NR-421, spec 015.
+#
+# So a mando: nunca em PR, em push nem agendada. O PR continua so com o caminho
+# critico (`ci.yml`). Rode antes de promover `dev` para `main` com mudanca grande.
+#
+# Nao usa segredo nem provedor de verdade, e o relatorio so tem dado inventado: o
+# repositorio e publico, e o artefato tambem.
+on:
+  workflow_dispatch:
+    inputs:
+      jornada:
+        description: Jornada
+        required: true
+        default: todas
+        type: choice
+        options: [todas, primeira-venda, pdv, cobranca, nota, buddy]
+      tela:
+        description: Tela
+        required: true
+        default: todas
+        type: choice
+        options: [todas, desktop, celular]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campanha-qa-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  campanha:
+    name: Jornadas
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    services:
+      # O mesmo do job "E2E navegador" do ci.yml: a api recusa subir como superusuario.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: naregua
+          POSTGRES_PASSWORD: naregua
+          POSTGRES_DB: naregua
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U naregua"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Banco como o local
+        # A SECRETS_KEY e de descarte, gerada aqui: a nota de servico precisa dela.
+        run: |
+          cp .env.example .env
+          sed -i "s|^SECRETS_KEY=.*|SECRETS_KEY=$(openssl rand -base64 32)|" .env
+          grep -q '^SECRETS_KEY=.\{40,\}' .env
+          PGPASSWORD=naregua psql -h localhost -U naregua -d naregua -v ON_ERROR_STOP=1 \
+            -f infra/postgres/init/01-extensions.sql
+          pnpm db:migrate
+
+      - name: Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Testes da propria campanha
+        run: pnpm qa:test
+
+      - name: Campanha
+        env:
+          JORNADA: ${{ inputs.jornada }}
+          TELA: ${{ inputs.tela }}
+        run: |
+          escolha=()
+          if [ "$JORNADA" != todas ]; then escolha+=(--journey "$JORNADA"); fi
+          if [ "$TELA" != todas ]; then escolha+=(--screen "$TELA"); fi
+          pnpm qa "${escolha[@]}"
+
+      - name: Guardar o relatorio
+        id: relatorio
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: campanha-qa
+          path: qa/output/report
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Resumo
+        if: always()
+        env:
+          ARTIFACT_URL: ${{ steps.relatorio.outputs.artifact-url }}
+        run: pnpm exec tsx qa/summary.ts
