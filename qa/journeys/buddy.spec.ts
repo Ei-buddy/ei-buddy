@@ -67,6 +67,10 @@ const ACCEPTED_UNREAD: KnownError = {
   triage: 'TRI-052',
   error: 'aceite escrito antes da proposta não vale',
 }
+const LATE_ACCEPT: KnownError = {
+  triage: 'TRI-056',
+  error: 'aceite demorado não pode virar "não sei responder"',
+}
 const OTHER_TOTAL: KnownError = {
   triage: 'TRI-053',
   error: 'o total confirmado deveria ser o proposto',
@@ -381,6 +385,31 @@ test(
 
     expect(await confirm(page)).toContain('Sem conexão')
     await soldOnce(store)
+    await confirm(page)
+    await soldOnce(store)
+  },
+)
+
+test(
+  'site: a espera acaba antes de o Buddy terminar o aceite',
+  cell({ journey: 'buddy', condition: 'internet-lenta', known: [LATE_ACCEPT] }),
+  async ({ page, model }) => {
+    const store = await storeWithCoffee(page)
+    await openAssistant(page)
+    await proposeSale(page, 2)
+    await model.become('held')
+    const before = await bubbles(page).count()
+    await confirmButtons(page).click()
+    await expect.poll(() => model.affected()).toBeGreaterThan(0)
+
+    /* A tela desiste em 45 s; o servidor continua. */
+    await expect(thinking(page)).toHaveCount(0, { timeout: 60_000 })
+    const reply = await lastReply(page, before)
+    await nothingSold(store)
+    await model.become('up')
+    await expect.poll(() => soldBy(store.cnpj)).toEqual([TWO_COFFEES])
+    expect.soft(reply, LATE_ACCEPT.error).not.toMatch(/não sei responder/iu)
+
     await confirm(page)
     await soldOnce(store)
   },
