@@ -12,7 +12,7 @@ import { noteFailedRequest } from './error-capture'
 export type Resultado<T> =
   | { ok: true; dados: T }
   /** `status` falta quando nem houve resposta. */
-  | { ok: false; erro: string; status?: number }
+  | { ok: false; erro: string; status?: number; code?: string }
 
 export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Resultado<T>> {
   let resposta: Response
@@ -30,7 +30,7 @@ export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Res
   }
 
   const corpo = (await resposta.json().catch(() => ({}))) as {
-    error?: { message?: string; fields?: { message?: string }[] }
+    error?: { code?: string; message?: string; fields?: { message?: string }[] }
     requestId?: string
   }
 
@@ -44,6 +44,7 @@ export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Res
       ok: false,
       erro: doCampo ?? corpo.error?.message ?? 'Não foi possível carregar.',
       status: resposta.status,
+      ...(corpo.error?.code === undefined ? {} : { code: corpo.error.code }),
     }
   }
 

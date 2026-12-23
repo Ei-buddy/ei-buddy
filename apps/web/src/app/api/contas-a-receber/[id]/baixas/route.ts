@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server'
-import { corpoDe, encaminhar } from '@/lib/bff'
+import { chaveDaTentativa, corpoDe, encaminhar } from '@/lib/bff'
 
 /** O historico de baixas de um recebivel — RF-067. */
 export async function GET(
@@ -21,5 +21,6 @@ export async function POST(
   return encaminhar(`/contas-a-receber/${encodeURIComponent(id)}/baixas`, {
     method: 'POST',
     body: await corpoDe(request),
+    ...chaveDaTentativa(request),
   })
 }
