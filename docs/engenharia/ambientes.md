@@ -253,7 +253,7 @@ erro. Falso que só devolve sucesso esconde exatamente o que precisa ser testado
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | local                | `.env`, no `.gitignore`, com valores de mentira                                                |
 | staging / production | `.env.production` na VPS, fora do git — [ADR-0015](../decisoes/adr/0015-vps-docker-compose.md) |
-| CI                   | GitHub Secrets, por ambiente, com aprovação para produção                                      |
+| CI                   | GitHub Secrets, por ambiente                                                                   |
 
 ### Se vazar
 

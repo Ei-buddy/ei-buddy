@@ -101,8 +101,8 @@ jobs:
   deploy:
     name: Deploy na VPS
     runs-on: ubuntu-latest
-    # Segredo de producao vive em Environment com aprovacao obrigatoria, nao em
-    # Repository secret: assim um PR de fork nao o alcanca (ci-cd.md).
+    # Segredo de producao vive em Environment, nao em Repository secret: assim um
+    # PR de fork nao o alcanca (ci-cd.md). Sem aprovacao desde 23/12 (DEC-032).
     #
     # A ordem desta expressao e uma trava de seguranca, e nao arrumacao:
     #
