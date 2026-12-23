@@ -5,7 +5,8 @@ import { parseEnv } from 'node:util'
 
 /**
  * O que ficou gravado, direto do banco — FR-009 da spec 015: a tela pode dizer
- * "venda fechada" sem a venda existir. So leitura: preparar dado e pela api.
+ * "venda fechada" sem a venda existir. A consulta e so leitura: preparar dado e
+ * pela api, e `openDatabase` fica para o que ela nao oferece.
  */
 const ROOT = join(__dirname, '..')
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
@@ -30,6 +31,10 @@ function databaseUrl(): string {
   }
   return url
 }
+
+/** Conexao que grava e trava linha, na mesma guarda de banco local. */
+export const openDatabase = (options: object = {}): Client =>
+  connect(databaseUrl(), { max: 1, ...options })
 
 /** Uma consulta. Filtre sempre pela loja do teste: o banco guarda as das outras rodadas. */
 export async function query<Row>(text: string, values: string[] = []): Promise<Row[]> {

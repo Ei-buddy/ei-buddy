@@ -7,7 +7,10 @@ import type { PlaywrightTestConfig } from '@playwright/test'
 const LOCAL_HOSTS = ['localhost', '127.0.0.1']
 const API_PORT = '3933'
 const WEB_PORT = '3900'
-const API_URL = `http://localhost:${API_PORT}`
+export const API_URL = `http://localhost:${API_PORT}`
+
+/** O que o provedor de pagamento manda para provar que o aviso é dele. De descarte. */
+export const PAYMENT_NOTICE_TOKEN = 'qa-aviso-de-pagamento'
 
 export const WEB_URL = process.env.E2E_BASE_URL ?? `http://localhost:${WEB_PORT}`
 
@@ -31,6 +34,7 @@ const ENV = {
   WHATSAPP_PROVIDER: 'fake',
   EMAIL_PROVIDER: 'log',
   ASAAS_API_KEY: '',
+  ASAAS_WEBHOOK_AUTH_TOKEN: PAYMENT_NOTICE_TOKEN,
   FOCUS_REVENDA_TOKEN: '',
   WHATSAPP_API_TOKEN: '',
   OPENAI_API_KEY: '',

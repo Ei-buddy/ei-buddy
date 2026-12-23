@@ -35,12 +35,14 @@ import {
   openCounter,
   pay,
   paymentsOf,
+  pickCustomer,
   productCard,
   reachPayment,
   receivablesOf,
   saleClosed,
   salesOf,
   stockOf,
+  toWallet,
   writtenBySales,
 } from './sales-support'
 
@@ -91,21 +93,10 @@ async function scan(page: Page, code: string): Promise<void> {
 const quantityOf = (page: Page, description: string) =>
   page.getByLabel(`Quantidade de ${description}`)
 
-async function pickCustomer(page: Page, name: string): Promise<void> {
-  await page.goto('/app/vendas/nova')
-  await aceitarCookies(page)
-  await page.getByRole('button', { name: new RegExp(name, 'u') }).click()
-}
-
 async function cartToPayment(page: Page, isMobile: boolean, totalCents: number): Promise<void> {
   await openCart(page, isMobile)
   await checkout(page, totalCents).click()
   await expect(page.getByRole('heading', { name: 'Como o cliente vai pagar' })).toBeVisible()
-}
-
-async function toWallet(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^Fiado/u }).click()
-  await page.getByRole('button', { name: 'Lançar no fiado' }).click()
 }
 
 const walletOf = (cnpj: string) =>

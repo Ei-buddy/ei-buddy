@@ -28,6 +28,12 @@ export const FINDING_MARK = '[acessibilidade]'
 /** Acima disto a tela e longa demais para percorrer inteira a cada celula. */
 const MAX_TABS = 100
 
+/**
+ * Data e hora do navegador tem partes por dentro (dia, mes, ano, calendario): o
+ * Tab anda entre elas sem sair do campo. Mais paradas que isto e campo preso.
+ */
+const PARTS_OF_DATE_FIELDS = 8
+
 async function axeFindings(page: Page): Promise<string[]> {
   await page.evaluate(AXE)
   const { violations } = await page.evaluate(() =>
@@ -80,6 +86,7 @@ const rememberUnfocusedLook = (page: Page): Promise<void> =>
       unfocused: Map<Element, string>
       seen: Set<Element>
       previous: Element | null
+      stays: number
     }
     const style = (e: Element | null, pseudo?: string): string => {
       if (e === null) return ''
@@ -122,6 +129,7 @@ const rememberUnfocusedLook = (page: Page): Promise<void> =>
       unfocused: new Map([...focusable].map((e) => [e, look(e)])),
       seen: new Set(),
       previous: null,
+      stays: 0,
     }
     Object.assign(window, { qaFocus: memory })
   })
@@ -135,7 +143,7 @@ const inspectFocused = (
   /** O bloco escondido que recebeu o foco: um menu fechado tem dezenas de links. */
   hidden?: string
 }> =>
-  page.evaluate(async () => {
+  page.evaluate(async (partsOfDateFields) => {
     const memory = (
       window as unknown as {
         qaFocus: {
@@ -143,6 +151,7 @@ const inspectFocused = (
           unfocused: Map<Element, string>
           seen: Set<Element>
           previous: Element | null
+          stays: number
         }
       }
     ).qaFocus
@@ -154,6 +163,13 @@ const inspectFocused = (
     const label = (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40)
     const field = e.getAttribute('name') ?? e.getAttribute('type') ?? e.id
     const name = `${e.tagName.toLowerCase()} "${label || field}"`
+    const hasParts = e.matches(
+      'input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])',
+    )
+    memory.stays = memory.previous === e ? memory.stays + 1 : 0
+    if (hasParts && memory.stays > 0 && memory.stays < partsOfDateFields) {
+      return { state: 'moved', problem: null }
+    }
     if (memory.seen.has(e)) {
       /* Ficar preso em um dialogo e o certo; fora dele, prende quem usa teclado. */
       const isStuck = memory.previous === e && e.closest('dialog, [role="dialog"]') === null
@@ -186,7 +202,7 @@ const inspectFocused = (
       return { state: 'moved', problem: `foco · ${name} · não mostra que está com o foco` }
     }
     return { state: 'moved', problem: null }
-  })
+  }, PARTS_OF_DATE_FIELDS)
 
 /** Percorre a tela com Tab, como quem nao usa mouse, e devolve o foco aonde estava. */
 async function focusFindings(page: Page): Promise<string[]> {

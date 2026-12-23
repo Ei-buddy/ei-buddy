@@ -74,6 +74,28 @@ for (const { defect, body, css, expected } of [
   })
 }
 
+test('campo de data, que o Tab percorre por dentro, nao e campo preso', async ({ page }) => {
+  await page.setContent(
+    pageWith(
+      '<label for="dia">Vence até</label><input id="dia" type="date"><button>Salvar</button>',
+      'input:focus, button:focus { outline: 2px solid #005 }',
+    ),
+  )
+  expect(await accessibilityFindings(page, 'contas')).toEqual([])
+})
+
+test('campo de data que nao solta o foco continua reprovado', async ({ page }) => {
+  await page.setContent(
+    pageWith(
+      '<label for="dia">Vence até</label><input id="dia" type="date" onkeydown="event.preventDefault()">',
+      'input:focus { outline: 2px solid #005 }',
+    ),
+  )
+  expect(await accessibilityFindings(page, 'contas')).toEqual([
+    'contas · foco · input "date" · prende o teclado',
+  ])
+})
+
 test('foco com transicao, e dialogo que segura o foco, estao certos', async ({ page }) => {
   await page.setContent(
     pageWith(
