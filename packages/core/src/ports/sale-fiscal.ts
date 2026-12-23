@@ -78,11 +78,16 @@ export type InvoiceQueue = {
 export type SituacaoDaNfce =
   | { readonly status: 'authorized' | 'contingency' | 'cancelled' }
   | { readonly status: 'rejected'; readonly rejection: InvoiceRejection }
+  | {
+      /** Pedida, e ainda sem resposta. */
+      readonly status: 'processing'
+      readonly requestedAt: string
+      /** O estorno parou os envios — TRI-038. */
+      readonly isWithdrawn: boolean
+    }
 
 export type SaleInvoiceState = {
   situationOf(companyId: CompanyId, saleId: string): Promise<SituacaoDaNfce | undefined>
-  /** Tira a recusa do caminho para a venda ser pedida de novo. So mexe em `rejected`. */
-  discardRejected(companyId: CompanyId, saleId: string): Promise<void>
 }
 
 /**

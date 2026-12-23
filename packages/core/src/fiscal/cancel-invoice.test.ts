@@ -1,6 +1,7 @@
 import { ErroDeIntegracao, type InvoiceIssueResult } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import type { ExecutionContext } from '../context.js'
+import type { SituacaoDaNfce } from '../ports/sale-fiscal.js'
 import { cancelSaleInvoice } from './cancel-invoice.js'
 
 const AGORA = new Date('2026-10-05T12:00:00.000Z')
@@ -24,10 +25,17 @@ const autorizada = (minutosAtras: number): InvoiceIssueResult => ({
   danfeUrl: 'https://danfe',
 })
 
-function cenario(nota: InvoiceIssueResult | undefined, sefazRecusa = false) {
+function cenario(
+  nota: InvoiceIssueResult | undefined,
+  sefazRecusa = false,
+  situation?: SituacaoDaNfce,
+) {
   const feito = { cancelados: [] as string[], trilha: 0 }
   const deps = {
-    store: { findBySale: async () => (nota === undefined ? undefined : { resultado: nota }) },
+    store: {
+      findBySale: async () => (nota === undefined ? undefined : { resultado: nota }),
+      situationOf: async () => situation,
+    },
     invoices: {
       cancel: async (r: { accessKey: string }) => {
         if (sefazRecusa) {
@@ -92,6 +100,18 @@ describe('cancelar a nota da venda — RF-050, RF-051', () => {
     const contingencia = { ...autorizada(5), status: 'contingency', reason: 'offline' } as never
     await expect(cancelSaleInvoice(cenario(contingencia).deps, ctx, pedido)).rejects.toMatchObject({
       code: 'CONFLICT',
+    })
+  })
+
+  it('nota ainda processando diz para esperar, e nao que ela nao existe — TRI-038', async () => {
+    const pending = cenario(undefined, false, {
+      status: 'processing',
+      requestedAt: AGORA.toISOString(),
+      isWithdrawn: false,
+    })
+    await expect(cancelSaleInvoice(pending.deps, ctx, pedido)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringMatching(/em processamento/),
     })
   })
 

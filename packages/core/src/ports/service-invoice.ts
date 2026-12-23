@@ -64,6 +64,8 @@ export type NfseGuardada = {
   readonly publicUrl: string | null
   readonly rejection: InvoiceRejection | null
   readonly requestedAt: string
+  /** O estorno parou os envios: so se consulta — TRI-038. */
+  readonly isWithdrawn: boolean
   readonly issuedAt: string | null
   readonly cancelledAt: string | null
   readonly lastCheckedAt: string | null
@@ -77,9 +79,10 @@ export type ServiceInvoiceRepository = {
   saveCityCode(companyId: CompanyId, cityIbgeCode: string): Promise<void>
   find(companyId: CompanyId, saleId: string): Promise<NfseGuardada | undefined>
   /**
-   * Abre o pedido como "processando": cria a linha, ou devolve a rejeitada a
-   * esse estado. `false` quando ja ha uma que nao foi rejeitada — dois cliques
-   * ao mesmo tempo, e so um pode mandar a nota.
+   * Abre o pedido como "processando", com a venda TRAVADA: cria a linha, ou devolve
+   * a rejeitada a esse estado. `already-open` quando ja ha uma que nao foi rejeitada
+   * — dois cliques ao mesmo tempo, e so um pode mandar a nota. `sale-reversed`
+   * quando o estorno chegou antes (TRI-038).
    */
   open(
     companyId: CompanyId,
@@ -90,7 +93,22 @@ export type ServiceInvoiceRepository = {
       readonly description: string
       readonly requestedAt: Date
     },
-  ): Promise<boolean>
+  ): Promise<'opened' | 'already-open' | 'sale-reversed'>
+  /**
+   * Carimba o envio ANTES de falar com o provedor — TRI-038. `false` quando este
+   * pedido nao vale mais: outro no lugar, ja resolvido, ou retirado pelo estorno.
+   */
+  markSent(companyId: CompanyId, saleId: string, requestedAt: string): Promise<boolean>
+  /** Para os envios. `undefined` quando nao ha pedido andando. */
+  withdraw(
+    companyId: CompanyId,
+    saleId: string,
+  ): Promise<{ readonly lastSentAt: string | null } | undefined>
+  /**
+   * Encerra o pedido que o provedor nao conhece. `false`, sem mudar nada, se um
+   * envio ainda pode estar chegando la (`JANELA_DO_ENVIO_MS`).
+   */
+  closeNotSent(companyId: CompanyId, saleId: string, rejection: InvoiceRejection): Promise<boolean>
   /**
    * Grava o que o provedor disse, e conta a consulta. `false` quando a nota ja nao
    * estava processando: a fila, o aviso da Focus e a tela perguntam pela mesma, e

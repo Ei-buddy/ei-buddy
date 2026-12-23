@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { InMemoryUsage } from '../usage/fakes.js'
 import { isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
+import type { OpenedInvoiceRequest } from '../ports/invoice-request.js'
 import type { ItemFiscalDaVenda, SituacaoDaNfce, VendaParaNota } from '../ports/sale-fiscal.js'
 import { requestInvoice } from './request-invoice.js'
 
@@ -40,15 +41,21 @@ const item = (over: Partial<ItemFiscalDaVenda> = {}): ItemFiscalDaVenda => ({
   ...over,
 })
 
+const OPENED: OpenedInvoiceRequest = {
+  status: 'opened',
+  requestedAt: AGORA.toISOString(),
+  requestedBy: 'usuario-1',
+}
+
 function cenario(
   venda: VendaParaNota | undefined,
   situacao?: SituacaoDaNfce,
-  /** Se ja ha um pedido desta venda andando: a fila ignora o segundo. */
-  isQueued = false,
+  /** O que o banco responde ao abrir o pedido, com a venda travada. */
+  opened: OpenedInvoiceRequest = OPENED,
 ) {
   const usage = new InMemoryUsage()
   const enfileirados: unknown[] = []
-  /** Em ordem: a recusa tem de sair ANTES de o pedido novo entrar. */
+  /** Em ordem: o pedido entra no banco ANTES da fila, ou o estorno nao o ve. */
   const passos: string[] = []
   return {
     usage,
@@ -60,12 +67,15 @@ function cenario(
         enqueue: async (r: unknown) => {
           enfileirados.push(r)
           passos.push('enfileirou')
-          return !isQueued
+          return true
         },
       },
       store: {
         situationOf: async () => situacao,
-        discardRejected: async () => void passos.push('descartou a recusa'),
+        open: async () => {
+          passos.push('gravou o pedido')
+          return opened
+        },
       },
       usage,
     },
@@ -109,7 +119,9 @@ describe('o que o pedido conta como uso — NR-413', () => {
   })
 
   it('clique duplo com o pedido ainda na fila nao conta', async () => {
-    expect(await pedir(cenario(vendaValida, undefined, true))).toEqual([])
+    expect(
+      await pedir(cenario(vendaValida, undefined, { ...OPENED, status: 'already-open' })),
+    ).toEqual([])
   })
 
   it('venda que nao existe nao conta', async () => {
@@ -127,11 +139,11 @@ describe('pedir de novo', () => {
     rejection: { code, message },
   })
 
-  it('recusada: descarta a recusa e enfileira, nessa ordem', async () => {
+  it('recusada: grava o pedido novo e enfileira, nessa ordem', async () => {
     const c = cenario(vendaValida, recusada('462'))
     const r = await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
     expect(r.status).toBe('queued')
-    expect(c.passos).toEqual(['descartou a recusa', 'enfileirou'])
+    expect(c.passos).toEqual(['gravou o pedido', 'enfileirou'])
   })
 
   it('recusada e ainda sem classificacao: a recusa antiga fica, e nada e enfileirado', async () => {
@@ -141,8 +153,8 @@ describe('pedir de novo', () => {
     expect(c.passos).toEqual([])
   })
 
-  it.each(['301', '302', 'SEFAZ-DENEGADA'])(
-    'denegada (%s) nao pode: reenviar nao resolve, e a mensagem dela e a que fica',
+  it.each(['301', '302', 'SEFAZ-DENEGADA', 'LOCAL-CANCELADA-NO-EMISSOR'])(
+    'denegada, ou cancelada no emissor (%s) nao pode: reenviar nao resolve, e a mensagem dela e a que fica',
     async (code) => {
       const c = cenario(vendaValida, recusada(code, 'Regularize a situacao fiscal.'))
       const erro = await pegaErro(() => requestInvoice(c.deps, contexto(), { saleId: 'venda-1' }))
@@ -160,6 +172,25 @@ describe('pedir de novo', () => {
       expect(c.passos).toEqual([])
     },
   )
+
+  it('ja processando: volta para a fila o MESMO pedido, e nao um segundo', async () => {
+    const first = '2026-09-04T11:00:00.000Z'
+    const c = cenario(
+      vendaValida,
+      { status: 'processing', requestedAt: first, isWithdrawn: false },
+      { status: 'already-open', requestedAt: first, requestedBy: 'usuario-2' },
+    )
+    await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
+    expect(c.enfileirados).toMatchObject([{ requestedAt: first, requestedBy: 'usuario-2' }])
+  })
+
+  it('o estorno chegou antes: recusa e nao enfileira — TRI-038', async () => {
+    const c = cenario(vendaValida, undefined, { status: 'sale-reversed' })
+    const erro = await pegaErro(() => requestInvoice(c.deps, contexto(), { saleId: 'venda-1' }))
+    expect(isAppError(erro) && erro.message).toMatch(/estornada ou devolvida/)
+    expect(c.enfileirados).toEqual([])
+    expect(await c.usage.names()).toEqual([])
+  })
 
   it('cancelada: diz que a venda nao tem segunda nota', async () => {
     const c = cenario(vendaValida, { status: 'cancelled' })

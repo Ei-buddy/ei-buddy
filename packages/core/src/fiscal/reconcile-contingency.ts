@@ -79,7 +79,10 @@ export async function reconcileContingency(
      * SEFAZ recusa o lote seguinte por causa dela.
      */
     if (atual === undefined) break
-    if (atual.status === 'contingency') break
+    if (atual.status === 'contingency' || atual.status === 'processing') break
+
+    /* Cancelada por la nao tem documento a confirmar, e nao segura as outras. */
+    if (atual.status === 'cancelled') continue
 
     /* Rejeitada tambem para a fila: ela precisa de correcao humana, e as
        posteriores nao podem passar na frente. */
