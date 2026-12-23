@@ -40,18 +40,27 @@ export function roteiroDoModelo(
   etapas: readonly EtapaRoteirizada[],
   modelId = 'openai/modelo-de-teste',
 ): ModeloRoteirizado {
+  return modelThatAnswers((_chamada, indice) => etapas[indice] ?? { texto: '' }, modelId)
+}
+
+/** O mesmo dublê, com a etapa decidida na hora a partir do que o Agent mandou. */
+export function modelThatAnswers(
+  nextStep: (chamada: ChamadaRecebida, indice: number) => EtapaRoteirizada,
+  modelId: string,
+): ModeloRoteirizado {
   const chamadas: ChamadaRecebida[] = []
   let indice = 0
 
   const modelo = new MastraLanguageModelV2Mock({
     modelId,
     doGenerate: async (opcoes) => {
-      chamadas.push({
+      const chamada = {
         prompt: opcoes.prompt,
         toolChoice: opcoes.toolChoice,
         tools: (opcoes.tools ?? []).map((t) => ({ name: t.name })),
-      })
-      const etapa = etapas[indice] ?? { texto: '' }
+      }
+      chamadas.push(chamada)
+      const etapa = nextStep(chamada, indice)
       if ('erro' in etapa) throw new Error(etapa.erro)
       const id = `etapa-${indice}`
       indice += 1
