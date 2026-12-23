@@ -99,10 +99,6 @@ export async function returnSaleItems(
       }
     }
 
-    await tx.restoreStock(
-      [...pedido].map(([productId, quantity]) => ({ productId, quantity })),
-      { saleId: venda.id, createdBy: ctx.userId, createdAt: ctx.now },
-    )
     await tx.markLinesReturned(linhasDevolvidas)
 
     /* O aberto primeiro, do vencimento mais distante para o mais proximo: a
@@ -144,6 +140,13 @@ export async function returnSaleItems(
     /* Sobra so se os recebiveis somassem menos que a venda — nao deveria. Se
        acontecer, o dinheiro sai do caixa, que e o lado seguro para o cliente. */
     paidBackCents += resta
+
+    /* Depois do cliente, como na venda — a ordem das travas esta em
+       `settlement-writers.ts`. */
+    await tx.restoreStock(
+      [...pedido].map(([productId, quantity]) => ({ productId, quantity })),
+      { saleId: venda.id, createdBy: ctx.userId, createdAt: ctx.now },
+    )
 
     const devolvidoPorLinha = new Map(linhasDevolvidas.map((l) => [l.saleItemId, l.quantity]))
     const inteira = venda.lines.every(

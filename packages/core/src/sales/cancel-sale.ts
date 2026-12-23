@@ -69,23 +69,22 @@ export async function cancelSale(
     }
 
     /*
-     * A ordem importa pouco para o banco — e tudo uma transacao —, mas importa
-     * para quem le: primeiro se desfaz o efeito no mundo (estoque, divida,
-     * carteira), depois se marca a venda. Marcar antes e depois estornar daria
-     * uma janela, na leitura do codigo, em que a venda esta cancelada e o
-     * estoque ainda nao voltou.
+     * Primeiro se desfaz o efeito no mundo (divida, carteira, estoque), depois se
+     * marca a venda. O cliente vem antes do produto, como na venda: na ordem
+     * contraria, cancelar e vender para o mesmo cliente se travavam. Ver a ordem
+     * das travas em `settlement-writers.ts`.
      */
-    await tx.restoreStock(venda.items, {
-      saleId: venda.id,
-      createdBy: ctx.userId,
-      createdAt: ctx.now,
-    })
-
     await tx.cancelReceivables(venda.id)
 
     if (venda.walletCents > 0 && venda.customerId !== null) {
       await tx.decreaseWalletBalance(venda.customerId, venda.walletCents)
     }
+
+    await tx.restoreStock(venda.items, {
+      saleId: venda.id,
+      createdBy: ctx.userId,
+      createdAt: ctx.now,
+    })
 
     await tx.markCancelled(venda.id, {
       reason: input.reason,

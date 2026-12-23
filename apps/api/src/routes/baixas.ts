@@ -27,6 +27,9 @@ import { validate } from '../plugins/validate.js'
  *
  * A verificacao de papel fica em `core` (`assertCanWrite`), e nao aqui: senao o
  * canal WhatsApp (NR-060) daria a mesma baixa sem ela.
+ *
+ * As duas baixas aceitam `idempotency-key`, como a venda — TRI-035. Opcional: o
+ * aplicativo antigo nao manda. 201 na baixa nova, 200 na que ja tinha entrado.
  */
 
 export type BaixasDeps = SettleDeps & ListSettlementsDeps
@@ -54,7 +57,8 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         payableId: id,
       })
 
-      return reply.code(201).send(await traced(settlePayable)(deps, ctx, input))
+      const baixa = await traced(settlePayable)(deps, ctx, input)
+      return reply.code(baixa.replayed ? 200 : 201).send(baixa)
     },
   )
 
@@ -77,7 +81,8 @@ export function registerBaixasRoutes(app: FastifyInstance, deps: BaixasDeps): vo
         receivableId: id,
       })
 
-      return reply.code(201).send(await traced(settleReceivable)(deps, ctx, input))
+      const baixa = await traced(settleReceivable)(deps, ctx, input)
+      return reply.code(baixa.replayed ? 200 : 201).send(baixa)
     },
   )
 

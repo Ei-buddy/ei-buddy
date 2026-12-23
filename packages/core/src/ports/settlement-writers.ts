@@ -55,6 +55,28 @@ export type NewSettlement = {
   readonly createdAt: Date
 }
 
+/** Uma tentativa de baixa ja gravada, para reconhecer o reenvio — TRI-035, RNF-043. */
+export type SettlementAttempt = {
+  /** Quem repete manda a mesma chave: a tela, o Buddy ou o aviso de pagamento. */
+  readonly key: string
+  /** Resumo do que foi pedido. Diferente com a mesma chave = outra baixa. */
+  readonly contentHash: string
+  readonly settlementId: string
+}
+
+/*
+ * ## Uma ordem so de travas — TRI-034
+ *
+ * Toda transacao que muda dinheiro de titulo ou fiado trava nesta ordem, e pula o
+ * que nao usa:
+ *
+ *   chave da tentativa → venda ou compra → linha do extrato → titulos (por id)
+ *   → clientes (por id) → produtos
+ *
+ * Quem mexe em varios titulos trava todos antes de comecar. Fora desta ordem, duas
+ * transacoes podem esperar uma pela outra, e o banco derruba uma delas.
+ */
+
 /*
  * Inclui a trilha (NR-087): auditar aqui e auditar DENTRO da transacao.
  * O motivo esta em `TransactionalAuditTrail` — fora dela, a trilha
@@ -62,11 +84,26 @@ export type NewSettlement = {
  * segunda conexao por transacao esgota o pool.
  */
 export type SettlementTransaction = TransactionalAuditTrail & {
+  /**
+   * A tentativa gravada com esta chave. Espera quem estiver usando a mesma chave:
+   * dois envios juntos nao podem achar os dois que ela esta livre.
+   */
+  findAttempt(companyId: CompanyId, key: string): Promise<SettlementAttempt | undefined>
+  /** Na mesma transacao da baixa: baixa recusada nao gasta a chave. */
+  saveAttempt(companyId: CompanyId, attempt: SettlementAttempt): Promise<void>
+
+  /**
+   * O titulo, TRAVADO ate o fim da transacao — TRI-034. Sem a trava, duas baixas
+   * leem o mesmo saldo e as duas entram.
+   */
   findPayable(companyId: CompanyId, id: string): Promise<TituloSnapshot | undefined>
   findReceivable(companyId: CompanyId, id: string): Promise<TituloSnapshot | undefined>
   findSettlement(companyId: CompanyId, id: string): Promise<SettlementOutput | undefined>
 
-  /** Ja estornada? Uma baixa so pode ser desfeita uma vez. */
+  /**
+   * Ja estornada? Uma baixa so pode ser desfeita uma vez. Pergunte depois de
+   * travar o titulo: antes, outro estorno pode entrar no meio.
+   */
   hasReversal(companyId: CompanyId, settlementId: string): Promise<boolean>
 
   insertSettlement(baixa: NewSettlement): Promise<SettlementOutput>

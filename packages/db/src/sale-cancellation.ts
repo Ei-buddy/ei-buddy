@@ -44,8 +44,14 @@ function escopo(
         SELECT id, status, customer_id AS "customerId"
           FROM sales
          WHERE id = ${saleId}
+           FOR NO KEY UPDATE
       `
       if (venda === undefined) return undefined
+
+      /* As contas abaixo leem os recebiveis ja travados — TRI-034. */
+      await tx`
+        SELECT id FROM receivables WHERE sale_id = ${saleId} ORDER BY id FOR NO KEY UPDATE
+      `
 
       const itens = await tx<{ productId: string; quantity: number }[]>`
         SELECT product_id AS "productId", quantity - returned_quantity AS quantity
