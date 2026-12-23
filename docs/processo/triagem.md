@@ -47,31 +47,34 @@ Revisado em 2026-12-23 (NR-435). O que mais atrapalha a loja vem primeiro. Quem 
 | 5   | [TRI-025](triagem/TRI-025.md) | apagar a quantidade tira o produto do carrinho                                                                       |
 | 6   | [TRI-029](triagem/TRI-029.md) | no app, a busca do PDV mostra a lista antiga quando a rede cai                                                       |
 | 7   | [TRI-090](triagem/TRI-090.md) | dois caixas com os mesmos produtos: uma venda dá erro e precisa de novo toque                                        |
-| 8   | [TRI-037](triagem/TRI-037.md) | cliente que pediu para não receber ainda pode ser cobrado                                                            |
-| 9   | [TRI-042](triagem/TRI-042.md) | nota já cancelada continua na tela como válida                                                                       |
-| 10  | [TRI-043](triagem/TRI-043.md) | a venda não diz que a nota está em contingência                                                                      |
-| 11  | [TRI-044](triagem/TRI-044.md) | recusa da NFS-e não diz onde preencher o código                                                                      |
-| 12  | [TRI-041](triagem/TRI-041.md) | falta o XML da nota cancelada                                                                                        |
-| 13  | [TRI-006](triagem/TRI-006.md) | resposta do Buddy se perde se a api reinicia na queda da Meta ([NR-442](../../specs/015-qa-evals/tickets/NR-442.md)) |
-| 14  | [TRI-005](triagem/TRI-005.md) | mensagem com mais de 3 minutos de atraso some sem registro                                                           |
-| 15  | [TRI-001](triagem/TRI-001.md) | contato do WhatsApp sem telefone não fala com o Buddy                                                                |
-| 16  | [TRI-003](triagem/TRI-003.md) | mensagens seguidas podem ser lidas fora de ordem                                                                     |
-| 17  | [TRI-019](triagem/TRI-019.md) | um centavo a menos libera o botão, e o servidor recusa                                                               |
-| 18  | [TRI-013](triagem/TRI-013.md) | cadastro repetido depois de queda manda procurar o administrador                                                     |
-| 19  | [TRI-012](triagem/TRI-012.md) | no celular, o teclado passa pelo menu fechado                                                                        |
-| 20  | [TRI-091](triagem/TRI-091.md) | com uma janela aberta, o teclado vai para a página de trás                                                           |
-| 21  | [TRI-072](triagem/TRI-072.md) | busca de fornecedores não mostra o foco                                                                              |
-| 22  | [TRI-010](triagem/TRI-010.md) | texto da busca do topo com pouco contraste                                                                           |
-| 23  | [TRI-070](triagem/TRI-070.md) | no app, o aceite da política nova fica escondido                                                                     |
-| 24  | [TRI-027](triagem/TRI-027.md) | rotina diária perde o dia se o worker reiniciar na hora                                                              |
-| 25  | [TRI-004](triagem/TRI-004.md) | falha de entrega avisada depois pela Meta é ignorada                                                                 |
-| 26  | [TRI-002](triagem/TRI-002.md) | dois erros da Meta são traduzidos errado                                                                             |
-| 27  | [TRI-007](triagem/TRI-007.md) | turno recusado pela OpenAI fica sem custo conhecido                                                                  |
-| 28  | [TRI-054](triagem/TRI-054.md) | toque em botão do WhatsApp não é lido; hoje o Buddy não manda botão                                                  |
-| 29  | [TRI-055](triagem/TRI-055.md) | só teste: a janela do Fake não reabre depois de 24 horas                                                             |
-| 30  | [TRI-098](triagem/TRI-098.md) | faturamento por mês soma o desconto inteiro de venda devolvida em parte                                              |
-| 31  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                                                                               |
-| 32  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies                                                                |
-| 33  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente                                                           |
-| 34  | [TRI-011](triagem/TRI-011.md) | S4: mês antigo em Métricas conta lojas de hoje                                                                       |
-| 35  | [TRI-028](triagem/TRI-028.md) | melhoria: Métricas não mostra o ID da loja                                                                           |
+| 8   | [TRI-101](triagem/TRI-101.md) | o texto do Buddy pode dizer um total diferente do que ele grava                                                      |
+| 9   | [TRI-037](triagem/TRI-037.md) | cliente que pediu para não receber ainda pode ser cobrado                                                            |
+| 10  | [TRI-042](triagem/TRI-042.md) | nota já cancelada continua na tela como válida                                                                       |
+| 11  | [TRI-043](triagem/TRI-043.md) | a venda não diz que a nota está em contingência                                                                      |
+| 12  | [TRI-044](triagem/TRI-044.md) | recusa da NFS-e não diz onde preencher o código                                                                      |
+| 13  | [TRI-041](triagem/TRI-041.md) | falta o XML da nota cancelada                                                                                        |
+| 14  | [TRI-006](triagem/TRI-006.md) | resposta do Buddy se perde se a api reinicia na queda da Meta ([NR-442](../../specs/015-qa-evals/tickets/NR-442.md)) |
+| 15  | [TRI-005](triagem/TRI-005.md) | mensagem com mais de 3 minutos de atraso some sem registro                                                           |
+| 16  | [TRI-001](triagem/TRI-001.md) | contato do WhatsApp sem telefone não fala com o Buddy                                                                |
+| 17  | [TRI-003](triagem/TRI-003.md) | mensagens seguidas podem ser lidas fora de ordem                                                                     |
+| 18  | [TRI-019](triagem/TRI-019.md) | um centavo a menos libera o botão, e o servidor recusa                                                               |
+| 19  | [TRI-013](triagem/TRI-013.md) | cadastro repetido depois de queda manda procurar o administrador                                                     |
+| 20  | [TRI-012](triagem/TRI-012.md) | no celular, o teclado passa pelo menu fechado                                                                        |
+| 21  | [TRI-091](triagem/TRI-091.md) | com uma janela aberta, o teclado vai para a página de trás                                                           |
+| 22  | [TRI-072](triagem/TRI-072.md) | busca de fornecedores não mostra o foco                                                                              |
+| 23  | [TRI-010](triagem/TRI-010.md) | texto da busca do topo com pouco contraste                                                                           |
+| 24  | [TRI-100](triagem/TRI-100.md) | no celular, a mensagem passageira cobre o botão de confirmar                                                         |
+| 25  | [TRI-070](triagem/TRI-070.md) | no app, o aceite da política nova fica escondido                                                                     |
+| 26  | [TRI-027](triagem/TRI-027.md) | rotina diária perde o dia se o worker reiniciar na hora                                                              |
+| 27  | [TRI-004](triagem/TRI-004.md) | falha de entrega avisada depois pela Meta é ignorada                                                                 |
+| 28  | [TRI-002](triagem/TRI-002.md) | dois erros da Meta são traduzidos errado                                                                             |
+| 29  | [TRI-007](triagem/TRI-007.md) | turno recusado pela OpenAI fica sem custo conhecido                                                                  |
+| 30  | [TRI-054](triagem/TRI-054.md) | toque em botão do WhatsApp não é lido; hoje o Buddy não manda botão                                                  |
+| 31  | [TRI-055](triagem/TRI-055.md) | só teste: a janela do Fake não reabre depois de 24 horas                                                             |
+| 32  | [TRI-098](triagem/TRI-098.md) | faturamento por mês soma o desconto inteiro de venda devolvida em parte                                              |
+| 33  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                                                                               |
+| 34  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies                                                                |
+| 35  | [TRI-099](triagem/TRI-099.md) | S4: no celular, o rótulo "Pagamento" passa por cima do passo 4                                                       |
+| 36  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente                                                           |
+| 37  | [TRI-011](triagem/TRI-011.md) | S4: mês antigo em Métricas conta lojas de hoje                                                                       |
+| 38  | [TRI-028](triagem/TRI-028.md) | melhoria: Métricas não mostra o ID da loja                                                                           |

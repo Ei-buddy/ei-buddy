@@ -14,7 +14,7 @@ import {
   connectProviderFaults,
   type ProviderFaultsControl,
 } from '@na-regua/provider-faults/control'
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { checkAccessibility } from '../accessibility'
 import { cell, expect, test } from '../campaign'
 import { query } from '../database'
@@ -31,6 +31,7 @@ import {
   itemsOf,
   logInAnotherTab,
   loseNextResponse,
+  money,
   openCart,
   openCounter,
   pay,
@@ -695,11 +696,7 @@ test(
 
 test(
   'clique duplo num pagamento parcial lanca uma parte so',
-  cell({
-    journey: 'pdv',
-    condition: 'clique-duplo',
-    known: [{ triage: 'TRI-026', error: 'o segundo clique lançou o restante' }],
-  }),
+  cell({ journey: 'pdv', condition: 'clique-duplo' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { price: 2500 })
     await reachPayment(page, isMobile, COFFEE, 2500)
@@ -713,6 +710,176 @@ test(
         'o segundo clique lançou o restante',
       )
       .toHaveCount(1, { timeout: 2_000 })
+    expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
+  },
+)
+
+/* O segundo toque de gente chega devagar: o que protege nao pode ser um relogio. */
+const SLOW_DOUBLE_TAP_MS = 800
+/* Tecla segurada: o navegador repete o Enter, e cada repeticao aciona o botao focado. */
+const HELD_KEY_REPEATS = 6
+
+/** Dois toques no MESMO ponto da tela, como o dedo: o segundo cai no que estiver ali. */
+async function slowDoubleTap(page: Page, button: Locator): Promise<void> {
+  await button.scrollIntoViewIfNeeded()
+  const box = (await button.boundingBox())!
+  await button.click()
+  await page.waitForTimeout(SLOW_DOUBLE_TAP_MS)
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+}
+
+async function holdEnter(page: Page, button: Locator): Promise<void> {
+  await button.focus()
+  for (let i = 0; i < HELD_KEY_REPEATS; i++) {
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(100)
+  }
+  await page.keyboard.up('Enter')
+}
+
+const methodButton = (page: Page, method: string) =>
+  page.getByRole('button', { name: new RegExp(`^${method}`, 'u') })
+const confirmButton = (page: Page, method: string) =>
+  page.getByRole('button', { name: `Confirmar recebimento em ${method}` })
+const paymentRows = (page: Page) => page.getByRole('button', { name: /^Corrigir /u })
+const remainderNotice = (page: Page, cents: number) =>
+  page.getByText(
+    new RegExp(`Falta ${money(cents).source}\\. Escolha a forma de pagamento do restante`, 'u'),
+  )
+
+test(
+  'toque duplo lento lanca uma parte so, em qualquer forma de pagamento',
+  cell({ journey: 'pdv', condition: 'clique-duplo' }),
+  async ({ page, isMobile }) => {
+    const { cnpj } = await store(page, { price: 2500 })
+    await customerWithLimit(page.request, 'Joana Fiado', 10_000)
+    await pickCustomer(page, 'Joana Fiado')
+    await productCard(page, COFFEE).click()
+    await cartToPayment(page, isMobile, 2500)
+
+    const methods = [
+      { method: 'Dinheiro', confirm: confirmButton(page, 'Dinheiro') },
+      { method: 'Pix', confirm: confirmButton(page, 'Pix') },
+      { method: 'Débito', confirm: confirmButton(page, 'Débito') },
+      { method: 'Crédito', confirm: confirmButton(page, 'Crédito') },
+      { method: 'Fiado', confirm: page.getByRole('button', { name: 'Lançar no fiado' }) },
+    ]
+    for (const { method, confirm } of methods) {
+      await methodButton(page, method).click()
+      await page.getByLabel(/^Valor/u).fill('10')
+      await slowDoubleTap(page, confirm)
+      await expect(paymentRows(page), `${method}: o segundo toque lançou o restante`).toHaveCount(1)
+      await page.getByRole('button', { name: 'Remover pagamento' }).click()
+      await expect(paymentRows(page)).toHaveCount(0)
+    }
+    expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
+  },
+)
+
+test(
+  'enter segurado lanca uma parte so',
+  cell({ journey: 'pdv', condition: 'clique-duplo' }),
+  async ({ page, isMobile }) => {
+    const { cnpj } = await store(page, { price: 2500 })
+    await reachPayment(page, isMobile, COFFEE, 2500)
+
+    await page.getByLabel(/^Valor/u).fill('10')
+    await holdEnter(page, confirmButton(page, 'Dinheiro'))
+
+    await expect(paymentRows(page)).toHaveCount(1)
+    await expect(closeButton(page)).toBeDisabled()
+    expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
+  },
+)
+
+test(
+  'repetir o toque depois de pagar tudo nao fecha a venda',
+  cell({ journey: 'pdv', condition: 'clique-duplo' }),
+  async ({ page, isMobile }) => {
+    const { cnpj } = await store(page, { price: 2500 })
+    await reachPayment(page, isMobile, COFFEE, 2500)
+
+    await slowDoubleTap(page, confirmButton(page, 'Dinheiro'))
+    await expect(paymentRows(page)).toHaveCount(1)
+    await expect(closeButton(page)).toBeEnabled()
+
+    await page.getByRole('button', { name: 'Remover pagamento' }).click()
+    await holdEnter(page, confirmButton(page, 'Dinheiro'))
+    await expect(paymentRows(page)).toHaveCount(1)
+    expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
+  },
+)
+
+test(
+  'dividir em duas formas pelo teclado diz quanto falta e nao perde o foco',
+  cell({ journey: 'pdv', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  async ({ page, isMobile }) => {
+    const { cnpj } = await store(page, { price: 2500 })
+    await reachPayment(page, isMobile, COFFEE, 2500)
+
+    await page.getByLabel(/^Valor/u).fill('10')
+    await confirmButton(page, 'Dinheiro').focus()
+    await page.keyboard.press('Enter')
+
+    await expect(remainderNotice(page, 1500)).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Escolha a forma do restante' })).toBeDisabled()
+    await checkAccessibility(page, 'restante por pagar')
+
+    await remainderNotice(page, 1500).focus()
+    await page.keyboard.press('Tab')
+    await expect(methodButton(page, 'Dinheiro')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(methodButton(page, 'Pix')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await confirmButton(page, 'Pix').focus()
+    await page.keyboard.press('Enter')
+
+    await expect(page.getByText('Pagamento completo')).toBeVisible()
+    await expect(page.locator(':focus')).toContainText('Pagamento completo')
+    await closeSale(page)
+    expect(await paymentsOf(cnpj)).toEqual([
+      { sale: 1, method: 'cash', amount: 1000, installments: null },
+      { sale: 1, method: 'pix', amount: 1500, installments: null },
+    ])
+  },
+)
+
+test(
+  'voltar ao carrinho com uma parte lancada ainda pede a forma do restante',
+  cell({ journey: 'pdv', condition: 'clique-duplo' }),
+  async ({ page, isMobile }) => {
+    const { cnpj } = await store(page, { price: 2500 })
+    await reachPayment(page, isMobile, COFFEE, 2500)
+    await pay(page, 'Dinheiro', '10')
+
+    await page.getByRole('button', { name: 'Voltar ao carrinho' }).click()
+    await cartToPayment(page, isMobile, 2500)
+
+    await expect(remainderNotice(page, 1500)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Escolha a forma do restante' })).toBeDisabled()
+    expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
+  },
+)
+
+test(
+  'remover e corrigir mexem so no pagamento escolhido, mesmo no mesmo milissegundo',
+  cell({ journey: 'pdv', condition: 'clique-duplo' }),
+  async ({ page, isMobile }) => {
+    const { cnpj } = await store(page, { price: 2500 })
+    await page.clock.setFixedTime(new Date())
+    await reachPayment(page, isMobile, COFFEE, 2500)
+    await pay(page, 'Dinheiro', '10')
+    await pay(page, 'Pix', '5')
+    await expect(paymentRows(page)).toHaveCount(2)
+
+    await page.getByRole('button', { name: 'Remover pagamento' }).first().click()
+    await expect(paymentRows(page)).toHaveCount(1)
+
+    await page.getByRole('button', { name: /^Corrigir Pix/u }).click()
+    await expect(page.getByLabel(/^Valor/u)).toHaveValue('5,00')
+    await confirmButton(page, 'Pix').click()
+    await expect(page.getByRole('button', { name: /^Corrigir Pix/u })).toHaveCount(1)
+    await expect(paymentRows(page)).toHaveCount(1)
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
   },
 )
