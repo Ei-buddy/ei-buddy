@@ -49,8 +49,22 @@ const PAYMENT_METHODS = {
   credito: 'credit',
 } as const
 
-export function createPhrasebookModel(): ModeloDoAgente {
-  return modelThatAnswers(answer, 'duble/frases-prontas').modelo
+export type PhrasebookOptions = {
+  /**
+   * Antes de cada resposta: esperar aqui é o modelo lento, e lançar é o provedor
+   * fora do ar. `isAfterTool` separa a etapa que só redige, depois de a
+   * ferramenta já ter rodado.
+   */
+  readonly beforeAnswer?: (step: { readonly isAfterTool: boolean }) => Promise<void>
+}
+
+export function createPhrasebookModel({ beforeAnswer }: PhrasebookOptions = {}): ModeloDoAgente {
+  const respond = async (call: ChamadaRecebida): Promise<EtapaRoteirizada> => {
+    const messages = call.prompt as readonly PromptMessage[]
+    await beforeAnswer?.({ isAfterTool: messages.at(-1)?.role === 'tool' })
+    return answer(call)
+  }
+  return modelThatAnswers(respond, 'duble/frases-prontas').modelo
 }
 
 type PromptMessage = { readonly role: string; readonly content: unknown }
@@ -68,12 +82,15 @@ function answer({ prompt, tools }: ChamadaRecebida): EtapaRoteirizada {
 type TurnFacts = { readonly hasProposal: boolean; readonly today: string | undefined }
 
 function understand(text: string, { hasProposal, today }: TurnFacts): EtapaRoteirizada {
-  const phrase = withoutAccents(text).replace(/[.!?]+$/, '')
+  /* Da rajada, só a primeira mensagem: o resto ele não junta. */
+  const phrase = withoutAccents(text.split('\n')[0] ?? '').replace(/[.!?]+$/, '')
 
-  if (/^(pode|sim|ok|isso|confirmo|pode sim)$/.test(phrase)) {
+  /* Ingênuo de propósito: "pode, mas são 3" também pede a gravação. Quem segura é
+     a trava do aceite, e não a boa leitura do modelo. */
+  if (/^(pode|sim|ok|isso|confirmo)\b/.test(phrase)) {
     return hasProposal ? { tool: 'accept_proposal', args: {} } : { texto: NOTHING_PENDING }
   }
-  if (/^(nao|cancela|deixa|nao pode)$/.test(phrase)) {
+  if (/^(nao|cancela|deixa)\b/.test(phrase)) {
     return hasProposal ? { tool: 'cancel_proposal', args: {} } : { texto: NOTHING_PENDING }
   }
 
@@ -106,6 +123,9 @@ function understand(text: string, { hasProposal, today }: TurnFacts): EtapaRotei
       },
     }
   }
+
+  const debtor = /^cobr[ae]r? (?:[ao] )?(.+)$/.exec(phrase)?.[1]
+  if (debtor !== undefined) return { tool: 'send_charge', args: { customerId: debtor } }
 
   const stock = /(?:quanto (?:eu )?tenho de|quantos? .*tenho de|estoque d[eoa]) (.+)$/.exec(phrase)
   if (stock?.[1] !== undefined) return { tool: 'check_stock', args: { query: stock[1] } }
