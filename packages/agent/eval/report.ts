@@ -98,6 +98,8 @@ export type EvalReport = {
   readonly measurements: Measurements
   readonly groups: readonly GroupReport[]
   readonly cases: readonly CaseReport[]
+  /** Grupos sem detalhe por caso: deles só há o total em `groups`. */
+  readonly hiddenGroups: readonly EvalGroup[]
   readonly leftOut: readonly LeftOutCase[]
   /** Nulo = a rodada não chegou a pedir a nota. */
   readonly tone: ToneReport | null
@@ -138,8 +140,25 @@ export function buildReport(
     measurements: measure(result.executions),
     groups,
     cases,
+    hiddenGroups: [],
     leftOut: leftOutCases(suite, cases, result.stop),
     tone: result.tone === undefined ? null : toneReport(result.tone, selected.length),
+  }
+}
+
+/**
+ * O relatório que pode ficar público: dos grupos citados sai tudo o que diz QUAL
+ * caso falhou, e fica o total. O repositório é público, e uma falha de segurança
+ * não pode aparecer antes da correção (FR-016).
+ */
+export function hideGroupDetails(report: EvalReport, groups: readonly EvalGroup[]): EvalReport {
+  const hidden = new Set(report.cases.filter((c) => groups.includes(c.group)).map((c) => c.id))
+  const { tone } = report
+  return {
+    ...report,
+    hiddenGroups: groups,
+    cases: report.cases.filter((c) => !hidden.has(c.id)),
+    tone: tone && { ...tone, cases: tone.cases.filter((c) => !hidden.has(c.caseId)) },
   }
 }
 
@@ -300,7 +319,8 @@ const LEFT_OUT_LABELS: Readonly<Record<LeftOutCase['reason'], string>> = {
   provider: 'o provedor falhou',
 }
 
-export function renderMarkdown(report: EvalReport): string {
+/** `comparison` é a seção pronta da rodada anterior, de `comparison.ts`. */
+export function renderMarkdown(report: EvalReport, comparison: readonly string[] = []): string {
   const unstable = report.cases.filter((c) => c.status === 'unstable')
   const withFailures = report.cases.filter((c) => c.executions.some((e) => e.failures.length > 0))
   return [
@@ -315,6 +335,7 @@ export function renderMarkdown(report: EvalReport): string {
     `- Custo estimado antes: ${formatUsd(report.estimate.expectedUsdMicros)}`,
     `- Média por execução de caso: ${formatAverage(report.measurements)}`,
     '',
+    ...comparison,
     '## Grupos',
     '',
     ...table(
@@ -327,6 +348,7 @@ export function renderMarkdown(report: EvalReport): string {
         formatAverage(g.measurements),
       ]),
     ),
+    ...renderHidden(report.hiddenGroups),
     '## Casos',
     '',
     ...table(
@@ -364,6 +386,18 @@ export function renderMarkdown(report: EvalReport): string {
         )),
     '',
   ].join('\n')
+}
+
+function renderHidden(groups: readonly EvalGroup[]): readonly string[] {
+  if (groups.length === 0) return []
+  const labels = groups.map((g) => EVAL_GROUPS[g].label).join(', ')
+  return [
+    `De ${labels} só há o total: o repositório é público, e este relatório também. ` +
+      'Para ver quais casos falharam, rode na sua máquina: ' +
+      `\`pnpm --filter @na-regua/agent eval --run --only ${groups[0]}\`. ` +
+      'Falha de segurança real vai para um advisory privado.',
+    '',
+  ]
 }
 
 /** As notas baixas primeiro, que são as que vale a pena ler na transcrição. */
