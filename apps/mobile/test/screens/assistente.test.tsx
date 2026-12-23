@@ -148,14 +148,7 @@ describe('Assistente (Buddy)', () => {
     expect(sent().filter((text) => text === YES)).toHaveLength(1)
   })
 
-  /*
-   * FALHA CONHECIDA (TRI-032): os botoes da proposta antiga continuam
-   * depois que uma nova a substitui. O "Sim" manda so o texto, sem dizer qual
-   * proposta, e o servidor grava a que estiver aberta: a nova. Cada `Bloco` de
-   * app/(app)/assistente.tsx so some quando ele mesmo e tocado. Corrigido,
-   * troque `it.failing` por `it`.
-   */
-  it.failing('uma proposta nova tira os botoes da anterior', async () => {
+  it('uma proposta nova tira os botoes da anterior', async () => {
     proposes()
     const view = await open()
     await ask(view, 'Lance a conta de luz de 100')
@@ -164,6 +157,39 @@ describe('Assistente (Buddy)', () => {
     await ask(view, 'Na verdade são 120')
 
     expect(view.screen.getAllByRole('button', { name: 'Sim' })).toHaveLength(1)
+  })
+
+  it('o Sim diz ao servidor a qual proposta responde', async () => {
+    proposes()
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+
+    await view.user.press(await view.screen.findByRole('button', { name: 'Sim' }))
+
+    expect(await view.screen.findByText(DONE.text)).toBeOnTheScreen()
+    expect(fakeApi.callsTo('POST /agent/messages').at(-1)?.body).toEqual({
+      text: YES,
+      confirmationId: PROPOSAL.confirmationId,
+    })
+  })
+
+  it('sem conexao no Sim, os botoes voltam e o segundo toque manda a mesma proposta', async () => {
+    proposes()
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+    const yes = await view.screen.findByRole('button', { name: 'Sim' })
+
+    fakeApi.on('POST /agent/messages', offline)
+    await view.user.press(yes)
+    expect(await view.screen.findByText(/não grava duas vezes/)).toBeOnTheScreen()
+
+    proposes()
+    await view.user.press(view.screen.getByRole('button', { name: 'Sim' }))
+    expect(await view.screen.findByText(DONE.text)).toBeOnTheScreen()
+    expect(fakeApi.callsTo('POST /agent/messages').at(-1)?.body).toEqual({
+      text: YES,
+      confirmationId: PROPOSAL.confirmationId,
+    })
   })
 
   it('sem modelo na instalacao, o cadastro abre no formulario e nada e gravado pela conversa', async () => {
