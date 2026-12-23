@@ -95,6 +95,12 @@ overrides:
   # compila mesmo assim. Teto na fronteira do major.
   'css-select@<7': '>=7.0.0 <8'
   'domutils@<4.1.0': '>=4.1.0 <5'
+  # GHSA-wp8c-jm64-5g84 (alta): o `parse5` <8.1.1 trava com par de substitutos
+  # malformado. Chega por `jest-expo` > `jest-environment-jsdom` > `jsdom` 20,
+  # so em teste, e os testes de tela do app (NR-432) nem usam o jsdom. O gate
+  # barra mesmo assim (RNF-029). A serie 8 e so ESM; o jsdom (CommonJS) a
+  # carrega por `require()` no Node >=22.12. Teto na fronteira do major.
+  'parse5@<8.1.1': '>=8.1.1 <9'
 
 # Excecoes de auditoria — RNF-029. So para aviso SEM versao corrigida
 # alcancavel, e com prazo no comentario da propria linha (`# prazo AAAA-MM-DD`).

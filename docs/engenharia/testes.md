@@ -202,6 +202,30 @@ A conversa da lojista com o Buddy (`conversa-pelo-whatsapp.test.ts`) usa o
 modelo dublê; webhook, adapter, agente e Postgres são os de verdade. As falhas da
 Meta (duplicata, atraso, recusa, queda) estão em `whatsapp-com-falhas.test.ts`.
 
+## Telas do app — NR-432
+
+O app tem dois executores, os dois no `pnpm test`: a lógica (`src/**/*.test.ts`) no vitest
+e as telas (`apps/mobile/test/screens/*.test.tsx`) no Jest, com o preset `jest-expo`, que é
+o que sabe rodar React Native sem aparelho.
+
+Para mais um teste de tela, copie [`produto-novo.test.tsx`](../../apps/mobile/test/screens/produto-novo.test.tsx):
+
+1. `signIn()`, se a tela exige sessão, e `fakeApi.serve({ 'GET /rota': reply(corpo) })` com
+   tudo o que ela pede. Rota não declarada reprova o teste. `HEADER_ROUTES` atende o cabeçalho.
+2. `const { user, screen } = await renderScreen('rota', Tela, { destinations: ['inicio'] })`.
+3. Ache por texto, papel ou rótulo e toque com `user`. O `Alert` do sistema se lê e se toca
+   por `nativeAlert`.
+4. Cubra o estado normal, o vazio e o de erro (`refusal` e `offline`), e confira que o
+   digitado continua lá.
+
+Não troque módulo nosso por dublê: o que se falsifica é a rede e o que só existe no aparelho
+([`setup.ts`](../../apps/mobile/test/jest/setup.ts)). Bug do produto ainda não corrigido fica em
+`it.failing`, com o motivo no comentário.
+
+```bash
+pnpm --filter @na-regua/mobile exec jest pdv
+```
+
 ## Provedor fora do ar ou lento
 
 Pagamento, nota, banco, e-mail e mensalidade falsos caem e atrasam com o sistema no ar.

@@ -36,10 +36,16 @@
     "react-native-web": "^0.21.3"
   },
   "devDependencies": {
+    "@react-native/jest-preset": "0.86.3",
     "@sentry/cli": "4.9.0",
+    "@testing-library/react-native": "13.3.3",
+    "@types/jest": "29.5.14",
     "@types/node": "^26.6.12",
     "@types/react": "~19.2.2",
     "babel-preset-expo": "~57.0.17",
+    "jest": "29.7.0",
+    "jest-expo": "57.0.6",
+    "react-test-renderer": "19.2.9",
     "typescript": "~6.0.3",
     "vitest": "^4.1.12"
   },
@@ -51,9 +57,9 @@
     "web": "expo start --web",
     "build": "expo export --platform android --output-dir dist --no-minify",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --dir src --passWithNoTests && jest",
     "clean": "rm -rf .expo .turbo",
-    "lint": "eslint src app"
+    "lint": "eslint src app test"
   },
   "private": true
 }
