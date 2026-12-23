@@ -170,8 +170,10 @@ export const saleHistoryEntrySchema = z.object({
   netAmountCents: z.number().int(),
   taxAmountCents: z.number().int(),
   cardFeeAmountCents: z.number().int(),
-  /** Quanto ja foi devolvido ao cliente — RF-044. O bruto nao muda. */
+  /** Preco cheio do que ja voltou, ANTES do desconto da venda — RF-044. O bruto nao muda. */
   returnedAmountCents: z.number().int(),
+  /** Quanto o cliente ja recebeu de volta, com o desconto da venda — TRI-096. A tela mostra este. */
+  refundedAmountCents: z.number().int(),
   /** Troco devolvido em dinheiro — NR-156. Os pagamentos ja vem sem ele. */
   changeCents: z.number().int(),
   items: z.array(saleHistoryItemSchema),
@@ -250,7 +252,7 @@ export type CancelSaleInput = z.infer<typeof cancelSaleInputSchema>
  * Devolucao parcial — RF-044, NR-122.
  *
  * Diz QUAIS produtos voltam e quantos. O valor nao vem da tela: quem calcula e
- * o servidor, proporcional ao que foi cobrado por item — mandar o valor daqui
+ * o servidor, proporcional ao que o cliente pagou — mandar o valor daqui
  * seria deixar a tela decidir quanto dinheiro sai do caixa.
  */
 export const returnSaleItemsInputSchema = z
@@ -278,7 +280,7 @@ export type ReturnSaleItemsInput = z.infer<typeof returnSaleItemsInputSchema>
 
 /** O que a devolucao fez com o dinheiro. */
 export const saleReturnOutputSchema = z.object({
-  /** O valor devolvido, somado dos itens. */
+  /** O que volta para o cliente: a parte dos itens no que ele pagou, com o desconto da venda. */
   refundCents: z.number().int(),
   /**
    * A parte que JA tinha entrado (dinheiro, Pix, cartao a receber liquidado):
