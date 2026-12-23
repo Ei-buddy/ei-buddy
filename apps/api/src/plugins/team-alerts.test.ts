@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { createAgentRuntime, InMemoryConfirmations, processMessage } from '@na-regua/agent'
+import {
+  confirmDelivery,
+  createAgentRuntime,
+  InMemoryConfirmations,
+  processMessage,
+} from '@na-regua/agent'
 import { cliente, criarLojaDeTeste, produto, roteiroDoModelo } from '@na-regua/agent/test-support'
 import {
   createErrorReporter,
@@ -235,13 +240,16 @@ describe('venda pelo Buddy', () => {
           expect(response.statusCode).toBe(200)
           return
         }
-        await processMessage(runtime, {
+        const now = new Date()
+        const reply = await processMessage(runtime, {
           text,
           requestId: randomUUID(),
-          now: new Date(),
+          now,
+          sentAt: now,
           channel,
           peer: '5541900000000',
         })
+        await confirmDelivery(runtime, COMPANY_ID, reply, now)
       }
       await say('vende um café pra Maria no pix')
       await say('fechou')

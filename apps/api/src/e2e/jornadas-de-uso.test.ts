@@ -25,6 +25,7 @@ import { registerNfseRoutes } from '../routes/nfse.js'
 import { registerSaleRoutes } from '../routes/sales.js'
 import { registerUsageEventRoutes } from '../routes/usage-events.js'
 import { registerWhatsAppWebhookRoutes } from '../routes/whatsapp-webhook.js'
+import { nextSecond } from './next-second.js'
 
 /**
  * As cinco jornadas da spec 014, da rota ao PostHog — FR-029, NR-413.
@@ -372,6 +373,7 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)('as cinco jornadas medidas — NR-4
 
       await meta.sendText({ from: owner, text: 'vende um café pra Joana no pix' })
       await meta.waitForMessages(owner, 1, 15_000)
+      await nextSecond()
       const yes = await meta.sendText({ from: owner, text: 'pode' })
       await meta.redeliver(yes.messageId)
       const [, answer] = await meta.waitForMessages(owner, 2, 15_000)

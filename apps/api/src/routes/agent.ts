@@ -1,4 +1,9 @@
-import { processMessage, type AgentRuntime, type IncomingMessage } from '@na-regua/agent'
+import {
+  confirmDelivery,
+  processMessage,
+  type AgentRuntime,
+  type IncomingMessage,
+} from '@na-regua/agent'
 import { agentMessageInputSchema, type AgentReply } from '@na-regua/contracts'
 import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
@@ -14,7 +19,8 @@ import type { RotulosDoOperador } from '../rotulos-do-operador.js'
  * E o canal `app`: a tela de assistente da web chama esta rota pelo BFF, com a
  * sessao do lojista. A mesma `processMessage` do webhook do WhatsApp. O
  * contexto (loja, papel, assinatura) vem da sessao autenticada, nunca de
- * `companyId` no body (schema strict so aceita `text` e `image`). Sem
+ * `companyId` no body (schema strict so aceita `text`, `image` e
+ * `confirmationId`, que diz a qual proposta o botao responde — TRI-032). Sem
  * `OPENAI_API_KEY` a rota responde 503 `UNAVAILABLE` e o processo segue.
  */
 
@@ -73,6 +79,7 @@ export function registerAgentRoutes(
         channel: 'app',
         ctx,
         ...rotulos,
+        ...(input.confirmationId === undefined ? {} : { confirmationId: input.confirmationId }),
         ...(input.image === undefined
           ? {}
           : {
@@ -85,6 +92,10 @@ export function registerAgentRoutes(
 
       const resposta: AgentReply = await traced(processMessage)(deps.runtime, mensagem)
       recordBuddyReply(resposta.kind, reply.elapsedTime)
+      /* Quem desistiu de esperar nao vai ler a proposta, e nao pode aceita-la. */
+      if (!reply.raw.destroyed) {
+        await confirmDelivery(deps.runtime, ctx.companyId, resposta, new Date())
+      }
       return reply.code(200).send(resposta)
     },
   )
