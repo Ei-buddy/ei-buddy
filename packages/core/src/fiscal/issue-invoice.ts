@@ -80,6 +80,17 @@ export async function issueInvoiceJob(
 }
 
 /**
+ * O pedido refeito da venda na hora do envio. O que esta na fila e uma copia de quando a
+ * nota foi pedida, e a venda pode ter sido devolvida em parte desde entao. Se a devolucao
+ * chegar DEPOIS desta leitura, ela retira o pedido, e o carimbo recusa — TRI-094.
+ */
+export const invoiceRequestFromSale = async (
+  sales: SaleFiscalReader,
+  job: InvoiceJob,
+): Promise<IssueInvoiceRequest> =>
+  buildInvoiceRequest(await sales.forInvoice(job.companyId, job.saleId), job)
+
+/**
  * O que houve com os envios anteriores. Sem `settled`, nada saiu: o provedor nao a
  * conhece, ou recusou uma versao que o lojista ja pode ter corrigido (`oldRefusal`).
  */
@@ -175,15 +186,8 @@ export async function resumePendingInvoices(
   for (const { saleId, requestedAt, requestedBy, isSaleReversed } of pending) {
     let outcome: InvoiceJobOutcome
     try {
-      outcome = await issueInvoiceJob(
-        deps,
-        { companyId, saleId, requestedAt, requestedBy },
-        async () =>
-          buildInvoiceRequest(await deps.sales.forInvoice(companyId, saleId), {
-            companyId,
-            requestedAt,
-            requestedBy,
-          }),
+      outcome = await issueInvoiceJob(deps, { companyId, saleId, requestedAt, requestedBy }, () =>
+        invoiceRequestFromSale(deps.sales, { companyId, saleId, requestedAt, requestedBy }),
       )
     } catch {
       /* Provedor fora para uma, fora para todas desta loja. A lista vem da mexida ha

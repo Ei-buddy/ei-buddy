@@ -32,6 +32,10 @@ export type SaleToReturn = {
   readonly id: string
   readonly status: 'open' | 'settled' | 'cancelled' | 'returned'
   readonly customerId: string | null
+  readonly grossAmountCents: number
+  readonly discountCents: number
+  /** Soma do preco cheio do que ja voltou, ANTES do desconto da venda. */
+  readonly returnedAmountCents: number
   readonly lines: readonly LinhaDevolvivel[]
   readonly receivables: readonly RecebivelDaVenda[]
   readonly hasIssuedInvoice: boolean
@@ -69,8 +73,11 @@ export type SaleReturnTransaction = TransactionalAuditTrail &
 
     decreaseWalletBalance(customerId: string, amountCents: number): Promise<void>
 
-    /** Soma ao valor devolvido da venda; `returned` quando nao sobrou item. */
-    addReturnedAmount(saleId: string, amountCents: number, fullyReturned: boolean): Promise<void>
+    /**
+     * Soma ao bruto devolvido da venda; `returned` quando nao sobrou item. E o BRUTO, e nao
+     * o que o cliente recebeu: os relatorios tiram o desconto na hora da conta (TRI-096).
+     */
+    addReturnedAmount(saleId: string, grossCents: number, fullyReturned: boolean): Promise<void>
   }
 
 export type SaleReturnUnitOfWork = {

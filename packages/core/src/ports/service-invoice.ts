@@ -20,6 +20,8 @@ import type { CompanyId } from '../context.js'
 export type ItemDaVendaParaNfse = {
   readonly description: string
   readonly quantity: number
+  /** Quanto desta linha o cliente ja devolveu: nao vai na nota — TRI-094. */
+  readonly returnedQuantity: number
   readonly unitPriceCents: number
   readonly nbsCode: string | null
 }
@@ -28,9 +30,10 @@ export type VendaParaNfse = {
   readonly saleId: string
   /** Quando a venda aconteceu — o dia de competencia do ISS. */
   readonly soldAt: Date
-  readonly grossAmountCents: number
   /** Desconto no total da venda, dividido entre mercadoria e servico. */
   readonly discountCents: number
+  /** Preco cheio do que ja voltou, ANTES do desconto da venda — TRI-094. */
+  readonly returnedAmountCents: number
   readonly items: readonly ItemDaVendaParaNfse[]
   readonly customer:
     { readonly document?: string; readonly name?: string; readonly email?: string } | undefined
@@ -45,6 +48,13 @@ export type EmpresaParaNfse = {
   readonly taxRegime: string
   readonly nationalServiceCode: string | null
   readonly issRatePercent: number | null
+}
+
+/** O que a NFS-e diz do servico, e o que a tela mostra dela. */
+export type ServiceInvoiceContent = {
+  readonly amountCents: number
+  readonly discountCents: number
+  readonly description: string
 }
 
 export type EstadoDaNfse = 'processing' | 'authorized' | 'rejected' | 'cancelled'
@@ -87,18 +97,20 @@ export type ServiceInvoiceRepository = {
   open(
     companyId: CompanyId,
     saleId: string,
-    pedido: {
-      readonly amountCents: number
-      readonly discountCents: number
-      readonly description: string
-      readonly requestedAt: Date
-    },
+    pedido: ServiceInvoiceContent & { readonly requestedAt: Date },
   ): Promise<'opened' | 'already-open' | 'sale-reversed'>
   /**
    * Carimba o envio ANTES de falar com o provedor — TRI-038. `false` quando este
    * pedido nao vale mais: outro no lugar, ja resolvido, ou retirado pelo estorno.
+   * Grava junto o que esta sendo enviado: a venda pode ter sido devolvida em parte
+   * desde o pedido (TRI-094).
    */
-  markSent(companyId: CompanyId, saleId: string, requestedAt: string): Promise<boolean>
+  markSent(
+    companyId: CompanyId,
+    saleId: string,
+    requestedAt: string,
+    content: ServiceInvoiceContent,
+  ): Promise<boolean>
   /** Para os envios. `undefined` quando nao ha pedido andando. */
   withdraw(
     companyId: CompanyId,

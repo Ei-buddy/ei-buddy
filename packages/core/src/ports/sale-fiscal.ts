@@ -21,6 +21,8 @@ export type ItemFiscalDaVenda = {
   readonly productId: string | null
   readonly description: string
   readonly quantity: number
+  /** Quanto desta linha o cliente ja devolveu: nao vai na nota — TRI-094. */
+  readonly returnedQuantity: number
   readonly unitPriceCents: number
   readonly unitOfMeasure: InvoiceItem['unitOfMeasure']
   /** Nulos quando o produto ainda nao foi classificado — RF-046. */
@@ -38,6 +40,8 @@ export type VendaParaNota = {
   readonly saleId: string
   /** Desconto no total da venda — NR-243. Ausente vale zero. */
   readonly discountCents?: number
+  /** Preco cheio do que ja voltou, ANTES do desconto da venda — TRI-094. */
+  readonly returnedAmountCents: number
   readonly items: readonly ItemFiscalDaVenda[]
   readonly payments: readonly { readonly method: PaymentMethod; readonly amountCents: number }[]
   /** Nome e documento do cliente, quando a venda teve um. */

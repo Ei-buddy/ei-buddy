@@ -16,6 +16,20 @@ const REDIS_URL = process.env.REDIS_URL
 const wasLoaded = vi.hoisted(() => vi.fn())
 const store = vi.hoisted(() => ({ current: undefined as InMemoryInvoices | undefined }))
 
+const { SOLD_ITEM, PAYMENTS } = vi.hoisted(() => ({
+  SOLD_ITEM: {
+    productId: 'produto-1',
+    description: 'Camiseta basica',
+    quantity: 1,
+    unitPriceCents: 4_990,
+    unitOfMeasure: 'un',
+    ncm: '61091000',
+    cfop: '5102',
+    taxSituationCode: '102',
+  },
+  PAYMENTS: [{ method: 'cash', amountCents: 4_990 }],
+}))
+
 vi.mock('@na-regua/provider-faults', async (importOriginal) => {
   wasLoaded()
   return importOriginal()
@@ -24,6 +38,14 @@ vi.mock('@na-regua/db', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getClient: () => ({}),
   createInvoiceStore: () => store.current,
+  createSaleFiscalReader: () => ({
+    forInvoice: async (_companyId: string, saleId: string) => ({
+      saleId,
+      returnedAmountCents: 0,
+      items: [{ ...SOLD_ITEM, returnedQuantity: 0 }],
+      payments: PAYMENTS,
+    }),
+  }),
 }))
 
 async function workerWith(over: Record<string, string>) {
@@ -46,19 +68,8 @@ const invoiceJob = (companyId: string) => ({
   saleId: randomUUID(),
   series: 1,
   requestedAt: '2026-09-02T13:00:00.000Z',
-  items: [
-    {
-      productId: 'produto-1',
-      description: 'Camiseta basica',
-      quantity: 1,
-      unitPriceCents: 4_990,
-      unitOfMeasure: 'un',
-      ncm: '61091000',
-      cfop: '5102',
-      taxSituationCode: '102',
-    },
-  ],
-  payments: [{ method: 'cash', amountCents: 4_990 }],
+  items: [SOLD_ITEM],
+  payments: PAYMENTS,
 })
 
 describe('controle de falhas no worker — NR-422', () => {

@@ -100,6 +100,19 @@ export const semDevolucao = (tx: TransactionSql, valor: ReturnType<TransactionSq
   tx`(${valor} - COALESCE(ROUND(${valor} * v.returned_amount_cents::numeric / NULLIF(v.gross_amount_cents, 0)), 0))`
 
 /**
+ * Quanto do que o cliente pagou ja voltou para ele — TRI-096. `returned_amount_cents` soma
+ * preco cheio, antes do desconto da venda; a devolucao entrega esta parte, e a conta tem de
+ * ser a de `calculateRefundedAmount`, em `domain`. Espera a venda com o alias `v`.
+ */
+export const devolvidoEmDinheiro = (tx: TransactionSql) =>
+  tx`COALESCE(ROUND((v.gross_amount_cents - v.discount_cents) * v.returned_amount_cents::numeric
+                    / NULLIF(v.gross_amount_cents, 0)), 0)`
+
+/** O desconto do que ficou com o cliente: com ele, bruto menos desconto e o que a loja tem. */
+export const descontoDoQueFicou = (tx: TransactionSql) =>
+  tx`(v.discount_cents - (v.returned_amount_cents - ${devolvidoEmDinheiro(tx)}))`
+
+/**
  * As vendas do periodo que contam, com o imposto que vale em cada uma: a CTE
  * `vendas` do faturamento, do ranking de clientes e do DRE. A cancelada nao
  * aconteceu e a devolvida inteira voltou.

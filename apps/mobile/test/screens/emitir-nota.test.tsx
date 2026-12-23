@@ -23,7 +23,7 @@ const sale = (changes: Record<string, unknown> = {}) => ({
   taxAmountCents: 0,
   invoiceNumber: null,
   status: 'completed',
-  returnedAmountCents: 0,
+  refundedAmountCents: 0,
   ...changes,
 })
 

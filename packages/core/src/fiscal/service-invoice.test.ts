@@ -10,6 +10,7 @@ import type { ExecutionContext } from '../context.js'
 import { InMemoryAuditTrail } from '../audit/fakes.js'
 import type {
   EmpresaParaNfse,
+  ItemDaVendaParaNfse,
   NfseGuardada,
   ServiceInvoiceCheck,
   ServiceInvoiceRepository,
@@ -44,12 +45,30 @@ const contexto = (over: Partial<ExecutionContext> = {}): ExecutionContext => ({
 const VENDA: VendaParaNfse = {
   saleId: 'venda-1',
   soldAt: AGORA,
-  grossAmountCents: 10_000,
   discountCents: 1_000,
+  returnedAmountCents: 0,
   items: [
-    { description: 'Corte', quantity: 1, unitPriceCents: 5_000, nbsCode: '101011000' },
-    { description: 'Barba', quantity: 1, unitPriceCents: 3_000, nbsCode: '101012000' },
-    { description: 'Pomada', quantity: 1, unitPriceCents: 2_000, nbsCode: null },
+    {
+      description: 'Corte',
+      quantity: 1,
+      returnedQuantity: 0,
+      unitPriceCents: 5_000,
+      nbsCode: '101011000',
+    },
+    {
+      description: 'Barba',
+      quantity: 1,
+      returnedQuantity: 0,
+      unitPriceCents: 3_000,
+      nbsCode: '101012000',
+    },
+    {
+      description: 'Pomada',
+      quantity: 1,
+      returnedQuantity: 0,
+      unitPriceCents: 2_000,
+      nbsCode: null,
+    },
   ],
   customer: { document: '529.982.247-25', name: 'Maria Cliente', email: 'maria@teste.local' },
 }
@@ -68,12 +87,13 @@ const EMPRESA_OK: EmpresaParaNfse = {
 /** A guarda em memoria, com as mesmas regras do repositorio de verdade. */
 /** `null` = venda que nao existe (o padrao do parametro trataria `undefined` como ausente). */
 function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = EMPRESA_OK) {
+  let vendaAtual = venda
   const notas = new Map<string, NfseGuardada>()
   const codigos: string[] = []
   let empresaAtual = empresa
 
   const repo: ServiceInvoiceRepository = {
-    saleForNfse: async () => venda ?? undefined,
+    saleForNfse: async () => vendaAtual ?? undefined,
     companyForNfse: async () => empresaAtual,
     saveCityCode: async (_c, codigo) => {
       codigos.push(codigo)
@@ -104,13 +124,14 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
       })
       return 'opened'
     },
-    markSent: async (_c, saleId, requestedAt) => {
+    markSent: async (_c, saleId, requestedAt, { amountCents, discountCents, description }) => {
       const atual = notas.get(saleId)
-      return (
+      const canSend =
         atual?.status === 'processing' &&
         !atual.isWithdrawn &&
         Date.parse(atual.requestedAt) === Date.parse(requestedAt)
-      )
+      if (canSend) notas.set(saleId, { ...atual, amountCents, discountCents, description })
+      return canSend
     },
     withdraw: async (_c, saleId) => {
       const atual = notas.get(saleId)
@@ -155,7 +176,7 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
       })
     },
   }
-  return { repo, notas, codigos }
+  return { repo, notas, codigos, vender: (nova: VendaParaNfse) => void (vendaAtual = nova) }
 }
 
 function fila() {
@@ -409,6 +430,67 @@ describe('worker: enviar e consultar de novo — NR-241', () => {
       },
     ])
     expect(g.notas.get('venda-1')?.checks).toBe(1)
+  })
+
+  /*
+   * O job e uma copia de quando a nota foi pedida, e a devolucao pode ter entrado entre a
+   * leitura da venda e a gravacao do pedido — TRI-094.
+   */
+  describe('devolvida em parte depois de pedida', () => {
+    const [CORTE, BARBA, POMADA] = VENDA.items as [
+      ItemDaVendaParaNfse,
+      ItemDaVendaParaNfse,
+      ItemDaVendaParaNfse,
+    ]
+    const back = (item: ItemDaVendaParaNfse) => ({ ...item, returnedQuantity: item.quantity })
+
+    async function sendAfterReturn(
+      sale: Partial<VendaParaNfse>,
+      consult: () => Promise<ServiceInvoiceResult | undefined> = async () => undefined,
+    ) {
+      const { g, f, pedido } = await pedida()
+      g.vender({ ...VENDA, ...sale })
+      const sent: ServiceInvoiceRequest[] = []
+      const outcome = await issueServiceInvoiceJob(
+        {
+          nfse: g.repo,
+          issuer: { issue: async (r) => (sent.push(r), { status: 'processing' }), consult },
+          queue: f.queue,
+          now: () => AGORA,
+        },
+        pedido,
+      )
+      return { sent, outcome, saved: g.notas.get('venda-1')!, pedido }
+    }
+
+    it('envia e grava so o que ficou, com o resto do pedido intacto', async () => {
+      const { sent, saved, pedido } = await sendAfterReturn({
+        items: [CORTE, back(BARBA), POMADA],
+        returnedAmountCents: 3_000,
+      })
+      const left = { amountCents: 5_000, discountCents: 500, description: '1x Corte' }
+      expect(sent).toEqual([{ ...pedido, service: { ...pedido.service, ...left } }])
+      expect(saved).toMatchObject({ status: 'processing', ...left })
+    })
+
+    it('sem servico para emitir: o pedido termina com o motivo, e nada e enviado', async () => {
+      const { sent, outcome, saved } = await sendAfterReturn({
+        items: [back(CORTE), back(BARBA), POMADA],
+        returnedAmountCents: 8_000,
+      })
+      expect(sent).toEqual([])
+      expect(outcome).toMatchObject({ status: 'rejected' })
+      expect(saved.rejection?.message).toMatch(/todos devolvidos/)
+    })
+
+    it('sem servico, mas um envio anterior chegou ao emissor: vale o que ele diz', async () => {
+      const { outcome, saved } = await sendAfterReturn(
+        { items: [back(CORTE), back(BARBA), POMADA], returnedAmountCents: 8_000 },
+        async () => AUTORIZADA,
+      )
+      expect(outcome).toEqual(AUTORIZADA)
+      expect(saved.status).toBe('authorized')
+    })
   })
 
   /*

@@ -592,7 +592,7 @@ type VendaDaApi = {
   netAmountCents: number
   taxAmountCents: number
   cardFeeAmountCents: number
-  returnedAmountCents: number
+  refundedAmountCents: number
   changeCents?: number
   items: {
     productId: string | null
@@ -625,7 +625,7 @@ const vendaParaTela = (v: VendaDaApi): VendaDoHistorico => ({
   liquido: reais(v.netAmountCents),
   imposto: reais(v.taxAmountCents),
   taxaCartao: reais(v.cardFeeAmountCents),
-  devolvidoValor: reais(v.returnedAmountCents),
+  devolvidoValor: reais(v.refundedAmountCents),
   troco: reais(v.changeCents ?? 0),
   itens: v.items.map((i) => ({
     produtoId: i.productId,
@@ -775,7 +775,7 @@ export type ResultadoDaDevolucao = {
 
 /**
  * Devolve parte da venda — RF-044. A tela diz produtos e quantidades; o valor
- * quem calcula e o servidor, proporcional ao que foi cobrado por item.
+ * quem calcula e o servidor, proporcional ao que o cliente pagou.
  */
 export async function devolverItens(
   id: string,

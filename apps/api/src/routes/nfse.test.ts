@@ -27,10 +27,16 @@ function memoria() {
         ? {
             saleId,
             soldAt: new Date('2026-11-20T15:00:00Z'),
-            grossAmountCents: 6000,
             discountCents: 0,
+            returnedAmountCents: 0,
             items: [
-              { description: 'Corte', quantity: 1, unitPriceCents: 6000, nbsCode: '101011000' },
+              {
+                description: 'Corte',
+                quantity: 1,
+                returnedQuantity: 0,
+                unitPriceCents: 6000,
+                nbsCode: '101011000',
+              },
             ],
             customer: undefined,
           }

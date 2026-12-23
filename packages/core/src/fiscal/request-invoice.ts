@@ -18,6 +18,7 @@ import type {
   VendaParaNota,
 } from '../ports/sale-fiscal.js'
 import type { UsageRecorder } from '../ports/usage-events.js'
+import { grossOf, keptByCustomer } from './kept-by-customer.js'
 
 /**
  * Pedir a nota de uma venda — NR-042, RF-045, RF-046.
@@ -66,6 +67,9 @@ export type RequestInvoiceDeps = {
 /** A serie das notas de balcao. Uma so, ate haver motivo para mais. */
 const SERIE_PADRAO = 1
 
+export const SALE_REVERSED =
+  'Esta venda foi estornada ou devolvida, e não emite mais nota. Nada foi alterado.'
+
 /** Quantos nomes cabem na mensagem antes dela virar uma lista ilegivel. */
 const NOMES_NA_MENSAGEM = 3
 
@@ -111,9 +115,7 @@ export async function requestInvoice(
     requestedBy: ctx.userId,
   })
   if (opened.status === 'sale-reversed') {
-    throw AppError.conflict(
-      'Esta venda foi estornada ou devolvida, e não emite mais nota. Nada foi alterado.',
-    )
+    throw AppError.conflict(SALE_REVERSED)
   }
   if (opened.status === 'settled') return queued
 
@@ -148,8 +150,8 @@ const isFinalRefusal = (rejection: InvoiceRejection): boolean =>
   foiDenegada(rejection) || rejection.code === LOCAL_REJECTION_CODES.cancelledAtProvider
 
 /**
- * A venda vira pedido de nota — RF-045, RF-046. Usado por quem pede e por quem
- * retoma a nota parada: o conteudo sai sempre da venda, e nao de uma copia.
+ * A venda vira pedido de nota — RF-045, RF-046. O conteudo sai sempre da venda, e so
+ * do que ficou com o cliente (TRI-094).
  */
 export function buildInvoiceRequest(
   venda: VendaParaNota | undefined,
@@ -167,15 +169,21 @@ export function buildInvoiceRequest(
     throw AppError.validation('Esta venda não tem itens, e nota sem item não existe.')
   }
 
+  const kept = keptByCustomer({ ...venda, discountCents: venda.discountCents ?? 0 })
+  if (kept.items.length === 0) throw AppError.conflict(SALE_REVERSED)
+
   /*
    * Servico (item com NBS) sai na NFS-e, e nao aqui — DEC-031, NR-241. Sem
    * isso, um corte de cabelo sem NCM travaria a NFC-e da pomada vendida junto,
    * com uma mensagem pedindo NCM para um servico.
    */
-  const mercadorias = venda.items.filter((i) => i.nbsCode == null)
+  const mercadorias = kept.items.filter(isGoods)
   if (mercadorias.length === 0) {
     throw AppError.validation(
-      'Esta venda só tem serviços. Para serviço, emita a NFS-e; a NFC-e é para mercadoria.',
+      venda.items.some(isGoods)
+        ? 'A mercadoria desta venda foi toda devolvida, e só ficaram serviços. ' +
+            'Para serviço, emita a NFS-e.'
+        : 'Esta venda só tem serviços. Para serviço, emita a NFS-e; a NFC-e é para mercadoria.',
     )
   }
 
@@ -192,11 +200,18 @@ export function buildInvoiceRequest(
    * servicos (na proporcao do valor deles, como `montarServico` calcula), e a
    * NFC-e leva o resto: assim as duas notas somam o desconto inteiro.
    */
-  const bruto = somaDosItens(venda.items)
-  const desconto = venda.discountCents ?? 0
+  const { grossCents: bruto, discountCents: desconto } = kept
+  const brutoDaMercadoria = grossOf(mercadorias)
   const parteDosServicos =
-    bruto > 0 ? Math.round((desconto * (bruto - somaDosItens(mercadorias))) / bruto) : 0
+    bruto > 0 ? Math.round((desconto * (bruto - brutoDaMercadoria)) / bruto) : 0
   const descontoDaMercadoria = desconto - parteDosServicos
+  const total = brutoDaMercadoria - descontoDaMercadoria
+  if (total <= 0) {
+    throw AppError.validation(
+      'O desconto e as devoluções desta venda cobrem todo o valor da mercadoria, e a NFC-e ' +
+        'não sai com valor zero.',
+    )
+  }
 
   return {
     companyId: pedido.companyId,
@@ -205,15 +220,17 @@ export function buildInvoiceRequest(
     items: comDesconto(mercadorias.map(paraItemDaNota), descontoDaMercadoria),
     /* Os pagamentos fecham no total DESTA nota: so a mercadoria, ja com o
        desconto dela. */
-    payments: pagamentosDaParte(
-      venda.payments,
-      somaDosItens(mercadorias) - descontoDaMercadoria,
-    ).map((p) => ({ method: p.method, amountCents: p.amountCents })),
+    payments: pagamentosDaParte(venda.payments, total).map((p) => ({
+      method: p.method,
+      amountCents: p.amountCents,
+    })),
     ...(venda.recipient === undefined ? {} : { recipient: venda.recipient }),
     requestedAt: pedido.requestedAt,
     ...(pedido.requestedBy === null ? {} : { requestedBy: pedido.requestedBy }),
   }
 }
+
+const isGoods = (i: ItemFiscalDaVenda): boolean => i.nbsCode == null
 
 const naoClassificado = (i: ItemFiscalDaVenda): boolean =>
   i.ncm === null || i.cfop === null || i.taxSituationCode === null
@@ -258,9 +275,6 @@ const paraItemDaNota = (i: ItemFiscalDaVenda): InvoiceItem => ({
   taxSituationCode: i.taxSituationCode!,
 })
 
-const somaDosItens = (itens: readonly ItemFiscalDaVenda[]): number =>
-  itens.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0)
-
 /**
  * O desconto da nota rateado entre os itens, na proporcao do valor de cada um
  * — NR-243. Cada item fica com a sua parte arredondada para baixo, e o
@@ -268,7 +282,7 @@ const somaDosItens = (itens: readonly ItemFiscalDaVenda[]): number =>
  * nenhum item recebe desconto maior que ele.
  */
 export function comDesconto(itens: InvoiceItem[], desconto: number): InvoiceItem[] {
-  const total = itens.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0)
+  const total = grossOf(itens)
   if (desconto <= 0 || total <= 0) return itens
 
   const partes = itens.map((i) => Math.floor((desconto * i.unitPriceCents * i.quantity) / total))
@@ -288,9 +302,10 @@ export function comDesconto(itens: InvoiceItem[], desconto: number): InvoiceItem
  *
  * Venda com mercadoria e servico tem duas notas, e a NFC-e so pode dizer que
  * foi paga a parte DELA: com o pagamento inteiro, o valor pago passaria do
- * total da nota. Cada forma fica com a sua proporcao, arredondada para baixo,
- * e o centavo que sobra vai para a ultima — a soma fecha exata no total da
- * nota. Quando os pagamentos ja somam o total, voltam intactos.
+ * total da nota. O mesmo vale para o que foi devolvido: a venda nao guarda de qual
+ * forma saiu o dinheiro que voltou (TRI-094). Cada forma fica com a sua proporcao,
+ * arredondada para baixo, e o centavo que sobra vai para a ultima — a soma fecha
+ * exata no total da nota. Quando os pagamentos ja somam o total, voltam intactos.
  */
 export function pagamentosDaParte<P extends { readonly amountCents: number }>(
   pagamentos: readonly P[],

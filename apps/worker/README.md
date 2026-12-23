@@ -98,8 +98,8 @@ A venda **fecha antes da nota**. A SEFAZ é instável e o balcão não pode para
 a venda e enfileira; o worker emite e atualiza o estado. Se a SEFAZ estiver
 fora, a nota entra em contingência e a venda continua válida.
 
-O job só avisa que há um pedido: quem diz se ele ainda vale é o banco, porque a venda
-pode ter sido estornada na espera. Ver
+O job só avisa que há um pedido: quem diz se ele ainda vale, e o que vai na nota, é o banco,
+porque a venda pode ter sido estornada ou devolvida em parte na espera. Ver
 [o pedido da nota](../../docs/arquitetura/fluxos.md#o-pedido-da-nota--tri-038).
 
 ## Variáveis de ambiente

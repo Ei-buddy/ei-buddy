@@ -29,14 +29,21 @@ const recebivel = (over: Partial<RecebivelDaVenda>): RecebivelDaVenda => ({
 })
 
 function venda(over: Partial<SaleToReturn> = {}): SaleToReturn {
+  /* 3 unidades por R$ 10,00 */
+  const lines = over.lines ?? [
+    { saleItemId: 'i-1', productId: 'p-1', quantity: 3, returnedQuantity: 0, totalCents: 1000 },
+  ]
   return {
     id: 'venda-1',
     status: 'settled',
     customerId: 'cli-1',
-    /* 3 unidades de R$ 10,00 */
-    lines: [
-      { saleItemId: 'i-1', productId: 'p-1', quantity: 3, returnedQuantity: 0, totalCents: 1000 },
-    ],
+    grossAmountCents: lines.reduce((sum, l) => sum + l.totalCents, 0),
+    discountCents: 0,
+    returnedAmountCents: lines.reduce(
+      (sum, l) => sum + Math.round((l.totalCents * l.returnedQuantity) / l.quantity),
+      0,
+    ),
+    lines,
     receivables: [recebivel({})],
     hasIssuedInvoice: false,
     pendingInvoices: [],
@@ -208,5 +215,50 @@ describe('devolucao parcial — RF-044', () => {
         code: 'CONFLICT',
       })
     }
+  })
+
+  describe('com desconto na venda — TRI-096', () => {
+    /* 4 unidades por R$ 100,00, com R$ 10,00 de desconto: foram pagos R$ 90,00. */
+    const discounted = (over: Partial<SaleToReturn>) =>
+      venda({
+        lines: [
+          {
+            saleItemId: 'i-1',
+            productId: 'p-1',
+            quantity: 4,
+            returnedQuantity: 0,
+            totalCents: 10_000,
+          },
+        ],
+        discountCents: 1_000,
+        receivables: [recebivel({ amountCents: 9_000 })],
+        ...over,
+      })
+    const giveBackOne = (sale: SaleToReturn) => {
+      const { uow, feito } = mundo(sale)
+      return returnSaleItems({ returns: uow, pendingInvoices: NO_PROVIDER }, ctx, pedir(1)).then(
+        (r) => ({ ...r, feito }),
+      )
+    }
+
+    it('devolve a parte do que foi pago, e grava o bruto', async () => {
+      const r = await giveBackOne(discounted({}))
+      expect(r).toMatchObject({ refundCents: 2_250, paidBackCents: 2_250 })
+      expect(r.feito.reduzidos).toEqual([{ id: 'r-1', amountCents: 6_750 }])
+      expect(r.feito.devolvido).toEqual({ valor: 2_500, inteira: false })
+    })
+
+    it('fiado cai na carteira pelo valor com desconto', async () => {
+      const fiado = recebivel({ description: 'Fiado', amountCents: 9_000, status: 'open' })
+      const r = await giveBackOne(discounted({ receivables: [fiado] }))
+      expect(r).toMatchObject({ paidBackCents: 0, uncollectedCents: 2_250 })
+      expect(r.feito.carteira).toBe(2_250)
+    })
+
+    it('nunca entrega mais do que resta nos recebiveis da venda', async () => {
+      const r = await giveBackOne(discounted({ receivables: [recebivel({ amountCents: 7_000 })] }))
+      expect(r.refundCents).toBe(250)
+      expect((await giveBackOne(discounted({ receivables: [] }))).refundCents).toBe(0)
+    })
   })
 })

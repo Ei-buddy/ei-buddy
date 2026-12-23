@@ -1,11 +1,24 @@
 import type { SaleHistoryInput, SaleHistoryOutput } from '@na-regua/contracts'
 import { AppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
-import type { SaleHistoryRepository } from '../ports/sale-history.js'
+import type { SaleHistoryRepository, VendaDoHistorico } from '../ports/sale-history.js'
+import { refundedCents } from './refunded-cents.js'
 
 export type ListSalesDeps = {
   readonly history: SaleHistoryRepository
 }
+
+/**
+ * Copia rasa nao basta: `items` e `payments` tambem sao `readonly` na porta, e o contrato de
+ * saida e mutavel. A conversao acontece aqui, na borda, e nao obriga o repositorio a devolver
+ * algo que qualquer um pode alterar.
+ */
+const toOutput = (sale: VendaDoHistorico): SaleHistoryOutput['sales'][number] => ({
+  ...sale,
+  refundedAmountCents: refundedCents(sale, sale.returnedAmountCents),
+  items: [...sale.items],
+  payments: [...sale.payments],
+})
 
 /**
  * O historico de vendas — NR-027, US-021.
@@ -31,11 +44,8 @@ export async function listSales(
     limite: input.pageSize,
   })
 
-  /* Copia rasa nao basta: `items` e `payments` tambem sao `readonly` na porta,
-     e o contrato de saida e mutavel. A conversao acontece aqui, na borda, e nao
-     obriga o repositorio a devolver algo que qualquer um pode alterar. */
   return {
-    sales: vendas.map((v) => ({ ...v, items: [...v.items], payments: [...v.payments] })),
+    sales: vendas.map(toOutput),
     total,
     page: input.page,
     pageSize: input.pageSize,
@@ -76,5 +86,5 @@ export async function getSale(
     throw AppError.notFound('Venda não encontrada.')
   }
 
-  return { ...venda, items: [...venda.items], payments: [...venda.payments] }
+  return toOutput(venda)
 }

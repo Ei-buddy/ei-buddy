@@ -79,12 +79,12 @@ export function createServiceInvoiceRepository(
           {
             id: string
             created_at: Date
-            gross_amount_cents: string | number
             discount_cents: string | number
+            returned_amount_cents: string | number
             customer_id: string | null
           }[]
         >`
-          SELECT id, created_at, gross_amount_cents, discount_cents, customer_id
+          SELECT id, created_at, discount_cents, returned_amount_cents, customer_id
           FROM sales WHERE id = ${saleId} AND status NOT IN ('cancelled', 'returned')
         `
         /* Venda cancelada ou devolvida nao vira nota: o servico foi desfeito. */
@@ -95,11 +95,12 @@ export function createServiceInvoiceRepository(
             {
               description: string
               quantity: number
+              returned_quantity: number
               unit_price_cents: string | number
               nbs_code: string | null
             }[]
           >`
-            SELECT i.description, i.quantity, i.unit_price_cents, p.nbs_code
+            SELECT i.description, i.quantity, i.returned_quantity, i.unit_price_cents, p.nbs_code
             FROM sale_items i
             LEFT JOIN products p ON p.id = i.product_id
             WHERE i.sale_id = ${saleId}
@@ -116,11 +117,12 @@ export function createServiceInvoiceRepository(
         return {
           saleId: venda.id,
           soldAt: venda.created_at,
-          grossAmountCents: Number(venda.gross_amount_cents),
           discountCents: Number(venda.discount_cents),
+          returnedAmountCents: Number(venda.returned_amount_cents),
           items: itens.map((i) => ({
             description: i.description,
             quantity: i.quantity,
+            returnedQuantity: i.returned_quantity,
             unitPriceCents: Number(i.unit_price_cents),
             nbsCode: i.nbs_code,
           })),
@@ -231,12 +233,15 @@ export function createServiceInvoiceRepository(
         return linhas.length > 0 ? 'opened' : 'already-open'
       }),
 
-    markSent: async (companyId, saleId, requestedAt) => {
+    markSent: async (companyId, saleId, requestedAt, content) => {
       const sent = await withTenant(
         sql,
         companyId,
         (tx) => tx`
-          UPDATE service_invoices SET last_sent_at = clock_timestamp(), updated_at = now()
+          UPDATE service_invoices
+          SET last_sent_at = clock_timestamp(), updated_at = now(),
+              amount_cents = ${content.amountCents}, discount_cents = ${content.discountCents},
+              description = ${content.description}
           WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
             AND requested_at = ${requestedAt} AND withdrawn_at IS NULL
         `,

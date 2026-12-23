@@ -598,7 +598,12 @@ export {
 
 /* O gatilho da emissao — NR-042, RF-045, RF-046. */
 export { requestInvoice } from './fiscal/request-invoice.js'
-export { issueInvoiceJob, NOT_SENT, resumePendingInvoices } from './fiscal/issue-invoice.js'
+export {
+  invoiceRequestFromSale,
+  issueInvoiceJob,
+  NOT_SENT,
+  resumePendingInvoices,
+} from './fiscal/issue-invoice.js'
 export type {
   InvoiceJob,
   InvoiceJobOutcome,

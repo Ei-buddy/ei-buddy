@@ -170,6 +170,38 @@ describe('emissao fiscal — RNF-004', () => {
     expect(await d.invoices.consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toBeUndefined()
   })
 
+  /* O job e uma copia de quando a nota foi pedida: a venda pode ter mudado — TRI-094. */
+  it('job com o conteudo antigo: a nota sai pelo que a venda e agora', async () => {
+    const sent: IssueInvoiceRequest[] = []
+    const issuer = createFakeInvoiceIssuer()
+    const { items, payments } = pedidoDeEmissao as unknown as IssueInvoiceRequest
+    const { d } = deps({
+      invoices: {
+        issue: (r) => (sent.push(r), issuer.issue(r)),
+        consult: (r) => issuer.consult(r),
+        cancel: (r) => issuer.cancel(r),
+      },
+      pendingInvoices: {
+        listCompanies: async () => [],
+        sales: {
+          forInvoice: async (_companyId, saleId) => ({
+            saleId,
+            items: items.map((i) => ({ ...i, quantity: 3, returnedQuantity: 1 })),
+            returnedAmountCents: 1990,
+            payments: payments.map((p) => ({ ...p, amountCents: 5970 })),
+            recipient: undefined,
+          }),
+        },
+      },
+    })
+    const stale = { ...pedidoDeEmissao, items: [{ ...items[0]!, quantity: 3 }] }
+
+    expect((await consumirEmissao(d, stale)).outcome).toBe('authorized')
+    expect(sent).toMatchObject([
+      { items: [{ quantity: 2 }], payments: [{ method: 'cash', amountCents: 3980 }] },
+    ])
+  })
+
   /* Payload malformado nao melhora na quinta tentativa: quem enfileirou errou. */
   it('payload invalido e falha PERMANENTE, sem retentar', async () => {
     const { d } = deps()
@@ -382,7 +414,8 @@ describe('retomar as notas paradas — TRI-039', () => {
         sales: {
           forInvoice: async (_companyId, saleId) => ({
             saleId,
-            items,
+            items: items.map((i) => ({ ...i, returnedQuantity: 0 })),
+            returnedAmountCents: 0,
             payments,
             recipient: undefined,
           }),
