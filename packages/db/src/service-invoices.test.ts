@@ -115,7 +115,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
   it('le a venda com o NBS de cada item, e a empresa com os dados da NFS-e', async () => {
     const venda = await criarVenda(empresaA)
     const v = await repo.saleForNfse(empresaA, venda)
-    expect(v).toMatchObject({ grossAmountCents: 10000, discountCents: 1000 })
+    expect(v).toMatchObject({ discountCents: 1000, returnedAmountCents: 0 })
     expect(v?.items.map((i) => [i.description, i.nbsCode]).sort()).toEqual([
       ['Corte', '101011000'],
       ['Pomada', null],
