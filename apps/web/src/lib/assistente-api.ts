@@ -6,7 +6,7 @@
  * Quem responde e o agente (Buddy, ADR-0010), o mesmo do WhatsApp: a
  * pergunta vai para `POST /api/assistente/mensagens` -> `POST /agent/messages`
  * com a sessao do lojista (NR-254). Quando a instalacao nao tem modelo
- * configurado (a api responde 503), a frase e reconhecida aqui por
+ * configurado (a api responde `AGENT_NOT_CONFIGURED`), a frase e reconhecida aqui por
  * palavra-chave — e TODA resposta desse caminho sai das mesmas consultas que
  * as telas usam (historico de vendas, relatorios, catalogo, contas, DRE). Antes, metade das respostas lia `lib/mock-data`: o
  * QA perguntou "ranking dos clientes" e recebeu "Padaria Sol LTDA, 112
@@ -1121,15 +1121,24 @@ type RespostaDoAgente = {
 /**
  * Como o pedido ao agente terminou.
  *
- * `indisponivel` e so o 503 da api (instalacao sem modelo): ai a tela cai no
- * caminho por palavra-chave. Qualquer outra falha e mostrada como falha —
- * responder com outro "cerebro" depois de um erro faria a mesma pergunta ter
- * duas respostas diferentes conforme o humor da rede.
+ * `indisponivel` e so quando a PROPRIA api diz que a instalacao nao tem modelo:
+ * ai a tela cai no caminho por palavra-chave. Qualquer outra falha e mostrada como
+ * falha — responder com outro "cerebro" depois de um erro faria a mesma pergunta
+ * ter duas respostas diferentes conforme o humor da rede.
+ *
+ * `falhou` e a recusa da api: nada aconteceu. `sem_resposta` e nao saber: o servidor
+ * continua o turno depois que a tela desiste, e pode gravar — TRI-056.
  */
 export type TurnoDoAgente =
   | { status: 'respondeu'; resposta: RespostaDoAgente }
   | { status: 'indisponivel' }
   | { status: 'falhou'; erro: string }
+  | { status: 'sem_resposta'; motivo: string }
+
+/** O codigo da api sem modelo. O status nao basta: proxy e prazo tambem dao 503. */
+const SEM_MODELO = 'AGENT_NOT_CONFIGURED'
+
+const RESPOSTA_PERDIDA = 'A resposta do assistente demorou ou se perdeu no caminho.'
 
 /** `confirmationId` so no toque de um botao: diz a qual proposta ele responde. */
 export type EnviarAoAgente = (texto: string, confirmationId?: string) => Promise<TurnoDoAgente>
@@ -1144,14 +1153,15 @@ export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto, confirmationId) =>
       body: JSON.stringify({ text: texto, confirmationId }),
     })
   } catch {
-    return { status: 'falhou', erro: 'Sem conexão. Verifique sua internet.' }
+    return { status: 'sem_resposta', motivo: 'Sem conexão. Verifique sua internet.' }
   }
 
-  if (resposta.status === 503) return { status: 'indisponivel' }
-
   const corpo = (await resposta.json().catch(() => ({}))) as {
-    error?: { message?: string; fields?: { message?: string }[] }
+    error?: { code?: string; message?: string; fields?: { message?: string }[] }
   } & Partial<RespostaDoAgente>
+
+  if (resposta.status === 503 && corpo.error?.code === SEM_MODELO) return { status: 'indisponivel' }
+  if (resposta.status >= 500) return { status: 'sem_resposta', motivo: RESPOSTA_PERDIDA }
 
   if (!resposta.ok) {
     const doCampo = corpo.error?.fields?.find((f) => f.message)?.message
@@ -1162,7 +1172,7 @@ export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto, confirmationId) =>
   }
 
   if (typeof corpo.kind !== 'string' || typeof corpo.text !== 'string') {
-    return { status: 'falhou', erro: 'Não consegui ler a resposta do assistente.' }
+    return { status: 'sem_resposta', motivo: RESPOSTA_PERDIDA }
   }
 
   return {
@@ -1236,12 +1246,39 @@ export async function enviarMensagem(
   agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
   fontes: FontesDoAssistente = FONTES_REAIS,
 ): Promise<Resposta> {
+  return conversar(texto, contexto, agente, fontes, REPITA_A_MENSAGEM)
+}
+
+/**
+ * Repetir a MESMA mensagem e seguro: o pedido vira outra proposta, que fecha a
+ * anterior, e o aceite repetido responde o que ja foi gravado. Pedir de novo depois
+ * de um aceite e que vende duas vezes.
+ */
+const REPITA_A_MENSAGEM =
+  'Não sei se a sua mensagem chegou. Mande a mesma mensagem de novo, sem mudar nada: ' +
+  'pedido só é gravado com a sua confirmação, e confirmação repetida não grava duas vezes.'
+
+const REPITA_O_TOQUE =
+  'Não sei se a sua resposta chegou. Toque de novo na proposta, que ela não grava duas vezes.'
+
+async function conversar(
+  texto: string,
+  contexto: Contexto,
+  agente: EnviarAoAgente,
+  fontes: FontesDoAssistente,
+  comoRepetir: string,
+): Promise<Resposta> {
   const turno = await agente(texto)
 
   if (turno.status === 'respondeu') return respostaDoAgente(turno.resposta, contexto)
 
   if (turno.status === 'falhou') {
     return { texto: turno.erro, blocos: [], contexto, intencao: FALHA_DO_AGENTE }
+  }
+
+  if (turno.status === 'sem_resposta') {
+    const aviso = `${turno.motivo} ${comoRepetir}`
+    return { texto: aviso, blocos: [], contexto, intencao: FALHA_DO_AGENTE }
   }
 
   return responder(texto, contexto, fontes, diaLocal(new Date()))
@@ -1260,10 +1297,5 @@ export async function responderProposta(
   fontes: FontesDoAssistente = FONTES_REAIS,
 ): Promise<Resposta> {
   const enviarComProposta: EnviarAoAgente = (texto) => agente(texto, resposta.confirmationId)
-  const r = await enviarMensagem(resposta.texto, contexto, enviarComProposta, fontes)
-  if (r.intencao !== FALHA_DO_AGENTE) return r
-  return {
-    ...r,
-    texto: `${r.texto} Não sei se a sua resposta chegou. Toque de novo na proposta, que ela não grava duas vezes.`,
-  }
+  return conversar(resposta.texto, contexto, enviarComProposta, fontes, REPITA_O_TOQUE)
 }

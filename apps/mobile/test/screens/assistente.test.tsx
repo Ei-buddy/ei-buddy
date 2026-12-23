@@ -1,7 +1,7 @@
 import { fireEvent } from '@testing-library/react-native'
 import { act } from 'expo-router/testing-library'
 import Assistente from '../../app/(app)/assistente'
-import { fakeApi, offline, refusal, reply } from '../support/fake-api'
+import { fakeApi, offline, refusal, reply, unreadable } from '../support/fake-api'
 import { HEADER_ROUTES, renderScreen, signIn } from '../support/render-screen'
 
 const PROPOSAL = {
@@ -74,21 +74,52 @@ describe('Assistente (Buddy)', () => {
     expect(await view.screen.findByText('Ranking pronto.')).toBeOnTheScreen()
   })
 
-  it.each([
-    [
-      'a api recusa',
-      refusal('Limite de mensagens atingido. Tente em um minuto.', 429),
-      'Limite de mensagens atingido. Tente em um minuto.',
-    ],
-    ['sem conexao', offline, 'Sem conexão com o servidor. Verifique a internet e tente de novo.'],
-  ])('quando %s, diz o motivo e mantem a pergunta na conversa', async (_, answer, message) => {
-    fakeApi.on('POST /agent/messages', answer)
+  it('quando a api recusa, diz o motivo e mantem a pergunta na conversa', async () => {
+    const message = 'Limite de mensagens atingido. Tente em um minuto.'
+    fakeApi.on('POST /agent/messages', refusal(message, 429))
     const view = await open()
 
     await ask(view, 'Quanto vendi hoje?')
 
     expect(await view.screen.findByText(message)).toBeOnTheScreen()
     expect(view.screen.getByText('Quanto vendi hoje?')).toBeOnTheScreen()
+  })
+
+  it.each([
+    ['sem conexao', offline],
+    ['com a resposta cortada no caminho', unreadable(200)],
+    ['com 502 de um proxy', unreadable(502)],
+    ['com 503 de um proxy', unreadable(503)],
+    ['com 504 de um proxy', unreadable(504)],
+  ])('%s, diz como repetir o pedido e o toque sem gravar duas vezes', async (_, answer) => {
+    fakeApi.on('POST /agent/messages', answer)
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+    expect(await view.screen.findByText(/Mande a mesma mensagem de novo/)).toBeOnTheScreen()
+
+    proposes()
+    await ask(view, 'Lance a conta de luz de 100')
+    const yes = await view.screen.findByRole('button', { name: 'Sim' })
+    fakeApi.on('POST /agent/messages', answer)
+    await view.user.press(yes)
+
+    expect(await view.screen.findByText(/Toque de novo na proposta/)).toBeOnTheScreen()
+    expect(view.screen.getByRole('button', { name: 'Sim' })).toBeOnTheScreen()
+  })
+
+  it('o Buddy nao responde nunca: a espera acaba e os botoes voltam', async () => {
+    proposes()
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+    const yes = await view.screen.findByRole('button', { name: 'Sim' })
+
+    fakeApi.on('POST /agent/messages', () => new Promise(() => {}))
+    fireEvent.press(yes)
+    expect(await view.screen.findByText('digitando...')).toBeOnTheScreen()
+    await act(async () => void jest.advanceTimersByTime(45_000))
+
+    expect(await view.screen.findByText(/Toque de novo na proposta/)).toBeOnTheScreen()
+    expect(view.screen.getByRole('button', { name: 'Sim' })).toBeOnTheScreen()
   })
 
   it('antes do aceite, a unica coisa enviada e o pedido', async () => {
@@ -193,7 +224,10 @@ describe('Assistente (Buddy)', () => {
   })
 
   it('sem modelo na instalacao, o cadastro abre no formulario e nada e gravado pela conversa', async () => {
-    fakeApi.on('POST /agent/messages', refusal('Assistente indisponível.', 503))
+    fakeApi.on(
+      'POST /agent/messages',
+      refusal('Assistente indisponível.', 503, 'AGENT_NOT_CONFIGURED'),
+    )
     const view = await open()
 
     await ask(view, 'Cadastrar cliente')

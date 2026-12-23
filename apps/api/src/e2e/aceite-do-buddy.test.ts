@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { modelThatAnswers, type EtapaRoteirizada } from '@na-regua/agent/test-support'
 import { agentReplySchema } from '@na-regua/contracts'
@@ -136,7 +137,23 @@ describe.skipIf(!DATABASE_URL)('aceite do Buddy quando algo falha — NR-427', (
       const reply = agentReplySchema.parse(response.json())
       return { ...reply, text: reply.text.replaceAll('\u00a0', ' ') }
     }
-    return { owner: `55${phone}`, companyId: company!.id, say }
+    /** O site e o app desistem de esperar; o servidor continua o turno. */
+    const sayAndGiveUp = async (text: string, confirmationId?: string) => {
+      const { port } = app.server.address() as AddressInfo
+      const callsBefore = model.chamadas.length
+      /* Conexao propria: o `fetch` abre outra ao desistir, e a api espera por ela
+         para fechar. */
+      const waiting = request(`http://127.0.0.1:${port}/agent/messages`, {
+        method: 'POST',
+        agent: false,
+        headers: { ...headers, 'content-type': 'application/json' },
+      })
+      waiting.on('error', () => undefined)
+      waiting.end(JSON.stringify({ text, confirmationId }))
+      await vi.waitFor(() => expect(model.chamadas.length).toBeGreaterThan(callsBefore))
+      waiting.destroy()
+    }
+    return { owner: `55${phone}`, companyId: company!.id, say, sayAndGiveUp }
   }
 
   beforeAll(async () => {
@@ -417,6 +434,100 @@ describe.skipIf(!DATABASE_URL)('aceite do Buddy quando algo falha — NR-427', (
 
       expect(reply.text).toMatch(/venda nº 1\b.*R\$ 50,00/)
       expect(reply.text).not.toMatch(TRY_AGAIN)
+      expect(await soldQuantities(companyId)).toEqual([2])
+    })
+
+    /** Outra gravacao segura o estoque: a venda comeca e espera. */
+    const holdStock = async (companyId: string) => {
+      let release = () => {}
+      const released = new Promise<void>((resolve) => (release = resolve))
+      let holding = () => {}
+      const held = new Promise<void>((resolve) => (holding = resolve))
+      const holder = sql().begin(async (tx) => {
+        await tx`SELECT 1 FROM products WHERE company_id = ${companyId} FOR UPDATE`
+        holding()
+        await released
+      })
+      await held
+      return async () => {
+        release()
+        await holder
+      }
+    }
+
+    it.each([
+      ['no botao', YES_BUTTON],
+      ['digitado', 'pode'],
+    ])(
+      'aceite repetido %s com a gravacao em andamento: nao manda refazer, e grava uma venda',
+      async (where, yes) => {
+        const { companyId, say, sayAndGiveUp } = await newShop()
+        modelAnswers(proposeSale(2), { texto: 'Dois cafés. Posso?' })
+        const proposal = await say('vende 2 cafés no pix')
+        const confirmationId = where === 'no botao' ? proposal.confirmationId : undefined
+        const releaseStock = await holdStock(companyId)
+
+        modelAnswers(acceptProposal, acceptProposal, { texto: 'Certo.' }, { texto: 'Certo.' })
+        await sayAndGiveUp(yes, confirmationId)
+        await vi.waitFor(async () => {
+          const [open] = await sql()`
+            SELECT 1 FROM confirmations WHERE company_id = ${companyId} AND resolved_at IS NULL
+          `
+          expect(open).toBeUndefined()
+        })
+
+        const repeated = await say(yes, confirmationId)
+        expect(await soldQuantities(companyId)).toEqual([])
+        expect(repeated.text).toMatch(/já confirmou este pedido[^]*2x café[^]*Confira antes/)
+        expect(repeated.text).not.toMatch(TRY_AGAIN)
+
+        await releaseStock()
+        await vi.waitFor(async () => expect(await soldQuantities(companyId)).toEqual([2]))
+        expect((await say(yes, confirmationId)).text).toMatch(/já .*venda nº 1\b/)
+        expect(await soldQuantities(companyId)).toEqual([2])
+      },
+    )
+
+    it('pedido digitado que ficou sem resposta: repetir a mensagem e confirmar grava uma venda', async () => {
+      const { companyId, say, sayAndGiveUp } = await newShop()
+      let wakeUp = () => {}
+      const aguarda = new Promise<void>((resolve) => (wakeUp = resolve))
+      modelAnswers({ ...proposeSale(2), aguarda }, { texto: 'Dois cafés. Posso?' })
+      await sayAndGiveUp('vende 2 cafés no pix')
+      wakeUp()
+      await vi.waitFor(async () => {
+        const [lost] = await sql()`SELECT 1 FROM confirmations WHERE company_id = ${companyId}`
+        expect(lost).toBeDefined()
+      })
+
+      modelAnswers(proposeSale(2), { texto: 'Dois cafés. Posso?' })
+      const proposal = await say('vende 2 cafés no pix')
+      expect(await soldQuantities(companyId)).toEqual([])
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      await say(YES_BUTTON, proposal.confirmationId)
+      expect(await soldQuantities(companyId)).toEqual([2])
+    })
+
+    it('o pedido demorado termina depois do repetido: o aceite dos dois da uma venda so', async () => {
+      const { companyId, say, sayAndGiveUp } = await newShop()
+      let wakeUp = () => {}
+      const aguarda = new Promise<void>((resolve) => (wakeUp = resolve))
+      modelAnswers({ ...proposeSale(2), aguarda }, proposeSale(2), { texto: 'Posso?' })
+      await sayAndGiveUp('vende 2 cafés no pix')
+      const repeated = await say('vende 2 cafés no pix')
+
+      modelAnswers({ texto: 'Posso?' })
+      wakeUp()
+      await vi.waitFor(async () => {
+        const proposals = await sql()`SELECT 1 FROM confirmations WHERE company_id = ${companyId}`
+        expect(proposals).toHaveLength(2)
+      })
+
+      const shown = await say(YES_BUTTON, repeated.confirmationId)
+      expect(shown).toMatchObject({ kind: 'confirmation', text: expect.stringMatching(/2x café/) })
+      expect(await soldQuantities(companyId)).toEqual([])
+      modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
+      await say(YES_BUTTON, shown.confirmationId)
       expect(await soldQuantities(companyId)).toEqual([2])
     })
 

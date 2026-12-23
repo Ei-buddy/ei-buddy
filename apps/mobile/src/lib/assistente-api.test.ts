@@ -470,10 +470,10 @@ describe('enviarMensagem — o agente primeiro', () => {
     const r = await enviarMensagem(
       'quanto vendi hoje?',
       CONTEXTO_VAZIO,
-      agenteQue({ status: 'falhou', erro: 'Sem conexão com o servidor.' }),
+      agenteQue({ status: 'falhou', erro: 'Limite de mensagens atingido.' }),
       fontes({}),
     )
-    expect([r.texto, r.intencao]).toEqual(['Sem conexão com o servidor.', 'agente:falha'])
+    expect([r.texto, r.intencao]).toEqual(['Limite de mensagens atingido.', 'agente:falha'])
   })
 
   it('sem modelo na instalacao, responde por palavra-chave', async () => {
@@ -486,25 +486,35 @@ describe('enviarMensagem — o agente primeiro', () => {
     expect(r.intencao).toBe('desconhecida')
   })
 
-  it('so o 503 da api e "sem modelo"; o resto e falha com a mensagem', async () => {
-    const responde = (status: number) =>
+  it('so o codigo da api e "sem modelo"; o resto do 503 e nao ter resposta', async () => {
+    const responde = (status: number, code = 'X') =>
       vi
         .mocked(chamarApi)
-        .mockResolvedValueOnce({ ok: false, status, code: 'X', message: 'Deu ruim.', corpo: null })
+        .mockResolvedValueOnce({ ok: false, status, code, message: 'Deu ruim.', corpo: null })
 
-    responde(503)
+    responde(503, 'AGENT_NOT_CONFIGURED')
     expect(await ENVIAR_AO_AGENTE('oi')).toEqual({ status: 'indisponivel' })
+    for (const [status, code] of [
+      [503, 'UNKNOWN'],
+      [500, 'INTERNAL'],
+      [0, 'OFFLINE'],
+    ] as const) {
+      responde(status, code)
+      expect(await ENVIAR_AO_AGENTE('oi')).toMatchObject({ status: 'sem_resposta' })
+    }
     responde(429)
     expect(await ENVIAR_AO_AGENTE('oi')).toEqual({ status: 'falhou', erro: 'Deu ruim.' })
     expect(chamarApi).toHaveBeenLastCalledWith('/agent/messages', {
       method: 'POST',
       body: { text: 'oi' },
+      timeoutMs: 45_000,
     })
     responde(429)
     await ENVIAR_AO_AGENTE(RESPOSTA_SIM, 'c1')
     expect(chamarApi).toHaveBeenLastCalledWith('/agent/messages', {
       method: 'POST',
       body: { text: RESPOSTA_SIM, confirmationId: 'c1' },
+      timeoutMs: 45_000,
     })
   })
 })
@@ -592,7 +602,7 @@ describe('os botoes de uma proposta — TRI-032', () => {
     const r = await responderProposta(
       { texto: RESPOSTA_SIM, confirmationId: 'c-1' },
       CONTEXTO_VAZIO,
-      async () => ({ status: 'falhou', erro: 'Sem conexão.' }),
+      async () => ({ status: 'sem_resposta', motivo: 'Sem conexão.' }),
       fontes({}),
     )
     expect(r.intencao).toBe(FALHA_DO_AGENTE)

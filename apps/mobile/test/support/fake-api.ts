@@ -22,11 +22,17 @@ export const unreadable = (status: number): Reply => ({ status, body: null, isUn
 export const reply = (body: unknown, status = 200): Reply => ({ status, body })
 
 /** A recusa como a api manda: a frase em portugues ja vem pronta para a tela. */
-export const refusal = (message: string, status = 422): Reply =>
-  reply({ error: { code: 'REFUSED', message }, requestId: 'req-test' }, status)
+export const refusal = (message: string, status = 422, code = 'REFUSED'): Reply =>
+  reply({ error: { code, message }, requestId: 'req-test' }, status)
 
 /** O sinal do balcao caiu. */
 export const offline: Reply = 'offline'
+
+/** O app desistiu de esperar: o `fetch` de verdade tambem termina em erro. */
+const givenUp = (signal: RequestInit['signal']) =>
+  new Promise<'offline'>((resolve) =>
+    signal?.addEventListener('abort', () => resolve('offline'), { once: true }),
+  )
 
 const realFetch = globalThis.fetch
 
@@ -77,8 +83,9 @@ class FakeApi {
 
     const handler = this.routes.get(route)
     if (handler === undefined) this.unexpected.push(route)
-    const result =
-      typeof handler === 'function' ? await handler(call) : (handler ?? refusal(route, 404))
+    const answered =
+      typeof handler === 'function' ? handler(call) : (handler ?? refusal(route, 404))
+    const result = await Promise.race([answered, givenUp(init.signal)])
 
     if (result === 'offline') throw new TypeError('Network request failed')
     return {

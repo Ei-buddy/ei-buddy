@@ -21,7 +21,7 @@ import type { RotulosDoOperador } from '../rotulos-do-operador.js'
  * contexto (loja, papel, assinatura) vem da sessao autenticada, nunca de
  * `companyId` no body (schema strict so aceita `text`, `image` e
  * `confirmationId`, que diz a qual proposta o botao responde — TRI-032). Sem
- * `OPENAI_API_KEY` a rota responde 503 `UNAVAILABLE` e o processo segue.
+ * `OPENAI_API_KEY` a rota responde 503 `AGENT_NOT_CONFIGURED` e o processo segue.
  */
 
 export type AgentRouteDeps = {
@@ -31,6 +31,13 @@ export type AgentRouteDeps = {
     readonly companyId: string
   }) => Promise<RotulosDoOperador>
 }
+
+/**
+ * Codigo so deste caso: site e app respondem por palavra-chave ao le-lo. Com
+ * `UNAVAILABLE`, prazo esgotado e api fora pareciam o mesmo, e quem refazia o
+ * pedido vendia em dobro — TRI-056.
+ */
+const AGENT_NOT_CONFIGURED = 'AGENT_NOT_CONFIGURED'
 
 const MENSAGEM_ASSISTENTE_DESLIGADO =
   'Assistente indisponível: o modelo não está configurado nesta instalação.'
@@ -53,7 +60,7 @@ export function registerAgentRoutes(
       async (_request, reply) =>
         reply.code(503).send({
           error: {
-            code: 'UNAVAILABLE',
+            code: AGENT_NOT_CONFIGURED,
             message: motivo ?? MENSAGEM_ASSISTENTE_DESLIGADO,
           },
         }),

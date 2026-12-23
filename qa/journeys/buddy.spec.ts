@@ -56,10 +56,6 @@ const PROPOSAL = 'Posso?'
 const TWO_COFFEES = { product: COFFEE, quantity: 2, gross: 5000 }
 
 /* Os erros ja registrados, cada um com o trecho da mensagem que o teste da. */
-const LATE_ACCEPT: KnownError = {
-  triage: 'TRI-056',
-  error: 'aceite demorado não pode virar "não sei responder"',
-}
 const TAP_IGNORED: KnownError = {
   triage: 'TRI-054',
   error: 'o toque no botão deveria valer como resposta',
@@ -378,7 +374,7 @@ test(
 
 test(
   'site: a espera acaba antes de o Buddy terminar o aceite',
-  cell({ journey: 'buddy', condition: 'internet-lenta', known: [LATE_ACCEPT] }),
+  cell({ journey: 'buddy', condition: 'internet-lenta' }),
   async ({ page, model }) => {
     const store = await storeWithCoffee(page)
     await openAssistant(page)
@@ -394,7 +390,7 @@ test(
     await nothingSold(store)
     await model.become('up')
     await expect.poll(() => soldBy(store.cnpj)).toEqual([TWO_COFFEES])
-    expect.soft(reply, LATE_ACCEPT.error).not.toMatch(/não sei responder/iu)
+    expect(reply).toContain('Não sei se a sua resposta chegou')
 
     await confirm(page)
     await soldOnce(store)
