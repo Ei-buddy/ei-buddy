@@ -760,6 +760,51 @@ describe('desconto no total — RF-031', () => {
   })
 })
 
+describe('desconto por item — TRI-097', () => {
+  const withItemDiscount = (discountCents: number, paidCents: number) =>
+    venda({
+      items: [{ productId: CAFE.id, quantity: 1, unitPriceCents: 1990, discountCents }],
+      payments: [{ method: 'cash', amountCents: paidCents }],
+    })
+
+  /* Ate a TRI-097 a venda saia pelo preco cheio, com o desconto so na linha. */
+  it.each([
+    ['do valor cheio', 100, 1990],
+    ['do valor com desconto', 100, 1890],
+    ['acima do teto do papel', 1000, 1990],
+  ])('e recusado, com pagamento %s, e diz onde dar o desconto', async (_case, discount, paid) => {
+    const error = await registerSale(
+      deps(),
+      contexto({ role: 'staff' }),
+      withItemDiscount(discount, paid),
+    ).catch((e: AppError) => e)
+
+    expect(error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: expect.stringMatching(/desconto.*total da venda/i),
+      fields: [{ path: 'items.0.discountCents' }],
+    })
+    expect(unitOfWork.vendas).toHaveLength(0)
+  })
+
+  it('venda antiga reenviada responde com ela, sem gravar outra', async () => {
+    const ctx = contexto({ idempotencyKey: 'toque-antigo' })
+    await registerSale(deps(), ctx, venda())
+    /* Como a versao anterior gravava: o desconto so na linha. */
+    const { dados } = unitOfWork.vendas[0]!
+    Object.assign(dados, { items: dados.items.map((i) => ({ ...i, discountCents: 100 })) })
+
+    const retry = await registerSale(deps(), ctx, withItemDiscount(100, 1990))
+    expect(retry.replayed).toBe(true)
+    expect(unitOfWork.vendas).toHaveLength(1)
+  })
+
+  it('zero continua valendo como sem desconto', async () => {
+    const { sale } = await registerSale(deps(), contexto(), withItemDiscount(0, 1990))
+    expect(sale.grossAmountCents).toBe(1990)
+  })
+})
+
 describe('o que ainda nao existe, recusado em vez de calculado errado', () => {
   it('recusa acrescimo', async () => {
     const erro = await registerSale(deps(), contexto(), venda({ surchargeRate: 5 })).catch((e) => e)

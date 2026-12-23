@@ -32,6 +32,11 @@ export const saleItemInputSchema = z
      * registrar o que foi cobrado de fato.
      */
     unitPriceCents: moneyCentsSchema,
+    /**
+     * So zero ou ausente. `registerSale` recusa valor maior: o desconto vai no
+     * `discountCents` da VENDA, o unico que devolucao, nota e relatorio leem —
+     * TRI-097. O campo fica no contrato para a recusa dizer o que fazer.
+     */
     discountCents: moneyCentsSchema.optional(),
   })
   .strict()
@@ -69,7 +74,7 @@ export const createSaleInputSchema = z
       .min(1, 'A venda precisa de ao menos um item.')
       .max(200, 'Venda com itens demais. Divida em duas.'),
     payments: z.array(paymentInputSchema).min(1, 'Informe ao menos uma forma de pagamento.'),
-    /** Desconto no total, alem dos descontos por item. */
+    /** O desconto da venda inteira: a soma, quando ele foi combinado por item. */
     discountCents: moneyCentsSchema.optional(),
     surchargeRate: rateSchema.optional(),
     notes: z.string().trim().max(500, 'Observação muito longa.').optional(),

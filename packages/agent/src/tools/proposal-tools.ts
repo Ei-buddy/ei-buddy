@@ -18,8 +18,12 @@ import {
   type CreateSaleInput,
   type PaymentMethod,
 } from '@na-regua/contracts'
-import { isAppError, type ConfirmationStore, type ExecutionContext } from '@na-regua/core'
-import { Money } from '@na-regua/money'
+import {
+  calculateSaleCharge,
+  isAppError,
+  type ConfirmationStore,
+  type ExecutionContext,
+} from '@na-regua/core'
 import { z } from 'zod'
 import type { AgentUseCases } from '../catalog.js'
 import { novaConfirmacao } from '../confirmations.js'
@@ -250,7 +254,12 @@ const itemDaVendaParaOModelo = z
     productId: z.string().min(1).describe('Nome do produto ou ref devolvido por uma consulta'),
     quantity: z.number().int().positive().optional().describe('Ausente = 1'),
     unitPriceCents: z.number().int().nonnegative().optional().describe('Ausente = preço de tabela'),
-    discountCents: z.number().int().nonnegative().optional(),
+    discountCents: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Desconto só deste item, na linha toda. Não repita no desconto da venda'),
   })
   .strict()
 
@@ -272,16 +281,17 @@ const vendaParaOModelo = z
     customerId: z.string().min(1).optional().describe('Nome do cliente ou ref'),
     items: z.array(itemDaVendaParaOModelo).min(1),
     payments: z.array(pagamentoParaOModelo).optional(),
-    discountCents: z.number().int().nonnegative().optional(),
+    discountCents: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Desconto na venda inteira, além dos descontos por item'),
     notes: z.string().max(500).optional(),
   })
   .strict()
 
 type VendaDoModelo = z.infer<typeof vendaParaOModelo>
-
-function semDesconto(centavos: number | undefined): centavos is undefined | 0 {
-  return centavos === undefined || centavos === 0
-}
 
 async function prepararVenda(
   input: VendaDoModelo,
@@ -316,6 +326,8 @@ async function prepararVenda(
 
   const assumido: string[] = []
   const itens: CreateSaleInput['items'] = []
+  /* O desconto vive so no total da venda: o do item entra na soma — TRI-097. */
+  let discountCents = input.discountCents ?? 0
   for (const item of input.items) {
     const p = await resolverProduto(casos, turno, item.productId)
     if (!ok(p)) {
@@ -333,25 +345,27 @@ async function prepararVenda(
     if (item.unitPriceCents === undefined) {
       assumido.push(`preço de tabela ${reais(p.preco ?? 0)} (${p.rotulo})`)
     }
-    itens.push({
-      productId: p.id,
-      quantity: item.quantity ?? 1,
-      unitPriceCents: item.unitPriceCents ?? p.preco ?? 0,
-      ...(semDesconto(item.discountCents) ? {} : { discountCents: item.discountCents }),
-    })
+    const quantity = item.quantity ?? 1
+    const unitPriceCents = item.unitPriceCents ?? p.preco ?? 0
+    const itemDiscountCents = item.discountCents ?? 0
+    if (itemDiscountCents > unitPriceCents * quantity) {
+      return {
+        status: 'recusado',
+        mensagem:
+          `O desconto de ${reais(itemDiscountCents)} em ${p.rotulo} é maior que o valor do item, ` +
+          `${reais(unitPriceCents * quantity)}.`,
+      }
+    }
+    discountCents += itemDiscountCents
+    itens.push({ productId: p.id, quantity, unitPriceCents })
   }
 
   if (input.payments === undefined || input.payments.length === 0) {
     return { status: 'faltando', faltando: ['forma de pagamento'], intencao }
   }
 
-  const total = Money.sum(
-    itens.map((i) =>
-      Money.fromCents(i.unitPriceCents)
-        .multiply(i.quantity)
-        .subtract(Money.fromCents(i.discountCents ?? 0)),
-    ),
-  ).subtract(Money.fromCents(input.discountCents ?? 0))
+  const sale = { items: itens, ...(discountCents === 0 ? {} : { discountCents }) }
+  const { charged } = calculateSaleCharge({ ...sale, payments: [] })
 
   const semValor = input.payments.filter((p) => p.amountCents === undefined)
   if (semValor.length > 0 && input.payments.length > 1) {
@@ -361,19 +375,19 @@ async function prepararVenda(
     const aVista = p.installments === undefined || (p.installments === 1 && p.method !== 'credit')
     return {
       method: p.method,
-      amountCents: p.amountCents ?? Number(total.cents),
+      amountCents: p.amountCents ?? Number(charged.cents),
       ...(aVista ? {} : { installments: p.installments }),
     }
   })
 
   const venda = validar(createSaleInputSchema, {
     ...(customerId === undefined ? {} : { customerId }),
-    items: itens,
+    ...sale,
     payments: pagamentos,
-    ...(semDesconto(input.discountCents) ? {} : { discountCents: input.discountCents }),
     ...(input.notes === undefined ? {} : { notes: input.notes }),
   })
   if (ehRecusado(venda)) return venda
+  const { change } = calculateSaleCharge(venda)
 
   const fatos = [
     ...(rotulos.cliente === undefined
@@ -386,6 +400,8 @@ async function prepararVenda(
       (p) => `pagamento: ${pagamento(p.method as PaymentMethod)} ${reais(p.amountCents)}`,
     ),
     ...(venda.discountCents === undefined ? [] : [`desconto: ${reais(venda.discountCents)}`]),
+    `total: ${reais(Number(charged.cents))}`,
+    ...(change.isZero() ? [] : [`troco: ${reais(Number(change.cents))}`]),
   ]
   return { status: 'pronto', guardado: { entrada: venda, rotulos }, fatos, assumido, entidades }
 }
