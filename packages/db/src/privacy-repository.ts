@@ -204,6 +204,9 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
      completo do titular, para atender pedido de acesso (LGPD art. 18 II). */
   user_consents:
     'Aceite dos documentos legais — dado da PESSOA, nao da empresa. Historico sai por `legal_consent_history`.',
+  /* Como `user_consents`: da pessoa, e quem tem duas lojas tem uma linha so. */
+  policy_notice_views:
+    'Quem viu o aviso de mudanca da politica (NR-415) — dado da PESSOA, nao da empresa. So a versao e a data.',
   /* RF-131: trilha de quando um Super Admin entrou em cada empresa, e por
      que. Fica de fora pela mesma razao de `audit_logs` ser INCLUIDA seria
      estranho aqui: isto e trilha SOBRE acesso administrativo, nao dado que o
