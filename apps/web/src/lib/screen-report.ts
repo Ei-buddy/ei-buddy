@@ -1,5 +1,6 @@
 import { currentRelease } from './error-capture'
 import { routeModelOf } from './route-model'
+import { trackUsage } from './usage-events'
 import { abrirChamado, listarChamados } from './suporte-api'
 
 /**
@@ -74,7 +75,10 @@ export function reportScreen(code: string): Promise<ReportOutcome> {
   const report = Promise.race([send(code), giveUp()])
     .catch((): ReportOutcome => ({ status: 'not-sent' }))
     .then((outcome) => {
-      if (outcome.status === 'sent') return outcome
+      if (outcome.status === 'sent') {
+        trackUsage('error_ticket_opened')
+        return outcome
+      }
       reports.delete(code)
       unconfirmed.add(code)
       return outcome

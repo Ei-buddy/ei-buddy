@@ -1,5 +1,6 @@
 import { usePathname } from 'next/navigation'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useTrackOnOpen } from '@/components/uso/use-track-on-open'
 import { captureScreenError } from '@/lib/error-capture'
 
 /**
@@ -16,6 +17,8 @@ export function useScreenError(error: unknown): {
      cada desenho. */
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const code = useMemo(() => captureScreenError(error, pathname), [error])
+
+  useTrackOnOpen('error_screen_viewed', code)
 
   useEffect(() => {
     console.error(error)

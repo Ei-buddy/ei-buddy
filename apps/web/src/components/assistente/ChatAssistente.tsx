@@ -13,6 +13,7 @@ import {
   type Mensagem,
 } from '@/lib/assistente-api'
 import { COMANDOS_DESTAQUE, GRUPOS_COMANDOS } from '@/lib/comandos'
+import { useTrackOnOpen } from '@/components/uso/use-track-on-open'
 import { PageHeader } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
@@ -41,6 +42,7 @@ const OrbDoAssistente = dynamic(() => import('./OrbDoAssistente'), { ssr: false 
 export default function ChatAssistente() {
   const router = useRouter()
   const params = useSearchParams()
+  useTrackOnOpen('buddy_opened')
 
   const [mensagens, setMensagens] = useState<Mensagem[]>([])
   const [contexto, setContexto] = useState<Contexto>(CONTEXTO_VAZIO)

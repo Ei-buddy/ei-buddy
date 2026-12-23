@@ -77,6 +77,21 @@ Tela nova entra em `SCREENS`, em `src/lib/route-model.ts`; um teste cobra. O cam
 o Sentry e o que sai estão em
 [`packages/observability`](../../packages/observability/README.md).
 
+## Eventos de uso
+
+A tela registra o que a pessoa fez com `trackUsage(nome)`, de `src/lib/usage-events.ts`, ou com
+`useTrackOnOpen(nome)`, quando o evento é a própria tela aparecer (NR-413). Só com os nomes de
+origem `screen` do [catálogo](../../packages/contracts/src/usage/usage-catalog.ts): o que o
+servidor sabe, como a venda concluída, sai do servidor.
+
+Os eventos esperam na memória da aba e vão em lote para `/api/uso`, que os repassa à api. Sem
+script de terceiro, sem cookie e sem nada guardado no aparelho. O lote que falha se perde: medir
+não pode atrapalhar quem vende.
+
+**Venda abandonada** é a iniciada e não concluída que a pessoa limpou, deixou saindo da tela ou
+perdeu fechando a aba (`src/lib/sale-usage.ts`). A última ação é o evento anterior, na mesma
+loja. Se a venda pode ter sido gravada, ela não conta como abandonada.
+
 ## Desenvolvimento
 
 ```bash
