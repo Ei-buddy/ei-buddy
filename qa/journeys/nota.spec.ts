@@ -21,12 +21,14 @@ import {
   newCommodity,
   newIssuer,
   newSale,
+  letSendingWindowPass,
   newService,
   nfceOf,
   nfceXmlOf,
   nfseOf,
   noNfce,
   openSale,
+  pendingNfce,
   reasonField,
   reverseSale,
   saleStatusOf,
@@ -164,10 +166,7 @@ test(
   cell({
     journey: 'nota',
     condition: 'caminho-feliz',
-    known: [
-      HIDDEN_MENU,
-      { triage: 'TRI-041', error: 'a NFC-e cancelada some da venda ao recarregar' },
-    ],
+    known: [HIDDEN_MENU],
   }),
   async ({ page }) => {
     const { saleId } = await mixedSale(page)
@@ -191,9 +190,7 @@ test(
     await expect(page.getByText(/^Venda estornada\./u)).toBeVisible()
     await page.reload()
     await expect(page.getByText(/^NFS-e \d+ cancelada\.$/u)).toBeVisible()
-    await expect
-      .soft(page.getByText('NFC-e cancelada.'), 'a NFC-e cancelada some da venda ao recarregar')
-      .toBeVisible({ timeout: 5_000 })
+    await expect(page.getByText('NFC-e cancelada.')).toBeVisible()
     await expect(emitNfce(page)).toHaveCount(0)
 
     expect(await statusesOf(saleId)).toEqual(['cancelled'])
@@ -355,10 +352,7 @@ test(
   cell({
     journey: 'nota',
     condition: 'provedor-fora',
-    known: [
-      HIDDEN_MENU,
-      { triage: 'TRI-024', error: 'a nota pedida deveria aparecer como pendente' },
-    ],
+    known: [HIDDEN_MENU],
   }),
   async ({ page, isMobile }) => {
     const store = await newIssuer(page)
@@ -377,9 +371,9 @@ test(
     expect(await statusesOf(saleId)).not.toContain('authorized')
 
     await openSale(page, saleId)
-    await expect
-      .soft(noNfce(page), 'a nota pedida deveria aparecer como pendente')
-      .toHaveCount(0, { timeout: 2_000 })
+    await expect(pendingNfce(page)).toBeVisible()
+    await expect(noNfce(page)).toHaveCount(0)
+    await checkAccessibility(page, 'venda com a nota pendente')
 
     await providers.comeBack('fiscal', store.companyId)
     await expect
@@ -395,7 +389,6 @@ test(
   cell({
     journey: 'nota',
     condition: 'provedor-fora',
-    known: [{ triage: 'TRI-039', error: 'a nota pedida com o provedor fora nunca saiu' }],
   }),
   async ({ page }) => {
     const store = await commoditySale(page)
@@ -404,6 +397,7 @@ test(
     await openSale(page, store.saleId)
     await emitNfce(page).click()
 
+    test.setTimeout(330_000)
     /* Cinco tentativas, com espera de 5, 10, 20 e 40 segundos entre elas. */
     await expect
       .poll(() => providers!.hits('fiscal', store.companyId), {
@@ -413,20 +407,16 @@ test(
       .toBe(5)
     await providers.comeBack('fiscal', store.companyId)
 
-    await expect
-      .configure({ soft: true })
-      .poll(() => statusesOf(store.saleId), {
-        message: 'a nota pedida com o provedor fora nunca saiu',
-        timeout: 30_000,
-        intervals: [2_000],
-      })
-      .toEqual(['authorized'])
-
-    /* Pedir de novo, a mao, resolve. */
     await page.reload()
-    if ((await statusesOf(store.saleId)).length === 0) await emitNfce(page).click()
-    await expect(invoiceNumbers(page)).toBeVisible({ timeout: 30_000 })
-    expect(await statusesOf(store.saleId)).toEqual(['authorized'])
+    await expect(pendingNfce(page)).toBeVisible()
+
+    /* Ninguem pede de novo: a retomada passa a cada dois minutos e emite. */
+    await letSendingWindowPass(store, store.saleId, 'NFC-e')
+    await expect
+      .poll(() => statusesOf(store.saleId), { timeout: 150_000, intervals: [2_000] })
+      .toEqual(['authorized'])
+    await page.reload()
+    await expect(invoiceNumbers(page)).toBeVisible()
   },
 )
 
@@ -455,10 +445,6 @@ test(
       )
       .toBeVisible({ timeout: 10_000 })
     expect(await serviceStatusesOf(store.saleId)).toEqual(['processing'])
-
-    await reverseSale(page)
-    await expect(page.getByText(HAS_INVOICE)).toBeVisible()
-    expect(await saleStatusOf(store.saleId)).not.toBe('cancelled')
 
     await providers.comeBack('fiscal', store.companyId)
     await expect
@@ -513,35 +499,63 @@ test(
   },
 )
 
+/* TRI-038: o estorno nao via a nota pedida, e ela saia de uma venda estornada. */
 test(
   'estorna a venda com a nota ainda na fila: nenhuma nota sai de venda estornada',
-  cell({
-    journey: 'nota',
-    condition: 'provedor-fora',
-    known: [{ triage: 'TRI-038', error: 'nota emitida para venda estornada' }],
-  }),
+  cell({ journey: 'nota', condition: 'provedor-fora' }),
   async ({ page }) => {
     const store = await commoditySale(page)
     providers = await connectProviderFaults()
     await providers.goDown('fiscal', store.companyId)
     await openSale(page, store.saleId)
     await emitNfce(page).click()
-    await expect.poll(() => providers!.hits('fiscal', store.companyId)).toBeGreaterThan(0)
-    await expect(page.getByText(/ainda está sendo processada/u)).toBeVisible({ timeout: 40_000 })
+    await expect(pendingNfce(page)).toBeVisible({ timeout: 40_000 })
+    expect(await providers.hits('fiscal', store.companyId)).toBeGreaterThan(0)
 
+    /* Ela foi enviada, e ninguem sabe se saiu: o estorno espera, e diz o que fazer. */
     await reverseSale(page)
-    await expect(confirmDialog(page)).toHaveCount(0)
+    await expect(page.getByText(/não está respondendo.*Nada foi estornado/u)).toBeVisible()
+    await expect(page.getByText(/Os envios estão parados por causa do estorno/u)).toBeVisible()
+    await checkAccessibility(page, 'estorno esperando a nota')
+    expect(await saleStatusOf(store.saleId)).not.toBe('cancelled')
 
     await providers.comeBack('fiscal', store.companyId)
-    /* Se o conserto barrar o envio, nao aparece nota nenhuma: por isso o prazo nao reprova. */
-    await expect
-      .poll(() => statusesOf(store.saleId), { timeout: 60_000, intervals: [2_000] })
-      .toHaveLength(1)
-      .catch(() => {})
+    await letSendingWindowPass(store, store.saleId, 'NFC-e')
+    await page.reload()
+    await reverseSale(page)
+    await expect(page.getByText(/^Venda estornada\./u)).toBeVisible()
+    await expect(noNfce(page)).toBeVisible()
+    expect(await saleStatusOf(store.saleId)).toBe('cancelled')
 
-    const isReversed = (await saleStatusOf(store.saleId)) === 'cancelled'
-    const hasNote = (await statusesOf(store.saleId)).includes('authorized')
-    expect(isReversed && hasNote, 'nota emitida para venda estornada').toBe(false)
+    /* A ultima tentativa da fila sai ate 40 segundos depois da anterior. */
+    await page.waitForTimeout(45_000)
+    expect(await statusesOf(store.saleId)).toEqual(['rejected'])
+  },
+)
+
+test(
+  'estorna a venda com a NFS-e sem resposta: espera, e nenhuma nota sai depois',
+  cell({ journey: 'nota', condition: 'provedor-fora' }),
+  async ({ page }) => {
+    const store = await serviceSale(page)
+    providers = await connectProviderFaults()
+    await providers.goDown('fiscal', store.companyId)
+    await openSale(page, store.saleId)
+    await emitNfse(page).click()
+    await expect.poll(() => providers!.hits('fiscal', store.companyId)).toBeGreaterThan(0)
+
+    await reverseSale(page)
+    await expect(page.getByText(/NFS-e.*não está respondendo.*Nada foi estornado/u)).toBeVisible()
+    expect(await saleStatusOf(store.saleId)).not.toBe('cancelled')
+
+    await providers.comeBack('fiscal', store.companyId)
+    await letSendingWindowPass(store, store.saleId, 'NFS-e')
+    await page.reload()
+    await reverseSale(page)
+    await expect(page.getByText(/^Venda estornada\./u)).toBeVisible()
+
+    await page.waitForTimeout(45_000)
+    expect(await serviceStatusesOf(store.saleId)).toEqual(['rejected'])
   },
 )
 

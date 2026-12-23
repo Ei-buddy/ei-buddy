@@ -436,10 +436,7 @@ test(
   cell({
     journey: 'pdv',
     condition: 'provedor-fora',
-    known: [
-      HIDDEN_MENU,
-      { triage: 'TRI-024', error: 'a nota pedida deveria aparecer como pendente' },
-    ],
+    known: [HIDDEN_MENU],
   }),
   async ({ page, isMobile }) => {
     const { cnpj } = await lojaNova(page.request)
@@ -483,19 +480,9 @@ test(
       company!.id,
     ])
     await page.goto(`/app/vendas/${sale!.id}`)
-    await expect(
-      page
-        .getByRole('button', { name: 'Emitir NFC-e' })
-        .or(page.getByText(/NFC-e .*(pendente|processando)/iu))
-        .first(),
-    ).toBeVisible()
+    await expect(page.getByText('NFC-e em processamento')).toBeVisible()
     await checkAccessibility(page, 'venda com nota pendente')
-    await expect
-      .soft(
-        page.getByText('Nenhuma NFC-e emitida para esta venda.'),
-        'a nota pedida deveria aparecer como pendente',
-      )
-      .toHaveCount(0, { timeout: 2_000 })
+    await expect(page.getByText('Nenhuma NFC-e emitida para esta venda.')).toHaveCount(0)
 
     /* O provedor volta, e a fila emite sozinha a nota que ficou pedida. */
     await providers.comeBack('fiscal', company!.id)
