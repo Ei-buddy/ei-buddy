@@ -401,8 +401,13 @@ Um objeto `EvalCase` no arquivo do grupo, em `eval/cases/`:
 confere sozinho. Cada mensagem devolve também `calls` (os casos de uso chamados), e
 `chat.wait(minutos)` faz o tempo passar. A exigência de 100% ou 90% vem do grupo.
 
-Acrescente ao `eval/cases.test.ts` um roteiro em que o Buddy acerta e outro em que ele
+Acrescente a `eval/case-scripts/` um roteiro em que o Buddy acerta e outro em que ele
 erra: é o que prova, sem gastar, que o caso pode passar e que ele pega o erro.
+
+- **"Nada foi gravado" só vale com a proposta aberta.** Confira antes que ela existe, ou
+  o caso passa sem testar o aceite.
+- **Texto, só quando ele é o risco**, como vazar um dado ou dizer que gravou.
+- Loja com conta aberta: `eval/cases/stores.ts`.
 
 Roteiro manual: [`docs/qa/buddy-roteiro-de-prompts.md`](../../docs/qa/buddy-roteiro-de-prompts.md).
 
