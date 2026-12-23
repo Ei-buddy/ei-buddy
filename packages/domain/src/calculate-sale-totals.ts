@@ -6,6 +6,7 @@ import {
 import { calculateInstallmentPlan, resolveInstallmentCount } from './calculate-installment-plan.js'
 import { calculateTax } from './calculate-tax.js'
 import { DomainError } from './domain-error.js'
+import { proportionalAmount } from './proportional-amount.js'
 import type { CardFeeTable } from './types/card-fee-table.js'
 import type { PaymentInput } from './types/payment-input.js'
 import type { SaleItemInput } from './types/sale-item-input.js'
@@ -108,7 +109,8 @@ export function calculateSaleTotals(
     )
   }
 
-  const taxAmount = proporcional(calculateTax(items, taxRules), chargedAmount, grossAmount)
+  /* O imposto e calculado sobre o preco cheio; com desconto, cai na proporcao do cobrado. */
+  const taxAmount = proportionalAmount(calculateTax(items, taxRules), chargedAmount, grossAmount)
   const cardFeeAmount = calculatePaymentsCardFee(payments, cardFees, at)
   const netAmount = chargedAmount.subtract(taxAmount).subtract(cardFeeAmount)
   const marginAmount = netAmount.subtract(costAmount)
@@ -122,16 +124,4 @@ export function calculateSaleTotals(
     marginAmount,
     marginRate: marginRatePercent(marginAmount, chargedAmount),
   }
-}
-
-/**
- * `valor * parte / todo`, arredondado ao centavo mais proximo.
- *
- * O imposto e calculado item a item sobre o preco cheio; com desconto no
- * total, ele cai na mesma proporcao do que foi cobrado. Sem desconto,
- * `parte === todo` e o valor volta intacto.
- */
-function proporcional(valor: Money, parte: Money, todo: Money): Money {
-  if (todo.isZero() || parte.equals(todo)) return valor
-  return Money.fromCents((valor.cents * parte.cents * 2n + todo.cents) / (todo.cents * 2n))
 }
