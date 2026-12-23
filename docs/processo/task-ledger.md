@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     298 |  505 |
+| ✅ Concluídas                 |     299 |  507 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      16 |   28 |
+| ⬜ A fazer, pode começar hoje |      15 |   26 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -591,7 +591,7 @@ pelas que não dependem de ninguém.
 | NR-430 | Evals de consulta, contexto, pedido incompleto e recusa (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-430.md))                             |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-096, RF-100, RF-105                      |   ✅   |
 | NR-431 | Evals por botão no GitHub, comparados com a rodada anterior ([detalhe](../../specs/015-qa-evals/tickets/NR-431.md))                                    |   🟠   | `agent` `repo`                        |   1 | NR-417                                         | —    | RNF-022, RNF-072                            |   ⬜   |
 | NR-432 | Testes de tela no app: primeira venda e PDV ([detalhe](../../specs/015-qa-evals/tickets/NR-432.md))                                                    |   🟢   | `mobile`                              |   2 | —                                              | —    | RNF-054, RNF-056                            |   ⬜   |
-| NR-433 | Testes de tela no app: cobrança, nota e Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-433.md))                                                  |   🟢   | `mobile`                              |   2 | NR-432                                         | —    | RNF-054, RNF-056                            |   ⬜   |
+| NR-433 | Testes de tela no app: cobrança, nota e Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-433.md))                                                  |   🟢   | `mobile`                              |   2 | NR-432                                         | —    | RNF-054, RNF-056                            |   ✅   |
 | NR-434 | CodeRabbit comentando os PRs, sem bloquear ([detalhe](../../specs/015-qa-evals/tickets/NR-434.md))                                                     |   —    | `repo`                                |   1 | —                                              | —    | RNF-065                                     |   ⬜   |
 | NR-435 | Fechar a campanha: gravidade revisada e todo S2 com tarefa ([detalhe](../../specs/015-qa-evals/tickets/NR-435.md))                                     |   —    | `docs`                                |   1 | NR-423, NR-424, NR-425, NR-426, NR-427, NR-428 | —    | RNF-054                                     |   ⬜   |
 

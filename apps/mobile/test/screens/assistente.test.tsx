@@ -1,0 +1,180 @@
+import { fireEvent } from '@testing-library/react-native'
+import { act } from 'expo-router/testing-library'
+import Assistente from '../../app/(app)/assistente'
+import { fakeApi, offline, refusal, reply } from '../support/fake-api'
+import { HEADER_ROUTES, renderScreen, signIn } from '../support/render-screen'
+
+const PROPOSAL = {
+  kind: 'confirmation',
+  text: 'Vou lançar a conta de luz de R$ 100,00.',
+  confirmationId: 'proposal-1',
+}
+const DONE = { kind: 'answer', text: 'Pronto, lancei a conta de luz.' }
+const CANCELLED = { kind: 'answer', text: 'Certo, não gravei nada.' }
+
+/* O que os botoes mandam e o contrato com o agente (NR-061). */
+const YES = 'Sim, pode confirmar.'
+const NO = 'Não, cancela.'
+
+async function open(params = '') {
+  await signIn()
+  fakeApi.serve(HEADER_ROUTES)
+  return renderScreen('assistente', Assistente, { destinations: ['cliente-form'], params })
+}
+
+type View = Awaited<ReturnType<typeof open>>
+
+async function ask({ user, screen }: View, question: string) {
+  await user.type(screen.getByLabelText('Mensagem'), question)
+  await user.press(screen.getByRole('button', { name: 'Enviar' }))
+}
+
+const sent = () =>
+  fakeApi.callsTo('POST /agent/messages').map((call) => (call.body as { text: string }).text)
+
+/** O agente propoe no pedido e responde ao aceite ou a recusa. */
+function proposes() {
+  fakeApi.on('POST /agent/messages', ({ body }) => {
+    const { text } = body as { text: string }
+    if (text === YES) return reply(DONE)
+    if (text === NO) return reply(CANCELLED)
+    return reply(PROPOSAL)
+  })
+}
+
+describe('Assistente (Buddy)', () => {
+  it('sem conversa, convida a perguntar e nao envia mensagem vazia', async () => {
+    const { user, screen } = await open()
+
+    expect(screen.getByText('Como posso ajudar?')).toBeOnTheScreen()
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    await user.press(screen.getByRole('button', { name: 'Enviar' }))
+    expect(sent()).toEqual([])
+  })
+
+  it('mostra a pergunta e a resposta do Buddy', async () => {
+    fakeApi.on('POST /agent/messages', reply({ kind: 'answer', text: 'Hoje: R$ 57,80.' }))
+    const view = await open()
+
+    await ask(view, 'Quanto vendi hoje?')
+
+    expect(await view.screen.findByText('Hoje: R$ 57,80.')).toBeOnTheScreen()
+    expect(view.screen.getByText('Quanto vendi hoje?')).toBeOnTheScreen()
+    expect(view.screen.getByLabelText('Mensagem').props.value).toBe('')
+  })
+
+  it('com a pergunta vinda de outra tela, so envia quando a pessoa confirma', async () => {
+    fakeApi.on('POST /agent/messages', reply({ kind: 'answer', text: 'Ranking pronto.' }))
+    const view = await open('?pergunta=Ranking%20dos%20clientes')
+
+    expect(view.screen.getByLabelText('Mensagem').props.value).toBe('Ranking dos clientes')
+    expect(sent()).toEqual([])
+
+    await view.user.press(view.screen.getByRole('button', { name: 'Enviar' }))
+    expect(await view.screen.findByText('Ranking pronto.')).toBeOnTheScreen()
+  })
+
+  it.each([
+    [
+      'a api recusa',
+      refusal('Limite de mensagens atingido. Tente em um minuto.', 429),
+      'Limite de mensagens atingido. Tente em um minuto.',
+    ],
+    ['sem conexao', offline, 'Sem conexão com o servidor. Verifique a internet e tente de novo.'],
+  ])('quando %s, diz o motivo e mantem a pergunta na conversa', async (_, answer, message) => {
+    fakeApi.on('POST /agent/messages', answer)
+    const view = await open()
+
+    await ask(view, 'Quanto vendi hoje?')
+
+    expect(await view.screen.findByText(message)).toBeOnTheScreen()
+    expect(view.screen.getByText('Quanto vendi hoje?')).toBeOnTheScreen()
+  })
+
+  it('antes do aceite, a unica coisa enviada e o pedido', async () => {
+    proposes()
+    const view = await open()
+
+    await ask(view, 'Lance a conta de luz de 100')
+
+    expect(await view.screen.findByRole('button', { name: 'Sim' })).toBeOnTheScreen()
+    expect(view.screen.getByRole('button', { name: 'Não' })).toBeOnTheScreen()
+    await act(async () => void jest.advanceTimersByTime(60_000))
+    expect(sent()).toEqual(['Lance a conta de luz de 100'])
+  })
+
+  it('o Sim envia o aceite e a proposta sai da tela', async () => {
+    proposes()
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+
+    await view.user.press(await view.screen.findByRole('button', { name: 'Sim' }))
+
+    expect(await view.screen.findByText(DONE.text)).toBeOnTheScreen()
+    expect(sent()).toEqual(['Lance a conta de luz de 100', YES])
+    expect(view.screen.queryByRole('button', { name: 'Sim' })).toBeNull()
+  })
+
+  it('o Nao envia so a recusa, e nao sobra Sim para tocar depois', async () => {
+    proposes()
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+
+    await view.user.press(await view.screen.findByRole('button', { name: 'Não' }))
+
+    expect(await view.screen.findByText(CANCELLED.text)).toBeOnTheScreen()
+    expect(sent()).toEqual(['Lance a conta de luz de 100', NO])
+    expect(view.screen.queryByRole('button', { name: 'Sim' })).toBeNull()
+  })
+
+  it('toque duplo no Sim, com a rede lenta, manda um aceite so', async () => {
+    let release = () => {}
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    fakeApi.on('POST /agent/messages', async ({ body }) => {
+      if ((body as { text: string }).text !== YES) return reply(PROPOSAL)
+      await slow
+      return reply(DONE)
+    })
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+    const yes = await view.screen.findByRole('button', { name: 'Sim' })
+
+    fireEvent.press(yes)
+    fireEvent.press(yes)
+
+    expect(view.screen.getByText('digitando...')).toBeOnTheScreen()
+    await act(async () => release())
+    expect(await view.screen.findByText(DONE.text)).toBeOnTheScreen()
+    expect(sent().filter((text) => text === YES)).toHaveLength(1)
+  })
+
+  /*
+   * FALHA CONHECIDA (TRI-032): os botoes da proposta antiga continuam
+   * depois que uma nova a substitui. O "Sim" manda so o texto, sem dizer qual
+   * proposta, e o servidor grava a que estiver aberta: a nova. Cada `Bloco` de
+   * app/(app)/assistente.tsx so some quando ele mesmo e tocado. Corrigido,
+   * troque `it.failing` por `it`.
+   */
+  it.failing('uma proposta nova tira os botoes da anterior', async () => {
+    proposes()
+    const view = await open()
+    await ask(view, 'Lance a conta de luz de 100')
+    await view.screen.findByRole('button', { name: 'Sim' })
+
+    await ask(view, 'Na verdade são 120')
+
+    expect(view.screen.getAllByRole('button', { name: 'Sim' })).toHaveLength(1)
+  })
+
+  it('sem modelo na instalacao, o cadastro abre no formulario e nada e gravado pela conversa', async () => {
+    fakeApi.on('POST /agent/messages', refusal('Assistente indisponível.', 503))
+    const view = await open()
+
+    await ask(view, 'Cadastrar cliente')
+
+    expect(await view.screen.findByText('Abrir o cadastro de cliente?')).toBeOnTheScreen()
+    expect(view.screen.queryByRole('button', { name: 'Sim' })).toBeNull()
+    await view.user.press(view.screen.getByRole('button', { name: 'Abrir' }))
+    expect(view.screen.getByText('Destino: cliente-form')).toBeOnTheScreen()
+  })
+})

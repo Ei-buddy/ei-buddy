@@ -12,7 +12,8 @@ export type ApiCall = {
 }
 
 type Reply = { readonly status: number; readonly body: unknown } | 'offline'
-type Handler = Reply | ((call: ApiCall) => Reply)
+/* Promessa: a resposta fica presa ate o teste soltar, como numa rede lenta. */
+type Handler = Reply | ((call: ApiCall) => Reply | Promise<Reply>)
 
 export const reply = (body: unknown, status = 200): Reply => ({ status, body })
 
@@ -59,7 +60,7 @@ class FakeApi {
     expect(this.unexpected).toEqual([])
   }
 
-  private answer(url: string, init: RequestInit) {
+  private async answer(url: string, init: RequestInit) {
     const { pathname, searchParams } = new URL(url)
     const route = `${init.method ?? 'GET'} ${pathname}`
     const call: ApiCall = {
@@ -72,7 +73,8 @@ class FakeApi {
 
     const handler = this.routes.get(route)
     if (handler === undefined) this.unexpected.push(route)
-    const result = typeof handler === 'function' ? handler(call) : (handler ?? refusal(route, 404))
+    const result =
+      typeof handler === 'function' ? await handler(call) : (handler ?? refusal(route, 404))
 
     if (result === 'offline') throw new TypeError('Network request failed')
     return {

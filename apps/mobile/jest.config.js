@@ -16,6 +16,9 @@ const expoModulesCore = path.dirname(
  */
 module.exports = {
   preset: 'jest-expo',
+  /* O grosso do tempo sem cache e transformar o React Native. O padrao guarda
+     no temporario do sistema, que a CI nao consegue reaproveitar. */
+  cacheDirectory: '<rootDir>/node_modules/.cache/jest',
   /* A primeira renderizacao de cada arquivo carrega o React Native inteiro. */
   testTimeout: 20_000,
   /* `testMatch` com `<rootDir>` nao acha nada no Windows quando o caminho tem
