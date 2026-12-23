@@ -12,7 +12,7 @@ Sentry. Avisar o time no Discord quando o erro exige ação imediata (NR-405). E
 quanto cada rota, provedor e fila demora (NR-407).
 
 **O que não faz:** decidir se um erro é inesperado (é do app), gravar log ou contar
-cliques (NR-412).
+cliques, que é da api ([`usage-events`](../../apps/api/README.md#eventos-de-uso), NR-412).
 
 ## Fronteiras
 

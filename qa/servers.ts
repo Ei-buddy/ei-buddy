@@ -37,6 +37,8 @@ const ENV = {
   /* Deixa o teste derrubar um provedor falso (NR-422). Sozinha, nao muda nada. */
   PROVIDER_FAULTS: '1',
   SENTRY_DSN: '',
+  USAGE_EVENTS_ENABLED: 'false',
+  POSTHOG_PROJECT_KEY: '',
   DISCORD_ALERTS_WEBHOOK_URL: '',
   BILLING_TRIAL_DAYS: '16',
   BILLING_TRIAL_WARNING_DAYS: '6',

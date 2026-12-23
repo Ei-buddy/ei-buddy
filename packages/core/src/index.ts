@@ -817,6 +817,24 @@ export type {
 } from './ports/platform-metrics.js'
 export type { EmailTester, TestEmailDeps } from './email/test-email.js'
 
+/* Eventos de uso, e o pedido para nao ser medida — spec 014, NR-412. */
+export {
+  recordAnonymousUsageEvent,
+  recordServerUsageEvent,
+  recordUsageEvents,
+} from './usage/record-usage-events.js'
+export type { UsageEventsDeps } from './usage/record-usage-events.js'
+export { readUsageMeasurement, setUsageMeasurement } from './usage/usage-measurement.js'
+export type { UsageMeasurementDeps } from './usage/usage-measurement.js'
+export { noopUsageEventSink } from './ports/usage-events.js'
+export type {
+  UsageEventSink,
+  UsageMeasurement,
+  UsageMeasurementChange,
+  UsageMeasurementSwitch,
+  UsageSubject,
+} from './ports/usage-events.js'
+
 /* Consentimento dos documentos legais — RF-02, RF-03, LGPD art. 8 §1. */
 export { pendingLegalAcceptance, recordLegalAcceptance } from './legal/legal-consent.js'
 export type { LegalConsentDeps, OrigemDoAceite } from './legal/legal-consent.js'

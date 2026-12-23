@@ -23,6 +23,7 @@ const PROVIDERS: readonly (readonly [host: string, provider: string])[] = [
   ['brasilapi.com.br', 'brasilapi'],
   ['nominatim.openstreetmap.org', 'nominatim'],
   ['discord.com', 'discord'],
+  ['posthog.com', 'posthog'],
 ]
 const UNKNOWN_PROVIDER = 'other'
 

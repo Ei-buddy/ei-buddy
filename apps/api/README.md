@@ -186,6 +186,23 @@ e de cada provedor contra a meta. Caso de uso que grava dinheiro ou chama proved
 por `traced(...)`, para aparecer no traço com o nome dele. Detalhes em
 [`packages/observability`](../../packages/observability/README.md#tempo-de-resposta-nr-407).
 
+### Eventos de uso
+
+O site e o app mandam o que a pessoa fez para `POST /usage-events`, e a api repassa ao
+PostHog (NR-412). Antes do login só existe `POST /usage-events/anonymous`, para o cadastro
+iniciado. Loja e pessoa são as da sessão, nunca as do corpo.
+
+- **Só sai o que está na lista** de [`contracts`](../../packages/contracts/src/usage/usage-catalog.ts),
+  a mesma que a política de privacidade publica. O filtro roda na entrada e de novo na saída.
+- **O que o servidor sabe** (venda concluída, nota pedida) sai por `recordServerUsageEvent`, de
+  `core`, chamado sem `await` depois de a operação dar certo.
+- **Não é medida** a loja que pediu, a encerrada, nem o Super Admin dentro da loja. A
+  conferência é no banco, a cada lote.
+- **PostHog fora do ar** não atrasa nem quebra nada: o evento espera em memória e, sem
+  resposta, é descartado.
+- No PostHog, a pessoa (`distinct_id`) é a **loja**; quem usou vai em `user_id`. O porquê está em
+  [`posthog-sink.ts`](src/usage-events/posthog-sink.ts).
+
 ### O que nunca entra no log
 
 O Fastify não serializa cabeçalho nem corpo por padrão: registra só
@@ -221,7 +238,8 @@ const cobranca = await withExternalCallLogging(request.log, {
 ## Variáveis de ambiente
 
 `API_PORT`, `LOG_LEVEL`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `SENTRY_DSN`,
-`SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
+`SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG`, `USAGE_EVENTS_ENABLED`, `POSTHOG_PROJECT_KEY`,
+`POSTHOG_HOST` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
 ## Desenvolvimento
 

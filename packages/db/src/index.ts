@@ -89,6 +89,11 @@ export {
 export { createAiTurnRepository } from './ai-turn-repository.js'
 /* Fatos de M1 a M7 e do funil: entre lojas (Super Admin) e uma por vez — NR-410. */
 export { createCompanyMetrics, createPlatformMetrics } from './platform-metrics-repository.js'
+/* Quem pediu para nao ter o uso medido — NR-412. */
+export {
+  createUsageMeasurement,
+  createUsageMeasurementSwitch,
+} from './usage-measurement-repository.js'
 /* Ids de empresa para varredura de plataforma — SECURITY DEFINER, so id. */
 export { listCompanyIds } from './list-company-ids.js'
 

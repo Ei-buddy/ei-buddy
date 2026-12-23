@@ -43,6 +43,28 @@ export const observabilityEnvShape = {
   DEPLOY_TAG: opcionalNaoVazia,
 }
 
+/**
+ * Eventos de uso — spec 014, NR-412. So na api: o site e o app mandam para ela, e
+ * ela repassa ao PostHog. Desligado por padrao, e nada aqui derruba o boot:
+ * `posthogOffReason` confere o formato e diz por que ficou desligado.
+ */
+export const usageEventsEnvShape = {
+  /**
+   * O interruptor geral. So `true` liga; com ele apagado, nada sai mesmo com a
+   * chave configurada, e nao e preciso apagar a chave para parar.
+   */
+  USAGE_EVENTS_ENABLED: opcionalNaoVazia.transform((value) => value === 'true'),
+
+  /** A chave de ENVIO do projeto (`phc_...`). A pessoal (`phx_...`) nao entra aqui. */
+  POSTHOG_PROJECT_KEY: opcionalNaoVazia,
+
+  /**
+   * Vazio = a regiao da Uniao Europeia, e em producao nao ha outra opcao. Fora
+   * dela aceita um destino falso em `http://127.0.0.1`, para ver o que sai.
+   */
+  POSTHOG_HOST: opcionalNaoVazia,
+}
+
 /** Sem `SENTRY_ENVIRONMENT`, vale o `NODE_ENV` — e `production` e o mais restrito. */
 export function sentryEnvironment(env: {
   readonly NODE_ENV: string

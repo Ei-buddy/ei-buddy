@@ -91,6 +91,10 @@ on:
       # erro chega com o codigo minificado. Ver o passo "Subir".
       SENTRY_AUTH_TOKEN:
         required: false
+      # Chave de envio do projeto no PostHog. Opcional: sem ela, os eventos de uso
+      # ficam desligados. Ver "Configurar os eventos de uso".
+      POSTHOG_PROJECT_KEY:
+        required: false
 
 concurrency:
   # Mesmo grupo dos atalhos `deploy-api`/`deploy-web`: tudo mexe no mesmo
@@ -801,6 +805,51 @@ jobs:
           chmod 600 .env.production
           rm -f .alertas.env.novo
           echo "alertas configurados"
+          TROCA
+          } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
+
+      # NR-412. Os eventos de uso que a api repassa ao PostHog. Ao contrario dos passos
+      # acima, este grava SEMPRE: apagar a variable ou o secret desliga no proximo
+      # deploy, em vez de deixar ligado o que ja estava no servidor.
+      #
+      # Em producao, a api ainda confere se a politica de privacidade cita o PostHog.
+      - name: Configurar os eventos de uso
+        env:
+          USAGE_EVENTS_ENABLED: ${{ vars.USAGE_EVENTS_ENABLED }}
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+        run: |
+          LIGADO=$(printf '%s' "$USAGE_EVENTS_ENABLED" | tr -d '[:space:]')
+          CHAVE=$(printf '%s' "$POSTHOG_PROJECT_KEY" | tr -d '[:space:]')
+          if [ -n "$LIGADO" ] && [ "$LIGADO" != true ] && [ "$LIGADO" != false ]; then
+            echo "::error::USAGE_EVENTS_ENABLED fora do formato. Esperado: true ou false"
+            exit 1
+          fi
+          # A chave pessoal (phx_...) le e apaga tudo: nao pode ir para o servidor.
+          if [ -n "$CHAVE" ] && ! [[ "$CHAVE" =~ ^phc_[A-Za-z0-9_-]{20,}$ ]]; then
+            echo "::error::POSTHOG_PROJECT_KEY fora do formato. Esperado: a chave de envio do projeto, phc_..."
+            exit 1
+          fi
+          if [ "$LIGADO" = true ] && [ -z "$CHAVE" ]; then
+            echo "::warning title=Eventos de uso desligados::USAGE_EVENTS_ENABLED esta em true, mas falta o secret POSTHOG_PROJECT_KEY."
+            LIGADO=false
+          fi
+
+          {
+            echo "set -eu"
+            echo "cd '$CAMINHO'"
+            echo "umask 077"
+            echo "cat > .eventos.env.novo <<'FIM_DOS_EVENTOS'"
+            echo "USAGE_EVENTS_ENABLED='${LIGADO:-false}'"
+            echo "POSTHOG_PROJECT_KEY='$CHAVE'"
+            echo "FIM_DOS_EVENTOS"
+            cat <<'TROCA'
+          touch .env.production
+          grep -vE '^(USAGE_EVENTS_ENABLED|POSTHOG_PROJECT_KEY)=' .env.production > .env.production.novo || true
+          cat .eventos.env.novo >> .env.production.novo
+          mv .env.production.novo .env.production
+          chmod 600 .env.production
+          rm -f .eventos.env.novo
+          echo "eventos de uso configurados"
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 

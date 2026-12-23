@@ -90,8 +90,14 @@ Abdicamos de manter esse dado no Brasil. Em troca, quatro limites:
 4. **Nenhuma das duas pode afetar a lojista.** Sem chave ou com o fornecedor fora
    do ar, a resposta é a mesma e o log continua.
 
-O PostHog entra na NR-412. Esta ADR o registra porque as duas escolhas foram
-feitas juntas, pelos mesmos motivos.
+Esta ADR registra o PostHog junto porque as duas escolhas foram feitas juntas, pelos
+mesmos motivos. A NR-412 o ligou com mais duas decisões:
+
+5. **O SDK fica só na api.** O site e o app mandam o evento para ela, que põe a loja e a
+   pessoa da sessão e repassa. Nenhum programa do PostHog chega ao navegador ou ao app.
+6. **No PostHog, a pessoa é a loja.** O `distinct_id` é o id da empresa, e quem usou vai como
+   propriedade, os dois só como uuid. O funil é por loja, e apagar uma loja (NR-416) é apagar
+   um `distinct_id`, sem levar os eventos de quem trabalha em outra.
 
 ## Consequências
 

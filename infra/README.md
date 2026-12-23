@@ -277,15 +277,16 @@ DEPLOY_TAG=<commit> ./infra/deploy.sh
 Para o workflow alcançar a VM, configure no **Environment** `production` (não
 em Repository secrets — assim um PR de fork não os alcança):
 
-| Segredo             | O que é                                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VPS_HOST`          | endereço da máquina                                                                                                                           |
-| `VPS_USER`          | usuário do SSH, com permissão de `docker`                                                                                                     |
-| `VPS_SSH_KEY`       | chave privada correspondente à pública no `authorized_keys` da VM                                                                             |
-| `VPS_KNOWN_HOSTS`   | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                                 |
-| `SMTP_PASSWORD`     | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                                 |
-| `SENTRY_DSN`        | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-401). Em produção só liga com a NR-402 no ar                  |
-| `SENTRY_AUTH_TOKEN` | opcional: token de organização do Sentry que envia os mapas de código do site (NR-403). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT` |
+| Segredo               | O que é                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VPS_HOST`            | endereço da máquina                                                                                                                                                 |
+| `VPS_USER`            | usuário do SSH, com permissão de `docker`                                                                                                                           |
+| `VPS_SSH_KEY`         | chave privada correspondente à pública no `authorized_keys` da VM                                                                                                   |
+| `VPS_KNOWN_HOSTS`     | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                                                       |
+| `SMTP_PASSWORD`       | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                                                       |
+| `SENTRY_DSN`          | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-401). Em produção só liga com a NR-402 no ar                                        |
+| `SENTRY_AUTH_TOKEN`   | opcional: token de organização do Sentry que envia os mapas de código do site (NR-403). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT`                       |
+| `POSTHOG_PROJECT_KEY` | opcional: chave de envio (`phc_…`) do projeto no PostHog (NR-412). Só liga com a variable `USAGE_EVENTS_ENABLED=true` ([abaixo](#eventos-de-uso-no-posthog-nr-412)) |
 
 Um segredo é exceção e fica em **Repository secrets**: `DISCORD_ALERTS_WEBHOOK_URL`, o canal
 que recebe os alertas ([abaixo](#alertas-no-discord-nr-405)). O vigia externo roda sem
@@ -337,6 +338,29 @@ de alerta para o Discord dentro do Sentry**: o mesmo erro avisaria duas vezes.
 
 Não chegou nada? Procure `alerta nao chegou ao Discord` ou `alertas no Discord desligados` no
 log da api e do worker. Se o endereço vazar, apague o webhook no Discord e troque o secret.
+
+### Eventos de uso no PostHog (NR-412)
+
+Desligados por padrão. Para ligar, uma vez:
+
+1. Crie a organização no PostHog escolhendo **EU Cloud**: a região não muda depois. Fique no
+   plano grátis (1 milhão de eventos por mês, guardados por 1 ano). Se um dia houver cartão,
+   ponha antes um limite de cobrança: passou dele, o PostHog para de receber em vez de cobrar.
+2. Em **Settings → Project → General → IP data capture configuration**, mande descartar o IP.
+   Nenhum evento leva IP de quem usa; isto descarta também o endereço do nosso servidor.
+3. Copie a chave de envio do projeto (`phc_…`) para o secret `POSTHOG_PROJECT_KEY` do
+   Environment `production`, e crie ali a variable `USAGE_EVENTS_ENABLED` com `true`.
+4. Faça o deploy. Se o log da api disser `eventos de uso desligados`, o motivo vem junto.
+
+Para desligar, mude a variable para `false` e faça o deploy. Na hora, sem deploy: troque a
+linha no `.env.production` e recrie o container da api.
+
+**Uma loja pediu para não ser medida?** O pedido chega em Suporte e vale para a loja inteira.
+Ainda não há botão: com a sessão de Super Admin, `PUT /admin/empresas/<id>/medicao` com
+`{"isMeasured": false}`. Vale na hora e fica na auditoria da loja.
+
+Deixe a `dev` desligada. O plano grátis tem um projeto só, e os testes do time se misturariam
+ao uso das lojas.
 
 ### Um pedido falhou de vez (RNF-062)
 

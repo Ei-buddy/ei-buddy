@@ -178,6 +178,8 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
     'Datas em que a assinatura mudou de situacao (NR-410), para medir cancelamento. Controle da EiBuddy, sem pessoa.',
   platform_test_companies:
     'Quais lojas sao do time da EiBuddy (NR-410). Marca da plataforma, fora do alcance da loja.',
+  platform_usage_opt_outs:
+    'Lojas que pediram para nao ter o uso medido (NR-412). Decisao da loja; o rastro dela ja sai na auditoria.',
   platform_admin_reads:
     'Quem leu as metricas de todas as lojas (RF-131, NR-410). Trilha administrativa, sem loja nenhuma.',
   subscription_cycles:
