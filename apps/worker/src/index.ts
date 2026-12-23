@@ -8,6 +8,7 @@ import {
   buildErrorReporting,
   buildPerformanceMonitor,
   buildTeamAlerts,
+  buildUsageRecording,
   montarDeps,
 } from './composition.js'
 import { consumidorDe, filasSemConsumidor } from './consumers/index.js'
@@ -54,6 +55,13 @@ if (performanceMonitor.tracesOffReason !== undefined) {
   })
 }
 
+const usageRecording = await buildUsageRecording()
+if (usageRecording.offReason !== undefined) {
+  log(env.USAGE_EVENTS_ENABLED ? 'warn' : 'info', 'eventos de uso desligados', {
+    motivo: usageRecording.offReason,
+  })
+}
+
 const queues = new Map<QueueName, Queue>()
 const workers: Worker[] = []
 
@@ -62,7 +70,7 @@ for (const name of Object.values(QUEUES)) {
 }
 
 /* Depois de as filas existirem: o enfileirador da varredura precisa delas. */
-const deps = montarDeps(queues)
+const deps = montarDeps(queues, usageRecording.recorder)
 
 for (const name of Object.values(QUEUES)) {
   const worker = new Worker(
@@ -130,7 +138,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       await Promise.allSettled(workers.map((w) => w.close()))
       await Promise.allSettled([...queues.values()].map((q) => q.close()))
       /* Antes de fechar o Redis, onde o tempo e gravado. */
-      await performanceMonitor.close(FLUSH_TIMEOUT_MS)
+      await Promise.all([
+        performanceMonitor.close(FLUSH_TIMEOUT_MS),
+        usageRecording.close(FLUSH_TIMEOUT_MS),
+      ])
       await connection.quit()
       await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
       process.exit(0)

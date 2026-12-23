@@ -62,6 +62,20 @@ describe('eventos de uso — NR-412', () => {
     expect(loadApiEnv({ ...api, USAGE_EVENTS_ENABLED: 'true' }).USAGE_EVENTS_ENABLED).toBe(true)
   })
 
+  it('o worker le as mesmas tres, com o mesmo interruptor — NR-413', () => {
+    const worker = { NODE_ENV: 'test', REDIS_URL: 'redis://localhost:6379' }
+    expect(loadWorkerEnv(worker)).toMatchObject({ USAGE_EVENTS_ENABLED: false })
+    const on = {
+      USAGE_EVENTS_ENABLED: 'true',
+      POSTHOG_PROJECT_KEY: 'phc_x',
+      POSTHOG_HOST: 'http://x',
+    }
+    expect(loadWorkerEnv({ ...worker, ...on })).toMatchObject({
+      ...on,
+      USAGE_EVENTS_ENABLED: true,
+    })
+  })
+
   it('chave ou destino que nao serve nao derruba a api', () => {
     const env = loadApiEnv({ ...api, POSTHOG_PROJECT_KEY: 'qualquer coisa', POSTHOG_HOST: ' ' })
     expect(env.POSTHOG_PROJECT_KEY).toBe('qualquer coisa')

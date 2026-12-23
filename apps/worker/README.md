@@ -15,11 +15,11 @@ handler HTTP — desempacota o job, monta o contexto, chama o caso de uso.
 
 ## Fronteiras
 
-|                       |                                               |
-| --------------------- | --------------------------------------------- |
-| **Depende de**        | `core`, `contracts`, `money`, `observability` |
-| **Composição apenas** | `db` e adapters, só na raiz de composição     |
-| **Proibido**          | importar `domain`; ter lógica de negócio      |
+|                       |                                                               |
+| --------------------- | ------------------------------------------------------------- |
+| **Depende de**        | `core`, `contracts`, `money`, `observability`, `usage-events` |
+| **Composição apenas** | `db` e adapters, só na raiz de composição                     |
+| **Proibido**          | importar `domain`; ter lógica de negócio                      |
 
 ## Filas
 
@@ -61,6 +61,13 @@ referência e loja. Tentativa intermediária se resolve sozinha e fica no log. V
 > `DATABASE_URL` carregam usuário e senha no próprio texto. `safeUrl` deixa só
 > protocolo, host e porta — [RNF-022](../../docs/produto/requisitos-nao-funcionais.md).
 
+## Eventos de uso
+
+A nota autorizada e a recusada contam como uso da loja (NR-413), pelo mesmo envio, portão e
+interruptor da api: [`packages/usage-events`](../../packages/usage-events/README.md). Só conta
+quem tirou a nota do estado anterior, então o job repetido não conta de novo. O pedido leva
+`requestedBy`, para a nota que o Super Admin pediu não virar uso da loja.
+
 ## Política padrão de job
 
 ```ts
@@ -92,7 +99,8 @@ fora, a nota entra em contingência e a venda continua válida.
 ## Variáveis de ambiente
 
 `REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`,
-`DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG` e as dos adapters.
+`DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG`, `USAGE_EVENTS_ENABLED`, `POSTHOG_PROJECT_KEY`,
+`POSTHOG_HOST` e as dos adapters.
 
 ## Desenvolvimento
 

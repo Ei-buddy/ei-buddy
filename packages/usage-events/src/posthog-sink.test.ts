@@ -1,6 +1,10 @@
 import type { UsageEventRecord } from '@na-regua/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
-import { FAKE_PROJECT_KEY, startFakePostHog, type FakePostHog } from './fake-posthog.js'
+import {
+  FAKE_PROJECT_KEY,
+  startFakePostHog,
+  type FakePostHog,
+} from './test-support/fake-posthog.js'
 import { createUsageEvents, type UsageEvents, type UsageEventsConfig } from './posthog-sink.js'
 
 /**

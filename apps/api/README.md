@@ -194,14 +194,16 @@ iniciado. Loja e pessoa são as da sessão, nunca as do corpo.
 
 - **Só sai o que está na lista** de [`contracts`](../../packages/contracts/src/usage/usage-catalog.ts),
   a mesma que a política de privacidade publica. O filtro roda na entrada e de novo na saída.
-- **O que o servidor sabe** (venda concluída, nota pedida) sai por `recordServerUsageEvent`, de
-  `core`, chamado sem `await` depois de a operação dar certo.
+- **O que o servidor sabe** (venda concluída, nota pedida) sai do próprio caso de uso, em `core`,
+  pelo `usage` das dependências: depois de gravado, sem esperar, e uma vez só, mesmo que o PDV
+  reenvie ou o webhook se repita. Vale para a tela e para o WhatsApp. A nota autorizada e a
+  recusada saem também do worker.
 - **Não é medida** a loja que pediu, a encerrada, nem o Super Admin dentro da loja. A
   conferência é no banco, a cada lote.
 - **PostHog fora do ar** não atrasa nem quebra nada: o evento espera em memória e, sem
   resposta, é descartado.
 - No PostHog, a pessoa (`distinct_id`) é a **loja**; quem usou vai em `user_id`. O porquê está em
-  [`posthog-sink.ts`](src/usage-events/posthog-sink.ts).
+  [`posthog-sink.ts`](../../packages/usage-events/src/posthog-sink.ts).
 
 ### O que nunca entra no log
 

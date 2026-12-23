@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia } from './base.js'
 import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
-import { observabilityEnvShape } from './observability.js'
+import { observabilityEnvShape, usageEventsEnvShape } from './observability.js'
 import { parseEnv } from './parse.js'
 import {
   PROVIDER_FAULTS_REFUSAL,
@@ -89,6 +89,7 @@ const workerEnvFields = baseEnvSchema.extend({
   ...emailEnvShape,
 
   ...observabilityEnvShape,
+  ...usageEventsEnvShape,
   ...providerFaultsEnvShape,
 })
 

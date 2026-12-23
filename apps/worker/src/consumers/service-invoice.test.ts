@@ -37,7 +37,10 @@ function nfse(resposta: ServiceInvoiceResult) {
   const deps: ServiceInvoiceJobDeps = {
     nfse: {
       find: async () => nota,
-      record: async (_c, _s, r) => void gravados.push(r),
+      record: async (_c, _s, r) => {
+        gravados.push(r)
+        return true
+      },
     },
     issuer: { issue: async () => resposta, consult: async () => resposta },
     queue: { enqueueCheck: async (check, delayMs) => void consultas.push({ check, delayMs }) },

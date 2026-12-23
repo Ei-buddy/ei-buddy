@@ -1,6 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { signupInputSchema } from '@na-regua/contracts'
 import { getClient, migrate } from '@na-regua/db'
+import type { UsageEvents } from '@na-regua/usage-events'
+import {
+  FAKE_PROJECT_KEY,
+  startFakePostHog,
+  type FakePostHog,
+} from '@na-regua/usage-events/test-support'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { registerErrorHandler } from '../plugins/error-handler.js'
@@ -9,12 +15,6 @@ import { registerSession } from '../plugins/session.js'
 import { registerAdminRoutes } from '../routes/admin.js'
 import { registerAuthRoutes } from '../routes/auth.js'
 import { registerUsageEventRoutes } from '../routes/usage-events.js'
-import {
-  FAKE_PROJECT_KEY,
-  startFakePostHog,
-  type FakePostHog,
-} from '../usage-events/fake-posthog.js'
-import type { UsageEvents } from '../usage-events/posthog-sink.js'
 
 /**
  * Um evento de uso, da rota ao PostHog — NR-412.

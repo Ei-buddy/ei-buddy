@@ -69,7 +69,7 @@ function memoria() {
       })
       return true
     },
-    record: async () => {},
+    record: async () => true,
     markCancelled: async (_c, saleId, _m, em) => {
       notas.set(saleId, {
         ...notas.get(saleId)!,

@@ -21,6 +21,8 @@ export type SentUsageEvent = {
 type FakePostHogOptions = {
   /** O que responder. `hang` = aceita a conexao e nunca responde. */
   readonly answer?: number | 'hang'
+  /** Fixa quando quem envia ja subiu apontando para ela. Por padrao, uma livre. */
+  readonly port?: number
 }
 
 async function bodyOf(request: IncomingMessage): Promise<string> {
@@ -30,7 +32,7 @@ async function bodyOf(request: IncomingMessage): Promise<string> {
   return (request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString('utf8')
 }
 
-export async function startFakePostHog({ answer = 200 }: FakePostHogOptions = {}) {
+export async function startFakePostHog({ answer = 200, port = 0 }: FakePostHogOptions = {}) {
   const requests: string[] = []
   const events: SentUsageEvent[] = []
 
@@ -49,7 +51,7 @@ export async function startFakePostHog({ answer = 200 }: FakePostHogOptions = {}
       )
     })
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
 
   return {
     host: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
