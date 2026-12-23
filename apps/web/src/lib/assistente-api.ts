@@ -88,6 +88,8 @@ export type BlocoResposta =
       acao: string
       /** O que o "Agora nao" faz. Ausente = `cancelar`, so na tela. */
       acaoRecusar?: string
+      /** A proposta do agente a que os botoes respondem. */
+      confirmationId?: string
     }
 
 export type Mensagem = {
@@ -1106,6 +1108,9 @@ export const ACAO_RESPONDER = 'responder:'
 export const RESPOSTA_SIM = 'Sim, pode confirmar.'
 export const RESPOSTA_NAO = 'Não, cancela.'
 
+/** A `intencao` de um pedido que nao teve resposta do agente. */
+export const FALHA_DO_AGENTE = 'agente:falha'
+
 /** O que `POST /agent/messages` devolve — `AgentReply` em `@na-regua/contracts`. */
 type RespostaDoAgente = {
   kind: 'answer' | 'clarify' | 'unknown' | 'confirmation' | 'ignored'
@@ -1126,16 +1131,17 @@ export type TurnoDoAgente =
   | { status: 'indisponivel' }
   | { status: 'falhou'; erro: string }
 
-export type EnviarAoAgente = (texto: string) => Promise<TurnoDoAgente>
+/** `confirmationId` so no toque de um botao: diz a qual proposta ele responde. */
+export type EnviarAoAgente = (texto: string, confirmationId?: string) => Promise<TurnoDoAgente>
 
-export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto) => {
+export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto, confirmationId) => {
   let resposta: Response
   try {
     resposta = await fetch('/api/assistente/mensagens', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ text: texto }),
+      body: JSON.stringify({ text: texto, confirmationId }),
     })
   } catch {
     return { status: 'falhou', erro: 'Sem conexão. Verifique sua internet.' }
@@ -1169,6 +1175,26 @@ export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto) => {
   }
 }
 
+const ehProposta = (bloco: BlocoResposta): boolean =>
+  bloco.tipo === 'confirmacao' && bloco.acao.startsWith(ACAO_RESPONDER)
+
+/**
+ * Os blocos que ainda valem — TRI-032.
+ *
+ * So a ultima proposta tem botoes, e so ate o toque: o "Sim" de uma antiga
+ * parecia aceitar o que estava escrito nela, e gravava a nova.
+ */
+export function blocosVisiveis(
+  mensagem: Mensagem,
+  mensagens: readonly Mensagem[],
+  propostaRespondida: string | null,
+): BlocoResposta[] {
+  const blocos = mensagem.blocos ?? []
+  const ultima = mensagens.filter((m) => m.blocos?.some(ehProposta)).at(-1)
+  if (mensagem.id === ultima?.id && mensagem.id !== propostaRespondida) return blocos
+  return blocos.filter((bloco) => !ehProposta(bloco))
+}
+
 /** A resposta do agente no formato da tela. */
 export function respostaDoAgente(r: RespostaDoAgente, contexto: Contexto): Resposta {
   if (r.kind === 'confirmation') {
@@ -1180,6 +1206,7 @@ export function respostaDoAgente(r: RespostaDoAgente, contexto: Contexto): Respo
           pergunta: 'Confirma?',
           acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
           acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+          ...(r.confirmationId === undefined ? {} : { confirmationId: r.confirmationId }),
         },
       ],
       contexto,
@@ -1214,8 +1241,29 @@ export async function enviarMensagem(
   if (turno.status === 'respondeu') return respostaDoAgente(turno.resposta, contexto)
 
   if (turno.status === 'falhou') {
-    return { texto: turno.erro, blocos: [], contexto, intencao: 'agente:falha' }
+    return { texto: turno.erro, blocos: [], contexto, intencao: FALHA_DO_AGENTE }
   }
 
   return responder(texto, contexto, fontes, diaLocal(new Date()))
+}
+
+/**
+ * O toque no botao de uma proposta — NR-427.
+ *
+ * Sem resposta, a gravacao pode ter acontecido. Repetir o toque e seguro, porque
+ * ele diz a proposta; repetir o pedido criaria outra.
+ */
+export async function responderProposta(
+  resposta: { texto: string; confirmationId?: string | undefined },
+  contexto: Contexto,
+  agente: EnviarAoAgente = ENVIAR_AO_AGENTE,
+  fontes: FontesDoAssistente = FONTES_REAIS,
+): Promise<Resposta> {
+  const enviarComProposta: EnviarAoAgente = (texto) => agente(texto, resposta.confirmationId)
+  const r = await enviarMensagem(resposta.texto, contexto, enviarComProposta, fontes)
+  if (r.intencao !== FALHA_DO_AGENTE) return r
+  return {
+    ...r,
+    texto: `${r.texto} Não sei se a sua resposta chegou. Toque de novo na proposta, que ela não grava duas vezes.`,
+  }
 }

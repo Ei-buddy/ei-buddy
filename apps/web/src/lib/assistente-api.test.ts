@@ -4,12 +4,16 @@ import {
   CONTEXTO_VAZIO,
   RESPOSTA_NAO,
   RESPOSTA_SIM,
+  FALHA_DO_AGENTE,
+  blocosVisiveis,
+  responderProposta,
   enviarMensagem,
   responder,
   resumoDasCompras,
   viraSugestao,
   type EnviarAoAgente,
   type FontesDoAssistente,
+  type Mensagem,
 } from './assistente-api'
 
 /**
@@ -420,6 +424,7 @@ describe('enviarMensagem — agente primeiro', () => {
         pergunta: 'Confirma?',
         acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
         acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+        confirmationId: 'c-1',
       },
     ])
   })
@@ -485,5 +490,68 @@ describe('viraSugestao', () => {
 
   it('mensagem que falhou nao vira', () => {
     expect(viraSugestao('agente:falha', 'digitada')).toBe(false)
+  })
+})
+
+describe('os botoes de uma proposta — TRI-032', () => {
+  const proposta = (id: string, confirmationId: string): Mensagem => ({
+    id,
+    autor: 'assistente',
+    canal: 'app',
+    texto: 'Posso confirmar?',
+    blocos: [
+      {
+        tipo: 'confirmacao',
+        pergunta: 'Confirma?',
+        acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
+        acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+        confirmationId,
+      },
+    ],
+    data: HOJE,
+  })
+  const antiga = proposta('m-1', 'c-1')
+  const nova = proposta('m-2', 'c-2')
+
+  it('so a ultima proposta tem botoes, e so ate o toque', () => {
+    expect(blocosVisiveis(antiga, [antiga], null)).toHaveLength(1)
+    expect(blocosVisiveis(antiga, [antiga, nova], null)).toEqual([])
+    expect(blocosVisiveis(nova, [antiga, nova], null)).toHaveLength(1)
+    expect(blocosVisiveis(nova, [antiga, nova], 'm-2')).toEqual([])
+  })
+
+  it('o que nao e proposta continua na tela', () => {
+    const comTela: Mensagem = {
+      ...antiga,
+      id: 'm-0',
+      blocos: [{ tipo: 'confirmacao', pergunta: 'Abrir contas?', acao: '/contas' }],
+    }
+    expect(blocosVisiveis(comTela, [comTela, nova], null)).toEqual(comTela.blocos)
+  })
+
+  it('o toque diz a proposta ao agente', async () => {
+    const enviados: unknown[][] = []
+    const r = await responderProposta(
+      { texto: RESPOSTA_SIM, confirmationId: 'c-1' },
+      CONTEXTO_VAZIO,
+      async (...args) => {
+        enviados.push(args)
+        return { status: 'respondeu', resposta: { kind: 'answer', text: 'Pronto.' } }
+      },
+      fontes({}),
+    )
+    expect(enviados).toEqual([[RESPOSTA_SIM, 'c-1']])
+    expect(r.texto).toBe('Pronto.')
+  })
+
+  it('toque sem resposta: diz que repetir o toque nao grava duas vezes', async () => {
+    const r = await responderProposta(
+      { texto: RESPOSTA_SIM, confirmationId: 'c-1' },
+      CONTEXTO_VAZIO,
+      async () => ({ status: 'falhou', erro: 'Sem conexão.' }),
+      fontes({}),
+    )
+    expect(r.intencao).toBe(FALHA_DO_AGENTE)
+    expect(r.texto).toMatch(/^Sem conexão\. .*não grava duas vezes/)
   })
 })
