@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import {
+  describeNfce,
   emitirNfce,
   estadoDaNota,
   paraNfceEmitida,
   prontidaoFiscal,
   type NfceEmitida,
+  type NfceView,
 } from '@/lib/vendas-api'
 import { Badge } from '@/components/ui/UI'
 import { Button } from '@/components/ui/Button'
@@ -21,20 +23,21 @@ import styles from './vendas.module.css'
  * dia seguinte, nao tinha mais onde pedir a nota: a tela dizia "confira em
  * Vendas", e em Vendas so havia "Nenhuma NFC-e emitida".
  *
- * Mostra tambem a RECUSA, com o motivo e o botao de tentar de novo: e aqui que
- * o lojista volta depois de corrigir o produto ou o CSC.
+ * Mostra tambem a nota pedida e sem resposta (TRI-024) e a RECUSA, com o motivo e o
+ * botao de tentar de novo: e aqui que o lojista volta depois de corrigir o produto
+ * ou o CSC. Em venda estornada so mostra: nada mais se emite.
  */
 export default function EmitirNfce({
   vendaId,
+  isSaleReversed,
   onEmitida,
 }: {
   vendaId: string
+  isSaleReversed: boolean
   onEmitida: (nota: NfceEmitida) => void
 }) {
-  const [carregou, setCarregou] = useState(false)
+  const [view, setView] = useState<NfceView | null>(null)
   const [podeEmitir, setPodeEmitir] = useState(false)
-  const [cancelada, setCancelada] = useState(false)
-  const [recusa, setRecusa] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [emitindo, setEmitindo] = useState(false)
 
@@ -48,32 +51,40 @@ export default function EmitirNfce({
         onEmitida(paraNfceEmitida(estado))
         return
       }
-      setRecusa(estado?.status === 'rejected' ? estado.rejection.message : null)
-      setCancelada(estado?.status === 'cancelled')
+      setView(describeNfce(estado, isSaleReversed))
       setPodeEmitir(fiscal.certificado === 'valido')
-      setCarregou(true)
     })()
     return () => {
       cancelado = true
     }
     /* So a venda decide a consulta: `onEmitida` muda a cada render do pai. */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vendaId])
+  }, [vendaId, isSaleReversed])
 
   async function emitir() {
     setEmitindo(true)
     setErro(null)
     const r = await emitirNfce(vendaId)
     setEmitindo(false)
-    if (!r.ok) {
-      setRecusa(null)
+    if (r.ok) {
+      onEmitida(r.nota)
+      return
+    }
+    if (r.isPending !== true) {
+      setView(describeNfce({ status: 'pending' }, isSaleReversed))
       setErro(r.error)
       return
     }
-    onEmitida(r.nota)
+
+    const estado = await estadoDaNota(vendaId)
+    if (estado?.status === 'authorized' || estado?.status === 'contingency') {
+      onEmitida(paraNfceEmitida(estado))
+      return
+    }
+    setView(describeNfce(estado, isSaleReversed))
   }
 
-  if (!carregou) {
+  if (view === null) {
     return (
       <p className={styles.semNota}>
         <Spinner size={14} /> Consultando a NFC-e...
@@ -81,26 +92,14 @@ export default function EmitirNfce({
     )
   }
 
-  if (cancelada) return <p className={styles.semNota}>NFC-e cancelada.</p>
-
   return (
     <div className={styles.notaDetalhe}>
-      {recusa !== null ? (
-        <>
-          <Badge tone="danger">NFC-e recusada</Badge>
-          <span className={styles.semNota}>{recusa}</span>
-        </>
-      ) : (
-        <span className={styles.semNota}>Nenhuma NFC-e emitida para esta venda.</span>
-      )}
+      {view.badge !== null ? <Badge tone={view.badge.tone}>{view.badge.label}</Badge> : null}
+      <span className={styles.semNota}>{view.text}</span>
       {/* Sem certificado, quem explica e o bloco da NFS-e, logo abaixo. */}
-      {podeEmitir ? (
+      {podeEmitir && view.action !== null ? (
         <Button size="sm" onClick={() => void emitir()} disabled={emitindo}>
-          {emitindo
-            ? 'Emitindo...'
-            : recusa !== null || erro !== null
-              ? 'Tentar de novo'
-              : 'Emitir NFC-e'}
+          {emitindo ? 'Emitindo...' : erro !== null ? 'Tentar de novo' : view.action}
         </Button>
       ) : null}
       {erro !== null ? (
