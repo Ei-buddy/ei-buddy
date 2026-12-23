@@ -9,6 +9,7 @@ import type {
   ExecutionContext,
 } from '@na-regua/core'
 import type { BuddyBrain } from './buddy-brain.js'
+import type { ReportAgentFailure } from './report-failure.js'
 
 export type { ConversationRole, ConversationStore }
 
@@ -67,6 +68,8 @@ export type AgentRuntime = {
   readonly aiBudget?: CheckAiBudgetDeps
   /** Onde cada turno grava consumo e custo. Ausente = não grava. */
   readonly aiTurns?: Pick<AiTurnRepository, 'record'>
+  /** Avisa o time de uma falha que a dona so ve como "tenta de novo". Ausente = so o log. */
+  readonly reportFailure?: ReportAgentFailure
   /** Historico do fio ativo. Ausente = sem janela e sem append. */
   readonly conversations?: ConversationStore
 }

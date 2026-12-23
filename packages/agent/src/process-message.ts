@@ -75,6 +75,7 @@ export async function processMessage(
        (gravação só no aceite) e a mensagem técnica não chega à dona. Sem
        corpo no log — RNF-034. */
     console.error(`Falha no agente companyId=${ctx.companyId} requestId=${ctx.requestId}`)
+    runtime.reportFailure?.(erro, ctx)
     /* As etapas de antes da falha foram cobradas, e o turno conta na M5. */
     if (erro instanceof InterruptedTurnError) {
       recordTurnInBackground(runtime, ctx, erro.usage, 'failed', startedAt)

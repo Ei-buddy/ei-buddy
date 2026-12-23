@@ -7,6 +7,7 @@ import { InMemoryConversationStore } from './conversations.js'
 import { createAgentRuntime } from './create-runtime.js'
 import { FRASE_PEDIDO_DE_TEXTO } from './catalog.js'
 import { FRASE_DE_FALHA, processMessage } from './process-message.js'
+import type { ReportAgentFailure } from './report-failure.js'
 import { AGORA, criarLojaDeTeste } from './test-support/loja-de-teste.js'
 import { roteiroDoModelo } from './test-support/mock-model.js'
 import type { AgentRuntime, BuddyBrain, IncomingMessage, PeerDirectory } from './types.js'
@@ -231,6 +232,21 @@ describe('processMessage — falha inesperada (US6)', () => {
     expect(put).not.toHaveBeenCalled()
     const ativo = await conversations.loadActive('emp-A', `wa:emp-A:${PEER}`, AGORA)
     expect(ativo?.messages.at(-1)?.body).toBe(FRASE_DE_FALHA)
+  })
+
+  it('o time e avisado da falha que a dona so ve como frase, e so dela — NR-401', async () => {
+    const reportFailure = vi.fn<ReportAgentFailure>()
+    const falha = new Error('401 da OpenAI')
+    const fora = brainQueResponde(() => Promise.reject(falha))
+
+    await processMessage(runtimeCom(brainQueResponde(saida()), { reportFailure }), msg())
+    expect(reportFailure).not.toHaveBeenCalled()
+
+    await processMessage(runtimeCom(fora, { reportFailure }), msg())
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(
+      falha,
+      expect.objectContaining({ companyId: 'emp-A', channel: 'whatsapp', requestId: 'req-1' }),
+    )
   })
 })
 

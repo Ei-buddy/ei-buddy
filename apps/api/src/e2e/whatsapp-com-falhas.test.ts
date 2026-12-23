@@ -149,7 +149,7 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
     const authDeps = composition.buildAuthDeps()
     registerSession(app, authDeps.sessions)
     registerAuthRoutes(app, authDeps)
-    const agent = await composition.buildAgentDeps(model.modelo)
+    const agent = await composition.buildAgentDeps({ model: model.modelo })
     registerWhatsAppWebhookRoutes(app, {
       ...composition.buildWhatsAppWebhookDeps(agent),
       scheduler: {

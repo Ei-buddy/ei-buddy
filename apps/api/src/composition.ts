@@ -70,6 +70,7 @@ import type {
   PlatformQueues,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
+import { agentFailureReporter } from './plugins/error-reporting.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
 import { criarPacoteDeExportacao } from './pacote-de-exportacao.js'
@@ -225,6 +226,7 @@ import { criarConsultaDoModelo, criarConsultaDoNumero } from './conferir-buddy.j
 import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv, sentryEnvironment } from '@na-regua/env'
+import type { ErrorReporter } from '@na-regua/observability'
 import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -1996,9 +1998,13 @@ function avisarTetoAposentado(): void {
  * `model` troca so o modelo, e dispensa a chave: e como o teste ponta a ponta
  * conversa com o resto montado de verdade — NR-418. A api nunca o passa.
  */
-export async function buildAgentDeps(
-  model?: CreateBuddyBrainOptions['model'],
-): Promise<AgentComposition | null> {
+export async function buildAgentDeps({
+  model,
+  errorReporter,
+}: {
+  readonly model?: CreateBuddyBrainOptions['model']
+  readonly errorReporter?: ErrorReporter
+} = {}): Promise<AgentComposition | null> {
   if (model === undefined && motivoDoAgenteIndisponivel() !== undefined) return null
 
   const useCases = buildAgentUseCases()
@@ -2025,6 +2031,9 @@ export async function buildAgentDeps(
             aiBudget: { aiTurns, monthlyBudgetUsdCents: env.AGENT_MONTHLY_BUDGET_USD_CENTS },
           }),
       ...(studioDirectory === undefined ? {} : { peers: studioDirectory }),
+      ...(errorReporter === undefined
+        ? {}
+        : { reportFailure: agentFailureReporter(errorReporter) }),
       /* HTTP app e Studio wa seguem identidades distintas (`app:` vs `wa:`). */
       conversations: createConversationStore(sql),
     }),

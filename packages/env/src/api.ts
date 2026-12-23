@@ -150,11 +150,12 @@ const apiEnvFields = baseEnvSchema.extend({
   /**
    * Reais por dolar, para a M7 (custo de IA sobre a mensalidade) — NR-410.
    * Ausente = a metrica fica sem dado: a api nunca consulta cambio. A faixa
-   * recusa o valor digitado em centavos (540).
+   * recusa o valor digitado em centavos (540). A virgula vale: `5,40` so se le
+   * de um jeito, e uma metrica opcional nao pode impedir a api de subir por ela.
    */
   USD_BRL_RATE: z.preprocess((v) => {
     if (v === undefined || v === '') return undefined
-    return v
+    return typeof v === 'string' ? v.replace(',', '.') : v
   }, z.coerce.number().min(1).max(100).optional()),
   /**
    * Aposentada na NR-409: contava etapas de modelo, e nunca disse a moeda. Lida

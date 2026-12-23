@@ -7,6 +7,7 @@ import type {
   SnapshotDeTurno,
 } from '../conversation-context.js'
 import { errorCode } from '../error-code.js'
+import type { ReportAgentFailure } from '../report-failure.js'
 import { erroHumano, type Recusado } from '../views.js'
 
 /** Chave única no `RequestContext`. O estado do turno nunca vai ao prompt. */
@@ -114,6 +115,7 @@ type FerramentaExecutavel = { execute?: (...args: never[]) => Promise<unknown> }
  */
 export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel>>(
   ferramentas: T,
+  reportFailure?: ReportAgentFailure,
 ): T {
   for (const [id, ferramenta] of Object.entries(ferramentas)) {
     const original = ferramenta.execute
@@ -125,6 +127,8 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
         console.error(
           `Falha na ferramenta ferramenta=${id} ${idsDoTurno(args[1])} codigo=${errorCode(erro)}`,
         )
+        const execucao = execucaoDe(args[1])
+        if (execucao !== undefined) reportFailure?.(erro, execucao)
         throw new Error(FALHA_DA_FERRAMENTA)
       }
     }
@@ -133,8 +137,12 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
 }
 
 /** Sem `turnoDe`: a falha pode ser justamente a falta do turno no contexto. */
-function idsDoTurno(context: unknown): string {
+function execucaoDe(context: unknown): ExecutionContext | undefined {
   const estado = (context as ComRequestContext | undefined)?.requestContext?.getRaw(CHAVE_DO_TURNO)
-  const execucao = (estado as EstadoDoTurno | undefined)?.execucao
+  return (estado as EstadoDoTurno | undefined)?.execucao
+}
+
+function idsDoTurno(context: unknown): string {
+  const execucao = execucaoDe(context)
   return `companyId=${execucao?.companyId} requestId=${execucao?.requestId}`
 }
