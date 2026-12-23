@@ -106,36 +106,47 @@ evento, fila e chave de tradução.
 
 ## Assistente / IA
 
-| PT-BR                  | Código (inglês)       | Observações                                                                              |
-| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
-| Assistente             | `Agent`               | Nunca `Bot`, `Chatbot` nem `Assistant`                                                   |
-| Conversa               | `Conversation`        | Fio de mensagens com um número                                                           |
-| Mensagem               | `Message`             |                                                                                          |
-| Intenção               | `Intent`              |                                                                                          |
-| Ferramenta (do agente) | `Tool`                | Caso de uso exposto ao agente                                                            |
-| Chamada de ferramenta  | `ToolCall`            |                                                                                          |
-| Confirmação            | `Confirmation`        | Aprovação explícita para ação sensível                                                   |
-| Memória / contexto     | `ConversationContext` |                                                                                          |
-| Modelo (LLM)           | `Model`               | inicial: `openai/gpt-4o-mini`                                                            |
-| Runtime do agente      | `Mastra`              | biblioteca em `packages/agent`; [ADR-0010](../decisoes/adr/0010-mastra-e-gpt-4o-mini.md) |
+| PT-BR                  | Código (inglês)       | Observações                                                                               |
+| ---------------------- | --------------------- | ----------------------------------------------------------------------------------------- |
+| Assistente             | `Agent`               | Nunca `Bot`, `Chatbot` nem `Assistant`                                                    |
+| Conversa               | `Conversation`        | Fio de mensagens com um número                                                            |
+| Mensagem               | `Message`             |                                                                                           |
+| Intenção               | `Intent`              |                                                                                           |
+| Ferramenta (do agente) | `Tool`                | Caso de uso exposto ao agente                                                             |
+| Chamada de ferramenta  | `ToolCall`            |                                                                                           |
+| Confirmação            | `Confirmation`        | Aprovação explícita para ação sensível                                                    |
+| Memória / contexto     | `ConversationContext` |                                                                                           |
+| Modelo (LLM)           | `Model`               | inicial: `openai/gpt-4o-mini`                                                             |
+| Turno do Buddy         | `AiTurn`              | Uma resposta do Buddy a uma mensagem, com uma ou mais etapas de modelo. Tabela `ai_turns` |
+| Etapa                  | `step`                | Uma chamada ao modelo dentro do turno                                                     |
+| Desfecho do turno      | `AiTurnOutcome`       | `failed`, `recorded`, `corrected`, `proposed`, `declined`, `answered`                     |
+| Consumo de IA          | `AiTurnUsage`         | Tokens de entrada (com o cache incluído), em cache e de saída                             |
+| Preço do modelo        | `ModelPrice`          | Por milhão de tokens, com início de vigência                                              |
+| Custo de IA            | `costUsdMicros`       | Inteiro, em milionésimos de dólar. Nulo é "sem preço", nunca zero                         |
+| Runtime do agente      | `Mastra`              | biblioteca em `packages/agent`; [ADR-0010](../decisoes/adr/0010-mastra-e-gpt-4o-mini.md)  |
 
 ## Plataforma
 
-| PT-BR                      | Código (inglês)   | Observações                      |
-| -------------------------- | ----------------- | -------------------------------- |
-| Assinatura                 | `Subscription`    |                                  |
-| Plano                      | `Plan`            |                                  |
-| Mensalidade                | `subscriptionFee` |                                  |
-| Cupom                      | `Coupon`          |                                  |
-| Bloqueio por inadimplência | `suspension`      | Estado da `Subscription`         |
-| Período de teste           | `trial`           |                                  |
-| Agenda                     | `Schedule`        |                                  |
-| Compromisso                | `Appointment`     |                                  |
-| Auditoria                  | `AuditLog`        |                                  |
-| Anexo                      | `Attachment`      |                                  |
-| Webhook                    | `Webhook`         | Mantém em inglês também em PT-BR |
-| Fila                       | `Queue`           |                                  |
-| Job agendado               | `ScheduledJob`    |                                  |
+| PT-BR                      | Código (inglês)   | Observações                                                                                         |
+| -------------------------- | ----------------- | --------------------------------------------------------------------------------------------------- |
+| Assinatura                 | `Subscription`    |                                                                                                     |
+| Plano                      | `Plan`            |                                                                                                     |
+| Mensalidade                | `subscriptionFee` |                                                                                                     |
+| Cupom                      | `Coupon`          |                                                                                                     |
+| Bloqueio por inadimplência | `suspension`      | Estado da `Subscription`                                                                            |
+| Período de teste           | `trial`           |                                                                                                     |
+| Agenda                     | `Schedule`        |                                                                                                     |
+| Compromisso                | `Appointment`     |                                                                                                     |
+| Auditoria                  | `AuditLog`        |                                                                                                     |
+| Anexo                      | `Attachment`      |                                                                                                     |
+| Webhook                    | `Webhook`         | Mantém em inglês também em PT-BR                                                                    |
+| Fila                       | `Queue`           |                                                                                                     |
+| Job agendado               | `ScheduledJob`    |                                                                                                     |
+| Loja de teste              | `TestCompany`     | Loja do time, fora das métricas por padrão. Marcada na Plataforma; tabela `platform_test_companies` |
+| Métrica do produto         | `PlatformMetric`  | M1 a M7, da [spec 014](../../specs/014-qa-observabilidade-testes/spec.md)                           |
+| Funil da loja              | `CompanyFunnel`   | Conta criada, dados completos, primeiro produto, primeira venda, venda na segunda semana            |
+| Loja parada                | `daysStalled`     | Dias desde a última etapa cumprida do funil                                                         |
+| Loja encerrada             | `isClosed`        | Desativada, apagada ou com a assinatura cancelada                                                   |
 
 ---
 

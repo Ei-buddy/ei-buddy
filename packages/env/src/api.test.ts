@@ -106,7 +106,7 @@ describe('agente — ADR-0010', () => {
     expect(env).not.toHaveProperty('AGENT_PROVIDER')
     expect(env.AGENT_MODEL).toBe('openai/gpt-6-luna')
     expect(env.OPENAI_API_KEY).toBeUndefined()
-    expect(env.AGENT_MONTHLY_BUDGET_CENTS).toBeUndefined()
+    expect(env.AGENT_MONTHLY_BUDGET_USD_CENTS).toBeUndefined()
     expect(env.AGENT_HARNESS).toBe(false)
   })
 
@@ -128,10 +128,28 @@ describe('agente — ADR-0010', () => {
     expect(env.AGENT_MODEL).toBe('openai/gpt-6-luna')
   })
 
-  it('converte o teto mensal', () => {
-    expect(
-      loadApiEnv({ ...base, AGENT_MONTHLY_BUDGET_CENTS: '5000' }).AGENT_MONTHLY_BUDGET_CENTS,
-    ).toBe(5000)
+  it('converte o teto mensal, e vazio fica sem teto', () => {
+    const teto = (v: string) =>
+      loadApiEnv({ ...base, AGENT_MONTHLY_BUDGET_USD_CENTS: v }).AGENT_MONTHLY_BUDGET_USD_CENTS
+    expect(teto('500')).toBe(500)
+    expect(teto('')).toBeUndefined()
+    expect(() => teto('0')).toThrow()
+    expect(() => teto('5.5')).toThrow()
+  })
+
+  it('o teto antigo, sem moeda, nao vira teto em dolar', () => {
+    const env = loadApiEnv({ ...base, AGENT_MONTHLY_BUDGET_CENTS: '5000' })
+    expect(env.AGENT_MONTHLY_BUDGET_USD_CENTS).toBeUndefined()
+  })
+
+  it('le a cotacao do dolar, e vazio fica sem cotacao — NR-410', () => {
+    const rate = (v: string) => loadApiEnv({ ...base, USD_BRL_RATE: v }).USD_BRL_RATE
+    expect(rate('5.4')).toBe(5.4)
+    expect(rate('5,40')).toBe(5.4)
+    expect(rate('')).toBeUndefined()
+    expect(loadApiEnv(base).USD_BRL_RATE).toBeUndefined()
+    /* Em centavos, com milhar, ou zero: melhor nao subir do que contar errado. */
+    for (const wrong of ['540', '1.005,40', '5,4,0', '0']) expect(() => rate(wrong)).toThrow()
   })
 
   it('trata chave vazia como ausente', () => {
@@ -243,5 +261,46 @@ describe('FISCAL_PROVIDER na api — NR-246', () => {
   it('aceita focusnfe e recusa o que nao conhece', () => {
     expect(loadApiEnv({ ...base, FISCAL_PROVIDER: 'focusnfe' }).FISCAL_PROVIDER).toBe('focusnfe')
     expect(() => loadApiEnv({ ...base, FISCAL_PROVIDER: 'outro' })).toThrow()
+  })
+})
+
+describe('WHATSAPP_API_BASE_URL — NR-418', () => {
+  const OFICIAL = 'https://graph.facebook.com'
+  const producao = { ...base, NODE_ENV: 'production' }
+
+  it.each([undefined, '', '  '])('ausente ou vazia (%j) vale o endereco oficial', (valor) => {
+    expect(loadApiEnv({ ...base, WHATSAPP_API_BASE_URL: valor }).WHATSAPP_API_BASE_URL).toBe(
+      OFICIAL,
+    )
+  })
+
+  it('fora de producao aponta para o Fake, sem a barra do fim', () => {
+    const env = loadApiEnv({ ...base, WHATSAPP_API_BASE_URL: 'http://127.0.0.1:4010/' })
+    expect(env.WHATSAPP_API_BASE_URL).toBe('http://127.0.0.1:4010')
+  })
+
+  it.each(['nao-e-url', 'ftp://127.0.0.1'])('recusa %s em qualquer ambiente', (valor) => {
+    expect(() => loadApiEnv({ ...base, WHATSAPP_API_BASE_URL: valor })).toThrow(
+      /WHATSAPP_API_BASE_URL/,
+    )
+  })
+
+  it.each([
+    'http://127.0.0.1:4010',
+    'http://graph.facebook.com',
+    'https://graph.facebook.com.exemplo.invalid',
+    'https://graph.facebook.com@exemplo.invalid',
+    'https://exemplo.invalid/graph.facebook.com',
+    'https://graph.facebook.com:8443',
+  ])('em producao recusa %s, mesmo com o provedor falso', (valor) => {
+    const subir = () => loadApiEnv({ ...producao, WHATSAPP_API_BASE_URL: valor })
+    expect(subir).toThrow(/WHATSAPP_API_BASE_URL: em producao so pode ser/)
+    expect(subir).not.toThrow(valor)
+  })
+
+  it.each([undefined, '', OFICIAL, `${OFICIAL}/`])('em producao aceita %j', (valor) => {
+    expect(loadApiEnv({ ...producao, WHATSAPP_API_BASE_URL: valor }).WHATSAPP_API_BASE_URL).toBe(
+      OFICIAL,
+    )
   })
 })

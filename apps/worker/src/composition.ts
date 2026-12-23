@@ -24,7 +24,8 @@ import {
 import { createFakeMessageSender } from '@na-regua/whatsapp'
 import type { Queue } from 'bullmq'
 import type { ConsumerDeps, OverdueReader } from './consumers/types.js'
-import { loadWorkerEnv } from '@na-regua/env'
+import { loadWorkerEnv, sentryEnvironment } from '@na-regua/env'
+import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
 import { log } from './logging.js'
 import { QUEUES, type QueueName } from './queues.js'
 
@@ -66,6 +67,16 @@ const leitorDeVencidosPendente: OverdueReader = {
 
 /* Validado uma vez, aqui na raiz de composicao — NR-006. */
 const env = loadWorkerEnv()
+
+/** Para onde vao os erros inesperados — spec 014. Sem chave, para lugar nenhum. */
+export function buildErrorReporting(): Promise<ErrorReporting> {
+  return createErrorReporter({
+    service: 'worker',
+    dsn: env.SENTRY_DSN,
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+  })
+}
 
 /**
  * Expurgo sem banco: devolve zero e avisa, em vez de fingir que rodou contra

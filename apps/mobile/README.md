@@ -15,10 +15,10 @@ de barras, carrinho, venda, consulta rápida.
 
 ## Fronteiras
 
-|                       |                                             |
-| --------------------- | ------------------------------------------- |
-| **Depende de**        | `ui`, `contracts`, `money` + a API por HTTP |
-| **Proibido importar** | `core`, `db`, `domain`                      |
+|                       |                                                              |
+| --------------------- | ------------------------------------------------------------ |
+| **Depende de**        | `ui`, `contracts`, `money`, `observability` + a API por HTTP |
+| **Proibido importar** | `core`, `db`, `domain`                                       |
 
 A regra `cliente-nao-importa-nucleo` da CI barra a violação. Cálculo feito aqui
 é cálculo que o WhatsApp não faz igual.
@@ -85,6 +85,16 @@ como o `@react-navigation/drawer` importa Reanimated em tempo de módulo, o
 
 `API_URL`. Nunca coloque segredo aqui: tudo que vai para o aplicativo é público
 para quem tiver o aparelho.
+
+`EXPO_PUBLIC_WEB_URL` é o endereço do site: as páginas legais e a rota que recebe os
+erros. `EXPO_PUBLIC_RELEASE` é o commit do pacote; sem ele nenhum erro é enviado.
+
+## Erros
+
+Uma tela que quebra chama `captureScreenError(erro)`, de `src/lib/error-capture.ts`, e
+recebe o código do erro. Vai para o servidor do site, que repassa ao Sentry; nada fica no
+disco do aparelho. Sem internet o erro espera em memória e só segue depois que a api
+respondeu de novo.
 
 ## Desenvolvimento
 

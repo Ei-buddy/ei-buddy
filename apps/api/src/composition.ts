@@ -49,7 +49,6 @@ import { createFakeMessageSender, criarRemetenteMeta } from '@na-regua/whatsapp'
 import {
   createAgentRuntime,
   FixturePeerDirectory,
-  InMemoryAiUsageCounter,
   loadStudioPresets,
   type AgentRuntime,
   type AgentUseCases,
@@ -71,6 +70,7 @@ import type {
   PlatformQueues,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
+import { agentFailureReporter } from './plugins/error-reporting.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
 import { criarPacoteDeExportacao } from './pacote-de-exportacao.js'
@@ -115,6 +115,7 @@ import {
   createSupportAlertDirectory,
   createSupportInboxRepository,
   createPlatformAuditQueries,
+  createPlatformMetrics,
   createSessionIssuer,
   createSettlementQueries,
   createSettlementTotals,
@@ -123,6 +124,7 @@ import {
   createTeamRepository,
   createCompanyRepository,
   createConfirmationStore,
+  createAiTurnRepository,
   createConversationStore,
   createCustomerContactRepository,
   createCustomerRepository,
@@ -223,7 +225,9 @@ import { criarEnvioDeEmail, type EnvioDeEmail } from '@na-regua/email'
 import { criarConsultaDoModelo, criarConsultaDoNumero } from './conferir-buddy.js'
 import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
-import { loadApiEnv } from '@na-regua/env'
+import { loadApiEnv, sentryEnvironment } from '@na-regua/env'
+import type { ErrorReporter } from '@na-regua/observability'
+import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
 
@@ -233,6 +237,16 @@ import { motivoDoErro } from '@na-regua/contracts'
  * packages/env/README.md.
  */
 export const env = loadApiEnv()
+
+/** Para onde vao os erros inesperados — spec 014. Sem chave, para lugar nenhum. */
+export function buildErrorReporting(): Promise<ErrorReporting> {
+  return createErrorReporter({
+    service: 'api',
+    dsn: env.SENTRY_DSN,
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+  })
+}
 
 export type RedisHealth = {
   ok: boolean
@@ -459,6 +473,13 @@ export function buildAuthDeps(): AuthRouteDeps {
     storage: buildArquivosEmDisco(),
     /* A trilha de todas as lojas, so para Super Admin — NR-251, DEC-033. */
     platformAudit: createPlatformAuditQueries(sql),
+    /* Metricas do produto e funil por loja — NR-410. */
+    platformMetrics: createPlatformMetrics(sql),
+    metricsSettings: {
+      timeZone: env.TZ,
+      brlMicrosPerUsd:
+        env.USD_BRL_RATE === undefined ? undefined : Math.round(env.USD_BRL_RATE * 1_000_000),
+    },
     /* O que falhou nas filas do worker — RNF-062, NR-275. */
     queues: montarFilasDaPlataforma(),
     /*
@@ -1045,7 +1066,7 @@ function consultaDoWhatsapp(): ConferenciaDeps['whatsapp'] {
   if (apiToken === undefined || phoneNumberId === undefined || faltam.length > 0) {
     return { falta: faltam.join(', ') }
   }
-  return criarConsultaDoNumero({ apiToken, phoneNumberId })
+  return criarConsultaDoNumero({ apiToken, phoneNumberId, baseUrl: env.WHATSAPP_API_BASE_URL })
 }
 
 /**
@@ -1822,6 +1843,7 @@ export function buildWhatsAppWebhookDeps(
         phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
         apiToken: env.WHATSAPP_API_TOKEN,
         webhookSecret: env.WHATSAPP_WEBHOOK_SECRET,
+        baseUrl: env.WHATSAPP_API_BASE_URL,
       }),
       peers,
       inbox: createWebhookInbox(sql),
@@ -1958,9 +1980,32 @@ export function buildAgentUseCases(): AgentUseCases {
   }
 }
 
-/** `null` = sem runtime utilizavel; a rota do assistente responde 503. */
-export async function buildAgentDeps(): Promise<AgentComposition | null> {
-  if (motivoDoAgenteIndisponivel() !== undefined) return null
+/** Quem tinha teto ficou sem: a troca de nome nao pode passar em silencio — NR-409. */
+function avisarTetoAposentado(): void {
+  if (env.AGENT_MONTHLY_BUDGET_CENTS === undefined) return
+  console.warn(
+    JSON.stringify({
+      level: 40,
+      msg: 'AGENT_MONTHLY_BUDGET_CENTS nao tem mais efeito — use AGENT_MONTHLY_BUDGET_USD_CENTS, em centavos de dolar',
+      tetoAtivo: env.AGENT_MONTHLY_BUDGET_USD_CENTS !== undefined,
+    }),
+  )
+}
+
+/**
+ * `null` = sem runtime utilizavel; a rota do assistente responde 503.
+ *
+ * `model` troca so o modelo, e dispensa a chave: e como o teste ponta a ponta
+ * conversa com o resto montado de verdade — NR-418. A api nunca o passa.
+ */
+export async function buildAgentDeps({
+  model,
+  errorReporter,
+}: {
+  readonly model?: CreateBuddyBrainOptions['model']
+  readonly errorReporter?: ErrorReporter
+} = {}): Promise<AgentComposition | null> {
+  if (model === undefined && motivoDoAgenteIndisponivel() !== undefined) return null
 
   const useCases = buildAgentUseCases()
   /* Presets de fixture so quando o Studio pode subir: em producao sem
@@ -1970,20 +2015,25 @@ export async function buildAgentDeps(): Promise<AgentComposition | null> {
   const sql = getClient(env.DATABASE_URL)
   const users = createUserDirectory(sql)
   const companies = createCompanyRepository(sql)
+  const aiTurns = createAiTurnRepository(sql, env.TZ)
+  avisarTetoAposentado()
 
   return {
     runtime: createAgentRuntime({
       useCases,
-      model: modeloDoAgente(),
+      model: model ?? modeloDoAgente(),
       timeZone: env.TZ,
       confirmations: createConfirmationStore(sql),
-      aiUsage: new InMemoryAiUsageCounter({
-        ...(env.AGENT_MONTHLY_BUDGET_CENTS === undefined
-          ? {}
-          : { budgetCents: env.AGENT_MONTHLY_BUDGET_CENTS }),
-        timeZone: env.TZ,
-      }),
+      aiTurns,
+      ...(env.AGENT_MONTHLY_BUDGET_USD_CENTS === undefined
+        ? {}
+        : {
+            aiBudget: { aiTurns, monthlyBudgetUsdCents: env.AGENT_MONTHLY_BUDGET_USD_CENTS },
+          }),
       ...(studioDirectory === undefined ? {} : { peers: studioDirectory }),
+      ...(errorReporter === undefined
+        ? {}
+        : { reportFailure: agentFailureReporter(errorReporter) }),
       /* HTTP app e Studio wa seguem identidades distintas (`app:` vs `wa:`). */
       conversations: createConversationStore(sql),
     }),

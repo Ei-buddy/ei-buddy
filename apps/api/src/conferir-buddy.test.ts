@@ -73,6 +73,16 @@ describe('o numero do WhatsApp', () => {
     )
   })
 
+  /* Com o Fake no ar, o token dele nao pode ir parar na Meta — NR-418. */
+  it('pergunta no mesmo endereco para onde o adapter envia', async () => {
+    const buscar = responder(200)
+    await criarConsultaDoNumero(
+      { apiToken: 'token', phoneNumberId: '123', baseUrl: 'http://127.0.0.1:4010' },
+      buscar,
+    )()
+    expect(buscar.mock.calls[0]![0]).toMatch(/^http:\/\/127\.0\.0\.1:4010\/v\d+\.0\/123\?/)
+  })
+
   it.each([
     [400, { error: { code: 190 } }, 'recusado'],
     [400, { error: { code: 100 } }, 'recusado'],

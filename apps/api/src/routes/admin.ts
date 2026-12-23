@@ -2,10 +2,12 @@ import {
   auditQueryInputSchema,
   enterCompanyInputSchema,
   grantPlatformAdminInputSchema,
+  platformMetricsQuerySchema,
   platformUserQuerySchema,
   resolveFailedJobsInputSchema,
   supportInboxQuerySchema,
   supportReplyInputSchema,
+  testCompanyInputSchema,
   testEmailInputSchema,
 } from '@na-regua/contracts'
 import {
@@ -25,13 +27,17 @@ import {
   listPlatformAuditActors,
   listPlatformAuditTrail,
   listFailedJobs,
+  markTestCompany,
+  readPlatformMetrics,
   resolveFailedJobs,
   sendTestEmail,
   type FileStorage,
   type EmailTester,
   type IdentityRegistrar,
+  type MetricsSettings,
   type PlatformAdminAccess,
   type PlatformAuditQueries,
+  type PlatformMetrics,
   type PlatformQueues,
   type SessionClaims,
   type SessionIssuer,
@@ -67,6 +73,9 @@ export type AdminRouteDeps = {
   readonly platformAudit: PlatformAuditQueries
   /** As filas do worker e o que falhou nelas — RNF-062, NR-275. */
   readonly queues: PlatformQueues
+  /** M1 a M7, funil e marca de loja de teste — NR-410. */
+  readonly platformMetrics: PlatformMetrics
+  readonly metricsSettings: MetricsSettings
 }
 
 function sessaoOuFalha(request: FastifyRequest): SessionClaims {
@@ -277,5 +286,21 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     const sessao = sessaoOuFalha(request)
     const input = validate(auditQueryInputSchema, request.query ?? {})
     return reply.code(200).send(await listPlatformAuditTrail(auditoriaDeps, sessao.userId, input))
+  })
+
+  /** M1 a M7, o funil por loja e o custo de IA — NR-410, FR-021 a FR-025. */
+  app.get('/admin/metricas', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const query = validate(platformMetricsQuerySchema, request.query ?? {})
+    return reply.code(200).send(await readPlatformMetrics(deps, sessao.userId, query, new Date()))
+  })
+
+  /** Marca (`isTest: true`) ou desmarca a loja do time. Fica na trilha dela. */
+  app.put('/admin/empresas/:id/teste', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    const { isTest } = validate(testCompanyInputSchema, request.body)
+    await markTestCompany(deps, sessao.userId, id, isTest)
+    return reply.code(204).send()
   })
 }

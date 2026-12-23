@@ -151,6 +151,61 @@ reentregar para sempre.
 > conhece a empresa, e ele não tem como ligar os dois — esse mapa é de `core`
 > (RF-094). O adapter real troca isso pelo id de conversa da Cloud API.
 
+## Fake WhatsApp
+
+O modo falso troca o **adapter**. O Fake WhatsApp (`src/fake-meta/`) troca a
+**Meta**: é um servidor HTTP que recebe o que o adapter real envia e entrega ao
+webhook real a mensagem assinada. Com ele a conversa inteira roda sem credencial.
+
+```ts
+import { startFakeMeta } from '@na-regua/whatsapp/fake-meta'
+
+const fake = await startFakeMeta({ phoneNumberId, apiToken, appSecret })
+// a api sobe com WHATSAPP_PROVIDER=meta e WHATSAPP_API_BASE_URL=fake.url
+await fake.connectWebhook('http://127.0.0.1:3333/webhooks/whatsapp', verifyToken)
+
+await fake.sendText({ from: '5541988887777', text: 'quanto tenho de café?' })
+const respostas = await fake.waitForMessages('5541988887777', 1)
+```
+
+| Função              | O que faz                                                               |
+| ------------------- | ----------------------------------------------------------------------- |
+| `connectWebhook`    | handshake `GET`, como o painel da Meta, e guarda o endereço             |
+| `sendText`          | escreve como a lojista; `sentAt` permite atrasar                        |
+| `sendBatch`         | várias mensagens, ou mensagens e recibos, em uma entrega só             |
+| `redeliver`         | entrega de novo o mesmo corpo                                           |
+| `deliver`           | entrega um corpo qualquer, assinado                                     |
+| `sent`, `presence`  | o que saiu para o WhatsApp, e os sinais de lido e digitando             |
+| `waitForMessages`   | espera as respostas a um número                                         |
+| `onSent`            | avisa a cada mensagem que sai                                           |
+| `openServiceWindow` | o número escreveu agora, sem passar pelo webhook                        |
+| `interceptSend`     | opção de partida: recusa ou atrasa um envio (`graphError` monta o erro) |
+
+O que a Meta faz de ruim:
+
+| Situação             | Como ligar                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| Duplicata            | `redeliver(id)`                                                                     |
+| Atraso               | `sendText({ ..., sentAt })`                                                         |
+| Rajada               | vários `sendText` com `Promise.all`, porque o webhook só responde depois do turno   |
+| Ordem trocada        | na rajada, `sentAt` da segunda antes da primeira                                    |
+| Lote                 | `sendBatch(itens, { groupedBy: 'messages' \| 'changes' \| 'entry' })`               |
+| Janela de 24 horas   | é regra: só sai texto para quem escreveu há até 24 horas; `advanceTime(ms)` a vence |
+| Número sem WhatsApp  | `removeFromWhatsApp(numero)`                                                        |
+| Limite de envio      | `limitSends(quantas)`; `limitSends(undefined)` tira                                 |
+| Queda                | `goDown()` e `comeBack()`                                                           |
+| Falha avisada depois | `sendBatch([{ messageId, to, status: 'failed', errorCode }])`                       |
+
+A Meta recusa na resposta do envio ou depois, em um recibo `failed`. As recusas
+do Fake saem na resposta.
+
+Exemplos: `conversa-pelo-whatsapp.test.ts` e `whatsapp-com-falhas.test.ts`, em
+`apps/api/src/e2e/`.
+
+**Não vai para produção.** O `.dockerignore` deixa a pasta fora das imagens, o
+`pnpm boundaries` reprova código de produção que a importe, e a api não sobe em
+produção com `WHATSAPP_API_BASE_URL` diferente do endereço oficial.
+
 ## Testes
 
 | Camada                     | Onde roda                                      |
@@ -187,7 +242,7 @@ no WhatsApp. O assistente do aplicativo não passa por elas.
 ## Variáveis de ambiente
 
 `WHATSAPP_PROVIDER`, `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
-`WHATSAPP_WEBHOOK_SECRET`.
+`WHATSAPP_WEBHOOK_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_API_BASE_URL`.
 
 Em desenvolvimento, o webhook exige URL HTTPS pública — `localhost` é recusado.
 Use um túnel e coloque a URL em `PUBLIC_WEBHOOK_URL`.

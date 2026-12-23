@@ -3,6 +3,7 @@ import {
   sendMediaRequestSchema,
   sendTextRequestSchema,
   whatsappNumberSchema,
+  type InboundMessage,
   type InboundReadResult,
   type SendMediaRequest,
   type SendRejectionReason,
@@ -128,77 +129,58 @@ export class FakeMessageSender {
       return { status: 'malformed', reason: 'Corpo do webhook nao e JSON valido.' }
     }
 
-    const valor = valorDaMudanca(corpo)
-    if (!valor) {
+    const valores = valoresDasMudancas(corpo)
+    if (valores.length === 0) {
       return { status: 'malformed', reason: 'Corpo do webhook sem `entry[].changes[].value`.' }
     }
+
+    /* O provedor junta avisos em qualquer nivel, e cada mensagem conta — NR-419. */
+    const brutas = valores.flatMap((valor) =>
+      listaDe(valor.messages).map((bruta) => ({ bruta, metadados: valor.metadata })),
+    )
 
     /*
      * Recibo de entrega e atualizacao de status chegam no MESMO endpoint, em
      * `statuses` em vez de `messages`. Responder 4xx a eles faria o provedor
      * reentregar para sempre.
      */
-    if (Array.isArray(valor.statuses) && !Array.isArray(valor.messages)) {
-      return { status: 'ignored', reason: 'Recibo de entrega, nao mensagem recebida.' }
-    }
-
-    const mensagens = valor.messages
-    if (!Array.isArray(mensagens) || mensagens.length === 0) {
-      return { status: 'ignored', reason: 'Evento sem mensagem.' }
-    }
-
-    const bruta = mensagens[0] as Record<string, unknown>
-    if (typeof bruta.id !== 'string' || typeof bruta.from !== 'string') {
-      return { status: 'malformed', reason: 'Mensagem sem `id` ou `from`.' }
-    }
-
-    if (this.entradasVistas.has(bruta.id)) {
-      return { status: 'ignored', reason: `Mensagem ${bruta.id} ja processada.` }
-    }
-
-    const metadados = valor.metadata as Record<string, unknown> | undefined
-    const paraBruto = metadados?.display_phone_number
-    if (typeof paraBruto !== 'string') {
-      return { status: 'malformed', reason: 'Evento sem o numero da loja que recebeu.' }
-    }
-
-    const numeros = numerosDe(paraBruto, bruta.from)
-    if (!numeros) {
-      return { status: 'malformed', reason: 'Numero de origem ou destino invalido.' }
-    }
-
-    const recebidaEm = instanteDe(bruta.timestamp)
-    const candidata = {
-      providerMessageId: bruta.id,
-      from: numeros.de,
-      to: numeros.para,
-      text: textoDe(bruta),
-      media: midiaDe(bruta),
-      receivedAt: recebidaEm,
-    }
-
-    const lida = inboundMessageSchema.safeParse(candidata)
-    if (!lida.success) {
+    if (brutas.length === 0) {
+      const temRecibo = valores.some((valor) => Array.isArray(valor.statuses))
       return {
-        status: 'malformed',
-        reason: lida.error.issues[0]?.message ?? 'Mensagem recebida invalida.',
+        status: 'ignored',
+        reason: temRecibo ? 'Recibo de entrega, nao mensagem recebida.' : 'Evento sem mensagem.',
       }
     }
 
-    this.entradasVistas.add(bruta.id)
+    const leituras = brutas.map(({ bruta, metadados }) => lerMensagem(bruta, metadados))
+    const lidas = leituras.filter((leitura) => typeof leitura !== 'string')
+    const problema = leituras.find((leitura) => typeof leitura === 'string')
+    if (lidas.length === 0) {
+      return { status: 'malformed', reason: problema ?? 'Mensagem recebida invalida.' }
+    }
 
-    /*
-     * Marca a janela de atendimento. A partir daqui, resposta a este cliente
-     * pode sair como texto livre por 24 horas — e depois disso, nao.
-     *
-     * O adapter NAO decide se este numero esta vinculado a alguma empresa
-     * (RF-094) nem se o texto e opt-out: as duas coisas dependem de cadastro,
-     * que e de `core`. RF-095 exige ignorar numero nao vinculado *sem revelar
-     * informacao*, o que significa que quem responde nao pode ser daqui.
-     */
-    this.ultimaEntrada.set(lida.data.from, new Date(lida.data.receivedAt).getTime())
+    const ineditas = lidas.filter((lida) => !this.entradasVistas.has(lida.providerMessageId))
+    if (ineditas.length === 0) return { status: 'ignored', reason: 'Mensagem ja processada.' }
 
-    return { status: 'accepted', message: lida.data }
+    for (const lida of ineditas) {
+      this.entradasVistas.add(lida.providerMessageId)
+      /*
+       * Marca a janela de atendimento. A partir daqui, resposta a este cliente
+       * pode sair como texto livre por 24 horas — e depois disso, nao.
+       *
+       * O adapter NAO decide se este numero esta vinculado a alguma empresa
+       * (RF-094) nem se o texto e opt-out: as duas coisas dependem de cadastro,
+       * que e de `core`. RF-095 exige ignorar numero nao vinculado *sem revelar
+       * informacao*, o que significa que quem responde nao pode ser daqui.
+       */
+      this.ultimaEntrada.set(lida.from, new Date(lida.receivedAt).getTime())
+    }
+
+    return {
+      status: 'accepted',
+      messages: ineditas,
+      unreadable: leituras.length - lidas.length,
+    }
   }
 
   /* --- Apoio de teste: nao faz parte da porta --- */
@@ -391,15 +373,43 @@ function mensagemDeRecusa(motivo: SendRejectionReason): string {
 }
 
 /** Navega o corpo aninhado do provedor sem estourar em nenhum nivel ausente. */
-function valorDaMudanca(corpo: unknown): Record<string, unknown> | undefined {
-  if (typeof corpo !== 'object' || corpo === null) return undefined
-  const entry = (corpo as Record<string, unknown>).entry
-  if (!Array.isArray(entry) || entry.length === 0) return undefined
-  const changes = (entry[0] as Record<string, unknown>)?.changes
-  if (!Array.isArray(changes) || changes.length === 0) return undefined
-  const valor = (changes[0] as Record<string, unknown>)?.value
-  if (typeof valor !== 'object' || valor === null) return undefined
-  return valor as Record<string, unknown>
+function valoresDasMudancas(corpo: unknown): readonly Record<string, unknown>[] {
+  const entradas = listaDe((corpo as Record<string, unknown> | null)?.entry)
+  return entradas
+    .flatMap((entrada) => listaDe(entrada.changes))
+    .flatMap(({ value }) =>
+      typeof value === 'object' && value !== null ? [value as Record<string, unknown>] : [],
+    )
+}
+
+function listaDe(valor: unknown): readonly Record<string, unknown>[] {
+  if (!Array.isArray(valor)) return []
+  return valor.map((item: unknown) =>
+    typeof item === 'object' && item !== null ? (item as Record<string, unknown>) : {},
+  )
+}
+
+/** A mensagem no nosso formato, ou o motivo de nao dar para le-la. */
+function lerMensagem(bruta: Record<string, unknown>, metadados: unknown): InboundMessage | string {
+  if (typeof bruta.id !== 'string' || typeof bruta.from !== 'string') {
+    return 'Mensagem sem `id` ou `from`.'
+  }
+
+  const paraBruto = (metadados as Record<string, unknown> | undefined)?.display_phone_number
+  if (typeof paraBruto !== 'string') return 'Evento sem o numero da loja que recebeu.'
+
+  const numeros = numerosDe(paraBruto, bruta.from)
+  if (!numeros) return 'Numero de origem ou destino invalido.'
+
+  const lida = inboundMessageSchema.safeParse({
+    providerMessageId: bruta.id,
+    from: numeros.de,
+    to: numeros.para,
+    text: textoDe(bruta),
+    media: midiaDe(bruta),
+    receivedAt: instanteDe(bruta.timestamp),
+  })
+  return lida.success ? lida.data : (lida.error.issues[0]?.message ?? 'Mensagem recebida invalida.')
 }
 
 /** Normaliza os dois numeros de uma vez; qualquer um invalido invalida o par. */

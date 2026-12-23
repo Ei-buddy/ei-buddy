@@ -15,6 +15,7 @@ import {
   type TipoDeDocumento,
 } from '@/lib/legal-api'
 import { listarChamados, pedidoDeEncerramento, pedirEncerramento } from '@/lib/suporte-api'
+import { WEB_URL } from '@/lib/web-url'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -29,9 +30,6 @@ import { criarEstilos } from '@/theme/estilos'
  * dela. Com uma fonte so, o que se le e sempre o que esta publicado, e o
  * aceite aponta para a versao certa.
  */
-
-/** Base do site. O mesmo motivo de `EXPO_PUBLIC_` em `api.ts`. */
-const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3100'
 
 export default function PrivacidadeETermos() {
   const [versoes, setVersoes] = useState<Record<string, string>>({})

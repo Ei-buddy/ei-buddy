@@ -39,6 +39,7 @@ export function ferramentasDeAceite(casos: AgentUseCases, confirmations: Confirm
         }
 
         if (!ehConcordanciaPura(turno.textoDaDona, turno.resumo)) {
+          turno.coletor.wasCorrected = true
           return {
             status: 'nao_e_aceite',
             orientacao:
@@ -51,8 +52,9 @@ export function ferramentasDeAceite(casos: AgentUseCases, confirmations: Confirm
 
         await confirmations.resolve(ctx.companyId, pendente.id, 'accepted')
         turno.coletor.decidiuPendente = true
+        turno.coletor.pendingOutcome = 'failed'
 
-        return emErroHumano(async () => {
+        const resposta = await emErroHumano(async () => {
           const resultado = await definicao.executar(
             casos,
             { ...ctx, idempotencyKey: `confirmation:${pendente.id}` },
@@ -78,6 +80,8 @@ export function ferramentasDeAceite(casos: AgentUseCases, confirmations: Confirm
           }
           return resultado
         })
+        turno.coletor.pendingOutcome = resposta.status === 'gravado' ? 'recorded' : 'refused'
+        return resposta
       },
     }),
 
@@ -92,6 +96,7 @@ export function ferramentasDeAceite(casos: AgentUseCases, confirmations: Confirm
         if (turno.coletor.decidiuPendente) return { status: 'ja_decidida' }
         await confirmations.resolve(turno.execucao.companyId, pendente.id, 'rejected')
         turno.coletor.decidiuPendente = true
+        turno.coletor.pendingOutcome = 'declined'
         return { status: 'cancelada' }
       },
     }),

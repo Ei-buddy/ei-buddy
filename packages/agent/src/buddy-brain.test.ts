@@ -327,7 +327,7 @@ describe('createBuddyBrain — limite de etapas (US7)', () => {
     expect(chamadas).toHaveLength(5)
     expect(chamadas[4]?.toolChoice).toEqual({ type: 'none' })
     expect(chamadas[3]?.toolChoice).toEqual({ type: 'auto' })
-    expect(saida.etapas).toBe(5)
+    expect(saida.usage.steps).toBe(5)
     expect(saida.texto).toMatch(/entendi/)
     expect(loja.gravacoes).toEqual([])
   })
@@ -364,7 +364,7 @@ describe('createBuddyBrain — laço de várias etapas', () => {
     const saida = await brain.conversar(entrada())
 
     expect(saida.texto).toBe('Tem café em grãos, sem unidades no estoque, a R$ 25,00.')
-    expect(saida.etapas).toBe(2)
+    expect(saida.usage.steps).toBe(2)
     expect(saida.snapshot.v).toBe(2)
     expect(saida.snapshot.entidades).toContainEqual({
       tipo: 'produto',

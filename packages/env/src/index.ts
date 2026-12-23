@@ -14,12 +14,19 @@
 export { baseEnvSchema, logLevelSchema, nodeEnvSchema, providerSchema, tzSchema } from './base.js'
 export type { BaseEnv } from './base.js'
 
-export { apiEnvSchema, DEFAULT_AGENT_STUDIO_PRESETS, loadApiEnv } from './api.js'
+export {
+  apiEnvSchema,
+  DEFAULT_AGENT_MODEL,
+  DEFAULT_AGENT_STUDIO_PRESETS,
+  loadApiEnv,
+} from './api.js'
 export type { ApiEnv } from './api.js'
 
 export { loadMigrationEnv, migrationEnvSchema } from './migration.js'
 export type { MigrationEnv } from './migration.js'
 export { loadWorkerEnv, workerEnvSchema } from './worker.js'
 export type { WorkerEnv } from './worker.js'
+
+export { observabilityEnvShape, sentryEnvironment } from './observability.js'
 
 export { parseEnv } from './parse.js'

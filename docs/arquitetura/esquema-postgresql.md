@@ -100,16 +100,16 @@ erDiagram
     SUBSCRIPTIONS ||--o{ SUBSCRIPTION_CYCLES : "ciclos"
 ```
 
-| Grupo                  | Tabelas                                                                     | RLS                            |
-| ---------------------- | --------------------------------------------------------------------------- | ------------------------------ |
-| Empresa e acesso       | `companies`, `users`, `company_integrations`                                | sim (`companies` pela PK)      |
-| Cadastros e estoque    | `customers`, `products`, `inventory_movements`                              | sim                            |
-| Venda e nota           | `sales`, `sale_items`, `payments`, `invoices`                               | sim                            |
-| Financeiro             | `ledger_accounts`, `receivables`, `payables`, `settlements`                 | sim                            |
-| Agenda / CRM / suporte | `appointments`, `crm_cards`, `support_tickets`, `ticket_messages`           | sim                            |
-| Assistente             | `conversations`, `messages`, `confirmations`                                | sim                            |
-| Assinatura SaaS        | `subscriptions`, `subscription_cycles`, `partners`, `coupons`               | `partners` e `coupons` **não** |
-| Plataforma             | `attachments`, `idempotency_keys`, `outbox`, `audit_logs`, `webhook_events` | `webhook_events` **não**       |
+| Grupo                  | Tabelas                                                                                                                        | RLS                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| Empresa e acesso       | `companies`, `users`, `company_integrations`                                                                                   | sim (`companies` pela PK)      |
+| Cadastros e estoque    | `customers`, `products`, `inventory_movements`                                                                                 | sim                            |
+| Venda e nota           | `sales`, `sale_items`, `payments`, `invoices`                                                                                  | sim                            |
+| Financeiro             | `ledger_accounts`, `receivables`, `payables`, `settlements`                                                                    | sim                            |
+| Agenda / CRM / suporte | `appointments`, `crm_cards`, `support_tickets`, `ticket_messages`                                                              | sim                            |
+| Assistente             | `conversations`, `messages`, `confirmations`, `ai_turns`                                                                       | sim                            |
+| Assinatura SaaS        | `subscriptions`, `subscription_cycles`, `subscription_status_changes`, `partners`, `coupons`                                   | `partners` e `coupons` **não** |
+| Plataforma             | `attachments`, `idempotency_keys`, `outbox`, `audit_logs`, `webhook_events`, `platform_test_companies`, `platform_admin_reads` | `webhook_events` **não**       |
 
 ---
 
@@ -119,31 +119,32 @@ erDiagram
 
 Cadastro visível e regime. Sem colunas de provedor. RLS: `id = app.company_id`.
 
-| Coluna                   | Tipo                   | Notas                                                            |
-| ------------------------ | ---------------------- | ---------------------------------------------------------------- |
-| `id`                     | `uuid` PK              | UUIDv7                                                           |
-| `legal_name`             | `text NOT NULL`        |                                                                  |
-| `trade_name`             | `text`                 |                                                                  |
-| `cnpj`                   | `text NOT NULL`        | único enquanto `deleted_at` é nulo                               |
-| `email`                  | `text NOT NULL`        |                                                                  |
-| `phone`                  | `text NOT NULL`        |                                                                  |
-| `state_registration`     | `text`                 |                                                                  |
-| `municipal_registration` | `text`                 |                                                                  |
-| `street`                 | `text NOT NULL`        |                                                                  |
-| `street_number`          | `text NOT NULL`        |                                                                  |
-| `complement`             | `text`                 |                                                                  |
-| `neighborhood`           | `text NOT NULL`        |                                                                  |
-| `postal_code`            | `text NOT NULL`        |                                                                  |
-| `city`                   | `text NOT NULL`        |                                                                  |
-| `state`                  | `text NOT NULL`        |                                                                  |
-| `city_ibge_code`         | `text`                 | CEP, não digitado                                                |
-| `tax_regime`             | `text NOT NULL`        | `mei` \| `simples_nacional` \| `lucro_presumido` \| `lucro_real` |
-| `opted_reforma_hibrida`  | `boolean NOT NULL`     | default `false`                                                  |
-| `tax_rate`               | `numeric(7, 4)`        | alíquota do cálculo da venda; o provedor fiscal **não** recebe   |
-| `whatsapp_linked_at`     | `timestamptz`          |                                                                  |
-| `deleted_at`             | `timestamptz`          | nulo = vigente                                                   |
-| `created_at`             | `timestamptz NOT NULL` | default `now()`                                                  |
-| `updated_at`             | `timestamptz NOT NULL` | default `now()`                                                  |
+| Coluna                   | Tipo                   | Notas                                                                      |
+| ------------------------ | ---------------------- | -------------------------------------------------------------------------- |
+| `id`                     | `uuid` PK              | UUIDv7                                                                     |
+| `legal_name`             | `text NOT NULL`        |                                                                            |
+| `trade_name`             | `text`                 |                                                                            |
+| `cnpj`                   | `text NOT NULL`        | único enquanto `deleted_at` é nulo                                         |
+| `email`                  | `text NOT NULL`        |                                                                            |
+| `phone`                  | `text NOT NULL`        |                                                                            |
+| `state_registration`     | `text`                 |                                                                            |
+| `municipal_registration` | `text`                 |                                                                            |
+| `street`                 | `text NOT NULL`        |                                                                            |
+| `street_number`          | `text NOT NULL`        |                                                                            |
+| `complement`             | `text`                 |                                                                            |
+| `neighborhood`           | `text NOT NULL`        |                                                                            |
+| `postal_code`            | `text NOT NULL`        |                                                                            |
+| `city`                   | `text NOT NULL`        |                                                                            |
+| `state`                  | `text NOT NULL`        |                                                                            |
+| `city_ibge_code`         | `text`                 | CEP, não digitado                                                          |
+| `tax_regime`             | `text NOT NULL`        | `mei` \| `simples_nacional` \| `lucro_presumido` \| `lucro_real`           |
+| `opted_reforma_hibrida`  | `boolean NOT NULL`     | default `false`                                                            |
+| `tax_rate`               | `numeric(7, 4)`        | alíquota do cálculo da venda; o provedor fiscal **não** recebe             |
+| `whatsapp_linked_at`     | `timestamptz`          |                                                                            |
+| `deleted_at`             | `timestamptz`          | nulo = vigente                                                             |
+| `created_at`             | `timestamptz NOT NULL` | default `now()`                                                            |
+| `updated_at`             | `timestamptz NOT NULL` | default `now()`                                                            |
+| `data_completed_at`      | `timestamptz`          | primeira vez em que os dados ficaram completos (0066); nulo = ainda faltam |
 
 ### `users`
 
@@ -614,6 +615,41 @@ Ação sensível do agente, com expiração.
 Único parcial (0021): `(company_id, conversation_id)` WHERE `resolved_at IS NULL`
 — uma aberta por conversa; a linha resolvida permanece (não há DELETE).
 
+### `ai_turns`
+
+Consumo e custo de cada turno do Buddy (0065, NR-408). Uma linha por turno que
+chamou o modelo, sem nenhum texto da conversa. Só inserção.
+
+| Coluna                 | Tipo                   | Notas                                                                       |
+| ---------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `id`                   | `uuid` PK              |                                                                             |
+| `company_id`           | `uuid NOT NULL`        | → `companies`                                                               |
+| `occurred_at`          | `timestamptz NOT NULL` | hora do turno                                                               |
+| `channel`              | `text NOT NULL`        | `app` \| `whatsapp` \| `api` \| `job`                                       |
+| `model`                | `text NOT NULL`        | como em `AGENT_MODEL`, com o provedor                                       |
+| `steps`                | `integer NOT NULL`     | chamadas ao modelo que responderam                                          |
+| `input_tokens`         | `integer NOT NULL`     | soma das etapas, **com** o cache incluído                                   |
+| `cached_input_tokens`  | `integer NOT NULL`     | parte de `input_tokens`                                                     |
+| `output_tokens`        | `integer NOT NULL`     |                                                                             |
+| `cost_usd_micros`      | `bigint`               | milionésimos de dólar, com o preço do momento; nulo = sem preço, nunca zero |
+| `duration_ms`          | `integer NOT NULL`     | da mensagem recebida à resposta pronta                                      |
+| `outcome`              | `text NOT NULL`        | desfecho, abaixo                                                            |
+| `is_by_platform_admin` | `boolean NOT NULL`     | em sessão de Super Admin (0066): custa, mas não conta como uso da loja      |
+
+| `outcome`   | Quando                                                    | Conta como sucesso na M5? |
+| ----------- | --------------------------------------------------------- | :-----------------------: |
+| `failed`    | erro, consulta ou gravação que quebrou, ou resposta vazia |            não            |
+| `recorded`  | a proposta foi aceita e gravada                           |            sim            |
+| `corrected` | a dona corrigiu ou ressalvou a proposta                   |            não            |
+| `proposed`  | terminou pedindo confirmação                              |            sim            |
+| `declined`  | a dona recusou, sem corrigir                              |            sim            |
+| `answered`  | terminou em resposta ou pergunta                          |            sim            |
+
+Vale o primeiro da lista que se aplicar. Correção de uma resposta que não era
+proposta ("não foi isso que perguntei") não é detectada: conta como `answered`.
+
+Índice: `(company_id, occurred_at DESC)`. É por ele que o teto de IA soma o mês (NR-409).
+
 ---
 
 ## Assinatura SaaS
@@ -703,6 +739,22 @@ Cada ciclo da mensalidade SaaS (1:N com `subscriptions`). Não é a nota fiscal
 
 Índice: `(company_id, due_date)`.
 
+### `subscription_status_changes`
+
+Cada situação por que a assinatura passou, com a data (0066, NR-410). Escrita só
+pelo gatilho de `subscriptions`: a linha de lá guarda apenas a situação de hoje,
+e regularizar apaga `restricted_at`.
+
+| Coluna            | Tipo                   | Notas                                 |
+| ----------------- | ---------------------- | ------------------------------------- |
+| `id`              | `uuid` PK              |                                       |
+| `company_id`      | `uuid NOT NULL`        | → `companies`                         |
+| `subscription_id` | `uuid NOT NULL`        | → `subscriptions`, some junto com ela |
+| `status`          | `text NOT NULL`        | os mesmos de `subscriptions.status`   |
+| `changed_at`      | `timestamptz NOT NULL` |                                       |
+
+Índice: `(company_id, changed_at)`.
+
 ---
 
 ## Plataforma
@@ -736,6 +788,17 @@ cita é apagado depois de um dia.
 | `response`     | `jsonb`                |                            |
 | `deleted_at`   | `timestamptz`          | nulo = vigente             |
 | `created_at`   | `timestamptz NOT NULL` |                            |
+
+### `platform_test_companies` e `platform_admin_reads`
+
+As duas da 0066 (NR-410), com RLS sem política: só as funções
+`platform_company_mark_test` e `platform_metrics_facts` as alcançam, e as duas
+conferem o Super Admin.
+
+- `platform_test_companies`: `target_company_id` (PK), `is_test`, `marked_by`,
+  `marked_at`. Sem linha = loja real. A mudança também entra em `audit_logs`.
+- `platform_admin_reads`: `admin_user_id`, `resource`, `filters`, `read_at`. Uma
+  linha por leitura de todas as lojas. Não cabe em `audit_logs`, que exige loja.
 
 ### `outbox`
 

@@ -5,9 +5,9 @@ import { InMemoryConfirmations } from './confirmations.js'
 import type { SnapshotDeTurno } from './conversation-context.js'
 import { InMemoryConversationStore } from './conversations.js'
 import { createAgentRuntime } from './create-runtime.js'
-import { InMemoryAiUsageCounter, TEXTO_TETO_IA } from './ai-usage.js'
 import { FRASE_PEDIDO_DE_TEXTO } from './catalog.js'
 import { FRASE_DE_FALHA, processMessage } from './process-message.js'
+import type { ReportAgentFailure } from './report-failure.js'
 import { AGORA, criarLojaDeTeste } from './test-support/loja-de-teste.js'
 import { roteiroDoModelo } from './test-support/mock-model.js'
 import type { AgentRuntime, BuddyBrain, IncomingMessage, PeerDirectory } from './types.js'
@@ -33,7 +33,20 @@ function msg(over: Partial<IncomingMessage> = {}): IncomingMessage {
 const snapshotVazio: SnapshotDeTurno = { v: 2, entidades: [] }
 
 function saida(over: Partial<ConversarSaida> = {}): ConversarSaida {
-  return { texto: 'Tem café a R$ 25,00.', etapas: 2, snapshot: snapshotVazio, ...over }
+  return {
+    texto: 'Tem café a R$ 25,00.',
+    snapshot: snapshotVazio,
+    usage: {
+      model: 'openai/gpt-6-luna',
+      steps: 2,
+      inputTokens: 20_000,
+      cachedInputTokens: 15_000,
+      outputTokens: 300,
+      isComplete: true,
+    },
+    outcome: 'answered',
+    ...over,
+  }
 }
 
 type BrainFalso = BuddyBrain & { readonly entradas: ConversarInput[] }
@@ -220,9 +233,24 @@ describe('processMessage — falha inesperada (US6)', () => {
     const ativo = await conversations.loadActive('emp-A', `wa:emp-A:${PEER}`, AGORA)
     expect(ativo?.messages.at(-1)?.body).toBe(FRASE_DE_FALHA)
   })
+
+  it('o time e avisado da falha que a dona so ve como frase, e so dela — NR-401', async () => {
+    const reportFailure = vi.fn<ReportAgentFailure>()
+    const falha = new Error('401 da OpenAI')
+    const fora = brainQueResponde(() => Promise.reject(falha))
+
+    await processMessage(runtimeCom(brainQueResponde(saida()), { reportFailure }), msg())
+    expect(reportFailure).not.toHaveBeenCalled()
+
+    await processMessage(runtimeCom(fora, { reportFailure }), msg())
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(
+      falha,
+      expect.objectContaining({ companyId: 'emp-A', channel: 'whatsapp', requestId: 'req-1' }),
+    )
+  })
 })
 
-describe('processMessage — foto e uso de IA (US7)', () => {
+describe('processMessage — foto (US7)', () => {
   it('foto recebe o pedido de texto sem chamar o brain', async () => {
     const brain = brainQueResponde(saida())
     const r = await processMessage(
@@ -231,28 +259,6 @@ describe('processMessage — foto e uso de IA (US7)', () => {
     )
     expect(r).toEqual({ kind: 'answer', text: FRASE_PEDIDO_DE_TEXTO })
     expect(brain.entradas).toHaveLength(0)
-  })
-
-  it('registra o uso por etapa e, sem teto, nunca bloqueia', async () => {
-    const aiUsage = new InMemoryAiUsageCounter()
-    const brain = brainQueResponde(saida({ etapas: 4 }))
-    const runtime = runtimeCom(brain, { aiUsage })
-    for (let i = 0; i < 3; i += 1) {
-      const r = await processMessage(runtime, msg())
-      expect(r.kind).toBe('answer')
-      expect(r.text).not.toBe(TEXTO_TETO_IA)
-    }
-    expect(aiUsage.unitsOf('emp-A', AGORA)).toBe(12)
-  })
-
-  it('com teto configurado e estourado, avisa sem chamar o brain', async () => {
-    const aiUsage = new InMemoryAiUsageCounter({ budgetCents: 4 })
-    const brain = brainQueResponde(saida({ etapas: 4 }))
-    const runtime = runtimeCom(brain, { aiUsage })
-    await processMessage(runtime, msg())
-    const r = await processMessage(runtime, msg())
-    expect(r.text).toBe(TEXTO_TETO_IA)
-    expect(brain.entradas).toHaveLength(1)
   })
 })
 

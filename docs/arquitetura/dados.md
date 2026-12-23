@@ -108,20 +108,20 @@ erDiagram
 
 ### Agrupamento por módulo dono
 
-| Grupo            | Tabelas                                                                | Módulo dono        |
-| ---------------- | ---------------------------------------------------------------------- | ------------------ |
-| Empresa e acesso | `companies`, `users`, `company_users`, `roles`                         | `core`             |
-| Cadastros        | `customers`, `suppliers`, `products`, `product_variants`, `categories` | `core`             |
-| Estoque          | `inventory`, `inventory_movements`                                     | `core`             |
-| Vendas           | `sales`, `sale_items`, `payments`, `sale_returns`                      | `core` + `domain`  |
-| Fiscal           | `invoices`, `invoice_events`, `tax_rules`                              | `fiscal`           |
-| Financeiro       | `receivables`, `payables`, `settlements`                               | `core`             |
-| Bancos           | `bank_accounts`, `bank_transactions`, `reconciliations`                | `banking` + `core` |
-| Contábil         | `ledger_accounts`, `entries`                                           | `core`             |
-| Agenda           | `appointments`                                                         | `core`             |
-| Assistente       | `conversations`, `messages`, `tool_calls`, `confirmations`             | `agent`            |
-| Assinatura       | `subscriptions`, `plans`, `invoices_saas`, `coupons`                   | `billing`          |
-| Plataforma       | `audit_logs`, `idempotency_keys`, `attachments`, `outbox`              | `core`             |
+| Grupo            | Tabelas                                                                                                      | Módulo dono        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Empresa e acesso | `companies`, `users`, `company_users`, `roles`                                                               | `core`             |
+| Cadastros        | `customers`, `suppliers`, `products`, `product_variants`, `categories`                                       | `core`             |
+| Estoque          | `inventory`, `inventory_movements`                                                                           | `core`             |
+| Vendas           | `sales`, `sale_items`, `payments`, `sale_returns`                                                            | `core` + `domain`  |
+| Fiscal           | `invoices`, `invoice_events`, `tax_rules`                                                                    | `fiscal`           |
+| Financeiro       | `receivables`, `payables`, `settlements`                                                                     | `core`             |
+| Bancos           | `bank_accounts`, `bank_transactions`, `reconciliations`                                                      | `banking` + `core` |
+| Contábil         | `ledger_accounts`, `entries`                                                                                 | `core`             |
+| Agenda           | `appointments`                                                                                               | `core`             |
+| Assistente       | `conversations`, `messages`, `confirmations`, `ai_turns`                                                     | `agent`            |
+| Assinatura       | `subscriptions`, `subscription_status_changes`, `plans`, `invoices_saas`, `coupons`                          | `billing`          |
+| Plataforma       | `audit_logs`, `idempotency_keys`, `attachments`, `outbox`, `platform_test_companies`, `platform_admin_reads` | `core`             |
 
 ### Estados da venda
 

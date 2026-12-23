@@ -1,5 +1,6 @@
 import { AppError, type AppErrorCode, isAppError } from '@na-regua/core'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { reportRequestError } from './error-reporting.js'
 
 /**
  * Traducao de erro para HTTP.
@@ -97,6 +98,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
      * para quem esta sondando a API.
      */
     request.log.error({ err: error }, 'erro nao tratado')
+    reportRequestError(request, error)
 
     return reply.code(500).send({
       error: {

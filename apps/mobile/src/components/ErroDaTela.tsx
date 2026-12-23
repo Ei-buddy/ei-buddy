@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useRouter, type ErrorBoundaryProps } from 'expo-router'
 import TelaDeErro from '@/components/TelaDeErro'
 import Botao from '@/components/ui/Botao'
+import { captureScreenError } from '@/lib/error-capture'
 
 /**
  * O que aparece quando uma tela quebra — NR-309.
@@ -19,6 +20,7 @@ export default function ErroDaTela({
 
   useEffect(() => {
     console.error(error)
+    captureScreenError(error)
   }, [error])
 
   return (

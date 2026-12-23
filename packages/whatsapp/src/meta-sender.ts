@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { ErroDeIntegracao } from '@na-regua/contracts'
 import type {
+  InboundMessage,
   InboundReadResult,
   SendMediaRequest,
   SendResult,
@@ -43,10 +44,13 @@ export type MetaOptions = {
   readonly webhookSecret?: string
   readonly fetch?: typeof globalThis.fetch
   readonly timeoutMs?: number
+  /** Sem barra no fim. So muda para falar com o Fake WhatsApp (NR-418). */
+  readonly baseUrl?: string
   /** Versao do Graph. Fixada por quem compoe, para nao mudar sozinha. */
   readonly versao?: string
 }
 
+export const ENDERECO_DA_META = 'https://graph.facebook.com'
 export const VERSAO_DA_META = 'v25.0'
 const TIMEOUT_PADRAO_MS = 15_000
 
@@ -116,7 +120,7 @@ export function criarRemetenteMeta(opcoes: MetaOptions) {
   const enviadas = new Map<string, SendResult>()
   const versao = opcoes.versao ?? VERSAO_DA_META
   const timeoutMs = opcoes.timeoutMs ?? TIMEOUT_PADRAO_MS
-  const url = `https://graph.facebook.com/${versao}/${opcoes.phoneNumberId}/messages`
+  const url = `${opcoes.baseUrl ?? ENDERECO_DA_META}/${versao}/${opcoes.phoneNumberId}/messages`
 
   async function enviar(
     corpo: Record<string, unknown>,
@@ -265,7 +269,7 @@ export function criarRemetenteMeta(opcoes: MetaOptions) {
         return { status: 'malformed', reason: 'Corpo do webhook nao e JSON.' }
       }
 
-      return lerMensagem(corpo)
+      return lerMensagens(corpo)
     },
   }
 }
@@ -298,58 +302,68 @@ function traduzirErro(dados: Record<string, unknown>, status: number): SendResul
 }
 
 /**
- * A mensagem dentro do envelope da Meta.
+ * As mensagens dentro do envelope da Meta.
  *
- * O corpo vem em tres niveis — `entry[].changes[].value` — e quase tudo que
- * chega ali NAO e mensagem: recibo de entrega, atualizacao de status, evento
- * de outra versao da API. Esses viram `ignored`, e nao erro: 4xx faria a Meta
- * reentregar para sempre algo que nunca vamos querer.
+ * O corpo vem em tres niveis — `entry[].changes[].value.messages[]` —, e a Meta
+ * pode juntar avisos em qualquer um deles. Ler so o primeiro perderia os outros
+ * com um 200, e ela nao os mandaria de novo — NR-419.
+ *
+ * Quase tudo que chega ali NAO e mensagem: recibo de entrega, atualizacao de
+ * status, evento de outra versao da API. Sem mensagem nenhuma o corpo vira
+ * `ignored`, e nao erro: 4xx faria a Meta reentregar para sempre algo que nunca
+ * vamos querer.
  */
-function lerMensagem(corpo: Record<string, unknown>): InboundReadResult {
-  const entradas = Array.isArray(corpo.entry) ? (corpo.entry as Record<string, unknown>[]) : []
-  const mudancas = entradas.flatMap((e) =>
-    Array.isArray(e.changes) ? (e.changes as Record<string, unknown>[]) : [],
-  )
-
-  const valores = mudancas.map((c) => (c.value ?? {}) as Record<string, unknown>)
-
-  const comMensagem = valores.find((v) => Array.isArray(v.messages) && v.messages.length > 0)
-  if (comMensagem === undefined) {
+function lerMensagens(corpo: Record<string, unknown>): InboundReadResult {
+  const brutas = listaDe(corpo.entry)
+    .flatMap((entrada) => listaDe(entrada.changes))
+    .map((mudanca) => objetoDe(mudanca.value))
+    .flatMap((valor) =>
+      listaDe(valor.messages).map((mensagem) => ({
+        mensagem,
+        to: String(objetoDe(valor.metadata).display_phone_number ?? ''),
+      })),
+    )
+  if (brutas.length === 0) {
     return { status: 'ignored', reason: 'Aviso sem mensagem — recibo ou status.' }
   }
 
-  const mensagem = (comMensagem.messages as Record<string, unknown>[])[0]!
-  const metadados = (comMensagem.metadata ?? {}) as Record<string, unknown>
-
-  const providerMessageId = String(mensagem.id ?? '')
-  const from = String(mensagem.from ?? '')
-  const to = String(metadados.display_phone_number ?? '')
-
-  if (providerMessageId === '' || from === '' || to === '') {
+  const messages = brutas.flatMap(({ mensagem, to }) => lerMensagem(mensagem, to) ?? [])
+  if (messages.length === 0) {
     return { status: 'malformed', reason: 'Mensagem sem id, remetente ou destino.' }
   }
+  return { status: 'accepted', messages, unreadable: brutas.length - messages.length }
+}
 
-  const texto = (mensagem.text ?? {}) as Record<string, unknown>
+function lerMensagem(mensagem: Record<string, unknown>, to: string): InboundMessage | undefined {
+  const providerMessageId = String(mensagem.id ?? '')
+  const from = String(mensagem.from ?? '')
+  if (providerMessageId === '' || from === '' || to === '') return undefined
 
+  const texto = objetoDe(mensagem.text)
   return {
-    status: 'accepted',
-    message: {
-      providerMessageId,
-      from,
-      to,
-      text: typeof texto.body === 'string' ? texto.body : null,
-      /*
-       * Midia recebida fica de fora deste recorte: a Meta entrega um ID, e
-       * baixar o arquivo e outra chamada autenticada, com guarda propria de
-       * tamanho e tipo. Anunciar `media` sem baixar daria a `core` uma URL que
-       * nao abre.
-       */
-      media: null,
-      /* `timestamp` vem em SEGUNDOS, como string. Tratar como milissegundos
-         poria toda conversa em 1970. */
-      receivedAt: instanteDaMeta(mensagem.timestamp),
-    },
+    providerMessageId,
+    from,
+    to,
+    text: typeof texto.body === 'string' ? texto.body : null,
+    /*
+     * Midia recebida fica de fora deste recorte: a Meta entrega um ID, e
+     * baixar o arquivo e outra chamada autenticada, com guarda propria de
+     * tamanho e tipo. Anunciar `media` sem baixar daria a `core` uma URL que
+     * nao abre.
+     */
+    media: null,
+    /* `timestamp` vem em SEGUNDOS, como string. Tratar como milissegundos
+       poria toda conversa em 1970. */
+    receivedAt: instanteDaMeta(mensagem.timestamp),
   }
+}
+
+function objetoDe(valor: unknown): Record<string, unknown> {
+  return typeof valor === 'object' && valor !== null ? (valor as Record<string, unknown>) : {}
+}
+
+function listaDe(valor: unknown): readonly Record<string, unknown>[] {
+  return Array.isArray(valor) ? valor.map(objetoDe) : []
 }
 
 /**

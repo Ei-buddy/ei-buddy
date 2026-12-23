@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia } from './base.js'
 import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
+import { observabilityEnvShape } from './observability.js'
 import { parseEnv } from './parse.js'
 
 /**
@@ -81,6 +82,8 @@ export const workerEnvSchema = baseEnvSchema.extend({
   /* O aviso da mensalidade sai por e-mail daqui — RF-111, RF-116. */
   WEB_URL: webUrlSchema,
   ...emailEnvShape,
+
+  ...observabilityEnvShape,
 })
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>

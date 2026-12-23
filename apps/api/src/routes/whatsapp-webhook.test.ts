@@ -1,17 +1,23 @@
 import {
   processMessage,
   type AgentRuntime,
+  type ConversarSaida,
   type IncomingMessage,
   type PeerDirectory,
 } from '@na-regua/agent'
 import type { AgentReply, SendMediaRequest, SendTextRequest } from '@na-regua/contracts'
 import { abrirCanal, type PeerDirectory as VinculosDoCanal } from '@na-regua/core'
 import type { WebhookInbox } from '@na-regua/core'
+import type { ErrorReporter } from '@na-regua/observability'
+import { createErrorReporter } from '@na-regua/observability/node'
+import { createCapturingTransport, FAKE_DSN } from '@na-regua/observability/test-support'
 import { FakeMessageSender } from '@na-regua/whatsapp'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionContext } from '@na-regua/core'
 import { registerErrorHandler } from '../plugins/error-handler.js'
+import { registerErrorReporting } from '../plugins/error-reporting.js'
+import { generateRequestId } from '../plugins/logging.js'
 import {
   FRASE_PEDIDO_DE_TEXTO_WHATSAPP,
   registerWhatsAppWebhookRoutes,
@@ -80,10 +86,24 @@ function inboxDeTeste(opcoes: { marcar?: boolean } = {}) {
   return inbox
 }
 
+const SAIDA_MINIMA: ConversarSaida = {
+  texto: '',
+  snapshot: { v: 2, entidades: [] },
+  usage: {
+    model: 'openai/modelo-de-teste',
+    steps: 1,
+    inputTokens: 1,
+    cachedInputTokens: 0,
+    outputTokens: 1,
+    isComplete: true,
+  },
+  outcome: 'answered',
+}
+
 function runtimeMinimo(peers: PeerDirectory): AgentRuntime {
   return {
     brain: {
-      conversar: async () => ({ texto: 'Oi!', etapas: 1, snapshot: { v: 2, entidades: [] } }),
+      conversar: async () => ({ ...SAIDA_MINIMA, texto: 'Oi!' }),
     },
     confirmations: {
       getOpen: async () => undefined,
@@ -233,8 +253,12 @@ function assinar(remetente: FakeMessageSender, corpo: string): string {
   return remetente.assinar(corpo)
 }
 
-async function buildApp(deps: WhatsAppWebhookRouteDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false })
+async function buildApp(
+  deps: WhatsAppWebhookRouteDeps,
+  reporter?: ErrorReporter,
+): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false, genReqId: generateRequestId })
+  if (reporter !== undefined) registerErrorReporting(app, reporter)
   registerErrorHandler(app)
   registerWhatsAppWebhookRoutes(app, deps)
   await app.ready()
@@ -710,7 +734,7 @@ describe('POST /webhooks/whatsapp com Meta — US4 primeira empresa', () => {
             brain: {
               conversar: async (entrada) => {
                 ctxDoTurno = entrada.execucao
-                return { texto: 'ok', etapas: 1, snapshot: { v: 2, entidades: [] } }
+                return { ...SAIDA_MINIMA, texto: 'ok' }
               },
             },
           },
@@ -909,6 +933,91 @@ describe('POST /webhooks/whatsapp — digitando', () => {
     expect(inbox.marcados).toEqual([MSG_ID])
   })
 
+  /* A lojista le "tente de novo", e a api responde 200: sem isto, ninguem do
+     time saberia que o Buddy parou — spec 014, NR-401. */
+  it('a falha do turno chega ao Sentry, sem o texto nem o telefone', async () => {
+    const sentry = createCapturingTransport()
+    const { reporter } = await createErrorReporter({
+      service: 'api',
+      dsn: FAKE_DSN,
+      environment: 'staging',
+      release: undefined,
+      transport: sentry.transport,
+    })
+    const processMessage = vi.fn(async () => {
+      throw Object.assign(new Error(`modelo recusou: "vendi fiado pra Maria" de ${FROM}`), {
+        requestBodyValues: { messages: ['vendi fiado pra Maria'] },
+      })
+    })
+    const { deps, remetente } = montar({ processMessage })
+    app = await buildApp(deps, reporter)
+
+    const resposta = await postarMensagem(app, remetente, corpoTexto('vendi fiado pra Maria'))
+    await reporter.flush(1_000)
+
+    expect(resposta.statusCode).toBe(200)
+    expect(sentry.events()).toHaveLength(1)
+    expect(sentry.events()[0]).toMatchObject({
+      transaction: 'POST /webhooks/whatsapp',
+      tags: { companyId: EMPRESA, requestId: expect.any(String) },
+    })
+    const enviado = sentry.envelopes.join('')
+    expect(enviado).not.toMatch(/maria|fiado/i)
+    expect(enviado).not.toContain(FROM)
+  })
+
+  it('limite de envio vai ao Sentry uma vez, e recusa do destinatario nao vai', async () => {
+    const sentry = createCapturingTransport()
+    const { reporter } = await createErrorReporter({
+      service: 'api',
+      dsn: FAKE_DSN,
+      environment: 'staging',
+      release: undefined,
+      transport: sentry.transport,
+    })
+    const { deps, remetente } = montar({
+      processMessage: async () => ({ kind: 'answer', text: LISTA_EM_ABERTO }),
+    })
+    app = await buildApp(deps, reporter)
+
+    remetente.configurar({ recusas: { [FROM]: 'not_on_whatsapp' } })
+    await postarMensagem(app, remetente, corpoTexto('oi', 'wamid.sem'))
+    await reporter.flush(1_000)
+    expect(sentry.events()).toHaveLength(0)
+
+    remetente.configurar({ recusas: { [FROM]: 'rate_limited' } })
+    const limitada = await postarMensagem(app, remetente, corpoTexto('oi', 'wamid.lim1'))
+    await postarMensagem(app, remetente, corpoTexto('oi', 'wamid.lim2'))
+    await reporter.flush(1_000)
+
+    expect(limitada.statusCode).toBe(200)
+    expect(sentry.events()).toHaveLength(1)
+    expect(sentry.events()[0]).toMatchObject({
+      transaction: 'POST /webhooks/whatsapp',
+      tags: { companyId: EMPRESA, requestId: expect.any(String) },
+      exception: { values: [{ type: 'ErroDeIntegracao', value: 'provider=meta status=429' }] },
+    })
+    expect(sentry.envelopes.join('')).not.toMatch(/Ana|Bruno|5541988887777/)
+  })
+
+  it('primeiro balao recusado: os outros nao saem sem ele', async () => {
+    const { deps, remetente } = montar({
+      processMessage: async () => ({ kind: 'answer', text: LISTA_EM_ABERTO }),
+    })
+    remetente.configurar({ recusas: { [FROM]: 'rate_limited' } })
+    const sendText = deps.meta!.remetente.sendText
+    deps.meta!.remetente.sendText = async (pedido) => {
+      const resultado = await sendText(pedido)
+      remetente.configurar({ recusas: {} })
+      return resultado
+    }
+    app = await buildApp(deps)
+
+    await postarMensagem(app, remetente, corpoTexto('quem me deve?'))
+
+    expect(remetente.entregues).toEqual([])
+  })
+
   it('falha do digitando ainda envia a resposta de verdade', async () => {
     const { deps, remetente, sendText, processMessage } = montar()
     remetente.configurar({ falhaDePresenca: true })
@@ -965,6 +1074,77 @@ describe('POST /webhooks/whatsapp — digitando', () => {
       for (const liberar of portas) liberar({ kind: 'answer', text: 'ok' })
       await assentar()
     }
+  })
+})
+
+describe('POST /webhooks/whatsapp — envio fora do ar', () => {
+  it('rajada: a Meta reentrega cada mensagem, e a resposta sai uma vez', async () => {
+    const relogio = relogioManual()
+    const { deps, remetente, processMessage } = montar({ reentrega: true, scheduler: relogio })
+    const ids = ['wamid.r1', 'wamid.r2', 'wamid.r3']
+    const postarTodas = () =>
+      Promise.all(ids.map((id) => postarMensagem(app!, remetente, corpoTexto(id, id))))
+    const { sendText } = deps.meta!.remetente
+    deps.meta!.remetente.sendText = async () => {
+      throw new Error('Meta fora')
+    }
+    app = await buildApp(deps)
+
+    const entregando = postarTodas()
+    await ateEstacionar(relogio, ids.length)
+    await relogio.avancar(3_000)
+    const naQueda = await entregando
+    deps.meta!.remetente.sendText = sendText
+    const naVolta = await postarTodas()
+
+    expect(naQueda.map((resposta) => resposta.statusCode)).toEqual([500, 500, 500])
+    expect(naVolta.map((resposta) => resposta.statusCode)).toEqual([200, 200, 200])
+    expect(processMessage).toHaveBeenCalledOnce()
+    expect(remetente.entregues).toHaveLength(1)
+  })
+
+  it('caiu entre dois baloes: a reentrega continua do que faltou', async () => {
+    const { deps, remetente } = montar({
+      processMessage: async () => ({ kind: 'answer', text: LISTA_EM_ABERTO }),
+    })
+    const { sendText } = deps.meta!.remetente
+    let isDown = false
+    deps.meta!.remetente.sendText = async (pedido) => {
+      if (isDown) throw new Error('Meta fora')
+      isDown = remetente.entregues.length === 0
+      return sendText(pedido)
+    }
+    /* O adapter da Meta nao lembra a entrega anterior; o falso lembra. */
+    deps.meta!.remetente.readInbound = (corpo, assinatura) =>
+      new FakeMessageSender({ webhookSecret: SEGREDO }).readInbound(corpo, assinatura)
+    app = await buildApp(deps)
+    const corpo = corpoTexto('quem me deve?')
+
+    expect((await postarMensagem(app, remetente, corpo)).statusCode).toBe(500)
+    expect(remetente.entregues.map(({ body }) => body)).toEqual(['Em aberto.'])
+    isDown = false
+    expect((await postarMensagem(app, remetente, corpo)).statusCode).toBe(200)
+
+    const baloes = remetente.entregues.map(({ body }) => body)
+    expect(baloes.filter((balao) => balao === 'Em aberto.')).toHaveLength(1)
+    expect(baloes.join('\n')).toContain('Bruno')
+  })
+
+  it('banco cai ao marcar processado: a reentrega nao repete turno nem resposta', async () => {
+    const { deps, remetente, processMessage, inbox } = montar({ reentrega: true })
+    const marcar = inbox.marcarProcessado
+    inbox.marcarProcessado = async () => {
+      throw new Error('banco fora')
+    }
+    app = await buildApp(deps)
+
+    expect((await postarMensagem(app, remetente, corpoTexto('oi'))).statusCode).toBe(500)
+    inbox.marcarProcessado = marcar
+    expect((await postarMensagem(app, remetente, corpoTexto('oi'))).statusCode).toBe(200)
+
+    expect(processMessage).toHaveBeenCalledOnce()
+    expect(remetente.entregues).toHaveLength(1)
+    expect(inbox.marcados).toEqual([MSG_ID])
   })
 })
 

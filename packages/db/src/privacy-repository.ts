@@ -160,6 +160,8 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
     'NR-062 ligou o historico do assistente (turnos do fio vigente, RLS). Exportacao LGPD ainda nao serializa o body (RNF-034 / sem PII no pacote).',
   messages:
     'NR-062 ligou o historico do assistente (turnos do fio vigente, RLS). Exportacao LGPD ainda nao serializa o body (RNF-034 / sem PII no pacote).',
+  ai_turns:
+    'Consumo e custo de IA por turno (NR-408) — controle interno da EiBuddy. Nao tem texto nem pessoa.',
   confirmations: 'Assistente ainda sem caso de uso ligado — tabela vazia no baseline.',
   partners:
     'Candidatura de Parceiro (ADR-0013) — mediada por Admin, nao e dado que o titular gerou operando o negocio.',
@@ -172,6 +174,12 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
     'Plano e vencimento da mensalidade da loja com a EiBuddy (NR-063) — a loja le na tela de Assinatura; exportacao ainda nao ligada, fast-follow.',
   subscription_notices:
     'Registro de que um aviso da mensalidade ja saiu (NR-262), para nao repetir. Nao tem texto nem destinatario.',
+  subscription_status_changes:
+    'Datas em que a assinatura mudou de situacao (NR-410), para medir cancelamento. Controle da EiBuddy, sem pessoa.',
+  platform_test_companies:
+    'Quais lojas sao do time da EiBuddy (NR-410). Marca da plataforma, fora do alcance da loja.',
+  platform_admin_reads:
+    'Quem leu as metricas de todas as lojas (RF-131, NR-410). Trilha administrativa, sem loja nenhuma.',
   subscription_cycles:
     'Mensalidades que a loja pagou a EiBuddy (NR-279) — a loja le na tela de Assinatura; exportacao ainda nao ligada, fast-follow.',
   partner_commissions:

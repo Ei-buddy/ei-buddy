@@ -65,6 +65,37 @@ module.exports = {
       to: { path: '^packages/(core|db|domain)' },
     },
     {
+      name: 'nucleo-nao-conhece-observabilidade',
+      comment:
+        'Quem relata erro e o app, na borda. `core` lanca e pronto: se ele ' +
+        'soubesse para onde o erro vai, todo teste de regra carregaria o SDK — spec 014.',
+      severity: 'error',
+      from: { path: '^packages/', pathNot: '^packages/observability/' },
+      to: { path: '^packages/observability' },
+    },
+    {
+      name: 'observabilidade-nao-importa-nucleo',
+      comment:
+        'Ela recebe um erro e ids soltos. Conhecer venda ou cliente e o primeiro ' +
+        'passo para mandar venda e cliente para fora.',
+      severity: 'error',
+      from: { path: '^packages/observability' },
+      to: { path: '^packages/(core|db|domain|agent)' },
+    },
+    {
+      name: 'producao-nao-importa-fake',
+      comment:
+        'O Fake WhatsApp imita a Meta para desenvolvimento e teste, e a imagem de ' +
+        'deploy nao tem a pasta dele (.dockerignore, NR-418): quem o importasse em ' +
+        'producao derrubaria o processo ao subir.',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot: '(\\.test\\.ts$|^packages/whatsapp/src/fake-meta/)',
+      },
+      to: { path: '^packages/whatsapp/src/fake-meta/' },
+    },
+    {
       name: 'sem-ciclo',
       comment: 'Dependencia circular entre modulos.',
       severity: 'error',

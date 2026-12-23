@@ -18,3 +18,7 @@ docs
 infra
 .github
 e2e
+
+# O Fake WhatsApp e ferramenta de desenvolvimento — NR-418. Quem confere e
+# `scripts/fake-fora-da-imagem.test.mjs`.
+packages/whatsapp/src/fake-meta

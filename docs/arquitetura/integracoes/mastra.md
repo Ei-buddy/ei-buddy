@@ -88,7 +88,7 @@ contracts (Zod)  ──→  createTool (Mastra)  → consulta executa core; grav
 O processo que serve só monta o brain quando `OPENAI_API_KEY` existe; a chave vai na configuração do modelo
 (`{ id: AGENT_MODEL, apiKey }`), não em `process.env`. A CI não chama a
 OpenAI: os testes usam o `MastraLanguageModelV2Mock` do próprio Mastra no
-`Agent` real. A avaliação com o modelo real é `pnpm --filter @na-regua/agent eval`.
+`Agent` real. A avaliação com o modelo real é `pnpm --filter @na-regua/agent eval --run`.
 
 | Ambiente     | Chave    | `AGENT_HARNESS` | Runtime (web e WhatsApp) | Studio  |
 | ------------ | -------- | --------------- | ------------------------ | ------- |
@@ -121,7 +121,7 @@ rota pelo BFF (`POST /api/assistente/mensagens`) com a sessão do lojista
 body. Sem chave a rota responde 503, e a tela cai nas perguntas prontas por
 palavra-chave. O Studio (NR-121) segue harness de engenharia: em produção só
 monta com `AGENT_HARNESS=1` (`motivoDoStudioIndisponivel`). Teto de IA:
-`AGENT_MONTHLY_BUDGET_CENTS` (degradação avisada; não executa tool que muta
+`AGENT_MONTHLY_BUDGET_USD_CENTS` (degradação avisada; não executa tool que muta
 valor). A CI prova o laço com o modelo dublê do Mastra, sem OpenAI:
 [quickstart](../../../specs/010-assistente-sempre-openai/quickstart.md).
 Studio: [quickstart NR-121](../../../specs/003-studio-harness/quickstart.md).
@@ -168,13 +168,13 @@ processor Mastra.
 
 ## Modelo
 
-| Variável                     | Valor inicial                        | Notas                                                              |
-| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| `AGENT_MODEL`                | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe  |
-| `AGENT_HARNESS`              | ausente                              | `1` libera o Studio em produção (staging). Não toca web/WhatsApp   |
-| `AGENT_STUDIO_PRESETS`       | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default     |
-| `AGENT_MONTHLY_BUDGET_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês (RNF-073)                               |
-| `OPENAI_API_KEY`             | vazia no parse                       | Opcional para a API subir; obrigatória só para o assistente montar |
+| Variável                         | Valor inicial                        | Notas                                                              |
+| -------------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `AGENT_MODEL`                    | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe  |
+| `AGENT_HARNESS`                  | ausente                              | `1` libera o Studio em produção (staging). Não toca web/WhatsApp   |
+| `AGENT_STUDIO_PRESETS`           | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default     |
+| `AGENT_MONTHLY_BUDGET_USD_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês, em centavos de dólar (RNF-073)         |
+| `OPENAI_API_KEY`                 | vazia no parse                       | Opcional para a API subir; obrigatória só para o assistente montar |
 
 Trocar o modelo (tamanho ou provedor que o Mastra roteie) é configuração. Trocar
 o framework reabre a [ADR-0010](../../decisoes/adr/0010-mastra-e-gpt-4o-mini.md).

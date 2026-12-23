@@ -2,11 +2,13 @@
 
 import { useEffect } from 'react'
 import PaginaDeErro from '@/components/erros/PaginaDeErro'
+import { captureScreenError } from '@/lib/error-capture'
 
 /** Um erro que ninguem tratou, fora do painel — NR-308. */
 export default function Erro({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error)
+    captureScreenError(error)
   }, [error])
 
   return (

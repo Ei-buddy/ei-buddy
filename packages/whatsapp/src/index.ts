@@ -14,13 +14,21 @@
  * se um texto e pedido de opt-out: as duas coisas dependem de cadastro, que e
  * de `core`.
  *
+ * O Fake WhatsApp (`./fake-meta`) tambem fica fora daqui: e servidor de
+ * desenvolvimento, e a imagem de deploy nao tem a pasta dele.
+ *
  * A suite de contrato (`message-sender-contract.ts`) nao e exportada aqui de
  * proposito: importa `vitest`, que e dependencia de desenvolvimento.
  */
 export { createFakeMessageSender, FakeMessageSender } from './fake-sender.js'
 export type { FakeMessageSenderOptions, MensagemEnviada, SinalDePresenca } from './fake-sender.js'
 
-export { criarRemetenteMeta, responderVerificacao, VERSAO_DA_META } from './meta-sender.js'
+export {
+  criarRemetenteMeta,
+  ENDERECO_DA_META,
+  responderVerificacao,
+  VERSAO_DA_META,
+} from './meta-sender.js'
 export type { MetaOptions } from './meta-sender.js'
 
 export { dividirRespostaWhatsapp } from './dividir-resposta-whatsapp.js'

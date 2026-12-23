@@ -1,3 +1,4 @@
+import { noteApiResponse } from './error-capture'
 import { expirarSessao, lerToken } from './session'
 
 /**
@@ -21,6 +22,7 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3333
 
 type EnvelopeDeErro = {
   error?: { code?: string; message?: string }
+  requestId?: string
 }
 
 export type Resposta<T> =
@@ -88,6 +90,7 @@ export async function chamarApi<T>(
   if (resposta.ok) {
     /* 204 nao tem corpo: `json()` lancaria, e um cancelamento que deu certo
        apareceria na tela como falta de conexao. */
+    noteApiResponse(resposta.status, undefined)
     if (resposta.status === 204) return { ok: true, dados: undefined as T }
     return { ok: true, dados: (await resposta.json()) as T }
   }
@@ -99,6 +102,7 @@ export async function chamarApi<T>(
   }
 
   const corpo = (await resposta.json().catch(() => null)) as EnvelopeDeErro | null
+  noteApiResponse(resposta.status, corpo?.requestId)
 
   return {
     ok: false,

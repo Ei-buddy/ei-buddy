@@ -277,13 +277,15 @@ DEPLOY_TAG=<commit> ./infra/deploy.sh
 Para o workflow alcançar a VM, configure no **Environment** `production` (não
 em Repository secrets — assim um PR de fork não os alcança):
 
-| Segredo           | O que é                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `VPS_HOST`        | endereço da máquina                                                                                           |
-| `VPS_USER`        | usuário do SSH, com permissão de `docker`                                                                     |
-| `VPS_SSH_KEY`     | chave privada correspondente à pública no `authorized_keys` da VM                                             |
-| `VPS_KNOWN_HOSTS` | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão |
-| `SMTP_PASSWORD`   | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production` |
+| Segredo             | O que é                                                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VPS_HOST`          | endereço da máquina                                                                                                                           |
+| `VPS_USER`          | usuário do SSH, com permissão de `docker`                                                                                                     |
+| `VPS_SSH_KEY`       | chave privada correspondente à pública no `authorized_keys` da VM                                                                             |
+| `VPS_KNOWN_HOSTS`   | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                                 |
+| `SMTP_PASSWORD`     | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                                 |
+| `SENTRY_DSN`        | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-401). Em produção só liga com a NR-402 no ar                  |
+| `SENTRY_AUTH_TOKEN` | opcional: token de organização do Sentry que envia os mapas de código do site (NR-403). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT` |
 
 E, se a máquina fugir do padrão, as **variables** `VPS_SSH_PORT` (padrão `22`)
 e `VPS_DEPLOY_PATH` (padrão `/opt/na-regua`).
@@ -365,7 +367,7 @@ editar o servidor:
 
 | O quê         | O que cadastrar                                                                                                                                                                                                             |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Buddy (IA)    | secret `OPENAI_API_KEY`. Opcionais: variables `AGENT_MODEL` e `AGENT_MONTHLY_BUDGET_CENTS`                                                                                                                                  |
+| Buddy (IA)    | secret `OPENAI_API_KEY`. Opcionais: variables `AGENT_MODEL`, `AGENT_MONTHLY_BUDGET_USD_CENTS` (centavos de dólar) e `USD_BRL_RATE` (reais por dólar, ex.: 5.40)                                                             |
 | WhatsApp Meta | secrets `WHATSAPP_API_TOKEN`, `WHATSAPP_WEBHOOK_SECRET` e `WHATSAPP_VERIFY_TOKEN`, e a variable `WHATSAPP_PHONE_NUMBER_ID`. [Passo a passo](../docs/arquitetura/integracoes/meta-cloud-api.md#ligar-o-número-passo-a-passo) |
 
 O secret ausente não apaga o que já está no servidor. O WhatsApp só é gravado com os

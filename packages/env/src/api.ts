@@ -1,10 +1,14 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia, providerSchema } from './base.js'
 import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
+import { observabilityEnvShape } from './observability.js'
 import { parseEnv } from './parse.js'
 
 /** Caminho default relativo a raiz do repo. Ausente/vazio no .env cai aqui. */
 export const DEFAULT_AGENT_STUDIO_PRESETS = 'packages/agent/studio/presets.json'
+
+/** O modelo do Buddy sem `AGENT_MODEL`. Os evals leem daqui, para avaliar o mesmo — NR-417. */
+export const DEFAULT_AGENT_MODEL = 'openai/gpt-6-luna'
 
 /**
  * O endereco PUBLICO da api para um provedor avisar — so HTTPS, porque o aviso
@@ -30,10 +34,13 @@ const enderecoPublico = (nome: string) =>
  * obrigatorios que nada consome ainda so far barrar o boot local sem
  * necessidade.
  */
+/** O endereco oficial da API da Meta — o unico aceito em producao. */
+const META_API_URL = 'https://graph.facebook.com'
+
 /** Dias inteiros e positivos, ou ausente — o mesmo formato. */
 const diasOpcionais = numeroPositivoOpcional
 
-export const apiEnvSchema = baseEnvSchema.extend({
+const apiEnvFields = baseEnvSchema.extend({
   API_PORT: z.coerce
     .number({ error: 'API_PORT precisa ser um numero.' })
     .int('API_PORT precisa ser um numero inteiro.')
@@ -106,7 +113,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
    * e ignorado pelo Zod (o schema nao e strict) e nao religa modo nenhum.
    */
   OPENAI_API_KEY: opcionalNaoVazia,
-  AGENT_MODEL: z.string().min(1).default('openai/gpt-6-luna'),
+  AGENT_MODEL: z.string().min(1).default(DEFAULT_AGENT_MODEL),
   /**
    * Porteiro do harness (FR-001b / NR-060).
    *
@@ -132,13 +139,29 @@ export const apiEnvSchema = baseEnvSchema.extend({
     return v
   }, z.string().min(1)),
   /**
-   * Ausente ou vazio = sem teto configurado. A medicao (RNF-073) entra com o
-   * runtime; o numero so existe quando alguem definiu um.
+   * Teto de IA por loja e por mes, em centavos de DOLAR — RNF-073, FR-020.
+   * Ausente ou vazio = sem teto. A moeda esta no nome porque o custo gravado e
+   * a fatura sao em dolar.
    */
-  AGENT_MONTHLY_BUDGET_CENTS: z.preprocess((v) => {
+  AGENT_MONTHLY_BUDGET_USD_CENTS: z.preprocess((v) => {
     if (v === undefined || v === '') return undefined
     return v
   }, z.coerce.number().int().positive().optional()),
+  /**
+   * Reais por dolar, para a M7 (custo de IA sobre a mensalidade) — NR-410.
+   * Ausente = a metrica fica sem dado: a api nunca consulta cambio. A faixa
+   * recusa o valor digitado em centavos (540). A virgula vale: `5,40` so se le
+   * de um jeito, e uma metrica opcional nao pode impedir a api de subir por ela.
+   */
+  USD_BRL_RATE: z.preprocess((v) => {
+    if (v === undefined || v === '') return undefined
+    return typeof v === 'string' ? v.replace(',', '.') : v
+  }, z.coerce.number().min(1).max(100).optional()),
+  /**
+   * Aposentada na NR-409: contava etapas de modelo, e nunca disse a moeda. Lida
+   * so para a api avisar que ela nao tem mais efeito.
+   */
+  AGENT_MONTHLY_BUDGET_CENTS: opcionalNaoVazia,
 
   /**
    * Chave provisoria de `/admin/lista-vip*` — NR-111.
@@ -295,7 +318,38 @@ export const apiEnvSchema = baseEnvSchema.extend({
   WHATSAPP_PHONE_NUMBER_ID: opcionalNaoVazia,
   WHATSAPP_WEBHOOK_SECRET: opcionalNaoVazia,
   WHATSAPP_VERIFY_TOKEN: opcionalNaoVazia,
+
+  /**
+   * Para onde o adapter da Meta envia — NR-418. Existe para apontar para o Fake
+   * WhatsApp em desenvolvimento e teste; vazio e o oficial.
+   */
+  WHATSAPP_API_BASE_URL: opcionalNaoVazia.pipe(
+    z
+      .url({
+        protocol: /^https?$/,
+        error: 'WHATSAPP_API_BASE_URL precisa ser uma URL http:// ou https://.',
+      })
+      .transform((v) => v.replace(/\/+$/, ''))
+      .default(META_API_URL),
+  ),
+
+  ...observabilityEnvShape,
 })
+
+/**
+ * Em producao so o endereco oficial da Meta — NR-418, spec 015 FR-004.
+ *
+ * Outro endereco receberia o token de envio e a conversa das lojas. Vale mesmo
+ * com `WHATSAPP_PROVIDER=fake`: a variavel esquecida no servidor esperaria
+ * calada ate alguem ligar o canal. A mensagem nao repete o valor recebido.
+ */
+export const apiEnvSchema = apiEnvFields.refine(
+  (env) => env.NODE_ENV !== 'production' || env.WHATSAPP_API_BASE_URL === META_API_URL,
+  {
+    path: ['WHATSAPP_API_BASE_URL'],
+    message: `em producao so pode ser ${META_API_URL}. Apague a variavel do servidor.`,
+  },
+)
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>
 

@@ -57,7 +57,7 @@ describe('o que e proprio do adapter da Meta', () => {
     const m = metaFalsa()
     await remetente({ fetchFalso: m.fetchFalso }).sendText(pedidoDeTexto())
 
-    expect(m.enviados[0]?.url).toContain(`/${PHONE_ID}/messages`)
+    expect(m.enviados[0]?.url).toBe(`https://graph.facebook.com/v25.0/${PHONE_ID}/messages`)
     expect(m.enviados[0]?.corpo).toMatchObject({ messaging_product: 'whatsapp', type: 'text' })
   })
 
@@ -136,7 +136,7 @@ describe('webhook da Meta — RNF-028', () => {
     const r = remetente().readInbound(corpoComMensagem, assinar(corpoComMensagem))
 
     if (r.status !== 'accepted') throw new Error('esperava aceito')
-    expect([r.message.from, r.message.text]).toEqual(['5541988887777', 'tem coca 2l?'])
+    expect(r.messages).toMatchObject([{ from: '5541988887777', text: 'tem coca 2l?' }])
   })
 
   it('o timestamp vem em SEGUNDOS', () => {
@@ -144,7 +144,7 @@ describe('webhook da Meta — RNF-028', () => {
 
     if (r.status !== 'accepted') throw new Error('esperava aceito')
     /* Tratar como milissegundos poria toda conversa em 1970. */
-    expect(r.message.receivedAt).toBe(new Date(1_790_000_000 * 1000).toISOString())
+    expect(r.messages[0]?.receivedAt).toBe(new Date(1_790_000_000 * 1000).toISOString())
   })
 
   it('assinatura errada NAO vira 200', () => {
@@ -182,6 +182,45 @@ describe('webhook da Meta — RNF-028', () => {
 
     /* 4xx faria a Meta reentregar para sempre algo que nunca vamos querer. */
     expect(remetente().readInbound(recibo, assinar(recibo)).status).toBe('ignored')
+  })
+
+  const valor = (...messages: object[]) => ({
+    value: { metadata: { display_phone_number: '5541999990000' }, messages },
+  })
+  const texto = (id: string, from = '5541988887777') => ({ id, from, text: { body: id } })
+  const recibo = { value: { statuses: [{ id: 'wamid.nossa', status: 'read' }] } }
+
+  /* A Meta junta avisos em qualquer nivel; o que nao for lido some com um 200. */
+  it.each([
+    ['em messages', [{ changes: [valor(texto('a'), texto('b'), texto('c'))] }]],
+    [
+      'em changes, com recibo no meio',
+      [{ changes: [valor(texto('a'), texto('b')), recibo, valor(texto('c'))] }],
+    ],
+    [
+      'em entry',
+      [
+        { changes: [recibo] },
+        { changes: [valor(texto('a'))] },
+        { changes: [valor(texto('b')), valor(texto('c'))] },
+      ],
+    ],
+  ])('le todas as mensagens juntadas %s, na ordem', (_nivel, entry) => {
+    const corpo = JSON.stringify({ entry })
+    const r = remetente().readInbound(corpo, assinar(corpo))
+
+    if (r.status !== 'accepted') throw new Error('esperava aceito')
+    expect(r.messages.map((mensagem) => mensagem.text)).toEqual(['a', 'b', 'c'])
+    expect(r.unreadable).toBe(0)
+  })
+
+  it('a mensagem ilegivel nao leva as outras junto, e e contada', () => {
+    const corpo = JSON.stringify({
+      entry: [{ changes: [valor({ id: 'sem-remetente' }, texto('boa'))] }],
+    })
+    const r = remetente().readInbound(corpo, assinar(corpo))
+
+    expect(r).toMatchObject({ status: 'accepted', messages: [{ text: 'boa' }], unreadable: 1 })
   })
 
   it('mensagem sem remetente responde malformed', () => {

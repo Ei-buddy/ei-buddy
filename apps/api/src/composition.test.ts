@@ -62,6 +62,7 @@ const { db, storePostgres } = vi.hoisted(() => {
       createManualReceivableUnitOfWork: vi.fn(vazio),
       createReportRepository: vi.fn(vazio),
       createConversationStore: vi.fn(() => storePostgres),
+      createAiTurnRepository: vi.fn(vazio),
       createSubscriptionRepository: vi.fn(vazio),
     },
   }
@@ -375,6 +376,20 @@ describe('montarTesteDoCadastro — NR-063', () => {
  * A NR-263 usou `API_URL`, que em producao e `http://api:3333`: o webhook nunca
  * seria cadastrado, e o lojista que pagasse so voltaria no dia seguinte.
  */
+describe('para onde o WhatsApp envia — NR-418', () => {
+  it('em producao, endereco que nao e o da Meta impede a api de subir', async () => {
+    await expect(
+      carregar({ NODE_ENV: 'production', WHATSAPP_API_BASE_URL: 'http://127.0.0.1:4010' }),
+    ).rejects.toThrow(/WHATSAPP_API_BASE_URL/)
+  })
+
+  it('sem a variavel, api e adapter concordam no endereco oficial', async () => {
+    const { ENDERECO_DA_META } = await import('@na-regua/whatsapp')
+    const { env } = await carregar({ NODE_ENV: 'production' })
+    expect(env.WHATSAPP_API_BASE_URL).toBe(ENDERECO_DA_META)
+  })
+})
+
 describe('buildConferenciaDeps: de onde o Asaas avisa', () => {
   const LIGADA = {
     API_URL: 'http://api:3333',
@@ -528,6 +543,46 @@ describe('buildAgentDeps — modelo do Buddy quando a chave existe', () => {
     expect(deps).not.toBeNull()
     expect(typeof deps?.runtime.brain.conversar).toBe('function')
     expect(deps?.studioDirectory).toBeUndefined()
+  })
+
+  it('a falha do turno vai para quem relata os erros da api — NR-401', async () => {
+    const { buildAgentDeps } = await carregar({ OPENAI_API_KEY: 'sk-de-teste' })
+    const errorReporter = { report: vi.fn(), flush: async () => undefined }
+    const deps = await buildAgentDeps({ errorReporter })
+    const falha = new Error('fora do ar')
+    const ids = { companyId: 'emp-1', userId: 'user-1', requestId: 'req-1' }
+    const ctx = { ...ids, role: 'owner' as const, now: new Date() }
+
+    deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'whatsapp' })
+    deps?.runtime.reportFailure?.(falha, { ...ctx, channel: 'app' })
+    expect(errorReporter.report.mock.calls).toEqual([
+      [falha, { ...ids, method: 'POST', route: '/webhooks/whatsapp' }],
+      [falha, { ...ids, method: 'POST', route: '/agent/messages' }],
+    ])
+  })
+
+  it('sem a variavel do teto, ninguem tem teto — NR-409', async () => {
+    const { buildAgentDeps } = await carregar({ OPENAI_API_KEY: 'sk-de-teste' })
+    expect((await buildAgentDeps())?.runtime.aiBudget).toBeUndefined()
+  })
+
+  it('o teto em centavos de dolar chega ao runtime — NR-409', async () => {
+    const { buildAgentDeps } = await carregar({
+      OPENAI_API_KEY: 'sk-de-teste',
+      AGENT_MONTHLY_BUDGET_USD_CENTS: '500',
+    })
+    expect((await buildAgentDeps())?.runtime.aiBudget?.monthlyBudgetUsdCents).toBe(500)
+  })
+
+  it('o teto aposentado nao vira teto em dolar, e o log avisa — NR-409', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { buildAgentDeps } = await carregar({
+      OPENAI_API_KEY: 'sk-de-teste',
+      AGENT_MONTHLY_BUDGET_CENTS: '5000',
+    })
+    expect((await buildAgentDeps())?.runtime.aiBudget).toBeUndefined()
+    expect(JSON.stringify(aviso.mock.calls)).toContain('AGENT_MONTHLY_BUDGET_CENTS nao tem mais')
+    aviso.mockRestore()
   })
 
   it('producao com AGENT_HARNESS=1 e chave tambem monta o brain', async () => {

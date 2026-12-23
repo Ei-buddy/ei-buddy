@@ -118,13 +118,11 @@ medida neste ambiente:
 | Processo da API com Fastify, Mastra e as 35 tools já carregadas | algumas centenas de MB. Sobe uma vez, na subida                           |
 | Cada turno em voo                                               | o JSON do laço. Poucos MB. Vinte ao mesmo tempo não mudam o tamanho da VM |
 | Mapa do sequenciador do WhatsApp                                | um punhado de strings por rajada aberta                                   |
-| `InMemoryAiUsageCounter`                                        | um inteiro por empresa por mês                                            |
 
-Os dois mapas moram **no processo**. Reinício zera o contador de uso (a
-conversa não: ela está no Postgres). Um segundo réplica da API parte a rajada
-do Zap ao meio e faz o teto de IA divergir entre processos. Enquanto a
+O mapa mora **no processo**. A conversa e o consumo de IA não: estão no
+Postgres. Uma segunda réplica da API parte a rajada do Zap ao meio. Enquanto a
 produção for um container `naregua-api`, isso está certo. Escalar na
-horizontal exige levar esses dois mapas para o Redis antes de subir a segunda
+horizontal exige levar esse mapa para o Redis antes de subir a segunda
 réplica — não exige outro serviço de agente.
 
 ---
@@ -199,8 +197,9 @@ prioritária.
 ### Tokens por turno
 
 Ordem de grandeza, contada do fonte (instruções ~6 mil caracteres de
-português; 35 schemas Zod). Não é `usage` devolvido pela API — o processo
-**não grava token**, só o número de etapas.
+português; 35 schemas Zod). O `usage` devolvido pela API passou a ser gravado por
+turno na tabela `ai_turns` (NR-408); quando houver volume, troque esta estimativa
+pelo número medido.
 
 | Pedaço                                        | Tokens        | Viaja toda etapa?                       |
 | --------------------------------------------- | ------------- | --------------------------------------- |
@@ -257,15 +256,13 @@ Ler a tabela assim: **ficar no `gpt-6-luna` é o que faz o teto ser
 plausível**. Subir para `gpt-5.4-mini` por qualidade de português só fecha a
 conta se a mensalidade for alta ou se o uso real for bem menor que 40
 turnos/dia. A troca continua sendo a string `AGENT_MODEL` mais a avaliação
-`pnpm --filter @na-regua/agent eval` — não é migração de infra.
+`pnpm --filter @na-regua/agent eval --run` — não é migração de infra.
 
-O contador que existe hoje **não serve para esta conta**.
-`InMemoryAiUsageCounter` soma etapas, compara com
-`AGENT_MONTHLY_BUDGET_CENTS` e esquece tudo no restart. O nome da variável
-fala em centavos; o código conta chamadas de modelo. Quem preencher o teto
-achando que é dinheiro bloqueia a loja cedo demais ou tarde demais. Até
-existir uso persistido por token, a fonte da fatura é o painel da OpenAI, uma
-chave por ambiente.
+O teto por loja (`AGENT_MONTHLY_BUDGET_USD_CENTS`, em centavos de dólar) soma o
+custo gravado em `ai_turns`, com os preços desta página em `MODEL_PRICES`, de
+`packages/core` (NR-409). Vem desligado. Quem partir da tabela acima, em reais,
+precisa dividir pelo câmbio antes de preencher. Para conferir
+a fatura, a fonte continua sendo o painel da OpenAI, uma chave por ambiente.
 
 ---
 

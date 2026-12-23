@@ -5,7 +5,13 @@ import {
   type IncomingMessage,
   type PeerDirectory,
 } from '@na-regua/agent'
-import type { AgentReply, SendTextRequest } from '@na-regua/contracts'
+import {
+  ErroDeIntegracao,
+  type AgentReply,
+  type InboundMessage,
+  type SendResult,
+  type SendTextRequest,
+} from '@na-regua/contracts'
 import type { WebhookInbox } from '@na-regua/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
@@ -14,6 +20,7 @@ import {
   responderVerificacao,
   type criarRemetenteMeta,
 } from '@na-regua/whatsapp'
+import { reportError } from '../plugins/error-reporting.js'
 
 export type WhatsAppWebhookRouteDeps = {
   /**
@@ -52,7 +59,7 @@ export type WhatsAppWebhookRouteDeps = {
     esperar(ms: number): Promise<void>
   }
   /**
-   * Relógio de “agora” para decidir se o carimbo da Meta está atrasado.
+   * Relógio de “agora”: diz se o carimbo da Meta está atrasado e data o envio.
    * Ausente: `new Date()`. Teste injeta o instante do cenário.
    */
   readonly agora?: () => Date
@@ -60,12 +67,17 @@ export type WhatsAppWebhookRouteDeps = {
 
 const INDISPONIVEL = { error: { code: 'UNAVAILABLE' as const } }
 const PROVEDOR = 'meta'
+const ROTA_DO_WEBHOOK = '/webhooks/whatsapp'
 const CABECALHO_ASSINATURA = 'x-hub-signature-256'
 
 /** Mensagem fixa quando a dona manda mídia ou corpo vazio — sem modelo (RNF-073). */
 export const FRASE_PEDIDO_DE_TEXTO_WHATSAPP = FRASE_PEDIDO_DE_TEXTO
 
 const FRASE_DE_FALHA_WHATSAPP = 'Não consegui responder agora. Tente de novo em instantes.'
+
+/** Vai no lugar de uma proposta que ela nao recebeu e que ja nao vale. */
+export const FRASE_DE_PEDIDO_PERDIDO =
+  'Fiquei sem conexão e um pedido seu ficou sem resposta. Se ainda precisar, mande de novo.'
 
 const RESPOSTAS_VISIVEIS = new Set<AgentReply['kind']>([
   'answer',
@@ -87,6 +99,12 @@ const RENOVACAO_DIGITANDO_MS = 20_000
  */
 const ATRASO_MAXIMO_MS = 3 * 60_000
 
+/** Depois disto a janela da Meta fechou, e a resposta seria recusada. */
+const VALIDADE_DA_RESPOSTA_MS = 24 * 60 * 60_000
+
+/** O limite e do numero, que e um so: numa rajada, toda loja bateria nele. */
+const INTERVALO_DO_AVISO_DE_LIMITE_MS = 10 * 60_000
+
 type MetaPronta = NonNullable<WhatsAppWebhookRouteDeps['meta']>
 
 type Fragmento = {
@@ -101,7 +119,6 @@ type Fragmento = {
 
 type Sequencia = {
   readonly fragmentos: Fragmento[]
-  readonly ids: Set<string>
   geracao: number
   iniciada: boolean
   /** O prazo venceu enquanto outro turno da mesma conversa ainda respondia. */
@@ -109,6 +126,28 @@ type Sequencia = {
   readonly conclusao: Promise<void>
   concluir: () => void
   rejeitar: (erro: unknown) => void
+}
+
+/** A mensagem entrou na fila da conversa; `conclusao` resolve com a resposta. */
+type Recebimento = { readonly conclusao: Promise<void> }
+
+const CONCLUIDO: Recebimento = { conclusao: Promise.resolve() }
+
+/** O que falta mandar para a lojista. */
+type Resposta = {
+  readonly conversa: string
+  /** As mensagens dela que esta resposta atende. */
+  readonly ids: readonly [string, ...string[]]
+  readonly companyId: string
+  readonly to: string
+  readonly inboundAt: string
+  readonly requestId: string
+  readonly prontaEm: number
+  /** Pede um "pode": so vale enquanto for a ultima palavra da conversa. */
+  isProposta: boolean
+  partes: readonly string[]
+  enviadas: number
+  entrega: Promise<void> | undefined
 }
 
 type EstadoDaConversa = {
@@ -134,12 +173,27 @@ export function registerWhatsAppWebhookRoutes(
       }),
   }
 
+  const relogio = deps.agora ?? (() => new Date())
+
   /*
    * A rajada vive neste processo, como o mapa de idempotencia do envio.
    * Duas instancias nao juntam textos uma da outra.
    */
   const porChave = new Map<string, EstadoDaConversa>()
-  const porId = new Map<string, Sequencia>()
+  /** Por id de mensagem, enquanto ela esta em andamento. */
+  const recebimentos = new Map<string, Promise<Recebimento>>()
+  /**
+   * Por id de mensagem, a resposta que nao saiu porque a Meta caiu — NR-419.
+   *
+   * O turno ja aconteceu e pode ter gravado. Refaze-lo na reentrega leria o
+   * "pode" outra vez, e ele aceitaria a proposta que estiver aberta agora. Vive
+   * neste processo: reiniciar a api na queda perde a resposta, nao o gravado.
+   *
+   * Entregue, ela continua aqui ate vencer: outra mensagem da mesma rajada pode
+   * ter lido a caixa como pendente um instante antes, e refaria o turno.
+   */
+  const respostasGuardadas = new Map<string, Resposta>()
+  let limiteAvisadoEm = Number.NEGATIVE_INFINITY
 
   void app.register(
     async (escopo) => {
@@ -201,84 +255,147 @@ export function registerWhatsAppWebhookRoutes(
           return reply.code(200).send()
         }
 
-        const inbound = leitura.message
-        const vinculo = await meta.peers.resolve(inbound.from)
-        if (vinculo === null) {
-          /* Número sem vínculo, inativo ou não-dona: não grava, não chama o
-             assistente, não envia (data-model NR-046). */
-          return reply.code(200).send()
+        if (leitura.unreadable > 0) {
+          /* 200 mesmo assim: reentregar nao tornaria a mensagem legivel. */
+          request.log.error(
+            { requestId: request.id, unreadable: leitura.unreadable },
+            'whatsapp webhook mensagem ilegivel na entrega',
+          )
         }
 
-        const texto = inbound.text?.trim() ?? ''
-        const kind = texto === '' ? 'empty' : 'text'
-        const agora = new Date()
-        const requestId = request.id
-
-        const situacao = await meta.inbox.registrar({
-          provider: PROVEDOR,
-          eventId: inbound.providerMessageId,
-          companyId: vinculo.companyId,
-          payload: { kind, id: inbound.providerMessageId },
-          receivedAt: agora,
-        })
-
-        if (situacao === 'processado') {
-          return reply.code(200).send()
-        }
-
-        const relogio = deps.agora ?? (() => new Date())
-        const enviadaEm = Date.parse(inbound.receivedAt)
-        const idadeMs = Number.isFinite(enviadaEm) ? relogio().getTime() - enviadaEm : 0
-        if (idadeMs > ATRASO_MAXIMO_MS) {
-          await marcarProcessado(meta, vinculo.companyId, [inbound.providerMessageId])
-          return reply.code(200).send()
-        }
-
-        request.log.info(
-          { requestId, companyId: vinculo.companyId, userId: vinculo.userId },
-          'whatsapp webhook turno',
-        )
-
-        await chamarPresenca(() => meta.remetente.markRead(inbound.providerMessageId))
-
-        if (texto === '') {
-          /* Foto, áudio ou só espaços: frase fixa já, sem entrar na pausa e
-             sem reiniciar a rajada que já esteja esperando. */
-          await chamarPresenca(() => meta.remetente.showTyping(inbound.providerMessageId))
-          await enviarTexto(meta, {
-            companyId: vinculo.companyId,
-            to: inbound.from,
-            body: FRASE_PEDIDO_DE_TEXTO_WHATSAPP,
-            inboundAt: inbound.receivedAt,
-            idempotencyKey: `${inbound.providerMessageId}:1`,
-            requestedAt: agora.toISOString(),
-          })
-          await marcarProcessado(meta, vinculo.companyId, [inbound.providerMessageId])
-          return reply.code(200).send()
-        }
-
-        const fragmento: Fragmento = {
-          id: inbound.providerMessageId,
-          texto,
-          receivedAt: inbound.receivedAt,
-          companyId: vinculo.companyId,
-          from: inbound.from,
-          requestId,
-          now: agora,
-        }
-
-        const sequencia = entrarNaSequencia(fragmento)
-        await sequencia.conclusao
+        await receberEntrega(meta, leitura.messages, request)
         return reply.code(200).send()
       })
     },
     { prefix: '/webhooks' },
   )
 
-  function entrarNaSequencia(fragmento: Fragmento): Sequencia {
-    const jaVista = porId.get(fragmento.id)
-    if (jaVista !== undefined) return jaVista
+  /**
+   * A Meta junta varias mensagens em uma entrega, e a resposta e uma so. Todas
+   * seguem ate o fim mesmo quando uma falha; ai o erro faz a Meta reentregar, e a
+   * caixa de entrada segura as que ja deram certo — NR-419.
+   */
+  async function receberEntrega(
+    meta: MetaPronta,
+    mensagens: readonly InboundMessage[],
+    request: FastifyRequest,
+  ): Promise<void> {
+    const conclusoes: Promise<void>[] = []
+    const falhas: unknown[] = []
+    for (const mensagem of mensagens) {
+      /* Uma por vez: e a ordem de chegada que monta o texto da rajada. */
+      try {
+        const { conclusao } = await receber(meta, mensagem, request)
+        conclusoes.push(conclusao)
+      } catch (erro) {
+        falhas.push(erro)
+      }
+    }
 
+    for (const resultado of await Promise.allSettled(conclusoes)) {
+      if (resultado.status === 'rejected') falhas.push(resultado.reason)
+    }
+    if (falhas.length > 0) throw falhas[0]
+  }
+
+  /** A mesma mensagem, de novo e ao mesmo tempo, espera a que ja esta em andamento. */
+  function receber(
+    meta: MetaPronta,
+    inbound: InboundMessage,
+    request: FastifyRequest,
+  ): Promise<Recebimento> {
+    const id = inbound.providerMessageId
+    const emAndamento = recebimentos.get(id)
+    if (emAndamento !== undefined) return emAndamento
+
+    const recebimento = admitir(meta, inbound, request)
+    recebimentos.set(id, recebimento)
+    const esquecer = () => recebimentos.delete(id)
+    void recebimento.then(({ conclusao }) => conclusao).then(esquecer, esquecer)
+    return recebimento
+  }
+
+  async function admitir(
+    meta: MetaPronta,
+    inbound: InboundMessage,
+    request: FastifyRequest,
+  ): Promise<Recebimento> {
+    const vinculo = await meta.peers.resolve(inbound.from)
+    if (vinculo === null) {
+      /* Número sem vínculo, inativo ou não-dona: não grava, não chama o
+         assistente, não envia (data-model NR-046). */
+      return CONCLUIDO
+    }
+
+    const texto = inbound.text?.trim() ?? ''
+    const kind = texto === '' ? 'empty' : 'text'
+    const agora = new Date()
+    const requestId = request.id
+
+    const situacao = await meta.inbox.registrar({
+      provider: PROVEDOR,
+      eventId: inbound.providerMessageId,
+      companyId: vinculo.companyId,
+      payload: { kind, id: inbound.providerMessageId },
+      receivedAt: agora,
+    })
+    if (situacao === 'processado') return CONCLUIDO
+
+    /* Antes do limite de atraso: ela mandou na hora, quem demorou fomos nos. */
+    const guardada = respostasGuardadas.get(inbound.providerMessageId)
+    if (guardada !== undefined) {
+      await responder(meta, guardada)
+      return CONCLUIDO
+    }
+
+    const enviadaEm = Date.parse(inbound.receivedAt)
+    const idadeMs = Number.isFinite(enviadaEm) ? relogio().getTime() - enviadaEm : 0
+    if (idadeMs > ATRASO_MAXIMO_MS) {
+      await marcarProcessado(meta, vinculo.companyId, [inbound.providerMessageId])
+      return CONCLUIDO
+    }
+
+    request.log.info(
+      { requestId, companyId: vinculo.companyId, userId: vinculo.userId },
+      'whatsapp webhook turno',
+    )
+
+    /* Sem esperar: com a Meta lenta, o lido seguraria as outras mensagens da
+       mesma entrega. */
+    void chamarPresenca(() => meta.remetente.markRead(inbound.providerMessageId))
+
+    if (texto === '') {
+      /* Foto, áudio ou só espaços: frase fixa já, sem entrar na pausa e
+         sem reiniciar a rajada que já esteja esperando. */
+      await chamarPresenca(() => meta.remetente.showTyping(inbound.providerMessageId))
+      await responder(
+        meta,
+        criarResposta({
+          conversa: chaveDaConversa(vinculo.companyId, inbound.from),
+          ids: [inbound.providerMessageId],
+          companyId: vinculo.companyId,
+          to: inbound.from,
+          inboundAt: inbound.receivedAt,
+          requestId,
+          partes: [FRASE_PEDIDO_DE_TEXTO_WHATSAPP],
+        }),
+      )
+      return CONCLUIDO
+    }
+
+    const { conclusao } = entrarNaSequencia({
+      id: inbound.providerMessageId,
+      texto,
+      receivedAt: inbound.receivedAt,
+      companyId: vinculo.companyId,
+      from: inbound.from,
+      requestId,
+      now: agora,
+    })
+    return { conclusao }
+  }
+
+  function entrarNaSequencia(fragmento: Fragmento): Sequencia {
     const chave = chaveDaConversa(fragmento.companyId, fragmento.from)
     const estado = estadoDa(chave)
     if (estado.espera === null) {
@@ -287,8 +404,6 @@ export function registerWhatsAppWebhookRoutes(
 
     const sequencia = estado.espera
     sequencia.fragmentos.push(fragmento)
-    sequencia.ids.add(fragmento.id)
-    porId.set(fragmento.id, sequencia)
     armarPrazo(chave, sequencia)
     return sequencia
   }
@@ -338,13 +453,12 @@ export function registerWhatsAppWebhookRoutes(
     sequencia: Sequencia,
   ): Promise<void> {
     try {
-      await executarTurno(sequencia)
+      await executarTurno(chave, sequencia)
       sequencia.concluir()
     } catch (erro) {
       sequencia.rejeitar(erro)
     } finally {
       if (estado.curso === sequencia) estado.curso = null
-      for (const id of sequencia.ids) porId.delete(id)
 
       const proxima = estado.espera
       if (proxima !== null && proxima.vencida) disparar(chave, proxima)
@@ -353,7 +467,7 @@ export function registerWhatsAppWebhookRoutes(
     }
   }
 
-  async function executarTurno(sequencia: Sequencia): Promise<void> {
+  async function executarTurno(chave: string, sequencia: Sequencia): Promise<void> {
     const meta = deps.meta
     if (meta === undefined) return
 
@@ -364,12 +478,25 @@ export function registerWhatsAppWebhookRoutes(
 
     const turno = meta.executarTurno ?? ((runtime, input) => processMessage(runtime, input))
     const texto = fragmentos.map((fragmento) => fragmento.texto).join('\n')
-    let partes: string[] = []
+    const montar = (partes: readonly string[], isProposta = false) =>
+      criarResposta({
+        conversa: chave,
+        ids: [primeiro.id, ...fragmentos.slice(1).map((fragmento) => fragmento.id)],
+        companyId: primeiro.companyId,
+        to: primeiro.from,
+        inboundAt: primeiro.receivedAt,
+        requestId: primeiro.requestId,
+        partes,
+        isProposta,
+      })
+    let resposta = montar([])
+
+    aposentarPropostas(chave)
 
     if (meta.runtime !== undefined) {
       await chamarPresenca(() => meta.remetente.showTyping(ultimo.id))
       try {
-        const resposta = await renovarDigitando(
+        const { kind, text } = await renovarDigitando(
           meta,
           ultimo.id,
           turno(meta.runtime, {
@@ -380,50 +507,150 @@ export function registerWhatsAppWebhookRoutes(
             peer: primeiro.from,
           }),
         )
-        if (RESPOSTAS_VISIVEIS.has(resposta.kind) && resposta.text.trim() !== '') {
-          partes = dividirRespostaWhatsapp(formatarTextoWhatsApp(resposta.text))
+        if (RESPOSTAS_VISIVEIS.has(kind) && text.trim() !== '') {
+          const partes = dividirRespostaWhatsapp(formatarTextoWhatsApp(text))
+          resposta = montar(partes, kind === 'confirmation')
         }
-      } catch {
-        await enviarTexto(meta, {
-          companyId: primeiro.companyId,
-          to: primeiro.from,
-          body: FRASE_DE_FALHA_WHATSAPP,
-          inboundAt: primeiro.receivedAt,
-          idempotencyKey: `${primeiro.id}:1`,
-          requestedAt: new Date().toISOString(),
-        })
-        await marcarProcessado(
-          meta,
-          primeiro.companyId,
-          fragmentos.map((fragmento) => fragmento.id),
-        )
-        return
+      } catch (erro) {
+        /* Ela recebe um pedido de desculpas, e a falha precisa aparecer para
+           nos. So o tipo no log: o erro do modelo carrega a conversa junto. */
+        const { requestId, companyId } = primeiro
+        const tipo = erro instanceof Error ? erro.constructor.name : typeof erro
+        app.log.error({ requestId, companyId, tipo }, 'turno do assistente no WhatsApp falhou')
+        reportError(app, erro, { route: ROTA_DO_WEBHOOK, method: 'POST', requestId, companyId })
+        resposta = montar([FRASE_DE_FALHA_WHATSAPP])
       }
     }
 
-    const pedidoEm = new Date().toISOString()
-    for (let indice = 0; indice < partes.length; indice += 1) {
-      const parte = partes[indice]
-      if (parte === undefined || parte.trim() === '') continue
-      if (indice > 0) {
-        await chamarPresenca(() => meta.remetente.showTyping(ultimo.id))
+    await responder(meta, resposta)
+  }
+
+  function criarResposta(
+    dados: Omit<Resposta, 'prontaEm' | 'isProposta' | 'enviadas' | 'entrega'> & {
+      readonly isProposta?: boolean
+    },
+  ): Resposta {
+    return {
+      isProposta: false,
+      ...dados,
+      partes: dados.partes.filter((parte) => parte.trim() !== ''),
+      prontaEm: relogio().getTime(),
+      enviadas: 0,
+      entrega: undefined,
+    }
+  }
+
+  /**
+   * A conversa seguiu: a proposta que ela nao chegou a ler foi trocada ou
+   * recusada pelo turno novo. Entregue agora, ela responderia "pode" a uma e
+   * aceitaria a outra.
+   */
+  function aposentarPropostas(conversa: string): void {
+    for (const resposta of respostasGuardadas.values()) {
+      if (resposta.conversa !== conversa || !resposta.isProposta) continue
+      resposta.isProposta = false
+      if (resposta.enviadas === resposta.partes.length) continue
+      resposta.partes = [...resposta.partes.slice(0, resposta.enviadas), FRASE_DE_PEDIDO_PERDIDO]
+    }
+  }
+
+  /** Uma entrega por vez: a rajada tem varios ids, e a Meta reentrega cada um. */
+  function responder(meta: MetaPronta, resposta: Resposta): Promise<void> {
+    resposta.entrega ??= entregar(meta, resposta).finally(() => {
+      resposta.entrega = undefined
+    })
+    return resposta.entrega
+  }
+
+  async function entregar(meta: MetaPronta, resposta: Resposta): Promise<void> {
+    try {
+      await enviarPartes(meta, resposta)
+      await marcarProcessado(meta, resposta.companyId, resposta.ids)
+    } catch (erro) {
+      guardar(resposta)
+      throw erro
+    }
+  }
+
+  async function enviarPartes(meta: MetaPronta, resposta: Resposta): Promise<void> {
+    const [primeiraMensagem] = resposta.ids
+    const ultimaMensagem = resposta.ids.at(-1) ?? primeiraMensagem
+    while (resposta.enviadas < resposta.partes.length) {
+      if (resposta.enviadas > 0) {
+        await chamarPresenca(() => meta.remetente.showTyping(ultimaMensagem))
         await scheduler.esperar(INTERVALO_ENTRE_BALOES_MS)
       }
-      await enviarTexto(meta, {
-        companyId: primeiro.companyId,
-        to: primeiro.from,
-        body: parte,
-        inboundAt: primeiro.receivedAt,
-        idempotencyKey: `${primeiro.id}:${indice + 1}`,
-        requestedAt: pedidoEm,
+      const resultado = await enviarTexto(meta, {
+        requestId: resposta.requestId,
+        companyId: resposta.companyId,
+        to: resposta.to,
+        body: resposta.partes[resposta.enviadas] ?? '',
+        inboundAt: resposta.inboundAt,
+        idempotencyKey: `${primeiraMensagem}:${resposta.enviadas + 1}`,
+        requestedAt: relogio().toISOString(),
       })
+      /* Recusado um balao, o resto sairia sem o comeco, ou seria recusado pelo
+         mesmo motivo. */
+      resposta.enviadas =
+        resultado.status === 'rejected' ? resposta.partes.length : resposta.enviadas + 1
     }
+  }
 
-    await marcarProcessado(
-      meta,
-      primeiro.companyId,
-      fragmentos.map((fragmento) => fragmento.id),
-    )
+  function guardar(resposta: Resposta): void {
+    const limite = relogio().getTime() - VALIDADE_DA_RESPOSTA_MS
+    for (const [id, { prontaEm }] of respostasGuardadas) {
+      if (prontaEm < limite) respostasGuardadas.delete(id)
+    }
+    for (const id of resposta.ids) respostasGuardadas.set(id, resposta)
+  }
+
+  async function enviarTexto(
+    meta: MetaPronta,
+    pedido: {
+      requestId: string
+      companyId: string
+      to: string
+      body: string
+      inboundAt: string
+      idempotencyKey: string
+      requestedAt: string
+    },
+  ): Promise<SendResult> {
+    const mensagem: SendTextRequest = {
+      companyId: pedido.companyId,
+      to: pedido.to,
+      body: pedido.body,
+      consent: { basis: 'service_reply', inboundAt: pedido.inboundAt },
+      idempotencyKey: pedido.idempotencyKey,
+      requestedAt: pedido.requestedAt,
+    }
+    const resultado = await meta.remetente.sendText(mensagem)
+    if (resultado.status === 'rejected') registrarRecusa(pedido, resultado.reason)
+    return resultado
+  }
+
+  /**
+   * A lojista ficou sem resposta, e so nos sabemos — NR-419.
+   *
+   * Recusa pelo destinatario e resultado esperado e fica no log. Limite de envio
+   * cala todas as lojas de uma vez, e por isso tambem vai ao Sentry.
+   */
+  function registrarRecusa(
+    { requestId, companyId }: { readonly requestId: string; readonly companyId: string },
+    reason: Extract<SendResult, { status: 'rejected' }>['reason'],
+  ): void {
+    app.log.warn({ requestId, companyId, reason }, 'resposta recusada pelo WhatsApp')
+    if (reason !== 'rate_limited') return
+
+    const agora = Date.now()
+    if (agora - limiteAvisadoEm < INTERVALO_DO_AVISO_DE_LIMITE_MS) return
+    limiteAvisadoEm = agora
+    const erro = new ErroDeIntegracao('O WhatsApp limitou o envio.', {
+      provedor: PROVEDOR,
+      operacao: 'enviar mensagem',
+      status: 429,
+    })
+    reportError(app, erro, { route: ROTA_DO_WEBHOOK, method: 'POST', requestId, companyId })
   }
 
   async function renovarDigitando<T>(
@@ -477,7 +704,6 @@ function criarSequencia(): Sequencia {
 
   return {
     fragmentos: [],
-    ids: new Set(),
     geracao: 0,
     iniciada: false,
     vencida: false,
@@ -506,28 +732,6 @@ async function chamarPresenca(acao: () => Promise<void>): Promise<void> {
     /* Lido e digitando não podem segurar a resposta nem o turno seguinte. */
     void erro
   }
-}
-
-async function enviarTexto(
-  meta: MetaPronta,
-  pedido: {
-    companyId: string
-    to: string
-    body: string
-    inboundAt: string
-    idempotencyKey: string
-    requestedAt: string
-  },
-): Promise<void> {
-  const mensagem: SendTextRequest = {
-    companyId: pedido.companyId,
-    to: pedido.to,
-    body: pedido.body,
-    consent: { basis: 'service_reply', inboundAt: pedido.inboundAt },
-    idempotencyKey: pedido.idempotencyKey,
-    requestedAt: pedido.requestedAt,
-  }
-  await meta.remetente.sendText(mensagem)
 }
 
 async function marcarProcessado(

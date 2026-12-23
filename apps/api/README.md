@@ -29,7 +29,7 @@ canal WhatsApp deixou de aplicá-la.
 
 |                       |                                                           |
 | --------------------- | --------------------------------------------------------- |
-| **Depende de**        | `core`, `contracts`, `money`                              |
+| **Depende de**        | `core`, `contracts`, `money`, `observability`             |
 | **Composição apenas** | `db` e os adapters, **só** em `src/composition.ts`        |
 | **Proibido**          | importar `domain`; importar `db` fora de `composition.ts` |
 
@@ -83,7 +83,7 @@ Um envelope só, para todo erro — cliente que trata um trata todos:
     "message": "Confira os campos indicados e tente de novo.",
     "fields": [{ "path": "items.0.quantity", "message": "Quantidade minima e 1." }]
   },
-  "requestId": "req-42"
+  "requestId": "73736f74-6791-46d8-b354-56c3890272b7"
 }
 ```
 
@@ -151,14 +151,27 @@ Log estruturado em JSON — [RNF-058](../../docs/produto/requisitos-nao-funciona
 gerado quando não manda. Volta sempre na resposta, no mesmo cabeçalho — é o que
 o suporte pede em vez de "deu erro".
 
-O id que chega de fora é **sanitizado**: no máximo 64 caracteres, sem espaço
-nem quebra de linha. Aceitar o valor cru deixaria qualquer cliente escrever no
-nosso log, e uma quebra de linha forja uma entrada inteira.
+O id que chega de fora só vale se for **UUID**; outro formato recebe um id nosso.
+Aceitar o valor cru deixaria qualquer cliente escrever no nosso log: uma quebra de
+linha forja uma entrada inteira, e um CPF iria parar no log e no Sentry.
 
 **`companyId` e `userId`** entram no logger da requisição em `preHandler`,
 depois que a autenticação resolve o principal. Enquanto `NR-014` não existe,
 nada popula `request.principal` e o bind não acontece — log sem `companyId` é
 melhor que log com um `companyId` inventado.
+
+### Erros no Sentry
+
+O erro inesperado (500) também vai para o Sentry, com o **mesmo** `requestId` da
+resposta e do log — NR-401. Erro esperado (400, 401, 403, 404, 409, 429) não vai.
+
+Rota que responde mesmo com a falha não passa pelo `error-handler` e relata por
+conta própria, com `reportRequestError` de `src/plugins/error-reporting.ts`. São
+três: o turno do WhatsApp, o aviso da Focus e o cadastro na Focus.
+
+O que sai é uma lista fechada, em
+[`packages/observability`](../../packages/observability/README.md). Sem
+`SENTRY_DSN`, nada é enviado e o resto funciona igual.
 
 ### O que nunca entra no log
 
@@ -194,8 +207,8 @@ const cobranca = await withExternalCallLogging(request.log, {
 
 ## Variáveis de ambiente
 
-`API_PORT`, `LOG_LEVEL`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` e as dos
-adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
+`API_PORT`, `LOG_LEVEL`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `SENTRY_DSN`,
+`SENTRY_ENVIRONMENT` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
 ## Desenvolvimento
 

@@ -1,6 +1,12 @@
 import { Agent } from '@mastra/core/agent'
 import type { Processor } from '@mastra/core/processors'
-import type { ConfirmationStore, ExecutionContext, PendingConfirmation } from '@na-regua/core'
+import type {
+  AiTurnOutcome,
+  AiTurnUsage,
+  ConfirmationStore,
+  ExecutionContext,
+  PendingConfirmation,
+} from '@na-regua/core'
 import type { AgentUseCases } from './catalog.js'
 import {
   resumoComoTexto,
@@ -8,6 +14,7 @@ import {
   type SnapshotDeTurno,
 } from './conversation-context.js'
 import { instrucoes } from './instructions.js'
+import type { ReportAgentFailure } from './report-failure.js'
 import {
   limparTermosTecnicos,
   processadorSemTermoTecnico,
@@ -18,7 +25,14 @@ import { ferramentasDeAceite, TOOLS_DE_ACEITE } from './tools/acceptance-tools.j
 import { ferramentasDeProposta } from './tools/proposal-tools.js'
 import { ferramentasDeLeitura } from './tools/read-tools.js'
 import { ferramentasDeRecusa } from './tools/refusal-tools.js'
-import { ColetorDoTurno, contextoDoTurno, turnoDe, type EstadoDoTurno } from './tools/shared.js'
+import {
+  ColetorDoTurno,
+  comFalhaSemDetalhe,
+  contextoDoTurno,
+  turnoDe,
+  type EstadoDoTurno,
+} from './tools/shared.js'
+import { InterruptedTurnError, modelName, TurnUsageCollector } from './turn-usage.js'
 
 /** No máximo 5 etapas de modelo por mensagem (FR-036). */
 export const MAXIMO_DE_ETAPAS = 5
@@ -44,14 +58,17 @@ export type ConversarInput = {
 
 export type ConversarSaida = {
   readonly texto: string
-  readonly etapas: number
   readonly snapshot: SnapshotDeTurno
   readonly propostaNova?: { readonly id: string }
   /** A pendente foi aceita ou cancelada por tool neste turno. */
   readonly decidiuPendente?: boolean
+  /** Soma de todas as chamadas ao modelo neste turno. */
+  readonly usage: AiTurnUsage
+  readonly outcome: AiTurnOutcome
 }
 
 export type BuddyBrain = {
+  /** Falha no meio do turno sobe como `InterruptedTurnError`, com o já consumido. */
   conversar(input: ConversarInput): Promise<ConversarSaida>
 }
 
@@ -63,6 +80,7 @@ export type CreateBuddyBrainOptions = {
   readonly useCases: AgentUseCases
   readonly confirmations: ConfirmationStore
   readonly ttlMs: number
+  readonly reportFailure?: ReportAgentFailure
 }
 
 const PEDE_CONFIRMACAO =
@@ -109,6 +127,16 @@ function semRepeticao(texto: string): string {
   return primeira === texto.slice(metade) ? primeira.trim() : texto
 }
 
+/** A ordem é a de `AI_TURN_OUTCOMES`: o primeiro que valer. */
+function outcomeOf(coletor: ColetorDoTurno, hasFailed: boolean): AiTurnOutcome {
+  if (hasFailed || coletor.pendingOutcome === 'failed') return 'failed'
+  if (coletor.pendingOutcome === 'recorded') return 'recorded'
+  if (coletor.wasCorrected) return 'corrected'
+  if (coletor.propostaNova !== undefined) return 'proposed'
+  if (coletor.pendingOutcome === 'declined') return 'declined'
+  return 'answered'
+}
+
 function primeiroNome(nomeCompleto: string): string | undefined {
   const token = nomeCompleto.trim().split(/\s+/)[0]
   return token === undefined || token === '' ? undefined : token
@@ -144,12 +172,15 @@ function textoDaPendente(fatos: string): string {
  * `RequestContext`, que não entra no prompt.
  */
 export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
-  const tools = {
-    ...ferramentasDeLeitura(opcoes.useCases),
-    ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
-    ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
-    ...ferramentasDeRecusa(),
-  }
+  const tools = comFalhaSemDetalhe(
+    {
+      ...ferramentasDeLeitura(opcoes.useCases),
+      ...ferramentasDeProposta(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeAceite(opcoes.useCases, opcoes.confirmations),
+      ...ferramentasDeRecusa(),
+    },
+    opcoes.reportFailure,
+  )
 
   const proibidos = termosDasFerramentas(tools)
   const semAceite = Object.keys(tools).filter(
@@ -165,9 +196,12 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
     outputProcessors: [processadorSemTermoTecnico(proibidos), processadorDeRespostaUtil()],
   })
 
+  const model = modelName(opcoes.model)
+
   return {
     async conversar(input) {
       const coletor = new ColetorDoTurno()
+      const consumption = new TurnUsageCollector(model)
       const estado: EstadoDoTurno = {
         execucao: input.execucao,
         textoDaDona: input.texto,
@@ -190,7 +224,8 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
         ...(input.avisos ?? []),
       ].filter((s) => s !== '')
 
-      const result = await agent.generate(mensagens as never, {
+      const generation = agent.generate(mensagens as never, {
+        onStepFinish: (step) => consumption.add(step),
         maxSteps: MAXIMO_DE_ETAPAS,
         maxProcessorRetries: 1,
         requestContext: contextoDoTurno(estado),
@@ -203,16 +238,20 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
             ? { toolChoice: 'none' as const, activeTools: [] }
             : undefined,
       })
+      const result = await generation.catch((cause: unknown) => {
+        throw new InterruptedTurnError(consumption.total(), cause)
+      })
 
       const texto = limparTermosTecnicos(semRepeticao(result.text.trim()), proibidos)
 
       return {
         /* Mensagem vazia não chega ao WhatsApp; a dona ficaria sem resposta. */
         texto: texto === '' ? TEXTO_SEM_RESPOSTA_LIMPA : texto,
-        etapas: result.steps.length,
         snapshot: coletor.snapshot(),
         ...(coletor.propostaNova === undefined ? {} : { propostaNova: coletor.propostaNova }),
         ...(coletor.decidiuPendente ? { decidiuPendente: true } : {}),
+        usage: consumption.total(),
+        outcome: outcomeOf(coletor, texto === '' || consumption.hasBrokenTool),
       }
     },
   }

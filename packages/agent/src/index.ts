@@ -5,8 +5,6 @@
  * consultas. NUNCA calcula valor — quem calcula é `domain`, via `core` (RF-101).
  * Gravação só por proposta e aceite (RF-103).
  */
-export { InMemoryAiUsageCounter, TEXTO_TETO_IA } from './ai-usage.js'
-export type { AiUsageCounter, InMemoryAiUsageOptions } from './ai-usage.js'
 export { createBuddyBrain, MAXIMO_DE_ETAPAS } from './buddy-brain.js'
 export type { CreateBuddyBrainOptions } from './buddy-brain.js'
 export {
@@ -15,6 +13,7 @@ export {
   TEXTO_RECUSA_CERTIFICADO,
   TEXTO_RECUSA_CONTA_CONTATO,
   TEXTO_RECUSA_NOTA,
+  TEXTO_TETO_IA,
 } from './catalog.js'
 export type { AgentUseCases } from './catalog.js'
 export { InMemoryConfirmations, novaConfirmacao } from './confirmations.js'
@@ -22,6 +21,7 @@ export { InMemoryConversationStore } from './conversations.js'
 export { createAgentRuntime } from './create-runtime.js'
 export type { CreateRuntimeOptions } from './create-runtime.js'
 export { CONFIRMATION_TTL_MS, FRASE_DE_FALHA, processMessage } from './process-message.js'
+export type { ReportAgentFailure } from './report-failure.js'
 export type {
   AgentRuntime,
   BuddyBrain,
@@ -36,6 +36,7 @@ export type {
   PeerDirectory,
   PendingConfirmation,
 } from './types.js'
+export { InterruptedTurnError } from './turn-usage.js'
 export { FixturePeerDirectory, normalizarPeer } from './studio/fixture-peer-directory.js'
 export type { StudioPeerRef } from './studio/fixture-peer-directory.js'
 export {

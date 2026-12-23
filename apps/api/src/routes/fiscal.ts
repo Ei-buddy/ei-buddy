@@ -18,6 +18,7 @@ import type { CadastroDeEmpresasFocus, DadosDaEmpresaFocus, EmpresaNaFocus } fro
 import type { FastifyInstance, FastifyBaseLogger } from 'fastify'
 import { lerCertificadoA1, validadeConferida } from '../certificado-a1.js'
 import type { DesfechoDoGatilho } from '../gatilho-da-nfse.js'
+import { reportRequestError } from '../plugins/error-reporting.js'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
 import { validate } from '../plugins/validate.js'
@@ -116,6 +117,7 @@ async function sincronizarComFocus(
   deps: CredenciaisFiscaisDeps,
   companyId: string,
   log: FastifyBaseLogger,
+  relatarErro: (erro: unknown) => void,
 ): Promise<void> {
   const cadastro = deps.cadastroFocus
   if (cadastro === undefined) return
@@ -164,6 +166,7 @@ async function sincronizarComFocus(
   } catch (erro) {
     if (!(erro instanceof ErroDeIntegracao)) throw erro
     log.error({ err: erro, companyId }, 'cadastro na Focus NFe falhou por infraestrutura')
+    relatarErro(erro)
     await deps.fiscalCredentials.registrarFocus(companyId, {
       ok: false,
       mensagem:
@@ -462,7 +465,9 @@ export function registerFiscalRoutes(
         atualizadoPor: ctx.userId,
       })
 
-      await sincronizarComFocus(deps, ctx.companyId, request.log)
+      await sincronizarComFocus(deps, ctx.companyId, request.log, (erro) =>
+        reportRequestError(request, erro),
+      )
 
       const s = await deps.fiscalCredentials.situacao(ctx.companyId)
 

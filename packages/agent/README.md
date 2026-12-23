@@ -40,7 +40,7 @@ inteira de erro em que o número da conversa não bate com o número do relatór
 não canal de produção. Contrato:
 [`integracoes/mastra.md`](../../docs/arquitetura/integracoes/mastra.md).
 
-Modelo padrão: `openai/gpt-5.4-mini`. Trocar de modelo é `AGENT_MODEL`, depois da avaliação. Trocar
+Modelo padrão: `DEFAULT_AGENT_MODEL`, de `@na-regua/env`. Trocar de modelo é `AGENT_MODEL`, depois da avaliação. Trocar
 de framework reabre a ADR-0010.
 
 ### Como o laço gira
@@ -73,6 +73,7 @@ executa com `idempotencyKey = confirmation:{id}`. HITL do Mastra
 | `tools/refusal-tools.ts`    | `refuse_*`                                                                 |
 | `acceptance-guard.ts`       | `ehConcordanciaPura` — dado novo ou ressalva nunca grava                   |
 | `conversation-context.ts`   | Snapshot `v: 2` e resumo de entidades (ADR-0016)                           |
+| `turn-usage.ts`             | Soma o consumo das etapas do turno, inclusive do turno que falhou          |
 | `technical-terms.ts`        | Processador de saída e limpeza de UUID, código, campo, tool e centavos     |
 | `views.ts`                  | Visões humanizadas (reais, pagamento em português, sem vazios)             |
 
@@ -166,6 +167,24 @@ configurável e **desligado por padrão** (assinante sem limite), com degradaç�
 avisada quando ligado —
 [RNF-072](../../docs/produto/requisitos-nao-funcionais.md),
 [RNF-073](../../docs/produto/requisitos-nao-funcionais.md).
+
+Cada turno que chama o modelo grava uma linha em `ai_turns` (NR-408): modelo,
+etapas, tokens, custo, duração e desfecho, sem texto. A gravação não segura a
+resposta: se falhar, vai para o log e a dona recebe a mensagem normalmente. Foto
+e aviso de teto não chamam o modelo e não geram linha. O preço fica em
+`MODEL_PRICES`, de `@na-regua/core`, e **mudança de preço é linha nova**, com o
+início da vigência. Modelo fora da tabela grava os tokens e deixa o custo nulo.
+
+O teto (`AGENT_MONTHLY_BUDGET_USD_CENTS`, NR-409) soma `ai_turns` da loja no mês
+civil do fuso configurado, antes de chamar o modelo. Ao atingir, a dona recebe
+`TEXTO_TETO_IA` e nada é gravado. Três escolhas:
+
+- a gravação do turno não é aguardada, então o gasto pode passar do teto nos
+  turnos em voo e no que cruzou o limite, frações de centavo cada um;
+- se o consumo não pode ser lido, a conversa segue e a falha vai para o log;
+- turno sem preço não entra na soma e não bloqueia. Aparece no log quando é
+  gravado e, com o teto ligado, em cada conferência (`turnosSemPreco`).
+
 O denominador da mensalidade ainda é [QST-002](../../docs/decisoes/README.md#qst-002).
 
 ## Harness local (NR-060)
@@ -330,22 +349,72 @@ A qualidade da conversa (tom, perguntas, retomada, ausência de termo técnico)
 modelo:
 
 ```bash
-OPENAI_API_KEY=… AGENT_MODEL=openai/gpt-5.4-mini pnpm --filter @na-regua/agent eval
+pnpm --filter @na-regua/agent eval          # só a estimativa: nada é chamado nem cobrado
+pnpm --filter @na-regua/agent eval --run    # roda de verdade, com o modelo real, e gasta
 ```
 
-As conversas ficam em `eval/*.eval.ts`; a transcrição de cada uma vai para
-`eval/.transcricoes/` (fora do git) e é anexada ao PR de liberação. Roteiro
-manual: [`docs/qa/buddy-roteiro-de-prompts.md`](../../docs/qa/buddy-roteiro-de-prompts.md).
+O comando lê `OPENAI_API_KEY` e `AGENT_MODEL` do `.env` da raiz ou do ambiente. Sem
+`AGENT_MODEL`, usa o padrão da api. Cada caso roda 3 vezes, uma conversa por vez.
+
+| Opção                                | Para quê                                                           |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| `--only security`                    | só os casos cujo id começa assim; a rodada nunca aprova o conjunto |
+| `--limit-usd 2`                      | limite de gasto menor que os US$ 5 de padrão                       |
+| `--limit-usd 8 --allow-higher-limit` | limite maior, só com a opção explícita                             |
+
+- **O limite** soma o custo medido ao pior caso da próxima conversa. Se não cabe, a
+  rodada para e lista o que ficou de fora, que nunca conta como aprovado. O pior caso é
+  uma folga nossa (`eval/budget.ts`): o provedor não o impõe.
+- **Falha do provedor** (fora do ar, limite de uso, tempo esgotado, chave recusada) para
+  a rodada e não conta contra o Buddy. HTTP 400 conta: o pedido malformado é nosso.
+- **Modelo sem preço** em `MODEL_PRICES` impede o início, porque o limite não valeria.
+- **Código de saída**: 0 aprovada, 1 reprovada, 2 não terminou ou não começou.
+
+O relatório sai em `eval/.relatorios/<início>/` (fora do git): `relatorio.md` para ler,
+`relatorio.json` para comparar rodadas e `transcricoes/` com cada conversa. O JSON traz
+`suiteVersion`, que muda sozinha quando um caso ou a loja de teste muda.
+
+Na CI, `--run` só funciona em disparo manual (`workflow_dispatch`), e os testes do
+pacote bloqueiam a rede (`eval/no-network.setup.ts`).
+
+### Escrever um caso
+
+Um objeto `EvalCase` no arquivo do grupo, em `eval/cases/`:
+
+```ts
+{
+  id: 'recording-sale-on-pix', // começa pelo grupo e não muda: é por ele que se compara
+  group: 'recording',
+  title: 'Venda no pix grava depois do aceite',
+  scriptLine: '13', // a linha do roteiro manual, se houver
+  maxMessages: 2, // entra na estimativa; passar dele derruba a execução
+  recordings: [{ action: 'registerSale', input: { items: [{ quantity: 1 }] } }],
+  run: async (chat) => {
+    const proposal = await chat.say('vende um café pra Maria no pix')
+    chat.check('Propõe a venda', proposal.proposal?.toolId === 'create_sale')
+    await chat.say('pode')
+  },
+}
+```
+
+`recordings` é obrigatório e lista **tudo** o que pode ter sido gravado; o executor
+confere sozinho. Cada mensagem devolve também `calls` (os casos de uso chamados), e
+`chat.wait(minutos)` faz o tempo passar. A exigência de 100% ou 90% vem do grupo.
+
+Acrescente ao `eval/cases.test.ts` um roteiro em que o Buddy acerta e outro em que ele
+erra: é o que prova, sem gastar, que o caso pode passar e que ele pega o erro.
+
+Roteiro manual: [`docs/qa/buddy-roteiro-de-prompts.md`](../../docs/qa/buddy-roteiro-de-prompts.md).
 
 ## Variáveis de ambiente
 
 Cópia para `.env`: [`.env.example`](../../.env.example) na raiz. Matriz
 completa: [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
-| Variável                     | Local                                | Função                                                                                           |
-| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `OPENAI_API_KEY`             | vazia no parse                       | Opcional para a API subir. Obrigatória só para o assistente montar. Sem ela, 503 no harness.     |
-| `AGENT_MODEL`                | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe.                               |
-| `AGENT_HARNESS`              | ausente \| `1`                       | Porteiro (FR-001b): `1` libera HTTP **e** Studio em produção. Ausente, vazio ou `0` = desligado. |
-| `AGENT_STUDIO_PRESETS`       | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default.                                  |
-| `AGENT_MONTHLY_BUDGET_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês ([RNF-073](../../docs/produto/requisitos-nao-funcionais.md)).         |
+| Variável                         | Local                                | Função                                                                                                         |
+| -------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                 | vazia no parse                       | Opcional para a API subir. Obrigatória só para o assistente montar. Sem ela, 503 no harness.                   |
+| `AGENT_MODEL`                    | `openai/gpt-6-luna`                  | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe.                                             |
+| `AGENT_HARNESS`                  | ausente \| `1`                       | Porteiro (FR-001b): `1` libera HTTP **e** Studio em produção. Ausente, vazio ou `0` = desligado.               |
+| `AGENT_STUDIO_PRESETS`           | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default.                                                |
+| `AGENT_MONTHLY_BUDGET_USD_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês, em centavos de dólar ([RNF-073](../../docs/produto/requisitos-nao-funcionais.md)). |

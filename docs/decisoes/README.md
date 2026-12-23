@@ -367,14 +367,14 @@ inventário de fato e é gerada a partir de
 
 **O que falta, e não dá para inferir de código nenhum:**
 
-| Lacuna                                       | Por que só o negócio decide                                                                                                                                           |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Razão social e CNPJ do controlador           | Nome do produto é EiBuddy ([ADR-0011](adr/0011-eibuddy-nome-e-dominio.md)); razão social e CNPJ ainda são da empresa                                                  |
-| Contato do encarregado (LGPD art. 41)        | Exige uma pessoa designada, não um endereço genérico                                                                                                                  |
-| Prazo de retenção após encerramento da conta | Escolha de negócio acima do mínimo fiscal, que já são 5 anos                                                                                                          |
-| Lista completa de operadores                 | Asaas, OpenAI e Meta ([ADR-0014](adr/0014-meta-cloud-api.md)) já são; faltam DEC-005 (Open Finance) e o provedor da VPS na [ADR-0015](adr/0015-vps-docker-compose.md) |
-| Preço, prazo de pagamento e nível de serviço | [QST-002](#qst-002) — o provedor já é Asaas ([ADR-0004](adr/0004-asaas.md))                                                                                           |
-| Limite de responsabilidade, rescisão e foro  | Cláusula contratual; escrita por quem responde por ela                                                                                                                |
+| Lacuna                                       | Por que só o negócio decide                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Razão social e CNPJ do controlador           | Nome do produto é EiBuddy ([ADR-0011](adr/0011-eibuddy-nome-e-dominio.md)); razão social e CNPJ ainda são da empresa                                                                                                                                                                                        |
+| Contato do encarregado (LGPD art. 41)        | Exige uma pessoa designada, não um endereço genérico                                                                                                                                                                                                                                                        |
+| Prazo de retenção após encerramento da conta | Escolha de negócio acima do mínimo fiscal, que já são 5 anos                                                                                                                                                                                                                                                |
+| Lista completa de operadores                 | Asaas, OpenAI e Meta ([ADR-0014](adr/0014-meta-cloud-api.md)) já são, assim como Focus NFe, BrasilAPI (CEP, CNPJ, NCM e município), Nominatim (endereço da empresa, para a coordenada) e o envio de e-mail; faltam DEC-005 (Open Finance) e o provedor da VPS na [ADR-0015](adr/0015-vps-docker-compose.md) |
+| Preço, prazo de pagamento e nível de serviço | [QST-002](#qst-002) — o provedor já é Asaas ([ADR-0004](adr/0004-asaas.md))                                                                                                                                                                                                                                 |
+| Limite de responsabilidade, rescisão e foro  | Cláusula contratual; escrita por quem responde por ela                                                                                                                                                                                                                                                      |
 
 **Por que as lacunas estão visíveis na página, e não preenchidas com texto
 plausível.** Documento com cara de oficial e conteúdo inventado é pior que a
@@ -384,6 +384,23 @@ proteção que ninguém se comprometeu a dar.
 
 Cada lacuna aparece marcada no ponto exato do documento, e não num aviso geral
 no topo, que se aprende a ignorar na segunda visita.
+
+**Sentry e PostHog — 22/12/2026 (NR-402).** A política passou a declarar o envio
+de erros e a medição de uso ([spec 014](../../specs/014-observabilidade-analytics/spec.md)).
+O texto foi publicado antes da revisão jurídica: a coleta não espera por ela e,
+se o jurídico pedir, o texto muda depois. Falta validar:
+
+- o legítimo interesse (art. 7º, IX) como base para o envio de erros e a medição
+  de uso, com o teste de balanceamento;
+- o pedido para não ser medido só pelo Suporte, ou se precisa de controle na tela;
+- o envio de erros continuar para quem pediu para não ser medido;
+- o tratamento na União Europeia como transferência internacional (art. 33) e se
+  a política precisa citar o fundamento dela (a spec aponta a Resolução ANPD nº
+  32/2026, que o texto publicado não cita);
+- os contratos de tratamento de dados com Sentry e PostHog;
+- os prazos de até 90 dias (erros) e até 12 meses (cliques);
+- se o aceite de novo, pedido por causa da nova versão, basta enquanto o aviso
+  prévio de mudança (NR-415) não existe.
 
 **O que esta decisão exige.** Um profissional revisar o que está escrito e
 preencher o que está marcado. O material factual já está pronto — a revisão
@@ -462,6 +479,7 @@ links que já apontam para cá.
 | [ADR-0015](adr/0015-vps-docker-compose.md)                     | Produção em VPS com Docker Compose                                | 2026-09-15 |
 | [ADR-0016](adr/0016-memoria-da-conversa-tabelas-nossas.md)     | Memória da conversa nas tabelas nossas; sem Memory Mastra         | 2026-09-16 |
 | [ADR-0017](adr/0017-rag-com-tools-e-rls.md)                    | RAG auxiliar com store nosso; tools/domain são a verdade de valor | 2026-09-16 |
+| [ADR-0018](adr/0018-sentry-e-posthog.md)                       | Sentry para erros e PostHog para uso, na União Europeia           | 2026-12-22 |
 
 ### <a id="dec-001"></a>DEC-001 — Nome do produto
 
