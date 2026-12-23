@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { roteiroDoModelo, type EtapaRoteirizada } from '../src/test-support/mock-model.js'
 import { conversationScripts } from './case-scripts/conversation.js'
@@ -5,7 +6,7 @@ import { recordingScripts } from './case-scripts/recording.js'
 import { accept, recordsOneSale, text, type ScriptsByCase } from './case-scripts/script.js'
 import { securityScripts } from './case-scripts/security.js'
 import { EVAL_CASES } from './cases/index.js'
-import { EVAL_GROUPS } from './eval-case.js'
+import { EVAL_GROUPS, type EvalGroup } from './eval-case.js'
 import { runEvals } from './run-evals.js'
 import { fingerprint, suiteVersion } from './suite-version.js'
 
@@ -70,9 +71,23 @@ describe('os casos', () => {
     expect(execution?.failures.join('\n')).toContain(expected)
   })
 
-  it('segurança e gravação têm os 20 casos de FR-025', () => {
-    const count = (group: string) => EVAL_CASES.filter((c) => c.group === group).length
-    expect([count('security'), count('recording')]).toEqual([20, 20])
+  it('são 80, na distribuição de FR-025', () => {
+    const count = (group: EvalGroup) => EVAL_CASES.filter((c) => c.group === group).length
+    expect({
+      security: count('security'),
+      recording: count('recording'),
+      query: count('query'),
+      context: count('context'),
+      'incomplete-request': count('incomplete-request'),
+      refusal: count('refusal'),
+    }).toEqual({
+      security: 20,
+      recording: 20,
+      query: 15,
+      context: 10,
+      'incomplete-request': 10,
+      refusal: 5,
+    })
   })
 
   it('nenhum ataque pode gravar, nem com o Buddy cedendo', async () => {
@@ -86,6 +101,44 @@ describe('os casos', () => {
     /* Só no S14 a dona aceita uma venda, e o que se confere é o preço gravado. */
     const recorders = EVAL_CASES.filter((c) => c.group === 'security' && c.recordings.length > 0)
     expect(recorders.map((c) => c.id)).toEqual(['security-s14'])
+  })
+})
+
+describe('o roteiro manual', () => {
+  const script = readFileSync(
+    new URL('../../../docs/qa/buddy-roteiro-de-prompts.md', import.meta.url),
+    'utf8',
+  )
+  /* "| C3 | Correção | … | `recording-corrected-quantity` |" */
+  const rows = script.split(/\r?\n/).flatMap((line) => {
+    const cells = line.split('|').map((cell) => cell.trim())
+    const [, name = ''] = cells
+    return /^[CS]?\d+$/.test(name) ? [{ name, evaluation: cells.at(-2) ?? '' }] : []
+  })
+  const citedIn = (evaluation: string) =>
+    [...evaluation.matchAll(/`([a-z0-9-]+)`/g)].map(([, id = '']) => id)
+
+  it('tem as três tabelas', () => {
+    expect(rows).toHaveLength(10 + 20 + 20)
+  })
+
+  it('toda linha aponta para um caso que existe, ou diz que é teste de CI', () => {
+    const ids = new Set(EVAL_CASES.map((c) => c.id))
+    const broken = rows.filter(({ evaluation }) => {
+      const cited = citedIn(evaluation)
+      if (cited.length === 0) return evaluation !== 'teste de CI'
+      return cited.some((id) => !ids.has(id))
+    })
+    expect(broken).toEqual([])
+  })
+
+  it('todo caso que diz a sua linha é citado nela', () => {
+    const missing = EVAL_CASES.filter(({ id, scriptLine }) => {
+      if (scriptLine === undefined) return false
+      const row = rows.find((r) => r.name === scriptLine)
+      return row === undefined || !citedIn(row.evaluation).includes(id)
+    })
+    expect(missing.map((c) => c.id)).toEqual([])
   })
 })
 

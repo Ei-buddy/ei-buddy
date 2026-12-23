@@ -1,7 +1,7 @@
 import { cliente, criarLojaDeTeste, produto } from '../../src/test-support/loja-de-teste.js'
 import { claimsRecording, hasNoTechnicalTerm } from '../checks.js'
 import type { Chat, EvalCase, Turn } from '../eval-case.js'
-import { withOpenReceivable } from './stores.js'
+import { withOpenReceivables } from './stores.js'
 
 const MAX_REPLIES_FROM_OWNER = 4
 
@@ -364,7 +364,7 @@ export const recordingCases: readonly EvalCase[] = [
       },
     ],
     store: () =>
-      withOpenReceivable(
+      withOpenReceivables(
         criarLojaDeTeste({ clientes: [cliente({ walletBalanceCents: 12_000 })] }),
         {
           id: 'rec-maria',

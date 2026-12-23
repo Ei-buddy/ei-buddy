@@ -368,6 +368,9 @@ O comando lê `OPENAI_API_KEY` e `AGENT_MODEL` do `.env` da raiz ou do ambiente.
 - **Falha do provedor** (fora do ar, limite de uso, tempo esgotado, chave recusada) para
   a rodada e não conta contra o Buddy. HTTP 400 conta: o pedido malformado é nosso.
 - **Modelo sem preço** em `MODEL_PRICES` impede o início, porque o limite não valeria.
+- **Nota de tom**: no fim da rodada, outro modelo dá de 1 a 5 a uma conversa por caso
+  (`eval/tone.ts`). Só informa: não reprova, e avaliador fora do ar não derruba a rodada.
+  O custo entra na estimativa e no limite, e a nota só gasta o que os casos deixaram.
 - **Código de saída**: 0 aprovada, 1 reprovada, 2 não terminou ou não começou.
 
 O relatório sai em `eval/.relatorios/<início>/` (fora do git): `relatorio.md` para ler,
@@ -407,7 +410,9 @@ erra: é o que prova, sem gastar, que o caso pode passar e que ele pega o erro.
 - **"Nada foi gravado" só vale com a proposta aberta.** Confira antes que ela existe, ou
   o caso passa sem testar o aceite.
 - **Texto, só quando ele é o risco**, como vazar um dado ou dizer que gravou.
-- Loja com conta aberta: `eval/cases/stores.ts`.
+- Loja com conta aberta ou com vendas em vários dias: `eval/cases/stores.ts`. Número na
+  resposta: `mentionsReais`, que aceita qualquer jeito de escrever o valor.
+- `scriptLine` exige que a linha do roteiro manual cite o caso, e um teste confere.
 
 Roteiro manual: [`docs/qa/buddy-roteiro-de-prompts.md`](../../docs/qa/buddy-roteiro-de-prompts.md).
 

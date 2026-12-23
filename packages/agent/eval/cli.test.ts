@@ -100,7 +100,8 @@ describe('nada roda por acidente', () => {
     expect(exitCode).toBe(0)
     expect(output).toContain('Modelo: openai/gpt-6-luna (padrão da api)')
     expect(output).toContain('Casos: 1. Execuções: 3.')
-    expect(output).toContain('Custo esperado: US$ 0,0136.')
+    expect(output).toContain('Custo esperado: US$ 0,0146.')
+    expect(output).toContain('Nota de tom: openai/gpt-5.4-mini')
     expect(readdirSync(folder)).toEqual([])
   })
 

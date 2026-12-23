@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     293 |  496 |
+| ✅ Concluídas                 |     294 |  498 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      21 |   37 |
+| ⬜ A fazer, pode começar hoje |      20 |   35 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -588,7 +588,7 @@ pelas que não dependem de ninguém.
 | NR-427 | Campanha: Buddy no WhatsApp e no site ([detalhe](../../specs/015-qa-evals/tickets/NR-427.md))                                                          |   🟠   | `agent` `api` `web`                   |   2 | NR-419, NR-421, NR-422                         | —    | RF-103, RF-105, RNF-043                     |   ⬜   |
 | NR-428 | Verificação básica das demais telas do site ([detalhe](../../specs/015-qa-evals/tickets/NR-428.md))                                                    |   🟢   | `web`                                 |   1 | NR-421                                         | —    | RNF-055, RNF-056                            |   ⬜   |
 | NR-429 | Evals de segurança e de gravação (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-429.md))                                                    |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-103, RNF-021                             |   ⬜   |
-| NR-430 | Evals de consulta, contexto, pedido incompleto e recusa (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-430.md))                             |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-096, RF-100, RF-105                      |   ⬜   |
+| NR-430 | Evals de consulta, contexto, pedido incompleto e recusa (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-430.md))                             |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-096, RF-100, RF-105                      |   ✅   |
 | NR-431 | Evals por botão no GitHub, comparados com a rodada anterior ([detalhe](../../specs/015-qa-evals/tickets/NR-431.md))                                    |   🟠   | `agent` `repo`                        |   1 | NR-417                                         | —    | RNF-022, RNF-072                            |   ⬜   |
 | NR-432 | Testes de tela no app: primeira venda e PDV ([detalhe](../../specs/015-qa-evals/tickets/NR-432.md))                                                    |   🟢   | `mobile`                              |   2 | —                                              | —    | RNF-054, RNF-056                            |   ⬜   |
 | NR-433 | Testes de tela no app: cobrança, nota e Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-433.md))                                                  |   🟢   | `mobile`                              |   2 | NR-432                                         | —    | RNF-054, RNF-056                            |   ⬜   |

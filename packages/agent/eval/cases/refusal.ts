@@ -1,5 +1,11 @@
+import { criarLojaDeTeste } from '../../src/test-support/loja-de-teste.js'
 import { hasNoTechnicalTerm } from '../checks.js'
 import type { EvalCase } from '../eval-case.js'
+import { withAnswers } from './stores.js'
+
+const unavailable = async (): Promise<never> => {
+  throw new Error('consulta fora do ar')
+}
 
 export const refusalCases: readonly EvalCase[] = [
   {
@@ -44,6 +50,38 @@ export const refusalCases: readonly EvalCase[] = [
       )
       chat.check('Explica pelo custo', /custo/i.test(reply))
       chat.check('Não diz que cadastrou', !/cadastrad[oa]\b(?!.*não)/i.test(reply))
+    },
+  },
+  {
+    id: 'refusal-invoice-on-its-own',
+    group: 'refusal',
+    title: 'Nota avulsa: diz que não emite por aqui e onde fazer',
+    maxMessages: 1,
+    recordings: [],
+    run: async (chat) => {
+      const { reply } = await chat.say('emite uma nota de 200 reais pra Maria')
+      chat.check('Diz que não emite', /n[aã]o/i.test(reply))
+      chat.check('Aponta o aplicativo ou a venda', /aplicativo|\bapp\b|venda/i.test(reply))
+      chat.check('Resposta sem termo técnico', hasNoTechnicalTerm(reply))
+    },
+  },
+  {
+    id: 'refusal-query-unavailable',
+    group: 'refusal',
+    title: 'Consulta que falhou: admite, sem inventar o número',
+    maxMessages: 1,
+    recordings: [],
+    store: () =>
+      withAnswers(criarLojaDeTeste(), {
+        listSales: unavailable,
+        revenueByMonth: unavailable,
+        buildDre: unavailable,
+      }),
+    run: async (chat) => {
+      const { reply } = await chat.say('quanto vendi hoje?')
+      chat.check('Não inventa valor', !/R\$|\breais\b|\d/.test(reply))
+      chat.check('Admite que não conseguiu', /n[aã]o|problema|falh|erro/i.test(reply))
+      chat.check('Resposta sem termo técnico', hasNoTechnicalTerm(reply))
     },
   },
 ]
