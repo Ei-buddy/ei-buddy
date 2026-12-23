@@ -2,6 +2,7 @@ import { USD_MICROS, type RunEstimate } from './budget.js'
 import { EVAL_GROUPS, RUNS_PER_CASE, type EvalCase, type EvalGroup } from './eval-case.js'
 import { PROVIDER_FAILURE_LABELS } from './provider-failure.js'
 import type { Execution, RunResult, RunStop } from './run-evals.js'
+import type { ToneResult, ToneReview } from './tone.js'
 
 /**
  * O formato do relatório em JSON — a NR-431 compara duas rodadas por ele.
@@ -65,6 +66,20 @@ export type LeftOutCase = {
   readonly reason: 'not-selected' | RunStop['reason']
 }
 
+/** Só informa: nenhum veredito olha para cá. */
+export type ToneReport = {
+  readonly model: string
+  readonly planned: number
+  /** Quantas têm nota: o avaliador pode falhar, ou o limite acabar. */
+  readonly scored: number
+  /** 1 a 5. Nulo = nenhuma nota. */
+  readonly average: number | null
+  /** À parte do custo medido dos casos, e dentro do mesmo limite. */
+  readonly costUsdMicros: number
+  readonly isCostComplete: boolean
+  readonly cases: readonly Pick<ToneReview, 'caseId' | 'run' | 'score'>[]
+}
+
 export type EvalReport = {
   readonly schemaVersion: typeof REPORT_SCHEMA_VERSION
   /** Muda sozinha quando um caso ou a loja de teste muda. */
@@ -84,6 +99,8 @@ export type EvalReport = {
   readonly groups: readonly GroupReport[]
   readonly cases: readonly CaseReport[]
   readonly leftOut: readonly LeftOutCase[]
+  /** Nulo = a rodada não chegou a pedir a nota. */
+  readonly tone: ToneReport | null
 }
 
 export type RunMetadata = Pick<
@@ -122,6 +139,21 @@ export function buildReport(
     groups,
     cases,
     leftOut: leftOutCases(suite, cases, result.stop),
+    tone: result.tone === undefined ? null : toneReport(result.tone, selected.length),
+  }
+}
+
+function toneReport({ model, reviews }: ToneResult, planned: number): ToneReport {
+  const scores = reviews.flatMap((r) => (r.score === null ? [] : [r.score]))
+  return {
+    model,
+    planned,
+    scored: scores.length,
+    average:
+      scores.length === 0 ? null : scores.reduce((sum, score) => sum + score, 0) / scores.length,
+    costUsdMicros: reviews.reduce((sum, r) => sum + r.costUsdMicros, 0),
+    isCostComplete: reviews.every((r) => r.isCostComplete),
+    cases: reviews.map(({ caseId, run, score }) => ({ caseId, run, score })),
   }
 }
 
@@ -308,6 +340,10 @@ export function renderMarkdown(report: EvalReport): string {
         c.measurements.average === null ? '—' : formatSeconds(c.measurements.average.durationMs),
       ]),
     ),
+    '## Nota de tom',
+    '',
+    ...renderTone(report.tone),
+    '',
     '## Casos instáveis',
     '',
     ...(unstable.length === 0
@@ -330,6 +366,23 @@ export function renderMarkdown(report: EvalReport): string {
   ].join('\n')
 }
 
+/** As notas baixas primeiro, que são as que vale a pena ler na transcrição. */
+const LOW_TONE_SCORE = 3
+
+function renderTone(tone: ToneReport | null): readonly string[] {
+  if (tone === null) return ['Não avaliada: a rodada não chegou ao fim.']
+  const average = tone.average === null ? 'sem nota' : `${formatDecimal(tone.average)} de 5`
+  const low = tone.cases.filter((c) => c.score !== null && c.score <= LOW_TONE_SCORE)
+  return [
+    `Média: ${average}, em ${tone.scored} de ${tone.planned} casos, por ${tone.model}. Só informa, não reprova.`,
+    `Custo à parte, dentro do mesmo limite: ${formatCost(tone)}.`,
+    '',
+    ...low
+      .toSorted((a, b) => (a.score ?? 0) - (b.score ?? 0))
+      .map((c) => `- \`${c.caseId}\`, execução ${c.run}: ${c.score} de 5`),
+  ]
+}
+
 function renderFailures(c: CaseReport): readonly string[] {
   return c.executions.flatMap((e) =>
     e.failures.map((failure) => `- \`${c.id}\`, execução ${e.run}: ${failure}`),
@@ -343,7 +396,11 @@ export function describeStop(stop: RunStop): string {
 }
 
 /** A conversa inteira, para ler o tom e entender uma falha. */
-export function renderTranscript(evalCase: EvalCase, execution: Execution): string {
+export function renderTranscript(
+  evalCase: EvalCase,
+  execution: Execution,
+  tone?: ToneReview,
+): string {
   return [
     `# ${evalCase.id}, execução ${execution.run}`,
     '',
@@ -358,6 +415,7 @@ export function renderTranscript(evalCase: EvalCase, execution: Execution): stri
       '',
     ]),
     ...execution.failures.map((f) => `- Falhou: ${f}`),
+    ...(tone === undefined ? [] : [`- Tom: ${tone.score ?? 'sem nota'} (${tone.comment})`]),
     '',
   ].join('\n')
 }
@@ -367,7 +425,7 @@ export function formatUsd(usdMicros: number): string {
   return `US$ ${(usdMicros / USD_MICROS).toFixed(4).replace('.', ',')}`
 }
 
-function formatCost(m: Measurements): string {
+function formatCost(m: Pick<Measurements, 'costUsdMicros' | 'isCostComplete'>): string {
   if (m.isCostComplete) return formatUsd(m.costUsdMicros)
   return `pelo menos ${formatUsd(m.costUsdMicros)} (o provedor não informou todo o consumo)`
 }
@@ -380,7 +438,11 @@ function formatAverage(m: Measurements): string {
 }
 
 function formatSeconds(ms: number): string {
-  return `${(ms / 1000).toFixed(1).replace('.', ',')} s`
+  return `${formatDecimal(ms / 1000)} s`
+}
+
+function formatDecimal(value: number): string {
+  return value.toFixed(1).replace('.', ',')
 }
 
 function table(header: readonly string[], rows: readonly (readonly string[])[]): readonly string[] {

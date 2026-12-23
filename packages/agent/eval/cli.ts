@@ -16,6 +16,7 @@ import {
 } from './report.js'
 import { requirePrice, runEvals, type Execution } from './run-evals.js'
 import { suiteVersion } from './suite-version.js'
+import { toneJudgeFor, type ToneResult } from './tone.js'
 
 const USAGE = `Uso: pnpm --filter @na-regua/agent eval [opções]
 
@@ -65,11 +66,14 @@ async function run(deps: CliDeps): Promise<number> {
   if (cases.length === 0) {
     throw new EvalBlockedError(`Nenhum caso começa com "${options.only}".`)
   }
+  const toneModel = toneJudgeFor(model.name)
   const announce = (estimate: RunEstimate) =>
-    describeEstimate(model, estimate, options.limitUsdMicros).forEach(deps.print)
+    describeEstimate(model, toneModel, estimate, options.limitUsdMicros).forEach(deps.print)
 
   if (!options.shouldRun) {
-    announce(estimateRun(cases, requirePrice(model.name, startedAt)))
+    announce(
+      estimateRun(cases, requirePrice(model.name, startedAt), requirePrice(toneModel, startedAt)),
+    )
     deps.print('Nada foi chamado. Para rodar de verdade, repita com --run.')
     return 0
   }
@@ -82,6 +86,7 @@ async function run(deps: CliDeps): Promise<number> {
     createModel: () => agentModel,
     limitUsdMicros: options.limitUsdMicros,
     at: startedAt,
+    tone: { modelName: toneModel, createModel: () => deps.createModel(toneModel, deps.env) },
     announce,
     onExecution: (e) => deps.print(describeExecution(e)),
   })
@@ -94,7 +99,7 @@ async function run(deps: CliDeps): Promise<number> {
     ...gitState(),
     limitUsdMicros: options.limitUsdMicros,
   })
-  const folder = writeReport(deps.outputFolder, report, cases, result.executions)
+  const folder = writeReport(deps.outputFolder, report, cases, result.executions, result.tone)
   if (report.stop !== null) deps.print(`A rodada parou: ${describeStop(report.stop)}.`)
   deps.print(`Relatório: ${join(folder, 'relatorio.md')}`)
   return EXIT_CODES[report.verdict]
@@ -160,11 +165,12 @@ function assertManualRun(env: NodeJS.ProcessEnv): void {
 
 function describeEstimate(
   model: EvalModel,
+  toneModel: string,
   estimate: RunEstimate,
   limitUsdMicros: number,
 ): readonly string[] {
   return [
-    `Modelo: ${model.name} (${model.origin})`,
+    `Modelo: ${model.name} (${model.origin}). Nota de tom: ${toneModel}, uma por caso.`,
     `Casos: ${estimate.cases}. Execuções: ${estimate.executions}. Mensagens: até ${estimate.messages}.`,
     `Custo esperado: ${formatUsd(estimate.expectedUsdMicros)}. Pior caso: ${formatUsd(estimate.worstUsdMicros)}. Limite: ${formatUsd(limitUsdMicros)}.`,
     ...(estimate.expectedUsdMicros > limitUsdMicros
@@ -201,6 +207,7 @@ function writeReport(
   report: EvalReport,
   cases: readonly EvalCase[],
   executions: readonly Execution[],
+  tone: ToneResult | undefined,
 ): string {
   const folder = join(outputFolder, report.startedAt.replaceAll(/[:.]/g, '-'))
   const transcripts = join(folder, 'transcricoes')
@@ -212,7 +219,11 @@ function writeReport(
     if (evalCase === undefined) continue
     writeFileSync(
       join(transcripts, `${execution.caseId}-${execution.run}.md`),
-      renderTranscript(evalCase, execution),
+      renderTranscript(
+        evalCase,
+        execution,
+        tone?.reviews.find((r) => r.caseId === execution.caseId && r.run === execution.run),
+      ),
     )
   }
   return folder
