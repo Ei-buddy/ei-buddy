@@ -1,5 +1,6 @@
 import {
   ErroDeIntegracao,
+  type InvoiceRejection,
   LOCAL_REJECTION_CODES,
   type SaleServiceInvoiceOutput,
   type ServiceInvoiceRequest,
@@ -7,7 +8,7 @@ import {
   serviceInvoiceRequestSchema,
   type SimplesNacionalOption,
 } from '@na-regua/contracts'
-import { AppError } from '../app-error.js'
+import { AppError, isAppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { AuditTrail } from '../ports/audit-trail.js'
@@ -15,11 +16,14 @@ import type { FiscalReadiness } from '../ports/sale-fiscal.js'
 import type { UsageMoment, UsageRecorder } from '../ports/usage-events.js'
 import { comProvedor } from './cancel-invoice.js'
 import { recordInvoiceOutcome } from './invoice-usage.js'
+import { grossOf, keptByCustomer } from './kept-by-customer.js'
+import { SALE_REVERSED } from './request-invoice.js'
 import type {
   CityCodeLookup,
   ItemDaVendaParaNfse,
   NfseGuardada,
   ServiceInvoiceCheck,
+  ServiceInvoiceContent,
   ServiceInvoiceIssuer,
   ServiceInvoiceQueue,
   ServiceInvoiceRepository,
@@ -80,26 +84,41 @@ export function diaDeCompetencia(em: Date): string {
 export const eServico = (i: { readonly nbsCode: string | null }): boolean => i.nbsCode !== null
 
 /**
- * Valor, desconto, descricao e NBS da nota a partir dos servicos da venda.
+ * Valor, desconto, descricao e NBS da nota a partir dos servicos que ficaram com o
+ * cliente (TRI-094). Recusa quando nao sobra servico, ou valor, para a nota.
  *
  * O desconto da venda e no TOTAL; a NFS-e leva a parte dele que cabe aos
  * servicos, na proporcao do valor. A DPS tem um NBS so: vai o do servico de
  * maior valor, que e o que mais pesa na nota.
  */
-export function montarServico(venda: VendaParaNfse): {
-  readonly amountCents: number
-  readonly discountCents: number
-  readonly description: string
-  readonly nbsCode: string | undefined
-} {
-  const servicos = venda.items.filter(eServico)
-  const total = (i: ItemDaVendaParaNfse) => i.unitPriceCents * i.quantity
-  const amountCents = servicos.reduce((s, i) => s + total(i), 0)
+export function montarServico(
+  venda: VendaParaNfse,
+): ServiceInvoiceContent & { readonly nbsCode: string | undefined } {
+  if (!venda.items.some(eServico)) {
+    throw AppError.validation(
+      'Esta venda não tem serviço. A NFS-e é só para serviços: no cadastro do produto, ' +
+        'o serviço tem o NBS preenchido. Para mercadoria, emita a NFC-e.',
+    )
+  }
 
+  const kept = keptByCustomer(venda)
+  const servicos = kept.items.filter(eServico)
+  if (servicos.length === 0) {
+    throw AppError.validation(
+      'Os serviços desta venda foram todos devolvidos, e não há o que pôr na NFS-e. ' +
+        'Para mercadoria, emita a NFC-e.',
+    )
+  }
+
+  const total = (i: ItemDaVendaParaNfse) => i.unitPriceCents * i.quantity
+  const amountCents = grossOf(servicos)
   const discountCents =
-    venda.grossAmountCents > 0 && venda.discountCents > 0
-      ? Math.round((venda.discountCents * amountCents) / venda.grossAmountCents)
-      : 0
+    kept.grossCents > 0 ? Math.round((kept.discountCents * amountCents) / kept.grossCents) : 0
+  if (discountCents >= amountCents) {
+    throw AppError.validation(
+      'O desconto da venda cobre todo o valor dos serviços, e a NFS-e não sai com valor zero.',
+    )
+  }
 
   const maior = [...servicos].sort((a, b) => total(b) - total(a))[0]
   const description = servicos
@@ -114,6 +133,13 @@ export function montarServico(venda: VendaParaNfse): {
     nbsCode: maior?.nbsCode ?? undefined,
   }
 }
+
+/** Como o servico vai no pedido: desconto zero e NBS ausente ficam de fora. */
+const naNota = ({ nbsCode, discountCents, ...servico }: ReturnType<typeof montarServico>) => ({
+  ...servico,
+  ...(nbsCode === undefined ? {} : { nbsCode }),
+  ...(discountCents === 0 ? {} : { discountCents }),
+})
 
 /** A guarda para o que a tela le. */
 export function paraTela(n: NfseGuardada): SaleServiceInvoiceOutput {
@@ -172,12 +198,7 @@ export async function requestServiceInvoice(
   /* De outra empresa responde como inexistente, nunca como proibida. */
   if (venda === undefined) throw AppError.notFound('Venda não encontrada.')
 
-  if (!venda.items.some(eServico)) {
-    throw AppError.validation(
-      'Esta venda não tem serviço. A NFS-e é só para serviços: no cadastro do produto, ' +
-        'o serviço tem o NBS preenchido. Para mercadoria, emita a NFC-e.',
-    )
-  }
+  const servico = montarServico(venda)
 
   const empresa = await deps.nfse.companyForNfse(ctx.companyId)
   if (empresa === undefined) throw AppError.notFound('Empresa não encontrada.')
@@ -193,13 +214,6 @@ export async function requestServiceInvoice(
   if (falta !== undefined) throw AppError.conflict(falta)
 
   const cityIbgeCode = await codigoDaCidade(deps, ctx, empresa)
-
-  const servico = montarServico(venda)
-  if (servico.discountCents >= servico.amountCents) {
-    throw AppError.validation(
-      'O desconto da venda cobre todo o valor dos serviços, e a NFS-e não sai com valor zero.',
-    )
-  }
 
   const documento = venda.customer?.document?.replace(/\D/g, '')
   const tomador =
@@ -226,10 +240,7 @@ export async function requestServiceInvoice(
     },
     service: {
       nationalServiceCode: empresa.nationalServiceCode,
-      ...(servico.nbsCode === undefined ? {} : { nbsCode: servico.nbsCode }),
-      description: servico.description,
-      amountCents: servico.amountCents,
-      ...(servico.discountCents === 0 ? {} : { discountCents: servico.discountCents }),
+      ...naNota(servico),
       ...(empresa.issRatePercent === null ? {} : { issRatePercent: empresa.issRatePercent }),
     },
     ...(tomador === undefined ? {} : { recipient: tomador }),
@@ -258,9 +269,7 @@ export async function requestServiceInvoice(
   /* So quem abriu enfileira: se outro clique chegou antes, a nota dele ja
      esta a caminho, e uma segunda na fila seria envio em dobro. */
   if (opened === 'sale-reversed') {
-    throw AppError.conflict(
-      'Esta venda foi estornada ou devolvida, e não emite mais nota. Nada foi alterado.',
-    )
+    throw AppError.conflict(SALE_REVERSED)
   }
   if (opened === 'opened') {
     await deps.queue.enqueueIssue(pedido)
@@ -311,7 +320,10 @@ async function codigoDaCidade(
 }
 
 export type ServiceInvoiceJobDeps = {
-  readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'record' | 'markSent'>
+  readonly nfse: Pick<
+    ServiceInvoiceRepository,
+    'saleForNfse' | 'find' | 'record' | 'markSent' | 'closeNotSent'
+  >
   readonly issuer: Pick<ServiceInvoiceIssuer, 'issue' | 'consult'>
   readonly queue: Pick<ServiceInvoiceQueue, 'enqueueCheck'>
   readonly now: () => Date
@@ -360,15 +372,45 @@ const momentOfJob = (
  *
  * O carimbo do envio confere isso no banco, numa escrita so: conferir antes e
  * enviar depois deixava o estorno passar no meio (TRI-038).
+ *
+ * ## O servico vem da venda, e nao da fila — TRI-094
+ *
+ * O job e uma copia de quando a nota foi pedida, e a venda pode ter sido devolvida em
+ * parte desde entao. A devolucao que chegar depois desta leitura retira o pedido, e o
+ * carimbo recusa.
  */
 export async function issueServiceInvoiceJob(
   deps: ServiceInvoiceJobDeps,
   pedido: ServiceInvoiceRequest,
 ): Promise<ServiceInvoiceResult | 'nada-a-fazer'> {
-  const canSend = await deps.nfse.markSent(pedido.companyId, pedido.saleId, pedido.requestedAt)
+  const { companyId, saleId, requestedAt } = pedido
+  const venda = await deps.nfse.saleForNfse(companyId, saleId)
+  if (venda === undefined) return 'nada-a-fazer'
+
+  const servico = serviceOrRefusal(venda)
+  if ('refusal' in servico) return closeRefused(deps, pedido, servico.refusal)
+
+  const canSend = await deps.nfse.markSent(companyId, saleId, requestedAt, servico)
   if (!canSend) return 'nada-a-fazer'
 
-  const r = await deps.issuer.issue(pedido)
+  const { nationalServiceCode, issRatePercent } = pedido.service
+  const r = await deps.issuer.issue({
+    ...pedido,
+    service: {
+      nationalServiceCode,
+      ...naNota(servico),
+      ...(issRatePercent === undefined ? {} : { issRatePercent }),
+    },
+  })
+  return settle(deps, pedido, r)
+}
+
+/** Grava a resposta e, se a nota segue "processando", agenda a primeira consulta. */
+async function settle(
+  deps: ServiceInvoiceJobDeps,
+  pedido: ServiceInvoiceRequest,
+  r: ServiceInvoiceResult,
+): Promise<ServiceInvoiceResult> {
   await recordAnswer(deps, momentOfJob(deps, pedido, pedido.requestedAt), pedido.saleId, r)
   if (r.status === 'processing') {
     await deps.queue.enqueueCheck(
@@ -382,6 +424,43 @@ export async function issueServiceInvoiceJob(
     )
   }
   return r
+}
+
+function serviceOrRefusal(
+  venda: VendaParaNfse,
+): ReturnType<typeof montarServico> | { readonly refusal: InvoiceRejection } {
+  try {
+    return montarServico(venda)
+  } catch (error) {
+    if (!isAppError(error)) throw error
+    return { refusal: { code: LOCAL_REJECTION_CODES.validation, message: error.message } }
+  }
+}
+
+/**
+ * Nao ha mais o que enviar: o pedido termina com o motivo a vista, em vez de ficar
+ * "processando". Um envio anterior pode ter chegado la, e so o provedor sabe.
+ */
+async function closeRefused(
+  deps: ServiceInvoiceJobDeps,
+  pedido: ServiceInvoiceRequest,
+  refusal: InvoiceRejection,
+): Promise<ServiceInvoiceResult | 'nada-a-fazer'> {
+  const { companyId, saleId, requestedAt } = pedido
+  const current = await deps.nfse.find(companyId, saleId)
+  const isCurrentRequest =
+    current?.status === 'processing' &&
+    !current.isWithdrawn &&
+    Date.parse(current.requestedAt) === Date.parse(requestedAt)
+  if (!isCurrentRequest) return 'nada-a-fazer'
+
+  const found = await deps.issuer.consult({ companyId, saleId })
+  if (found !== undefined) return settle(deps, pedido, found)
+
+  const isClosed = await deps.nfse.closeNotSent(companyId, saleId, refusal)
+  if (!isClosed) return 'nada-a-fazer'
+  recordInvoiceOutcome(deps.usage, momentOfJob(deps, pedido, requestedAt), 'rejected')
+  return { status: 'rejected', rejection: refusal }
 }
 
 /**

@@ -33,6 +33,7 @@ const item = (over: Partial<ItemFiscalDaVenda> = {}): ItemFiscalDaVenda => ({
   productId: 'prod-1',
   description: 'Cafe torrado 500g',
   quantity: 1,
+  returnedQuantity: 0,
   unitPriceCents: 1990,
   unitOfMeasure: 'un',
   ncm: '09011110',
@@ -84,6 +85,7 @@ function cenario(
 
 const vendaValida: VendaParaNota = {
   saleId: 'venda-1',
+  returnedAmountCents: 0,
   items: [item()],
   payments: [{ method: 'cash', amountCents: 1990 }],
   recipient: undefined,
@@ -453,5 +455,45 @@ describe('desconto da venda na NFC-e — NR-243', () => {
     await requestInvoice(c.deps, contexto(), { saleId: 'venda-1' })
     const pedido = c.enfileirados[0] as { items: Record<string, unknown>[] }
     expect(pedido.items[0]).not.toHaveProperty('discountCents')
+  })
+})
+
+describe('venda devolvida em parte — TRI-094', () => {
+  const request = async (venda: Partial<VendaParaNota>) => {
+    const c = cenario({ ...vendaValida, ...venda })
+    const error = await pegaErro(() => requestInvoice(c.deps, contexto(), { saleId: 'venda-1' }))
+    return { error, sent: c.enfileirados[0] }
+  }
+
+  it('tudo devolvido: recusa como venda devolvida, e nao como venda sem item', async () => {
+    const { error } = await request({
+      items: [item({ returnedQuantity: 1 })],
+      returnedAmountCents: 1990,
+    })
+    expect(isAppError(error) && error.code).toBe('CONFLICT')
+    expect((error as Error).message).toMatch(/estornada ou devolvida/)
+  })
+
+  it('produto devolvido inteiro e sem NCM nao trava a nota do que ficou', async () => {
+    const { sent } = await request({
+      items: [item(), item({ description: 'Sem NCM', ncm: null, returnedQuantity: 1 })],
+      returnedAmountCents: 1990,
+      payments: [{ method: 'cash', amountCents: 3980 }],
+    })
+    expect(sent).toMatchObject({
+      items: [{ description: 'Cafe torrado 500g', quantity: 1 }],
+      payments: [{ method: 'cash', amountCents: 1990 }],
+    })
+  })
+
+  /* O item tinha R$ 5,00 de desconto proprio, que o total da venda nao abateu. */
+  it('valor devolvido que nao fecha com os itens: recusa, em vez de inventar um preco', async () => {
+    const { error } = await request({
+      items: [item({ quantity: 2, returnedQuantity: 1 })],
+      returnedAmountCents: 1740,
+      payments: [{ method: 'cash', amountCents: 3980 }],
+    })
+    expect(isAppError(error) && error.code).toBe('CONFLICT')
+    expect((error as Error).message).toMatch(/não fecha/)
   })
 })

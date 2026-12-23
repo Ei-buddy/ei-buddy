@@ -38,11 +38,13 @@ const REFUSED: InvoiceIssueResult = {
 
 const SALE: VendaParaNota = {
   saleId: 'venda-1',
+  returnedAmountCents: 0,
   items: [
     {
       productId: 'p-1',
       description: 'Cafe',
       quantity: 1,
+      returnedQuantity: 0,
       unitPriceCents: 1990,
       unitOfMeasure: 'un',
       ncm: '09011110',
