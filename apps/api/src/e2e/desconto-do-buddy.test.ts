@@ -1,11 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { createAgentRuntime } from '@na-regua/agent'
 import { modelThatAnswers } from '@na-regua/agent/test-support'
-import { type IssueInvoiceRequest } from '@na-regua/contracts'
-import { resumePendingInvoices } from '@na-regua/core'
+import { invoiceRequestFromSale } from '@na-regua/core'
 import {
   createConfirmationStore,
-  createInvoiceStore,
   createSaleFiscalReader,
   getClient,
   migrate,
@@ -271,35 +269,17 @@ describe.skipIf(!DATABASE_URL)('desconto por item no Buddy — TRI-097', () => {
     await accept()
     const { id } = (await lastSale())!
     await ok('POST', `/vendas/${id}/nota`)
-    await withTenant(
-      sql(),
+    /* O mesmo que o worker envia ao emissor: o conteudo sai da venda, e nao da fila. */
+    const invoice = await invoiceRequestFromSale(createSaleFiscalReader(sql()), {
       companyId,
-      (tx) => tx`
-        UPDATE invoices SET updated_at = updated_at - interval '3 minutes' WHERE sale_id = ${id}
-      `,
-    )
-    const sent: IssueInvoiceRequest[] = []
-    await resumePendingInvoices(
-      {
-        requests: createInvoiceStore(sql(), 'homologacao'),
-        sales: createSaleFiscalReader(sql()),
-        invoices: {
-          issue: async (request) => {
-            sent.push(request)
-            return { status: 'rejected', rejection: { code: '1', message: 'teste' } }
-          },
-          consult: async () => undefined,
-        },
-        now: () => new Date(),
-      },
-      companyId,
-    )
-    expect(sent).toMatchObject([
-      {
-        items: [{ quantity: 2, unitPriceCents: PRICE_CENTS, discountCents: 500 }],
-        payments: [{ method: 'cash', amountCents: 4_500 }],
-      },
-    ])
+      saleId: id,
+      requestedAt: new Date().toISOString(),
+      requestedBy: null,
+    })
+    expect(invoice).toMatchObject({
+      items: [{ quantity: 2, unitPriceCents: PRICE_CENTS, discountCents: 500 }],
+      payments: [{ method: 'cash', amountCents: 4_500 }],
+    })
   })
 
   /* A proposta que ja estava na tela quando a versao nova entrou no ar. */
