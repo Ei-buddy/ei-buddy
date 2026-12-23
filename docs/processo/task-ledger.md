@@ -50,11 +50,11 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
-| Total                         |     316 |  541 |
+| Total                         |     323 |  551 |
 | ✅ Concluídas                 |     305 |  515 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |       9 |   18 |
+| ⬜ A fazer, pode começar hoje |      16 |   28 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -552,7 +552,8 @@ voltam a ⬜.
 Objetivo: saber que quebrou antes da lojista reclamar, medir se o produto
 funciona e mapear os erros das cinco jornadas. Duas frentes em paralelo:
 [spec 014](../../specs/014-observabilidade-analytics/spec.md) e [spec 015](../../specs/015-qa-evals/spec.md). Os erros
-achados na campanha viram tarefas próprias e não estão nestas estimativas.
+achados na campanha viram tarefas próprias, da NR-436 em diante.
+Quando a tarefa depende de uma escolha do dono, ela está escrita no ticket.
 
 Aqui, ⬜ com dependência ainda aberta está na fila, e não bloqueada: comece
 pelas que não dependem de ninguém.
@@ -594,6 +595,13 @@ pelas que não dependem de ninguém.
 | NR-433 | Testes de tela no app: cobrança, nota e Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-433.md))                                                  |   🟢   | `mobile`                              |   2 | NR-432                                         | —    | RNF-054, RNF-056                            |   ✅   |
 | NR-434 | CodeRabbit comentando os PRs, sem bloquear ([detalhe](../../specs/015-qa-evals/tickets/NR-434.md))                                                     |   —    | `repo`                                |   1 | —                                              | —    | RNF-065                                     |   ⬜   |
 | NR-435 | Fechar a campanha: gravidade revisada e todo S2 com tarefa ([detalhe](../../specs/015-qa-evals/tickets/NR-435.md))                                     |   —    | `docs`                                |   1 | NR-423, NR-424, NR-425, NR-426, NR-427, NR-428 | —    | RNF-054                                     |   ⬜   |
+| NR-436 | Buddy só diz que enviou a cobrança quando ela saiu ([detalhe](../../specs/015-qa-evals/tickets/NR-436.md))                                             |   🟠   | `agent` `api` `core`                  |   2 | —                                              | —    | RF-107, RF-069                              |   ⬜   |
+| NR-437 | Buddy grava venda de produto ou cliente com sinal no nome ([detalhe](../../specs/015-qa-evals/tickets/NR-437.md))                                      |   🟠   | `agent`                               |   1 | —                                              | —    | RF-101, RF-103                              |   ⬜   |
+| NR-438 | Buddy fala a hora dos compromissos no relógio da loja ([detalhe](../../specs/015-qa-evals/tickets/NR-438.md))                                          |   🟠   | `agent`                               |   1 | —                                              | —    | RF-093                                      |   ⬜   |
+| NR-439 | Cobrança sem link de pagamento avisa a lojista ([detalhe](../../specs/015-qa-evals/tickets/NR-439.md))                                                 |   🔵   | `core` `agent`                        |   1 | —                                              | —    | RF-068, RNF-010                             |   ⬜   |
+| NR-440 | Aviso de pagamento é aceito mesmo com um título já baixado à mão ([detalhe](../../specs/015-qa-evals/tickets/NR-440.md))                               |   🔵   | `core` `db`                           |   1 | —                                              | —    | RF-066, RNF-043                             |   ⬜   |
+| NR-441 | Cancelamento de nota com resposta perdida se resolve sozinho ([detalhe](../../specs/015-qa-evals/tickets/NR-441.md))                                   |   🟠   | `fiscal` `core`                       |   2 | —                                              | —    | RF-050, RF-054                              |   ⬜   |
+| NR-442 | Resposta do Buddy sobrevive ao reinício da api durante uma queda da Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-442.md))                       |   🟠   | `api` `db`                            |   2 | —                                              | —    | RNF-010                                     |   ⬜   |
 
 ---
 
@@ -704,8 +712,8 @@ O retrabalho que resta é visual (tokens), não naming.
 
 | Trilha                          | Tarefas | Dias | Observação                                         |
 | ------------------------------- | ------: | ---: | -------------------------------------------------- |
-| 🔵 1 — Núcleo & Dados           |      37 |   92 | Conta de Parceiro e cupons (NR-114, ADR-0013)      |
-| 🟠 2 — Plataforma & Integrações |      55 |  123 | E11 + RAG + canal (113/046); Studio NR-121 ✅      |
+| 🔵 1 — Núcleo & Dados           |      39 |   94 | Conta de Parceiro e cupons (NR-114, ADR-0013)      |
+| 🟠 2 — Plataforma & Integrações |      60 |  131 | E11 + RAG + canal (113/046); Studio NR-121 ✅      |
 | 🟢 3 — Clientes                 |     219 |  318 | lista de espera de pré-lançamento (NR-111, NR-112) |
 | Compartilhada                   |       5 |    8 | documentação (NR-002, NR-088, NR-106)              |
 
