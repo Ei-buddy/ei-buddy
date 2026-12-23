@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createErrorReporter, reportCrashes, withTeamAlerts, type CrashTarget } from '../node.ts'
 import type { ErrorContext } from '../error-reporter.ts'
-import { createFakeDiscord, FAKE_WEBHOOK_TOKEN, type FakeDiscord } from '../test-support/index.ts'
+import {
+  createFakeDiscord,
+  createIncidentMemory,
+  FAKE_WEBHOOK_TOKEN,
+  type FakeDiscord,
+} from '../test-support/index.ts'
 import type { AlertStore } from './alert-throttle.ts'
 import { createDiscordChannel, discordOffReason } from './discord-channel.ts'
+import type { IncidentStore } from './incident-log.ts'
 import { createTeamAlerts, type TeamAlertsConfig } from './team-alerts.ts'
 
 /**
@@ -40,7 +46,7 @@ beforeEach(async () => {
 afterEach(() => discord.close())
 
 /** O Redis, com o prazo contado pelo relogio do teste. */
-function createStore(): AlertStore {
+function createStore(): AlertStore & IncidentStore {
   const expiresAt = new Map<string, number>()
   const isAlive = (key: string) => (expiresAt.get(key) ?? 0) > clock
   async function set(key: string, _v: string, _px: 'PX', ms: number): Promise<'OK'>
@@ -50,17 +56,18 @@ function createStore(): AlertStore {
     expiresAt.set(key, clock + ms)
     return 'OK' as const
   }
-  return { set, del: async (key) => Number(expiresAt.delete(key)) }
+  return { ...createIncidentMemory(), set, del: async (key) => Number(expiresAt.delete(key)) }
 }
 
-const refusingStore: AlertStore = {
-  set: () => Promise.reject(new Error('ECONNREFUSED')),
-  del: () => Promise.reject(new Error('ECONNREFUSED')),
-}
-const hangingStore: AlertStore = {
-  set: () => new Promise<never>(() => undefined),
-  del: () => new Promise<never>(() => undefined),
-}
+const storeThat = (answer: () => Promise<never>): AlertStore & IncidentStore => ({
+  set: answer,
+  del: answer,
+  zadd: answer,
+  zrangebyscore: answer,
+  zremrangebyscore: answer,
+})
+const refusingStore = storeThat(() => Promise.reject(new Error('ECONNREFUSED')))
+const hangingStore = storeThat(() => new Promise<never>(() => undefined))
 
 function buildAlerts(overrides: Partial<TeamAlertsConfig> = {}) {
   const { webhookUrl } = discord
@@ -71,7 +78,7 @@ function buildAlerts(overrides: Partial<TeamAlertsConfig> = {}) {
     /* O portao de producao so aceita o Discord; quem recebe e o `channel`. */
     webhookUrl: 'https://discord.com/api/webhooks/1/token',
     webUrl: 'https://eibuddy.example.com',
-    channel: createDiscordChannel({ webhookUrl, retryDelaysMs: [5, 5], attemptTimeoutMs: 200 }),
+    channel: createDiscordChannel({ webhookUrl, retryDelaysMs: [5, 5], attemptTimeoutMs: 2_000 }),
     log: (level, message, fields) => logs.push(JSON.stringify({ level, message, ...fields })),
     now: () => clock,
     ...overrides,
@@ -234,29 +241,34 @@ describe('quando avisa', () => {
 describe('o mesmo erro, no maximo um por hora', () => {
   const REPEATED = 100
 
-  it.each<[string, () => AlertStore | undefined]>([
+  it.each<[string, () => (AlertStore & IncidentStore) | undefined]>([
     ['com o Redis', createStore],
     ['com o Redis recusando', () => refusingStore],
     ['com o Redis pendurado', () => hangingStore],
-  ])('%s: cem erros juntos, um aviso; depois de uma hora, outro', async (_name, store) => {
-    const alerts = buildAlerts({ store: store() })
-    for (let i = 0; i < REPEATED; i += 1) {
-      alerts.reporter.report(boom(`pedido ${i}`), {
-        ...SALE,
-        companyId: i % 2 === 0 ? COMPANY_ID : OTHER_COMPANY,
-      })
-    }
-    await alerts.reporter.flush(5_000)
-    expect(discord.texts()).toHaveLength(1)
+  ])(
+    '%s: cem erros juntos, um aviso; depois de uma hora, outro',
+    async (_name, store) => {
+      const alerts = buildAlerts({ store: store() })
+      for (let i = 0; i < REPEATED; i += 1) {
+        alerts.reporter.report(boom(`pedido ${i}`), {
+          ...SALE,
+          companyId: i % 2 === 0 ? COMPANY_ID : OTHER_COMPANY,
+        })
+      }
+      await alerts.reporter.flush(5_000)
+      expect(discord.texts()).toHaveLength(1)
 
-    clock += HOUR_MS - 1_000
-    await report(alerts, boom())
-    expect(discord.texts()).toHaveLength(1)
+      clock += HOUR_MS - 1_000
+      await report(alerts, boom())
+      expect(discord.texts()).toHaveLength(1)
 
-    clock += 2_000
-    await report(alerts, boom())
-    expect(discord.texts()).toHaveLength(2)
-  })
+      clock += 2_000
+      await report(alerts, boom())
+      expect(discord.texts()).toHaveLength(2)
+      /* Pendurado, cada comando ao Redis espera 1 s, e sao cinco em sequencia. */
+    },
+    15_000,
+  )
 
   it('vale entre api e worker, e depois de reiniciar', async () => {
     const store = createStore()

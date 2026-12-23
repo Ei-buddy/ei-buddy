@@ -20,6 +20,9 @@ export type MessageOrigin = {
   readonly sentryOrgSlug: string | undefined
 }
 
+export const isOrgSlug = (slug: string | undefined): slug is string =>
+  slug !== undefined && /^[a-z0-9][a-z0-9-]{0,60}$/.test(slug)
+
 export type ErrorAlert =
   | { readonly kind: 'critical'; readonly operation: CriticalOperation }
   | { readonly kind: 'crash' }
@@ -52,16 +55,20 @@ function headline(alert: ErrorAlert, service: string): readonly [title: string, 
   return ['Erro novo', 'É a primeira vez que este erro aparece.']
 }
 
-const environmentLabel = (environment: string): string =>
+export const environmentLabel = (environment: string): string =>
   ENVIRONMENT_LABEL[environment] ?? 'ambiente desconhecido'
 
 const code = (label: string, value: string | undefined): readonly string[] =>
   value === undefined ? [] : [`${label}: \`${value}\``]
 
+export function sentryIssuesUrl(orgSlug: string, query: string, statsPeriod: string): string {
+  const search = new URLSearchParams({ query, statsPeriod })
+  return `https://${orgSlug}.sentry.io/issues/?${search.toString()}`
+}
+
 function sentryLink({ sentryOrgSlug }: MessageOrigin, query: string): readonly string[] {
   if (sentryOrgSlug === undefined) return []
-  const search = new URLSearchParams({ query, statsPeriod: '24h' })
-  return [`Sentry: <https://${sentryOrgSlug}.sentry.io/issues/?${search.toString()}>`]
+  return [`Sentry: <${sentryIssuesUrl(sentryOrgSlug, query, '24h')}>`]
 }
 
 function platformLink({ webUrl }: MessageOrigin, screen: 'filas' | 'auditoria'): readonly string[] {

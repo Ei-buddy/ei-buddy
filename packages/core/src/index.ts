@@ -803,6 +803,26 @@ export { markTestCompany, readPlatformMetrics } from './platform/platform-metric
 export type { MetricsSettings, PlatformMetricsDeps } from './platform/platform-metrics.js'
 export { readUsageDigest } from './platform/usage-digest.js'
 export type { UsageDigest, UsageDigestDeps, UsageDigestInput } from './platform/usage-digest.js'
+
+/* O resumo de segunda-feira no canal do time — spec 014, NR-406. */
+export { isDigestOverdue, previousWeek } from './platform/digest-week.js'
+export type { DigestWeek } from './platform/digest-week.js'
+export {
+  composeWeeklyDigest,
+  sendWeeklyDigest,
+  WeeklyDigestNotSentError,
+} from './platform/weekly-digest.js'
+export type { SendWeeklyDigestDeps, WeeklyDigestContentDeps } from './platform/weekly-digest.js'
+export type { DigestOrigin } from './platform/weekly-digest-text.js'
+export type {
+  Interval,
+  NoData,
+  TeamMessenger,
+  WeekIncidents,
+  WeeklyDigestLog,
+  WeeklyDigestSources,
+  WeekResponseTimes,
+} from './ports/weekly-digest.js'
 export { isCompanyDataComplete } from './registration/company-data.js'
 export type {
   AiTurnFacts,

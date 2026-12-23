@@ -773,6 +773,10 @@ jobs:
         env:
           DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
           SENTRY_ORG_SLUG: ${{ vars.SENTRY_ORG }}
+          # O mesmo valor do passo do Sentry, que nao grava nada sem a chave dele.
+          # Sem o nome, a VM de dev se diria producao, e o resumo da semana sairia
+          # duas vezes no canal — NR-406.
+          SENTRY_ENVIRONMENT: ${{ inputs.ambiente || (github.ref_name == 'dev' && 'dev') || 'production' }}
         run: |
           WEBHOOK=$(printf '%s' "$DISCORD_ALERTS_WEBHOOK_URL" | tr -d '[:space:]')
           SLUG=$(printf '%s' "$SENTRY_ORG_SLUG" | tr -d '[:space:]')
@@ -796,10 +800,11 @@ jobs:
             echo "cat > .alertas.env.novo <<'FIM_DOS_ALERTAS'"
             echo "DISCORD_ALERTS_WEBHOOK_URL='$WEBHOOK'"
             echo "SENTRY_ORG_SLUG='$SLUG'"
+            echo "SENTRY_ENVIRONMENT='$SENTRY_ENVIRONMENT'"
             echo "FIM_DOS_ALERTAS"
             cat <<'TROCA'
           touch .env.production
-          grep -vE '^(DISCORD_ALERTS_WEBHOOK_URL|SENTRY_ORG_SLUG)=' .env.production > .env.production.novo || true
+          grep -vE '^(DISCORD_ALERTS_WEBHOOK_URL|SENTRY_ORG_SLUG|SENTRY_ENVIRONMENT)=' .env.production > .env.production.novo || true
           cat .alertas.env.novo >> .env.production.novo
           mv .env.production.novo .env.production
           chmod 600 .env.production

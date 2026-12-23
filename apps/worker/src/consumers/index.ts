@@ -7,6 +7,7 @@ import { consumirResumoDeEstoque } from './low-stock-digest.js'
 import { consumirGuardaDoXml } from './invoice-xml-archive.js'
 import { consumirConsultaDeServico, consumirEmissaoDeServico } from './service-invoice.js'
 import type { ConsumerDeps, ResultadoDoJob } from './types.js'
+import { consumeWeeklyDigest } from './weekly-digest.js'
 import { consumirEnvio } from './whatsapp-send.js'
 
 export type Consumidor = (deps: ConsumerDeps, payload: unknown) => Promise<ResultadoDoJob>
@@ -34,6 +35,7 @@ const CONSUMIDORES: Partial<Record<QueueName, Consumidor>> = {
   [QUEUES.serviceInvoiceIssue]: consumirEmissaoDeServico,
   [QUEUES.serviceInvoiceCheck]: consumirConsultaDeServico,
   [QUEUES.invoiceXmlArchive]: (deps) => consumirGuardaDoXml(deps),
+  [QUEUES.weeklyDigest]: (deps) => consumeWeeklyDigest(deps),
 }
 
 export function consumidorDe(fila: QueueName): Consumidor | undefined {
@@ -46,6 +48,7 @@ export function filasSemConsumidor(): readonly QueueName[] {
 }
 
 export {
+  consumeWeeklyDigest,
   consumirCobranca,
   consumirConsultaDeServico,
   consumirEmissao,

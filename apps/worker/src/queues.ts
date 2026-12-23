@@ -35,6 +35,8 @@ export const QUEUES = {
   invoiceXmlArchive: 'invoice-xml-archive',
   /** Processamento de webhook recebido, apos resposta 200 imediata. */
   webhookProcess: 'webhook-process',
+  /** Resumo da semana no Discord do time, segunda as 8h — FR-012, NR-406. */
+  weeklyDigest: 'weekly-digest',
 } as const
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES]

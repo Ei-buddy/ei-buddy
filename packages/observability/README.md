@@ -22,13 +22,13 @@ cliques, que é da api ([`usage-events`](../../apps/api/README.md#eventos-de-uso
 | **Proibido importar** | `core`, `db`, `domain`, `agent` — regra `observabilidade-nao-importa-nucleo` |
 | **Quem depende**      | só os apps — regra `nucleo-nao-conhece-observabilidade`                      |
 
-| Entrada          | O que tem                                                                                                                           | Quem usa          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| `.`              | a porta `ErrorReporter`, a lista (`createBeforeSend`), o portão                                                                     | qualquer app      |
-| `./node`         | `createErrorReporter`, `createTeamAlerts`, `createDiscordChannel`, `reportCrashes`, `createPerformanceMonitor`, `readResponseTimes` | `api`, `worker`   |
-| `./client`       | `createClientErrorReporter`: o erro de tela, sem SDK                                                                                | `web`, `mobile`   |
-| `./relay`        | `createErrorRelay`: do servidor do site para o Sentry                                                                               | servidor do `web` |
-| `./test-support` | o Sentry e o Discord de mentira, que guardam os bytes                                                                               | testes            |
+| Entrada          | O que tem                                                                                                                                            | Quem usa          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `.`              | a porta `ErrorReporter`, a lista (`createBeforeSend`), o portão                                                                                      | qualquer app      |
+| `./node`         | `createErrorReporter`, `createTeamAlerts`, `createDiscordChannel`, `reportCrashes`, `createPerformanceMonitor`, `readResponseTimes`, `readIncidents` | `api`, `worker`   |
+| `./client`       | `createClientErrorReporter`: o erro de tela, sem SDK                                                                                                 | `web`, `mobile`   |
+| `./relay`        | `createErrorRelay`: do servidor do site para o Sentry                                                                                                | servidor do `web` |
+| `./test-support` | o Sentry e o Discord de mentira, que guardam os bytes                                                                                                | testes            |
 
 As entradas `.` e `./client` não carregam SDK nenhum.
 
@@ -94,10 +94,19 @@ com o Sentry fora do ar ou sem conta.
 | `alert-throttle.ts`      | um por hora, no Redis; com ele fora, na memória do processo           |
 | `alert-message.ts`       | o texto, só com o que passou pela lista acima                         |
 | `discord-channel.ts`     | o envio, com três tentativas em até 2 minutos                         |
+| `incident-log.ts`        | quando cada erro novo e cada job descartado aconteceu, para a semana  |
 
 Rota, fila ou ferramenta nova de venda, nota ou cobrança fora da lista reprova
 `critical-operations.test.ts`, na api e no worker. Sistema fora do ar, worker parado e fila
 atrasada são do vigia externo, `scripts/vigia.mjs`.
+
+### O que quebrou na semana (NR-406)
+
+`readIncidents(redis, { from, to })` devolve os erros novos, os jobs descartados por fila e em
+quantas horas api **e** worker estavam contando. Nunca lança: Redis fora, ou ninguém contando,
+é `no_data`. No Redis ficam só a impressão digital do erro (90 dias), o nome da fila e a hora
+(35 dias). A contagem liga e desliga com o webhook, como os alertas, e vale em todo ambiente:
+"novo" aqui inclui a falha em venda, nota ou cobrança, que avisa na hora.
 
 ## Tempo de resposta (NR-407)
 

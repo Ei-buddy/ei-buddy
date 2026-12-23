@@ -103,7 +103,7 @@ export function createBrokenTransport(
 
 export { createFakeProvider } from './fake-provider.ts'
 export type { FakeProvider } from './fake-provider.ts'
-export { createMemoryStore } from './memory-store.ts'
+export { createIncidentMemory, createMemoryStore } from './memory-store.ts'
 export type { MemoryStore } from './memory-store.ts'
 export { createFakeDiscord, FAKE_WEBHOOK_TOKEN } from './fake-discord.ts'
 export type { FakeAnswer, FakeDiscord } from './fake-discord.ts'

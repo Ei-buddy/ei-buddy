@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     295 |  500 |
+| ✅ Concluídas                 |     296 |  501 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      19 |   33 |
+| ⬜ A fazer, pode começar hoje |      18 |   32 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -564,7 +564,7 @@ pelas que não dependem de ninguém.
 | NR-403 | Erros do site e do app no Sentry, no código original ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-403.md))                          |   🟢   | `web` `mobile`                        |   2 | NR-401                                         | —    | RNF-034, RNF-064                            |   ✅   |
 | NR-404 | Tela de erro com "Tentar de novo" e chamado que leva o código ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-404.md))                 |   🟢   | `web` `mobile`                        |   2 | NR-403                                         | —    | RNF-054, RNF-056                            |   ⬜   |
 | NR-405 | Alertas imediatos no Discord, com o vigia externo ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-405.md))                             |   🟠   | `core` `api` `infra`                  |   2 | NR-401                                         | —    | RNF-009, RNF-061                            |   ✅   |
-| NR-406 | Resumo no Discord toda segunda-feira às 8h ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-406.md))                                    |   🟠   | `worker` `core`                       |   1 | NR-405, NR-407, NR-409, NR-411                 | —    | RNF-061, RNF-063                            |   ⬜   |
+| NR-406 | Resumo no Discord toda segunda-feira às 8h ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-406.md))                                    |   🟠   | `worker` `core`                       |   1 | NR-405, NR-407, NR-409, NR-411                 | —    | RNF-061, RNF-063                            |   ✅   |
 | NR-407 | Tracing e tempo de resposta por rota e por provedor ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-407.md))                           |   🟠   | `api` `worker`                        |   2 | NR-401                                         | —    | RNF-001, RNF-002, RNF-003, RNF-006, RNF-060 |   ✅   |
 | NR-408 | Tokens, custo e tempo de cada resposta do Buddy gravados por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-408.md))             |   🔵   | `core` `db` `agent`                   |   2 | —                                              | —    | RNF-006, RNF-072                            |   ✅   |
 | NR-409 | Teto de IA por loja passa a usar o custo gravado ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-409.md))                              |   🟠   | `agent` `api`                         |   1 | NR-408                                         | —    | RNF-073                                     |   ✅   |

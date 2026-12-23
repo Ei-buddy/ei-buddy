@@ -23,15 +23,16 @@ handler HTTP — desempacota o job, monta o contexto, chama o caso de uso.
 
 ## Filas
 
-| Fila                 | O quê                                                                                                                                                | Requisito                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `invoice-issue`      | emissão fiscal assíncrona                                                                                                                            | [RNF-004](../../docs/produto/requisitos-nao-funcionais.md) |
-| `whatsapp-send`      | cobrança, comprovante, catálogo                                                                                                                      | RF-048, RF-068                                             |
-| `charge-overdue`     | varredura diária de recebíveis vencidos                                                                                                              | RF-071                                                     |
-| `bank-sync`          | importação periódica de extrato                                                                                                                      | RF-074                                                     |
-| `webhook-process`    | processa webhook após o 200 imediato                                                                                                                 | RNF-028                                                    |
-| `subscription-sweep` | varredura da mensalidade, **agendada** para 7h17 de Brasília: confere com o Asaas, move o estado e manda o aviso por e-mail                          | RF-111, RF-116, RF-117 / NR-262                            |
-| `conversation-purge` | expurgo de corpos de mensagem com mais de 30 dias (conversa órfã ganha `deleted_at`; não apaga venda). Consome `purgeConversationHistory` em `core`. | RNF-035 / NR-062                                           |
+| Fila                 | O quê                                                                                                                                                                        | Requisito                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `invoice-issue`      | emissão fiscal assíncrona                                                                                                                                                    | [RNF-004](../../docs/produto/requisitos-nao-funcionais.md) |
+| `whatsapp-send`      | cobrança, comprovante, catálogo                                                                                                                                              | RF-048, RF-068                                             |
+| `charge-overdue`     | varredura diária de recebíveis vencidos                                                                                                                                      | RF-071                                                     |
+| `bank-sync`          | importação periódica de extrato                                                                                                                                              | RF-074                                                     |
+| `webhook-process`    | processa webhook após o 200 imediato                                                                                                                                         | RNF-028                                                    |
+| `subscription-sweep` | varredura da mensalidade, **agendada** para 7h17 de Brasília: confere com o Asaas, move o estado e manda o aviso por e-mail                                                  | RF-111, RF-116, RF-117 / NR-262                            |
+| `conversation-purge` | expurgo de corpos de mensagem com mais de 30 dias (conversa órfã ganha `deleted_at`; não apaga venda). Consome `purgeConversationHistory` em `core`.                         | RNF-035 / NR-062                                           |
+| `weekly-digest`      | resumo da semana no Discord do time, **agendado** para segunda às 8h de Brasília, só em produção ([como funciona](../../infra/README.md#resumo-da-semana-no-discord-nr-406)) | FR-012 da spec 014 / NR-406                                |
 
 > **Fila com consumidor não é job que roda.** Quem dispara sozinho está em
 > [`src/agenda.ts`](src/agenda.ts), e só lá. Hoje é **apenas** a

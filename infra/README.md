@@ -339,6 +339,44 @@ de alerta para o Discord dentro do Sentry**: o mesmo erro avisaria duas vezes.
 Não chegou nada? Procure `alerta nao chegou ao Discord` ou `alertas no Discord desligados` no
 log da api e do worker. Se o endereço vazar, apague o webhook no Discord e troque o secret.
 
+### Resumo da semana no Discord (NR-406)
+
+Toda segunda-feira, às 8h de Brasília, o worker de **produção** manda ao mesmo canal como foi
+a semana anterior, de segunda a domingo: jobs descartados, erros novos, tempo acima da meta,
+lojas paradas e custo de IA. Usa o mesmo `DISCORD_ALERTS_WEBHOOK_URL`, sem nada a mais para
+configurar.
+
+**Sai mesmo sem novidade.** Se segunda passou das 8h e não chegou nada, o resumo quebrou.
+
+| No texto                | O que quer dizer                                                                |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| "nenhum"                | foi medido, e deu zero                                                          |
+| "Sem dado"              | a fonte não respondeu, ou ninguém mediu. **Não** é zero                         |
+| "contados só em X"      | a contagem começou no meio da semana, ou a api ou o worker ficou parado         |
+| "pelo menos US$ X"      | alguma resposta do Buddy usou modelo sem preço cadastrado; o custo real é maior |
+| "menos de 20 respostas" | rota pouco usada: uma resposta lenta sozinha já passa da meta                   |
+
+| Se acontecer                                 | O que o worker faz                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------- |
+| Reiniciar, ou rodar com dois workers         | não repete                                                                      |
+| Estar parado às 8h e voltar na segunda       | manda ao subir                                                                  |
+| Estar parado a segunda inteira               | não manda sozinho; use o comando abaixo                                         |
+| Discord fora                                 | tenta de novo por duas horas e meia; depois, use "Tentar de novo" na tela Filas |
+| Cair entre o Discord aceitar e ele registrar | manda de novo: é melhor chegar duas vezes do que nenhuma                        |
+
+Para ver o resumo da semana passada, ou mandar um de teste ao canal, em qualquer ambiente:
+
+```bash
+docker exec naregua-worker ./node_modules/.bin/tsx src/bin/weekly-digest.ts            # só mostra
+docker exec naregua-worker ./node_modules/.bin/tsx src/bin/weekly-digest.ts --enviar   # manda ao Discord
+```
+
+No seu computador, `pnpm --filter @na-regua/worker resumo-da-semana`. O envio à mão chega
+marcado como teste e não substitui o de segunda-feira.
+
+Não chegou? Procure `weekly-digest` no log do worker. `skipped` traz o motivo de estar
+desligado; `fonte do resumo da semana nao respondeu` diz qual fonte virou "sem dado".
+
 ### Eventos de uso no PostHog (NR-412)
 
 Desligados por padrão. Para ligar, uma vez:

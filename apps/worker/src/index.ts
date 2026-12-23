@@ -3,7 +3,7 @@ import { loadWorkerEnv } from '@na-regua/env'
 import { FLUSH_TIMEOUT_MS, reportCrashes, withTeamAlerts } from '@na-regua/observability/node'
 import { Queue, Worker } from 'bullmq'
 import { Redis } from 'ioredis'
-import { AGENDA, registrarAgenda } from './agenda.js'
+import { AGENDA, enqueueOverdueDigest, registrarAgenda } from './agenda.js'
 import {
   buildErrorReporting,
   buildPerformanceMonitor,
@@ -62,7 +62,7 @@ for (const name of Object.values(QUEUES)) {
 }
 
 /* Depois de as filas existirem: o enfileirador da varredura precisa delas. */
-const deps = montarDeps(queues)
+const deps = montarDeps(queues, connection)
 
 for (const name of Object.values(QUEUES)) {
   const worker = new Worker(
@@ -118,6 +118,7 @@ log('info', 'worker iniciado', {
    que nao e avisada — e foi em silencio que ela ficou sem agenda ate a NR-262. */
 registrarAgenda(queues)
   .then(() => log('info', 'agenda registrada', { jobs: AGENDA }))
+  .then(() => enqueueOverdueDigest(queues.get(QUEUES.weeklyDigest), new Date()))
   .catch((erro: unknown) => {
     log('error', 'agenda nao registrada', { motivo: motivoDoErro(erro), jobs: AGENDA })
     errorReporting.reporter.report(erro)
