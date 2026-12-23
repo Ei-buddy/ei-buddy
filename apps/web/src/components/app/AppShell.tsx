@@ -58,6 +58,7 @@ import {
   IconShield,
   IconSparkles,
   IconStore,
+  IconTrash,
   IconTrendUp,
   IconTruck,
   IconUsers,
@@ -128,6 +129,8 @@ const itensDaPlataforma: NavItem[] = [
   { href: '/app/plataforma/cargos', label: 'Cargos e Super Admin', icon: IconShield },
   /* Os chamados de todas as lojas — NR-215. */
   { href: '/app/plataforma/chamados', label: 'Chamados', icon: IconHelp },
+  /* O que falta apagar de quem saiu — NR-416, spec 014. */
+  { href: '/app/plataforma/contas-encerradas', label: 'Contas encerradas', icon: IconTrash },
   /* Quem esta em teste, em dia, atrasado ou restrito — NR-216. */
   { href: '/app/plataforma/assinaturas', label: 'Assinaturas', icon: IconWallet },
   /* M1 a M7, o funil por loja e o custo de IA — NR-411, spec 014. */

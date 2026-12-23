@@ -1,0 +1,47 @@
+.notice {
+  max-width: 75ch;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.intro {
+  max-width: 75ch;
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.situation {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--app-muted);
+}
+
+@media (min-width: 860px) {
+  .name {
+    overflow-wrap: break-word;
+  }
+
+  .date {
+    white-space: nowrap;
+  }
+}
