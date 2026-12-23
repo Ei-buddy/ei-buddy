@@ -13,6 +13,8 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "test:e2e": "playwright test",
+    "qa": "turbo run build --filter=@na-regua/web --output-logs=errors-only && tsx qa/run.ts",
+    "qa:test": "tsc -p qa && eslint qa && playwright test --config qa/self-test/playwright.config.ts",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
