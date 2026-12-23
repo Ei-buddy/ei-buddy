@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { JOURNEYS, SCREENS, idsOf } from './matrix'
+import { JOURNEYS, SCREENS, SCREEN_SWEEP, idsOf } from './matrix'
 
 /**
  * `pnpm qa`, `pnpm qa --journey pdv --screen celular`. O que vier depois de `--`
@@ -17,7 +17,7 @@ const { values, positionals } = parseArgs({
   options: { journey: { type: 'string' }, screen: { type: 'string' } },
   allowPositionals: true,
 })
-const journey = choose('journey', values.journey, idsOf(JOURNEYS))
+const journey = choose('journey', values.journey, [...idsOf(JOURNEYS), SCREEN_SWEEP])
 const screen = choose('screen', values.screen, idsOf(SCREENS))
 
 const cli = join(dirname(require.resolve('@playwright/test/package.json')), 'cli.js')

@@ -9,6 +9,12 @@ if (outputDir === undefined) throw new Error('Quem roda isto é o campaign.spec.
 
 const { webServer: _webServer, grep: _grep, ...settings } = campaign
 
+/* So a encenacao das telas tem lista de telas; as outras sao de jornada. */
+const selection =
+  process.env.QA_SELF_TEST_FIXTURE === 'screens'
+    ? { journeys: [], routes: ['/app/agenda', '/app/caixa', '/app/tela-nova'] }
+    : { journeys: idsOf(JOURNEYS) }
+
 export default defineConfig({
   ...settings,
   testDir: __dirname,
@@ -20,7 +26,7 @@ export default defineConfig({
       '../../reporter.ts',
       {
         outputDir: join(outputDir, 'report'),
-        journeys: idsOf(JOURNEYS),
+        ...selection,
         screens: idsOf(SCREENS),
         partial: false,
       },

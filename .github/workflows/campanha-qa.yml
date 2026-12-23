@@ -1,6 +1,7 @@
 name: Campanha de QA
 
-# A suite completa das jornadas, em desktop e em celular Android — NR-421, spec 015.
+# A suite completa das jornadas e das demais telas, em desktop e em celular Android —
+# NR-421 e NR-428, spec 015.
 #
 # So a mando: nunca em PR, em push nem agendada. O PR continua so com o caminho
 # critico (`ci.yml`). Rode antes de promover `dev` para `main` com mudanca grande.
@@ -15,7 +16,7 @@ on:
         required: true
         default: todas
         type: choice
-        options: [todas, primeira-venda, pdv, cobranca, nota, buddy]
+        options: [todas, primeira-venda, pdv, cobranca, nota, buddy, demais-telas]
       tela:
         description: Tela
         required: true

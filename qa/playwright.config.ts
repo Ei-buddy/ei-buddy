@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
-import { JOURNEYS, SCREENS, idsOf, type JourneyId, type ScreenId } from './matrix'
+import { JOURNEYS, SCREENS, SCREEN_SWEEP, idsOf, type ScreenId, type SelectionId } from './matrix'
+import { APP_FOLDER, routesOf } from './routes'
 import { WEB_URL, servers } from './servers'
 
 /**
@@ -11,9 +12,16 @@ import { WEB_URL, servers } from './servers'
 const OUTPUT = join(__dirname, 'output')
 
 /** Quem escolhe e o `qa/run.ts`, que ja conferiu os nomes. */
-const journey = process.env.QA_JOURNEY as JourneyId | undefined
+const journey = process.env.QA_JOURNEY as SelectionId | undefined
 const screen = process.env.QA_SCREEN as ScreenId | undefined
 const screens = screen === undefined ? idsOf(SCREENS) : [screen]
+
+/** O que o relatorio espera ver: as jornadas, as demais telas ou as duas coisas. */
+function expected() {
+  if (journey === undefined) return { journeys: idsOf(JOURNEYS), routes: routesOf(APP_FOLDER) }
+  if (journey === SCREEN_SWEEP) return { journeys: [], routes: routesOf(APP_FOLDER) }
+  return { journeys: [journey] }
+}
 
 const DEVICE: Record<ScreenId, (typeof devices)[string] | undefined> = {
   desktop: devices['Desktop Chrome'],
@@ -38,7 +46,7 @@ export default defineConfig({
       './reporter.ts',
       {
         outputDir: join(OUTPUT, 'report'),
-        journeys: journey === undefined ? idsOf(JOURNEYS) : [journey],
+        ...expected(),
         screens,
         partial: process.env.QA_PARTIAL === 'yes',
       },
