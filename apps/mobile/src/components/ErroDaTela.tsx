@@ -5,6 +5,7 @@ import TelaDeErro from '@/components/TelaDeErro'
 import Botao from '@/components/ui/Botao'
 import { captureScreenFailure, type ScreenFailure } from '@/lib/error-capture'
 import { reportScreen, type ReportOutcome } from '@/lib/screen-report'
+import { trackUsage } from '@/lib/usage-events'
 import { criarEstilos } from '@/theme/estilos'
 import { cores, espaco, fonte, peso } from '@/theme/tokens'
 
@@ -49,6 +50,8 @@ export default function ErroDaTela({
   /* Preso ao erro: o que foi lancado sem ser objeto ganharia outro codigo a cada
      desenho. */
   const failure = useMemo(() => captureScreenFailure(error), [error])
+
+  useEffect(() => trackUsage('error_screen_viewed', failure.screen), [failure])
 
   useEffect(() => {
     console.error(error)

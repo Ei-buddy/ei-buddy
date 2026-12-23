@@ -29,6 +29,7 @@ import {
   type AmbienteFiscal,
   type SaleConflict,
 } from '@na-regua/contracts'
+import { isSaleRefusal } from '@na-regua/contracts/sale-usage'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { chamarApi } from './api'
 import type { FormaPagamento, Produto } from './types'
@@ -640,6 +641,8 @@ export type ResultadoFecharVenda =
   | {
       readonly ok: false
       readonly erro: string
+      /** O servidor respondeu que nao gravou. Ausente = pode haver venda gravada. */
+      readonly foiRecusada?: true
       /** Ninguem sabe se entrou: a mensagem nao pode dizer que nao. */
       readonly semResposta?: true
       /** Ja existe uma venda no lugar desta — TRI-017, TRI-023. */
@@ -736,7 +739,12 @@ export async function fecharVenda(
     const conflito = saleConflictSchema.safeParse(
       (r.corpo as { error?: { details?: unknown } } | null)?.error?.details,
     )
-    return { ok: false, erro: r.message, ...(conflito.success ? { conflito: conflito.data } : {}) }
+    return {
+      ok: false,
+      erro: r.message,
+      ...(isSaleRefusal(r.status) ? { foiRecusada: true as const } : {}),
+      ...(conflito.success ? { conflito: conflito.data } : {}),
+    }
   }
 
   return {

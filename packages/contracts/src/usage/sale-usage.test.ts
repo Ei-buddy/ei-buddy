@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createSaleUsage, type SaleUsage } from './sale-usage'
+import { createSaleUsage, type SaleUsage } from './sale-usage.js'
 
 /** Os passos de uma venda, e quando ela conta como abandonada — FR-029, NR-413. */
 

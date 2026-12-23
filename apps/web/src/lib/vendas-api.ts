@@ -24,6 +24,7 @@
 
 import type { AmbienteFiscal, SaleConflict } from '@na-regua/contracts'
 import { SALE_WITHOUT_ANSWER } from '@na-regua/contracts/sale-conflict-notice'
+import { isSaleRefusal } from '@na-regua/contracts/sale-usage'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { baixarArquivo } from './exportar-api'
 import { pedir } from './http'
@@ -301,13 +302,6 @@ export type ResultadoDaVenda =
     }
 
 /**
- * Recusa de verdade e 4xx. Ficam de fora a demora (408) e a chave ja usada com outro
- * carrinho (409): nas duas, uma tentativa anterior pode ter entrado.
- */
-const respondeuQueNao = (status: number): boolean =>
-  status >= 400 && status < 500 && status !== 408 && status !== 409
-
-/**
  * Fecha a venda contra a api — RF-024 a RF-030.
  *
  * A `chaveDeIdempotencia` vem de fora de proposito (RNF-043): quem a gera e a
@@ -391,7 +385,7 @@ export async function criarVenda(
     const conflito = json.error?.details
     return {
       ok: false,
-      foiRecusada: respondeuQueNao(resposta.status),
+      foiRecusada: isSaleRefusal(resposta.status),
       error: json.error?.message ?? 'Não foi possível fechar a venda.',
       ...(conflito === undefined ? {} : { conflito }),
     }

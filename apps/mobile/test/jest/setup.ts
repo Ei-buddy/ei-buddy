@@ -4,7 +4,8 @@
  * So e falsificado o que NAO existe fora do aparelho (armazenamento, camera,
  * audio) e a rede (`fetch`). Os nossos modulos sao os de verdade.
  */
-import { fakeApi } from '../support/fake-api'
+import { discardUsage } from '@/lib/usage-events'
+import { fakeApi, reply } from '../support/fake-api'
 import { nativeAlert } from '../support/native-alert'
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -36,6 +37,10 @@ jest.mock('react-native-reanimated', () => jest.requireActual('./reanimated'))
 beforeEach(() => {
   fakeApi.install()
   nativeAlert.install()
+  /* Toda tela mede o uso; quem testa a medicao troca estas respostas — NR-414. */
+  discardUsage()
+  fakeApi.on('POST /usage-events', reply({ accepted: 1, rejected: [] }, 202))
+  fakeApi.on('POST /usage-events/anonymous', reply(undefined, 202))
 })
 
 afterEach(() => {

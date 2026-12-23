@@ -20,12 +20,18 @@ const Destination = (name: string) =>
 export async function renderScreen(
   route: string,
   Screen: ComponentType,
-  { destinations = [], params = '' }: { destinations?: string[]; params?: string } = {},
+  {
+    destinations = [],
+    params = '',
+    layout,
+  }: { destinations?: string[]; params?: string; layout?: ComponentType } = {},
 ) {
   const routes: Record<string, ComponentType> = {
     index: Destination('index'),
     [route]: Screen,
   }
+  /* O layout raiz de verdade, quando o teste depende do que so ele faz. */
+  if (layout !== undefined) routes._layout = layout
   for (const name of destinations) routes[name] = Destination(name)
 
   /* Comeca no `index` e empurra a tela, para ela ter para onde voltar
