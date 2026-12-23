@@ -1,10 +1,13 @@
 import type { AmbienteFiscal } from '@na-regua/contracts'
-import type {
-  RecebivelDaVenda,
-  SaleCancellationTransaction,
-  SaleCancellationUnitOfWork,
-  SaleReturnUnitOfWork,
-  SaleToCancel,
+import {
+  ESPERA_MAXIMA_DO_PROVEDOR_MS,
+  NOT_SENT,
+  type PendingInvoice,
+  type RecebivelDaVenda,
+  type SaleCancellationTransaction,
+  type SaleCancellationUnitOfWork,
+  type SaleReturnUnitOfWork,
+  type SaleToCancel,
 } from '@na-regua/core'
 import { gravarTrilha } from './audit-repository.js'
 import type { Sql, TransactionSql } from 'postgres'
@@ -48,6 +51,8 @@ function escopo(
       `
       if (venda === undefined) return undefined
 
+      const pendingInvoices = await lockPendingInvoices(tx, saleId, ambiente)
+
       /* As contas abaixo leem os recebiveis ja travados — TRI-034. */
       await tx`
         SELECT id FROM receivables WHERE sale_id = ${saleId} ORDER BY id FOR NO KEY UPDATE
@@ -63,9 +68,9 @@ function escopo(
       `
 
       /*
-       * Trava a venda com documento fiscal VALENDO, ou a caminho de valer —
-       * NFC-e ou NFS-e, no ambiente em uso (NR-264). A de producao trava
-       * sempre: se o servidor voltar para homologacao, ela continua valendo.
+       * Trava a venda com documento fiscal VALENDO — NFC-e ou NFS-e, no ambiente
+       * em uso (NR-264). A de producao trava sempre: se o servidor voltar para
+       * homologacao, ela continua valendo. A que esta a caminho e `pendingInvoices`.
        *
        * A cancelada nao trava mais nada. A REJEITADA tambem nao: a SEFAZ
        * recusou, e nao existe documento para cancelar. Enquanto ela travava, a
@@ -83,7 +88,7 @@ function escopo(
           FROM service_invoices
          WHERE sale_id = ${saleId}
            AND environment IN ('producao', ${ambiente})
-           AND status IN ('processing', 'authorized')
+           AND status = 'authorized'
          LIMIT 1
       `
 
@@ -113,9 +118,33 @@ function escopo(
         customerId: venda.customerId,
         items: itens.map((i) => ({ productId: i.productId, quantity: Number(i.quantity) })),
         hasIssuedInvoice: nota !== undefined,
+        pendingInvoices,
         settledCents: Number(baixado?.total ?? 0),
         walletCents: Number(carteira?.total ?? 0),
       }
+    },
+
+    withdrawInvoices: async (saleId) => {
+      await tx`
+        UPDATE invoices
+           SET withdrawn_at = COALESCE(withdrawn_at, now()),
+               status = CASE WHEN last_sent_at IS NULL THEN 'rejected' ELSE status END,
+               rejection_code = CASE WHEN last_sent_at IS NULL THEN ${NOT_SENT.code} END,
+               rejection_message = CASE WHEN last_sent_at IS NULL THEN ${NOT_SENT.message} END
+         WHERE sale_id = ${saleId}
+           AND environment IN ('producao', ${ambiente})
+           AND status = 'processing'
+      `
+      await tx`
+        UPDATE service_invoices
+           SET withdrawn_at = COALESCE(withdrawn_at, now()),
+               status = CASE WHEN last_sent_at IS NULL THEN 'rejected' ELSE status END,
+               rejection_code = CASE WHEN last_sent_at IS NULL THEN ${NOT_SENT.code} END,
+               rejection_message = CASE WHEN last_sent_at IS NULL THEN ${NOT_SENT.message} END
+         WHERE sale_id = ${saleId}
+           AND environment IN ('producao', ${ambiente})
+           AND status = 'processing'
+      `
     },
 
     restoreStock: (itens, origem) =>
@@ -161,6 +190,44 @@ function escopo(
       `
     },
   }
+}
+
+/**
+ * As notas pedidas e sem resposta, com a linha travada: o carimbo do envio escreve
+ * nela, e espera o estorno terminar — TRI-038.
+ */
+async function lockPendingInvoices(
+  tx: TransactionSql,
+  saleId: string,
+  ambiente: AmbienteFiscal,
+): Promise<PendingInvoice[]> {
+  type Row = { last_sent_at: Date | null; is_abandoned: boolean }
+  const longestWait = tx`now() - ${ESPERA_MAXIMA_DO_PROVEDOR_MS} * interval '1 millisecond'`
+
+  const nfce = await tx<Row[]>`
+    SELECT last_sent_at, COALESCE(last_sent_at < ${longestWait}, false) AS is_abandoned
+      FROM invoices
+     WHERE sale_id = ${saleId}
+       AND environment IN ('producao', ${ambiente})
+       AND status = 'processing'
+     ORDER BY id
+       FOR UPDATE
+  `
+  const nfse = await tx<Row[]>`
+    SELECT last_sent_at, COALESCE(last_sent_at < ${longestWait}, false) AS is_abandoned
+      FROM service_invoices
+     WHERE sale_id = ${saleId}
+       AND environment IN ('producao', ${ambiente})
+       AND status = 'processing'
+     ORDER BY id
+       FOR UPDATE
+  `
+  const toPending = (kind: PendingInvoice['kind']) => (row: Row) => ({
+    kind,
+    lastSentAt: row.last_sent_at?.toISOString() ?? null,
+    isAbandoned: row.is_abandoned,
+  })
+  return [...nfce.map(toPending('nfce')), ...nfse.map(toPending('nfse'))]
 }
 
 /**
@@ -226,6 +293,7 @@ export function createSaleReturnUnitOfWork(
           restoreStock: (itens, origem) =>
             devolverEstoque(tx, companyId, itens, origem, 'sale_returned'),
           decreaseWalletBalance: base.decreaseWalletBalance,
+          withdrawInvoices: base.withdrawInvoices,
 
           findSale: async (saleId) => {
             const venda = await base.findSale(saleId)
@@ -269,6 +337,7 @@ export function createSaleReturnUnitOfWork(
               status: venda.status,
               customerId: venda.customerId,
               hasIssuedInvoice: venda.hasIssuedInvoice,
+              pendingInvoices: venda.pendingInvoices,
               settledCents: venda.settledCents,
               /* Linha sem produto (item avulso) nao e devolvivel por produto. */
               lines: linhas

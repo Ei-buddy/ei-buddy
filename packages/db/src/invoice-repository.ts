@@ -1,7 +1,12 @@
 import type { AmbienteFiscal, InvoiceIssueResult } from '@na-regua/contracts'
-import type { SaleInvoiceState } from '@na-regua/core'
+import {
+  type InvoiceRequestStore,
+  JANELA_DO_ENVIO_MS,
+  type SaleInvoiceState,
+  VEZ_DE_ENVIAR_MS,
+} from '@na-regua/core'
 import type { InvoiceStore, NotaGuardada } from '@na-regua/fiscal'
-import type { Sql } from 'postgres'
+import type { Sql, TransactionSql } from 'postgres'
 import { withTenant } from './tenant.js'
 
 /**
@@ -30,15 +35,38 @@ type LinhaNota = {
   rejection_code: string | null
   rejection_message: string | null
   issued_at: Date | null
+  requested_at: Date | null
+  requested_by: string | null
+  last_sent_at: Date | null
+  withdrawn_at: Date | null
+}
+
+const isoOf = (d: Date | null): string | null => (d === null ? null : d.toISOString())
+
+/** Estados em que a venda nao emite mais nada. */
+const REVERSED = ['cancelled', 'returned']
+
+/**
+ * Trava a venda pela mesma linha que o estorno trava, e ANTES da nota: um dos dois
+ * espera o outro, e quem chega depois enxerga o que o primeiro gravou — TRI-038.
+ */
+async function lockSale(
+  tx: TransactionSql,
+  saleId: string,
+): Promise<{ readonly isReversed: boolean }> {
+  const [sale] = await tx<{ status: string }[]>`
+    SELECT status FROM sales WHERE id = ${saleId} FOR NO KEY UPDATE
+  `
+  return { isReversed: sale === undefined || REVERSED.includes(sale.status) }
 }
 
 /**
  * A linha do banco de volta para o resultado do contrato.
  *
- * O `status` da tabela tem quatro valores e o do contrato tem tres: `cancelled`
- * nao e um desfecho de EMISSAO. Nota cancelada nao volta como resultado de
- * emissao nenhum — quem a procura pela chave esta cancelando, e o adapter ja
- * tratou. Por isso ela some das duas buscas.
+ * O `status` da tabela tem cinco valores e o do contrato tem tres: `cancelled` e
+ * `processing` nao sao desfecho de EMISSAO. Nota cancelada nao volta como
+ * resultado de emissao nenhum — quem a procura pela chave esta cancelando, e o
+ * adapter ja tratou. Por isso as duas somem das buscas.
  */
 function paraResultado(l: LinhaNota): InvoiceIssueResult {
   if (l.status === 'rejected') {
@@ -87,7 +115,19 @@ const paraNota = (companyId: string, l: LinhaNota): NotaGuardada => ({
 export function createInvoiceStore(
   sql: Sql,
   ambiente: AmbienteFiscal,
-): InvoiceStore & SaleInvoiceState {
+): InvoiceStore & SaleInvoiceState & InvoiceRequestStore {
+  const findRequest = async (
+    tx: TransactionSql,
+    saleId: string,
+  ): Promise<LinhaNota | undefined> => {
+    const [row] = await tx<LinhaNota[]>`
+      SELECT * FROM invoices
+      WHERE sale_id = ${saleId} AND environment = ${ambiente}
+      FOR UPDATE
+    `
+    return row
+  }
+
   return {
     /**
      * O que existe para a venda, a CANCELADA inclusive — NR-265. E o unico
@@ -104,26 +144,188 @@ export function createInvoiceStore(
       )
       if (linha === undefined) return undefined
       if (linha.status === 'cancelled') return { status: 'cancelled' }
+      if (linha.status === 'processing') {
+        return {
+          status: 'processing',
+          requestedAt: linha.requested_at!.toISOString(),
+          isWithdrawn: linha.withdrawn_at !== null,
+        }
+      }
       const r = paraResultado(linha)
       return r.status === 'rejected'
         ? { status: 'rejected', rejection: r.rejection }
         : { status: r.status }
     },
 
-    /*
-     * Apaga, e nao marca: a rejeitada nao e documento fiscal (nao tem chave nem
-     * numero), e a linha precisa sair para o indice `invoices_uma_por_venda`
-     * aceitar a nota de verdade.
-     */
-    discardRejected: async (companyId, saleId) => {
+    open: (companyId, saleId, { requestedAt, requestedBy }) =>
+      withTenant(sql, companyId, async (tx) => {
+        const { isReversed } = await lockSale(tx, saleId)
+        if (isReversed) return { status: 'sale-reversed' }
+
+        const row = await findRequest(tx, saleId)
+        const opened = {
+          status: 'opened',
+          requestedAt: requestedAt.toISOString(),
+          requestedBy,
+        } as const
+
+        if (row === undefined) {
+          await tx`
+            INSERT INTO invoices (
+              company_id, sale_id, environment, series, status, requested_at, requested_by
+            )
+            VALUES (
+              ${companyId}, ${saleId}, ${ambiente}, 1, 'processing', ${requestedAt}, ${requestedBy}
+            )
+          `
+          return opened
+        }
+
+        /* A recusa volta a processar na MESMA linha: nao e documento, e a venda
+           nunca fica um instante sem dizer que ha nota a caminho. */
+        if (row.status === 'rejected') {
+          await tx`
+            UPDATE invoices
+            SET status = 'processing', rejection_code = NULL, rejection_message = NULL,
+                requested_at = ${requestedAt}, requested_by = ${requestedBy},
+                last_sent_at = NULL, sending_since = NULL, withdrawn_at = NULL,
+                updated_at = now()
+            WHERE sale_id = ${saleId} AND environment = ${ambiente}
+          `
+          return opened
+        }
+
+        if (row.status !== 'processing') return { status: 'settled' }
+
+        await tx`
+          UPDATE invoices SET withdrawn_at = NULL, updated_at = now()
+          WHERE sale_id = ${saleId} AND environment = ${ambiente}
+        `
+        return {
+          status: 'already-open',
+          requestedAt: row.requested_at!.toISOString(),
+          requestedBy: row.requested_by,
+        }
+      }),
+
+    beginSending: ({ companyId, saleId, requestedAt, requestedBy }) =>
+      withTenant(sql, companyId, async (tx) => {
+        const { isReversed } = await lockSale(tx, saleId)
+        const row = await findRequest(tx, saleId)
+
+        if (row === undefined) {
+          if (isReversed) return { status: 'denied' }
+          await tx`
+            INSERT INTO invoices (
+              company_id, sale_id, environment, series, status,
+              requested_at, requested_by, last_sent_at, sending_since
+            )
+            VALUES (
+              ${companyId}, ${saleId}, ${ambiente}, 1, 'processing',
+              ${requestedAt}, (SELECT id FROM users WHERE id = ${requestedBy}),
+              ${requestedAt}, now()
+            )
+          `
+          return { status: 'granted', lastSentAt: requestedAt, isWithdrawn: false }
+        }
+
+        const isThisRequest =
+          row.status === 'processing' && row.requested_at?.getTime() === Date.parse(requestedAt)
+        if (!isThisRequest) return { status: 'denied' }
+
+        const taken = await tx`
+          UPDATE invoices SET sending_since = now(), updated_at = now()
+          WHERE sale_id = ${saleId} AND environment = ${ambiente}
+            AND (sending_since IS NULL OR sending_since < now() - ${VEZ_DE_ENVIAR_MS} * interval '1 millisecond')
+        `
+        if (taken.count === 0) return { status: 'busy' }
+        return {
+          status: 'granted',
+          lastSentAt: isoOf(row.last_sent_at),
+          isWithdrawn: isReversed || row.withdrawn_at !== null,
+        }
+      }),
+
+    markSent: async ({ companyId, saleId, requestedAt }) => {
+      const [sent] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<{ last_sent_at: Date }[]>`
+          UPDATE invoices
+          SET last_sent_at = clock_timestamp(), sending_since = now(), updated_at = now()
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
+            AND requested_at = ${requestedAt} AND withdrawn_at IS NULL
+          RETURNING last_sent_at
+        `,
+      )
+      return sent?.last_sent_at.toISOString()
+    },
+
+    endSending: async ({ companyId, saleId, requestedAt }) => {
       await withTenant(
         sql,
         companyId,
         (tx) => tx`
-          DELETE FROM invoices
-          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'rejected'
+          UPDATE invoices SET sending_since = NULL
+          WHERE sale_id = ${saleId} AND environment = ${ambiente}
+            AND requested_at = ${requestedAt}
         `,
       )
+    },
+
+    withdraw: async (companyId, saleId) => {
+      const [row] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<{ last_sent_at: Date | null }[]>`
+          UPDATE invoices SET withdrawn_at = COALESCE(withdrawn_at, now())
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
+          RETURNING last_sent_at
+        `,
+      )
+      return row === undefined ? undefined : { lastSentAt: isoOf(row.last_sent_at) }
+    },
+
+    closeNotSent: async (companyId, saleId, rejection) => {
+      const closed = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          UPDATE invoices
+          SET status = 'rejected', rejection_code = ${rejection.code},
+              rejection_message = ${rejection.message}, updated_at = now()
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
+            AND (last_sent_at IS NULL
+                 OR last_sent_at < now() - ${JANELA_DO_ENVIO_MS} * interval '1 millisecond')
+        `,
+      )
+      return closed.count > 0
+    },
+
+    /* Mais devagar depois da primeira hora: o provedor que nao voltou ate ali nao
+       precisa de uma pergunta a cada dois minutos por nota. */
+    listPending: async (companyId) => {
+      const rows = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<(LinhaNota & { sale_status: string })[]>`
+          SELECT i.*, s.status AS sale_status
+          FROM invoices i
+          JOIN sales s ON s.id = i.sale_id
+          WHERE i.environment = ${ambiente} AND i.status = 'processing'
+            AND i.updated_at < now() - CASE
+              WHEN i.requested_at < now() - interval '1 hour' THEN interval '15 minutes'
+              ELSE ${JANELA_DO_ENVIO_MS} * interval '1 millisecond'
+            END
+          ORDER BY i.updated_at, i.id
+        `,
+      )
+      return rows.map((r) => ({
+        saleId: r.sale_id,
+        requestedAt: r.requested_at!.toISOString(),
+        requestedBy: r.requested_by,
+        isSaleReversed: REVERSED.includes(r.sale_status),
+      }))
     },
 
     findBySale: async (companyId, saleId) => {
@@ -132,7 +334,8 @@ export function createInvoiceStore(
         companyId,
         (tx) => tx<LinhaNota[]>`
           SELECT * FROM invoices
-          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status <> 'cancelled'
+          WHERE sale_id = ${saleId} AND environment = ${ambiente}
+            AND status NOT IN ('processing', 'cancelled')
         `,
       )
       return linha === undefined ? undefined : paraNota(companyId, linha)
@@ -153,11 +356,11 @@ export function createInvoiceStore(
     /**
      * Grava, e devolve o VENCEDOR quando houve corrida.
      *
-     * `ON CONFLICT DO NOTHING` mais releitura, e nao `DO UPDATE`: se duas
-     * execucoes emitiram a mesma venda, a primeira nota e a que vale e a
-     * segunda nao pode sobrescreve-la. Sobrescrever trocaria a chave de acesso
-     * de uma nota que a SEFAZ ja autorizou — e o lojista ficaria com um XML
-     * apontando para um documento que nao e o dele.
+     * O `DO UPDATE` so toca no pedido que espera resposta, ou na recusa quando
+     * chega um DOCUMENTO: se duas execucoes emitiram a mesma venda, a primeira
+     * nota e a que vale e a segunda nao pode sobrescreve-la. Sobrescrever trocaria
+     * a chave de acesso de uma nota que a SEFAZ ja autorizou — e o lojista ficaria
+     * com um XML apontando para um documento que nao e o dele.
      *
      * Quem chama devolve o resultado do vencedor, e assim duas emissoes
      * simultaneas dao uma nota so.
@@ -194,7 +397,21 @@ export function createInvoiceStore(
             },
             ${emitida ? r.issuedAt : null}
           )
-          ON CONFLICT (company_id, sale_id, environment) DO NOTHING
+          ON CONFLICT (company_id, sale_id, environment) DO UPDATE SET
+            access_key = EXCLUDED.access_key,
+            number = EXCLUDED.number,
+            series = EXCLUDED.series,
+            status = EXCLUDED.status,
+            xml = EXCLUDED.xml,
+            xml_path = EXCLUDED.xml_path,
+            danfe_url = EXCLUDED.danfe_url,
+            rejection_code = EXCLUDED.rejection_code,
+            rejection_message = EXCLUDED.rejection_message,
+            issued_at = EXCLUDED.issued_at,
+            sending_since = NULL,
+            updated_at = now()
+          WHERE invoices.status = 'processing'
+             OR (invoices.status = 'rejected' AND EXCLUDED.status <> 'rejected')
         `,
       )
 

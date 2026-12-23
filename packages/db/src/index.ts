@@ -97,7 +97,7 @@ export {
 /* O pedido para apagar os eventos de uso da loja encerrada — NR-416. */
 export { createUsageEventDeletionLog } from './usage-event-deletion-repository.js'
 /* Ids de empresa para varredura de plataforma — SECURITY DEFINER, so id. */
-export { listCompanyIds } from './list-company-ids.js'
+export { listCompaniesWithPendingInvoices, listCompanyIds } from './list-company-ids.js'
 
 /* Segredo de lojista cifrado em coluna — RF-004, RNF-022, NR-042. */
 export { ChaveDeSegredoInvalida, cifrar, decifrar, lerChaveDeSegredo } from './secret-box.js'
