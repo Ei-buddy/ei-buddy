@@ -61,8 +61,7 @@ async function open({ sales = [sale()] as unknown[], certificate = VALID_CERTIFI
   fakeApi.serve({
     'GET /sales': history(sales),
     'GET /empresa/credenciais-fiscais': certificate,
-    /* Venda que nunca pediu nota: a consulta responde que nao ha. */
-    [NOTE]: refusal('Nota não encontrada.', 404),
+    [NOTE]: reply({ status: 'pending' }),
     [SERVICE_NOTE]: reply({ serviceInvoice: null }),
   })
   return renderScreen('vendas', Vendas, { destinations: ['pdv'] })
@@ -75,11 +74,14 @@ async function openSale({ user, screen }: View) {
   await screen.findByText('NFS-e — serviços')
 }
 
+const processing = (isWithdrawn: boolean) =>
+  reply({ status: 'processing', requestedAt: '2026-12-22T12:00:00.000Z', isWithdrawn })
+
 describe('Emitir nota (vendas)', () => {
   it('emite a NFC-e da venda e a lista passa a mostrar o numero', async () => {
     const view = await open()
     await openSale(view)
-    expect(await view.screen.findByText('Ainda não emitida para esta venda.')).toBeOnTheScreen()
+    expect(await view.screen.findByText('Nenhuma NFC-e emitida para esta venda.')).toBeOnTheScreen()
     fakeApi.serve({
       [REQUEST_NOTE]: reply({ status: 'pending' }),
       [NOTE]: AUTHORIZED,
@@ -118,7 +120,8 @@ describe('Emitir nota (vendas)', () => {
     fakeApi.on(NOTE, rejected(BAD_NCM))
     await openSale(view)
 
-    expect(await view.screen.findByText(`Recusada: ${BAD_NCM}`)).toBeOnTheScreen()
+    expect(await view.screen.findByText('NFC-e recusada')).toBeOnTheScreen()
+    expect(view.screen.getByText(BAD_NCM)).toBeOnTheScreen()
     fakeApi.serve({
       [REQUEST_NOTE]: reply({ status: 'pending' }),
       [NOTE]: AUTHORIZED,
@@ -142,6 +145,27 @@ describe('Emitir nota (vendas)', () => {
 
     expect(await view.screen.findByText(BAD_NCM)).toBeOnTheScreen()
     expect(view.screen.getByRole('button', { name: 'Tentar de novo' })).toBeOnTheScreen()
+  })
+
+  it('nota pedida e sem resposta diz que esta a caminho, e deixa tentar agora', async () => {
+    const view = await open()
+    fakeApi.on(NOTE, processing(false))
+    await openSale(view)
+
+    expect(await view.screen.findByText('NFC-e em processamento')).toBeOnTheScreen()
+    expect(view.screen.getByText(/Ela sai sozinha/)).toBeOnTheScreen()
+    expect(view.screen.queryByText(/Nenhuma NFC-e/)).toBeNull()
+    expect(view.screen.getByRole('button', { name: 'Tentar agora' })).toBeOnTheScreen()
+  })
+
+  it('venda estornada com nota sem resposta mostra a espera, sem botao de emitir', async () => {
+    const view = await open({ sales: [sale({ status: 'cancelled' })] })
+    fakeApi.on(NOTE, processing(true))
+    await openSale(view)
+
+    expect(await view.screen.findByText('NFC-e em processamento')).toBeOnTheScreen()
+    expect(view.screen.getByText(/A venda foi estornada/)).toBeOnTheScreen()
+    expect(view.screen.queryByRole('button', { name: 'Continuar a emissão' })).toBeNull()
   })
 
   it('sem certificado, diz onde cadastrar em vez de oferecer a emissao', async () => {

@@ -32,6 +32,7 @@ import {
 import { isSaleRefusal } from '@na-regua/contracts/sale-usage'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { chamarApi } from './api'
+import { formatDateTime } from './format'
 import type { FormaPagamento, Produto } from './types'
 
 /* -------------------------------------------------------------------------- */
@@ -240,22 +241,91 @@ export async function pedirNota(
   return r.ok ? { ok: true } : { ok: false, erro: r.message }
 }
 
-export type EstadoDaNota = (
-  | { status: 'pending' }
-  | { status: 'authorized'; accessKey: string; number: number; danfeUrl: string }
-  | { status: 'contingency'; accessKey: string; number: number; reason: string }
-  | { status: 'rejected'; rejection: { code: string; message: string } }
-  /** Emitida e desfeita: a venda nao tem uma segunda NFC-e — NR-265. */
-  | { status: 'cancelled' }
-) & {
-  /** Onde o servidor emite — NR-264. */
-  environment?: AmbienteFiscal
-}
+export type EstadoDaNota =
+  /** Nunca pedida. */
+  (
+    | { status: 'pending' }
+    /** Pedida e sem resposta. `isWithdrawn`: o estorno parou os envios — TRI-038. */
+    | { status: 'processing'; requestedAt: string; isWithdrawn: boolean }
+    | { status: 'authorized'; accessKey: string; number: number; danfeUrl: string }
+    | { status: 'contingency'; accessKey: string; number: number; reason: string }
+    | { status: 'rejected'; rejection: { code: string; message: string } }
+    /** Emitida e desfeita: a venda nao tem uma segunda NFC-e — NR-265. */
+    | { status: 'cancelled' }
+  ) & {
+    /** Onde o servidor emite — NR-264. */
+    environment?: AmbienteFiscal
+  }
 
 /** O estado fiscal da venda — RF-054. `null` quando a consulta falha. */
 export async function estadoDaNota(vendaId: string): Promise<EstadoDaNota | null> {
   const r = await chamarApi<EstadoDaNota>(`/vendas/${vendaId}/nota`)
   return r.ok ? r.dados : null
+}
+
+/** O que a venda mostra da NFC-e que nao esta valendo, e o que da para fazer. */
+export type NfceView = {
+  readonly badge: { readonly tone: 'danger' | 'warning'; readonly label: string } | null
+  readonly text: string
+  /** O rotulo do botao de pedir a nota. `null`: esta venda nao pede. */
+  readonly action: string | null
+}
+
+/**
+ * Traduz o estado da NFC-e para a tela — TRI-024.
+ *
+ * "Nenhuma NFC-e emitida" so aparece quando o servidor disse que nada foi pedido, ou
+ * quando a venda estornada ficou mesmo sem nota. A pedida e sem resposta diz que esta
+ * a caminho: lida como "nenhuma", ela era pedida de novo ou esquecida.
+ */
+export function describeNfce(
+  state: Exclude<EstadoDaNota, { status: 'authorized' | 'contingency' }> | null,
+  isSaleReversed: boolean,
+): NfceView {
+  const offer = (label: string) => (isSaleReversed ? null : label)
+
+  if (state === null) {
+    return {
+      badge: null,
+      text: 'Não foi possível consultar a NFC-e desta venda agora. Abra a venda de novo daqui a pouco.',
+      action: offer('Emitir NFC-e'),
+    }
+  }
+
+  if (state.status === 'processing') {
+    const requested = `Pedida em ${formatDateTime(state.requestedAt)}.`
+    const badge = { tone: 'warning', label: 'NFC-e em processamento' } as const
+    if (!state.isWithdrawn) {
+      return {
+        badge,
+        text: `${requested} Ela sai sozinha assim que a SEFAZ responder: não precisa pedir de novo.`,
+        action: offer('Tentar agora'),
+      }
+    }
+    return {
+      badge,
+      text: isSaleReversed
+        ? `${requested} A venda foi estornada, e nada mais é enviado. Falta a SEFAZ confirmar que a nota não saiu.`
+        : `${requested} Os envios estão parados por causa do estorno. Tente o estorno de novo ou continue a emissão.`,
+      action: offer('Continuar a emissão'),
+    }
+  }
+
+  if (state.status === 'cancelled') return { badge: null, text: 'NFC-e cancelada.', action: null }
+
+  if (state.status === 'rejected' && !isSaleReversed) {
+    return {
+      badge: { tone: 'danger', label: 'NFC-e recusada' },
+      text: state.rejection.message,
+      action: 'Tentar de novo',
+    }
+  }
+
+  return {
+    badge: null,
+    text: 'Nenhuma NFC-e emitida para esta venda.',
+    action: offer('Emitir NFC-e'),
+  }
 }
 
 /** A NFC-e que acabou de sair (autorizada ou em contingencia). */
@@ -280,7 +350,11 @@ const TENTATIVAS_DA_NOTA = 12
 export async function emitirNfce(
   vendaId: string,
   esperaMs = 1_000,
-): Promise<{ ok: true; nota: NfceEmitida } | { ok: false; erro: string }> {
+): Promise<
+  | { ok: true; nota: NfceEmitida }
+  /** `isPending`: pedida, e ainda sem resposta. */
+  | { ok: false; erro: string; isPending?: true }
+> {
   const pedido = await pedirNota(vendaId)
   if (!pedido.ok) return pedido
 
@@ -295,6 +369,7 @@ export async function emitirNfce(
 
   return {
     ok: false,
+    isPending: true,
     erro: 'A nota ainda está sendo processada. Confira o estado dela em Vendas daqui a pouco.',
   }
 }
