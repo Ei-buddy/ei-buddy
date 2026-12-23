@@ -43,3 +43,21 @@ export const buscarPendenciasLegais = (): Promise<Resposta<{ pendentes: Pendenci
 
 export const aceitarDocumentosLegais = (): Promise<Resposta<{ pendentes: PendenciaLegal[] }>> =>
   chamarApi('/legal/aceites', { method: 'POST', body: {} })
+
+/** O quadro da mudanca anunciada, no topo da politica do site — NR-415. */
+export const ANNOUNCED_CHANGE_PATH = `${CAMINHO_DO_DOCUMENTO.privacy}#mudanca-anunciada`
+
+/** A versao E a data em que passa a valer: `2027-01-15` vira `15/01/2027`. */
+export const effectiveDateOf = (version: string): string => version.split('-').reverse().join('/')
+
+export type PolicyChange = { readonly version: string; readonly summary: string }
+
+/** O aviso de que a politica vai mudar, se esta pessoa ainda nao viu. */
+export const fetchPolicyChangeNotice = (): Promise<Resposta<{ change: PolicyChange | null }>> =>
+  chamarApi('/legal/aviso-de-mudanca')
+
+/** `version` e a que estava na tela; volta o que ainda falta ver. */
+export const markPolicyChangeSeen = (
+  version: string,
+): Promise<Resposta<{ change: PolicyChange | null }>> =>
+  chamarApi('/legal/aviso-de-mudanca/visto', { method: 'POST', body: { version } })
