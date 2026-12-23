@@ -9,6 +9,7 @@ import {
   criarEmissorNfsenFocus,
 } from '@na-regua/fiscal'
 import {
+  createCompanyMetrics,
   createConversationPurgeRepository,
   createLowStockNotices,
   createSubscriptionNotices,
@@ -22,23 +23,36 @@ import {
   listCompanyIds,
 } from '@na-regua/db'
 import { createFakeMessageSender } from '@na-regua/whatsapp'
+import type { SendWeeklyDigestDeps, WeeklyDigestContentDeps } from '@na-regua/core'
+import { motivoDoErro } from '@na-regua/contracts'
 import type { Queue } from 'bullmq'
+import type { Redis } from 'ioredis'
+import { FUSO } from './agenda.js'
 import type { ConsumerDeps, OverdueReader } from './consumers/types.js'
 import { loadWorkerEnv, sentryEnvironment } from '@na-regua/env'
 import {
+  createDiscordChannel,
   createErrorReporter,
   createPerformanceMonitor,
   createTeamAlerts,
+  discordOffReason,
+  environmentLabel,
+  isOrgSlug,
   queueTrace,
+  readIncidents,
+  readResponseTimes,
+  sentryIssuesUrl,
   withEmailDelivery,
   type ErrorReporting,
   type PerformanceMonitor,
   type ResponseTimeStore,
   type TeamAlerts,
   type TeamAlertsConfig,
+  type TeamChannel,
 } from '@na-regua/observability/node'
 import { log } from './logging.js'
 import { QUEUES, type QueueName } from './queues.js'
+import { createWeeklyDigestLog } from './weekly-digest-log.js'
 
 /**
  * RAIZ DE COMPOSICAO do worker.
@@ -348,7 +362,68 @@ function montarResumoDeEstoque(): ConsumerDeps['estoqueBaixo'] {
   }
 }
 
-export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
+/** De onde sai o resumo da semana — NR-406. Serve ao envio e ao comando manual. */
+export function buildWeeklyDigestContent(redis: Redis): WeeklyDigestContentDeps {
+  const { DATABASE_URL, SENTRY_DSN, SENTRY_ORG_SLUG } = env
+  const webUrl = env.WEB_URL.replace(/\/+$/, '')
+  const sql = DATABASE_URL === undefined ? undefined : getClient(DATABASE_URL)
+  return {
+    timeZone: FUSO,
+    sources: {
+      incidents: (period) => readIncidents(redis, period),
+      responseTimes: (period) => readResponseTimes(redis, period),
+    },
+    usage:
+      sql === undefined
+        ? undefined
+        : { companyMetrics: createCompanyMetrics(sql), listCompanyIds: () => listCompanyIds(sql) },
+    origin: {
+      environment: environmentLabel(sentryEnvironment(env)),
+      links: {
+        metrics: `${webUrl}/app/plataforma/metricas`,
+        queues: `${webUrl}/app/plataforma/filas`,
+        ...(SENTRY_DSN !== undefined && isOrgSlug(SENTRY_ORG_SLUG)
+          ? { newErrors: sentryIssuesUrl(SENTRY_ORG_SLUG, 'firstSeen:-7d', '14d') }
+          : {}),
+      },
+    },
+    onSourceFailure: (source, error) =>
+      log('warn', 'fonte do resumo da semana nao respondeu', {
+        source,
+        motivo: motivoDoErro(error),
+      }),
+  }
+}
+
+/** O canal do time, ou por que ele esta desligado: a mesma regra dos alertas. */
+export function buildTeamChannel(): TeamChannel | { readonly offReason: string } {
+  const webhookUrl = env.DISCORD_ALERTS_WEBHOOK_URL
+  const offReason = discordOffReason(webhookUrl, sentryEnvironment(env))
+  if (webhookUrl === undefined || offReason !== undefined) {
+    return { offReason: offReason ?? 'DISCORD_ALERTS_WEBHOOK_URL ausente' }
+  }
+  return createDiscordChannel({ webhookUrl })
+}
+
+/**
+ * Sozinho, so em producao: a VM de dev le o mesmo secret, e seriam dois resumos
+ * por semana no canal. E a regra do "erro novo" da NR-405. O comando manual vale
+ * em qualquer ambiente.
+ */
+function buildWeeklyDigest(redis: Redis): SendWeeklyDigestDeps | { readonly offReason: string } {
+  if (sentryEnvironment(env) !== 'production') {
+    return { offReason: 'o resumo da semana so sai sozinho em producao' }
+  }
+  const channel = buildTeamChannel()
+  if ('offReason' in channel) return channel
+  return {
+    ...buildWeeklyDigestContent(redis),
+    channel,
+    digestLog: createWeeklyDigestLog(redis),
+  }
+}
+
+export function montarDeps(queues: Map<QueueName, Queue>, redis: Redis): ConsumerDeps {
   const expurgo = montarExpurgo()
   return {
     ambienteFiscal: env.FISCAL_AMBIENTE,
@@ -373,5 +448,6 @@ export function montarDeps(queues: Map<QueueName, Queue>): ConsumerDeps {
     nfse: montarNfse(queues),
     xml: montarGuardaDoXml(),
     estoqueBaixo: montarResumoDeEstoque(),
+    weeklyDigest: buildWeeklyDigest(redis),
   }
 }

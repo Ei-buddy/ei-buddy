@@ -13,6 +13,7 @@ const QUEUES_THAT_DO_NOT_ALERT: Readonly<Record<string, string>> = {
   'low-stock-digest': 'e-mail de estoque',
   'bank-sync': 'extrato: importar de novo nao perde nada',
   'invoice-xml-archive': 'a nota ja saiu, e a volta da hora seguinte tenta de novo',
+  'weekly-digest': 'o Discord e o proprio destino: se ele esta fora, o alerta tambem nao chega',
 }
 
 describe('filas de venda, nota ou cobranca', () => {

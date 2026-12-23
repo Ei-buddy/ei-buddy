@@ -6,6 +6,7 @@ import type {
   LowStockDigestDeps,
   MessageSender,
   ServiceInvoiceJobDeps,
+  SendWeeklyDigestDeps,
   SweepSubscriptionDeps,
 } from '@na-regua/core'
 
@@ -42,6 +43,8 @@ export type ConsumerDeps = {
   readonly nfse?: ServiceInvoiceJobDeps | undefined
   /** Resumo de estoque baixo — RF-026, NR-272. `undefined` sem banco. */
   readonly estoqueBaixo?: LowStockDigestDeps | undefined
+  /** Resumo da semana no canal do time — NR-406. Desligado, diz por que. */
+  readonly weeklyDigest?: SendWeeklyDigestDeps | { readonly offReason: string } | undefined
   /** Guarda do XML das notas — NR-267. `undefined` quando nao ha de onde baixar. */
   readonly xml?: ArchiveInvoiceXmlDeps | undefined
 }

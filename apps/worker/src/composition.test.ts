@@ -1,3 +1,4 @@
+import { Redis } from 'ioredis'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -69,7 +70,7 @@ describe('composicao do expurgo — T056', () => {
 
   it('listTenantIds chama listCompanyIds, nao SELECT cru em companies', async () => {
     const { montarDeps } = await carregar()
-    const deps = montarDeps(new Map())
+    const deps = montarDeps(new Map(), new Redis({ lazyConnect: true }))
 
     const ids = await deps.listTenantIds()
 

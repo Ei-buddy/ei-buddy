@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { InMemoryInvoiceStore } from '@na-regua/fiscal'
 import { connectProviderFaults } from '@na-regua/provider-faults/control'
+import { Redis } from 'ioredis'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { consumirEmissao } from './consumers/invoice-issue.js'
 
@@ -37,7 +38,7 @@ async function workerWith(over: Record<string, string>) {
   }
   for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value)
   const { montarDeps } = await import('./composition.js')
-  return montarDeps(new Map())
+  return montarDeps(new Map(), new Redis({ lazyConnect: true }))
 }
 
 const invoiceJob = (companyId: string) => ({
