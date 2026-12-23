@@ -208,7 +208,7 @@ describe('eventos de uso do worker — NR-413', () => {
   }, 60_000)
 
   it('nada do que saiu fala da compradora, do produto, do valor ou da loja', () => {
-    const everything = posthog.requests.join('\n')
+    const everything = posthog.sentText()
     expect(everything).toContain('invoice_authorized')
     expect(everything).not.toMatch(/Maria|52998224725|Camiseta|Corte|4990/)
   })

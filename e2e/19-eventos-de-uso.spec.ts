@@ -143,7 +143,7 @@ test('da conta criada a primeira venda, com uma venda abandonada no meio', async
   expect(started).toHaveLength(1)
   expect(started[0]!.distinct_id).not.toBe(companyId)
 
-  const everything = posthog.requests.join('\n')
+  const everything = posthog.sentText()
   for (const personal of ['Medid', cnpj, 'teste.local', '2891', '28,91']) {
     expect(everything).not.toContain(personal)
   }

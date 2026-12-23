@@ -52,7 +52,9 @@ const WHATSAPP = {
 /** O papel do banco da suite e superusuario e ignora a RLS: `GET /empresa` traria a loja errada. */
 const APP_ROLE = 'naregua_usage_test'
 
-/* Conexao a parte: `getClient` guarda a primeira que abre, e a api herdaria a do superusuario. */
+/* Conexao a parte: `getClient` guarda a primeira que abre, e a api herdaria a do superusuario.
+   Os dois papeis prontos nao escapam da RLS, e dispensam o `GRANT` tabela por tabela, que
+   falha quando outro arquivo de teste faz o mesmo ao mesmo tempo. */
 async function grantAppRole(): Promise<string> {
   const admin = new Client({ connectionString: DATABASE_URL })
   await admin.connect()
@@ -61,9 +63,7 @@ async function grantAppRole(): Promise<string> {
       CREATE ROLE ${APP_ROLE} LOGIN PASSWORD '${APP_ROLE}';
     EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
     END $$;
-    GRANT USAGE ON SCHEMA public TO ${APP_ROLE};
-    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${APP_ROLE};
-    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${APP_ROLE};
+    GRANT pg_read_all_data, pg_write_all_data TO ${APP_ROLE};
   `)
   await admin.end()
   const url = new URL(DATABASE_URL!)
@@ -407,8 +407,6 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)('as cinco jornadas medidas — NR-4
       ...Object.values(ADDRESS).filter((value) => value.length > 3),
       PRODUCT.description,
       cnpj,
-      customerId,
-      productId,
       'Reservad',
       'reservado',
       'Joana',
@@ -418,7 +416,9 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)('as cinco jornadas medidas — NR-4
       '79,19',
       token,
     ]
-    for (const value of personal) expect(everything).not.toContain(value)
+    for (const value of personal) expect(posthog.sentText()).not.toContain(value)
+    /* Os ids do cliente e do produto sao uuid: contra o texto inteiro. */
+    for (const id of [customerId, productId]) expect(everything).not.toContain(id)
 
     const properties = new Set(posthog.events.flatMap((event) => Object.keys(event.properties)))
     expect([...properties].sort()).toEqual(['$geoip_disable', 'platform', 'screen', 'user_id'])

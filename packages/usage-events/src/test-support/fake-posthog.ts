@@ -25,6 +25,10 @@ type FakePostHogOptions = {
   readonly port?: number
 }
 
+/** O que e sorteado a cada pedido: uuid, hora, tamanho e porta. */
+const GENERATED =
+  /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[\d:.]+Z|"content-length":"\d+"|127\.0\.0\.1:\d+/g
+
 async function bodyOf(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = []
   for await (const chunk of request) chunks.push(chunk as Buffer)
@@ -59,6 +63,8 @@ export async function startFakePostHog({ answer = 200, port = 0 }: FakePostHogOp
     events,
     /** Cada pedido inteiro: endereco, cabecalhos e corpo descomprimido. */
     requests,
+    /** Tudo o que saiu, sem o sorteado: um uuid pode conter "7919" sem ser um valor. */
+    sentText: () => requests.join('\n').replace(GENERATED, ''),
     stop: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections()
