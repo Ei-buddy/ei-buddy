@@ -9,6 +9,7 @@ import type {
   SaleFiscalReader,
   SaleInvoiceState,
 } from '../ports/sale-fiscal.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 
 /**
  * Pedir a nota de uma venda — NR-042, RF-045, RF-046.
@@ -50,6 +51,8 @@ export type RequestInvoiceDeps = {
   readonly store: SaleInvoiceState
   /** Ausente quando o servidor nao fala com o provedor (emissor falso). */
   readonly readiness?: FiscalReadiness
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /** A serie das notas de balcao. Uma so, ate haver motivo para mais. */
@@ -136,14 +139,16 @@ export async function requestInvoice(
     ).map((p) => ({ method: p.method, amountCents: p.amountCents })),
     ...(venda.recipient === undefined ? {} : { recipient: venda.recipient }),
     requestedAt: ctx.now.toISOString(),
+    requestedBy: ctx.userId,
   }
 
   /* A recusa sai ANTES do pedido novo: com ela la, o emissor devolveria a
      resposta antiga e a tela mostraria o erro ja corrigido. */
-  if (situacao?.status === 'rejected') {
-    await deps.store.discardRejected(ctx.companyId, venda.saleId)
-  }
-  await deps.queue.enqueue(request)
+  const isCorrection = situacao?.status === 'rejected'
+  if (isCorrection) await deps.store.discardRejected(ctx.companyId, venda.saleId)
+
+  const hasEnqueued = await deps.queue.enqueue(request)
+  if (hasEnqueued) deps.usage?.record(ctx, isCorrection ? 'invoice_corrected' : 'invoice_requested')
 
   /*
    * "Na fila", e nao "emitida".

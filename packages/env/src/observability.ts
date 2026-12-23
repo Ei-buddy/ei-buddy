@@ -44,9 +44,10 @@ export const observabilityEnvShape = {
 }
 
 /**
- * Eventos de uso — spec 014, NR-412. So na api: o site e o app mandam para ela, e
- * ela repassa ao PostHog. Desligado por padrao, e nada aqui derruba o boot:
- * `posthogOffReason` confere o formato e diz por que ficou desligado.
+ * Eventos de uso — spec 014, NR-412. O mesmo na api e no worker: o site e o app
+ * mandam para a api, e o worker conta a nota autorizada ou recusada (NR-413). O
+ * interruptor e um so, e desliga os dois. Desligado por padrao, e nada aqui derruba
+ * o boot: `posthogOffReason` confere o formato e diz por que ficou desligado.
  */
 export const usageEventsEnvShape = {
   /**

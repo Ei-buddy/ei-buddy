@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
 import type { ItemFiscalDaVenda, SituacaoDaNfce, VendaParaNota } from '../ports/sale-fiscal.js'
@@ -39,11 +40,18 @@ const item = (over: Partial<ItemFiscalDaVenda> = {}): ItemFiscalDaVenda => ({
   ...over,
 })
 
-function cenario(venda: VendaParaNota | undefined, situacao?: SituacaoDaNfce) {
+function cenario(
+  venda: VendaParaNota | undefined,
+  situacao?: SituacaoDaNfce,
+  /** Se ja ha um pedido desta venda andando: a fila ignora o segundo. */
+  isQueued = false,
+) {
+  const usage = new InMemoryUsage()
   const enfileirados: unknown[] = []
   /** Em ordem: a recusa tem de sair ANTES de o pedido novo entrar. */
   const passos: string[] = []
   return {
+    usage,
     enfileirados,
     passos,
     deps: {
@@ -52,12 +60,14 @@ function cenario(venda: VendaParaNota | undefined, situacao?: SituacaoDaNfce) {
         enqueue: async (r: unknown) => {
           enfileirados.push(r)
           passos.push('enfileirou')
+          return !isQueued
         },
       },
       store: {
         situationOf: async () => situacao,
         discardRejected: async () => void passos.push('descartou a recusa'),
       },
+      usage,
     },
   }
 }
@@ -77,6 +87,35 @@ async function pegaErro(fn: () => Promise<unknown>) {
     return e
   }
 }
+
+describe('o que o pedido conta como uso — NR-413', () => {
+  const RECUSADA: SituacaoDaNfce = {
+    status: 'rejected',
+    rejection: { code: '462', message: 'CSC invalido.' },
+  }
+  const pedir = async (c: ReturnType<typeof cenario>) => {
+    await pegaErro(() => requestInvoice(c.deps, contexto(), { saleId: 'venda-1' }))
+    return c.usage.names()
+  }
+
+  it('o primeiro pedido e nota pedida, e leva quem pediu para o worker', async () => {
+    const c = cenario(vendaValida)
+    expect(await pedir(c)).toEqual(['invoice_requested'])
+    expect(c.enfileirados[0]).toMatchObject({ requestedBy: 'usuario-1' })
+  })
+
+  it('depois de uma recusa e nota corrigida, e nao um segundo pedido', async () => {
+    expect(await pedir(cenario(vendaValida, RECUSADA))).toEqual(['invoice_corrected'])
+  })
+
+  it('clique duplo com o pedido ainda na fila nao conta', async () => {
+    expect(await pedir(cenario(vendaValida, undefined, true))).toEqual([])
+  })
+
+  it('venda que nao existe nao conta', async () => {
+    expect(await pedir(cenario(undefined))).toEqual([])
+  })
+})
 
 /*
  * A nota recusada nao podia ser pedida de novo — NR-265. Um CSC errado no

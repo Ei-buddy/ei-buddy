@@ -1,3 +1,4 @@
+import type { UsageRecorder } from '@na-regua/core'
 import { createBuddyBrain, type CreateBuddyBrainOptions } from './buddy-brain.js'
 import type { AgentUseCases } from './catalog.js'
 import { InMemoryConfirmations } from './confirmations.js'
@@ -26,6 +27,7 @@ export type CreateRuntimeOptions = {
       readonly model: CreateBuddyBrainOptions['model']
       readonly useCases: AgentUseCases
       readonly onToolFailure?: OnToolFailure
+      readonly usage?: UsageRecorder
     }
 )
 
@@ -45,6 +47,7 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
           confirmations,
           ttlMs: confirmationTtlMs,
           ...(opcoes.onToolFailure === undefined ? {} : { onToolFailure: opcoes.onToolFailure }),
+          ...(opcoes.usage === undefined ? {} : { usage: opcoes.usage }),
         })
 
   return {

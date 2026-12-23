@@ -388,10 +388,10 @@ Desligados por padrão. Para ligar, uma vez:
    Nenhum evento leva IP de quem usa; isto descarta também o endereço do nosso servidor.
 3. Copie a chave de envio do projeto (`phc_…`) para o secret `POSTHOG_PROJECT_KEY` do
    Environment `production`, e crie ali a variable `USAGE_EVENTS_ENABLED` com `true`.
-4. Faça o deploy. Se o log da api disser `eventos de uso desligados`, o motivo vem junto.
+4. Faça o deploy. Se o log da api ou do worker disser `eventos de uso desligados`, o motivo vem junto.
 
 Para desligar, mude a variable para `false` e faça o deploy. Na hora, sem deploy: troque a
-linha no `.env.production` e recrie o container da api.
+linha no `.env.production` e recrie os containers da api e do worker.
 
 **Uma loja pediu para não ser medida?** O pedido chega em Suporte e vale para a loja inteira.
 Ainda não há botão: com a sessão de Super Admin, `PUT /admin/empresas/<id>/medicao` com

@@ -813,11 +813,11 @@ jobs:
           TROCA
           } | ssh -i ~/.ssh/id_deploy -p "$PORTA" "$USUARIO@$HOST" 'bash -s'
 
-      # NR-412. Os eventos de uso que a api repassa ao PostHog. Ao contrario dos passos
+      # NR-412. Os eventos de uso que vao ao PostHog. Ao contrario dos passos
       # acima, este grava SEMPRE: apagar a variable ou o secret desliga no proximo
       # deploy, em vez de deixar ligado o que ja estava no servidor.
       #
-      # Em producao, a api ainda confere se a politica de privacidade cita o PostHog.
+      # Em producao, a api e o worker ainda conferem se a politica de privacidade cita o PostHog.
       - name: Configurar os eventos de uso
         env:
           USAGE_EVENTS_ENABLED: ${{ vars.USAGE_EVENTS_ENABLED }}

@@ -247,6 +247,11 @@ export const issueInvoiceRequestSchema = z
      * como `homologacao`, que era o unico ambiente antes deste campo.
      */
     environment: ambienteFiscalSchema.optional(),
+    /**
+     * Quem pediu. Nao vai na nota: serve para o worker nao contar como uso da loja
+     * o que o Super Admin pediu dentro dela — NR-413.
+     */
+    requestedBy: idSchema.optional(),
   })
   .strict()
 

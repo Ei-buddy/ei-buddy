@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     296 |  501 |
+| ✅ Concluídas                 |     297 |  503 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      18 |   32 |
+| ⬜ A fazer, pode começar hoje |      17 |   30 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -571,7 +571,7 @@ pelas que não dependem de ninguém.
 | NR-410 | Cálculo de M1 a M7 e do funil por loja ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-410.md))                                        |   🔵   | `core` `db`                           |   2 | NR-408                                         | —    | RNF-063, RNF-072, RF-131                    |   ✅   |
 | NR-411 | Tela Métricas na Plataforma ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-411.md))                                                   |   🟢   | `web` `api`                           |   2 | NR-410                                         | —    | RNF-063, RNF-072                            |   ✅   |
 | NR-412 | Rota de eventos de uso, com repasse ao PostHog e interruptores ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-412.md))                |   🟠   | `contracts` `core` `api`              |   2 | NR-402                                         | —    | RNF-027, RNF-034, RNF-036                   |   ✅   |
-| NR-413 | Eventos do site e do servidor nas cinco jornadas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-413.md))                              |   🟢   | `web` `api`                           |   2 | NR-412                                         | —    | RNF-052, RNF-034                            |   ⬜   |
+| NR-413 | Eventos do site e do servidor nas cinco jornadas ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-413.md))                              |   🟢   | `web` `api`                           |   2 | NR-412                                         | —    | RNF-052, RNF-034                            |   ✅   |
 | NR-414 | Eventos de uso no app ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-414.md))                                                         |   🟢   | `mobile`                              |   1 | NR-412                                         | —    | RNF-051, RNF-034                            |   ⬜   |
 | NR-415 | Aviso de mudança da política dentro do sistema, antes da abertura ao público ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-415.md))  |   🟢   | `web` `mobile` `core`                 |   2 | NR-402                                         | —    | RNF-036                                     |   ⬜   |
 | NR-416 | Apagar os eventos de uso quando a loja encerra a conta ([detalhe](../../specs/014-observabilidade-analytics/tickets/NR-416.md))                        |   🟠   | `core` `api`                          |   1 | NR-412                                         | —    | RF-127, RNF-033                             |   ⬜   |

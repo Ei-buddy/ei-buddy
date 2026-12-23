@@ -3,6 +3,7 @@ import {
   type ServiceInvoiceRequest,
   type ServiceInvoiceResult,
 } from '@na-regua/contracts'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
@@ -104,6 +105,7 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
     },
     record: async (_c, saleId, r, em) => {
       const atual = notas.get(saleId)!
+      if (atual.status !== 'processing') return false
       const base = { ...atual, lastCheckedAt: em.toISOString(), checks: atual.checks + 1 }
       if (r.status === 'authorized') {
         notas.set(saleId, {
@@ -122,6 +124,7 @@ function guarda(venda: VendaParaNfse | null = VENDA, empresa: EmpresaParaNfse = 
       } else {
         notas.set(saleId, base)
       }
+      return true
     },
     markCancelled: async (_c, saleId, _motivo, em) => {
       notas.set(saleId, {
@@ -379,7 +382,10 @@ describe('worker: enviar e consultar de novo — NR-241', () => {
       pedido,
     )
     expect(f.consultas).toEqual([
-      { check: { companyId: EMPRESA, saleId: 'venda-1', checks: 0 }, delayMs: 15_000 },
+      {
+        check: { companyId: EMPRESA, saleId: 'venda-1', checks: 0, requestedBy: 'usuario-1' },
+        delayMs: 15_000,
+      },
     ])
     expect(g.notas.get('venda-1')?.checks).toBe(1)
   })
@@ -526,6 +532,86 @@ describe('worker: enviar e consultar de novo — NR-241', () => {
     )
     expect(autorizou).toMatchObject({ status: 'authorized' })
     expect(g.notas.get('venda-1')).toMatchObject({ status: 'authorized', number: '74798' })
+  })
+})
+
+/* A fila, o aviso da Focus e a tela perguntam pela mesma nota — NR-413. */
+describe('o que a NFS-e conta como uso, uma vez so', () => {
+  const RECUSADA: ServiceInvoiceResult = {
+    status: 'rejected',
+    rejection: { code: 'E1', message: 'x' },
+  }
+
+  function loja() {
+    const usage = new InMemoryUsage()
+    const g = guarda()
+    const f = fila()
+    const pedir = () =>
+      requestServiceInvoice(
+        { nfse: g.repo, queue: f.queue, cities: cidades(), usage },
+        contexto(),
+        { saleId: 'venda-1' },
+      )
+    const job = (resposta: ServiceInvoiceResult) => ({
+      nfse: g.repo,
+      issuer: { issue: async () => resposta, consult: async () => resposta },
+      queue: f.queue,
+      now: () => new Date(AGORA.getTime() + 60_000),
+      usage,
+    })
+    return { usage, f, pedir, job }
+  }
+
+  it('pedida, recusada, corrigida e autorizada; o clique repetido nao conta', async () => {
+    const { usage, f, pedir, job } = loja()
+    await pedir()
+    await pedir()
+    await issueServiceInvoiceJob(job(RECUSADA), f.envios[0]!)
+    await pedir()
+    await issueServiceInvoiceJob(job(AUTORIZADA), f.envios[1]!)
+
+    expect(await usage.names()).toEqual([
+      'invoice_requested',
+      'invoice_rejected',
+      'invoice_corrected',
+      'invoice_authorized',
+    ])
+  })
+
+  it('tres caminhos descobrem a mesma autorizacao: so um conta', async () => {
+    const { usage, f, pedir, job } = loja()
+    await pedir()
+    await issueServiceInvoiceJob(job({ status: 'processing' }), f.envios[0]!)
+    const deps = job(AUTORIZADA)
+    const daFila = f.consultas[0]!.check
+
+    await Promise.all([
+      checkServiceInvoiceJob(deps, daFila),
+      checkServiceInvoiceJob(deps, {
+        companyId: EMPRESA,
+        saleId: 'venda-1',
+        checks: 0,
+        oneOff: true,
+      }),
+      getSaleServiceInvoice(deps, contexto({ now: deps.now() }), { saleId: 'venda-1' }),
+    ])
+
+    const names = await usage.names()
+    expect(names.filter((name) => name === 'invoice_authorized')).toHaveLength(1)
+  })
+
+  it('o desfecho leva quem pediu e a hora do pedido: e assim que o Super Admin nao conta', async () => {
+    const conferidos: { userId: string | null; at: Date }[] = []
+    const usage = new InMemoryUsage(async ({ userId }, at) => {
+      conferidos.push({ userId, at })
+      return true
+    })
+    const { f, pedir, job } = loja()
+    await pedir()
+    await issueServiceInvoiceJob({ ...job(AUTORIZADA), usage }, f.envios[0]!)
+
+    await usage.events()
+    expect(conferidos).toEqual([{ userId: 'usuario-1', at: AGORA }])
   })
 })
 

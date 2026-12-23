@@ -40,10 +40,10 @@ export class InMemoryConfirmations implements ConfirmationStore {
     companyId: PendingConfirmation['companyId'],
     id: string,
     _decision: ConfirmationDecision,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const atual = this.itens.get(id)
-    if (atual === undefined || atual.companyId !== companyId) return
-    this.itens.delete(id)
+    if (atual === undefined || atual.companyId !== companyId) return false
+    return this.itens.delete(id)
   }
 }
 

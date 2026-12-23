@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { usageEventRecordSchema, type UsageEventRecord } from '@na-regua/contracts'
-import { noopUsageEventSink, type UsageEventSink } from '@na-regua/core'
 import type { EventMessage } from 'posthog-node'
 import { POSTHOG_EU_HOST, posthogOffReason, type PostHogDestination } from './posthog-gate.js'
 
@@ -23,8 +22,18 @@ import { POSTHOG_EU_HOST, posthogOffReason, type PostHogDestination } from './po
  * cadastro iniciado nao tem a quem pertencer: identificador novo a cada um, sem perfil.
  */
 
+/**
+ * A forma da porta `UsageEventSink`, de `core`. Repetida porque adapter nao importa
+ * `core`: quem confere que as duas batem e o compilador, em cada `composition.ts`.
+ */
+type Sink = {
+  readonly isOn: boolean
+  /** Nunca lanca e nunca espera a rede. */
+  readonly send: (event: UsageEventRecord) => void
+}
+
 export type UsageEvents = {
-  readonly sink: UsageEventSink
+  readonly sink: Sink
   /** Por que nao esta enviando; ausente quando esta. */
   readonly offReason?: string
   /** Entrega o que esta na fila, ate o teto. Nunca lanca. So para encerrar. */
@@ -101,7 +110,7 @@ function createFailureLog(log: UsageEventsConfig['log']): (error: unknown) => vo
   }
 }
 
-/** Nunca lanca: sem PostHog, a api sobe do mesmo jeito (FR-007). */
+/** Nunca lanca: sem PostHog, o processo sobe do mesmo jeito (FR-007). */
 export async function createUsageEvents(config: UsageEventsConfig): Promise<UsageEvents> {
   const offReason = posthogOffReason(config, config.declaredProcessors)
   if (offReason !== undefined) return off(offReason)
@@ -114,7 +123,7 @@ export async function createUsageEvents(config: UsageEventsConfig): Promise<Usag
 }
 
 const off = (offReason: string): UsageEvents => ({
-  sink: noopUsageEventSink,
+  sink: { isOn: false, send: () => {} },
   offReason,
   close: async () => {},
 })

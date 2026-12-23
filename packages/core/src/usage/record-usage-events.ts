@@ -91,10 +91,12 @@ export async function recordServerUsageEvent(
   subject: UsageSubject,
   name: UsageEventNameFrom<'server'>,
   now: Date,
+  /** Quando a pessoa pediu, se foi antes. Ver `UsageMoment`. */
+  requestedAt: Date = now,
 ): Promise<void> {
   if (!deps.usageEvents.isOn) return
   try {
-    if (!(await deps.usageMeasurement.isMeasured(subject, now))) return
+    if (!(await deps.usageMeasurement.isMeasured(subject, requestedAt))) return
     deps.usageEvents.send({ ...subject, name, platform: 'server', occurredAt: now })
   } catch {
     /* Sem saber se a loja pediu para nao ser medida, nao se mede. */

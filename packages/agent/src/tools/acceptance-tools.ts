@@ -1,5 +1,5 @@
 import { createTool } from '@mastra/core/tools'
-import type { ConfirmationStore } from '@na-regua/core'
+import type { ConfirmationStore, UsageRecorder } from '@na-regua/core'
 import { z } from 'zod'
 import { ehConcordanciaPura } from '../acceptance-guard.js'
 import type { AgentUseCases } from '../catalog.js'
@@ -15,7 +15,11 @@ const semArgumentos = z.preprocess(semNulos, z.object({}).passthrough())
  * antes de qualquer gravação; a gravação usa os `args` guardados na proposta
  * e a chave de idempotência derivada dela (`confirmation:{id}`).
  */
-export function ferramentasDeAceite(casos: AgentUseCases, confirmations: ConfirmationStore) {
+export function ferramentasDeAceite(
+  casos: AgentUseCases,
+  confirmations: ConfirmationStore,
+  usage?: UsageRecorder,
+) {
   const definicoes = new Map(definicoesDeProposta().map((d) => [d.id, d]))
 
   return {
@@ -50,8 +54,11 @@ export function ferramentasDeAceite(casos: AgentUseCases, confirmations: Confirm
         const definicao = definicoes.get(pendente.toolId)
         if (definicao === undefined) return { status: 'sem_proposta' }
 
-        await confirmations.resolve(ctx.companyId, pendente.id, 'accepted')
+        /* Duas respostas ao mesmo tempo chegam as duas aqui: só uma grava. */
+        const hasAccepted = await confirmations.resolve(ctx.companyId, pendente.id, 'accepted')
         turno.coletor.decidiuPendente = true
+        if (!hasAccepted) return { status: 'ja_decidida' }
+        usage?.record(ctx, 'proposal_accepted')
         turno.coletor.pendingOutcome = 'failed'
 
         const resposta = await emErroHumano(async () => {
@@ -94,7 +101,12 @@ export function ferramentasDeAceite(casos: AgentUseCases, confirmations: Confirm
         const pendente = turno.pendente
         if (pendente === undefined) return { status: 'sem_proposta' }
         if (turno.coletor.decidiuPendente) return { status: 'ja_decidida' }
-        await confirmations.resolve(turno.execucao.companyId, pendente.id, 'rejected')
+        const hasDeclined = await confirmations.resolve(
+          turno.execucao.companyId,
+          pendente.id,
+          'rejected',
+        )
+        if (hasDeclined) usage?.record(turno.execucao, 'proposal_declined')
         turno.coletor.decidiuPendente = true
         turno.coletor.pendingOutcome = 'declined'
         return { status: 'cancelada' }

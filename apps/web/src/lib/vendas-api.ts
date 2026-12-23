@@ -249,7 +249,19 @@ export type ResultadoDaVenda =
       /** Item vendido sem saldo — AVISO, nao erro (RF-028). */
       avisosDeEstoque: string[]
     }
-  | { ok: false; error: string }
+  | {
+      ok: false
+      error: string
+      /** O servidor respondeu que nao. Falso = ninguem sabe se a venda entrou. */
+      foiRecusada: boolean
+    }
+
+/**
+ * Recusa de verdade e 4xx. Ficam de fora a demora (408) e a chave ja usada com outro
+ * carrinho (409): nas duas, uma tentativa anterior pode ter entrado.
+ */
+const respondeuQueNao = (status: number): boolean =>
+  status >= 400 && status < 500 && status !== 408 && status !== 409
 
 /**
  * Fecha a venda contra a api — RF-024 a RF-030.
@@ -269,7 +281,7 @@ export async function criarVenda(
   chaveDeIdempotencia: string,
 ): Promise<ResultadoDaVenda> {
   if (dados.itens.length === 0) {
-    return { ok: false, error: 'O carrinho está vazio.' }
+    return { ok: false, error: 'O carrinho está vazio.', foiRecusada: true }
   }
 
   const subtotal = subtotalCarrinho(dados.itens)
@@ -303,7 +315,11 @@ export async function criarVenda(
       body: JSON.stringify(corpo),
     })
   } catch {
-    return { ok: false, error: 'Sem conexão. A venda não foi fechada — tente de novo.' }
+    return {
+      ok: false,
+      error: 'Sem conexão. A venda não foi fechada — tente de novo.',
+      foiRecusada: false,
+    }
   }
 
   const json = (await resposta.json().catch(() => ({}))) as {
@@ -314,7 +330,11 @@ export async function criarVenda(
   }
 
   if (!resposta.ok || json.sale === undefined) {
-    return { ok: false, error: json.error?.message ?? 'Não foi possível fechar a venda.' }
+    return {
+      ok: false,
+      error: json.error?.message ?? 'Não foi possível fechar a venda.',
+      foiRecusada: respondeuQueNao(resposta.status),
+    }
   }
 
   return {

@@ -844,6 +844,9 @@ export {
   recordUsageEvents,
 } from './usage/record-usage-events.js'
 export type { UsageEventsDeps } from './usage/record-usage-events.js'
+export { createUsageRecorder } from './usage/usage-recorder.js'
+export { InMemoryUsage } from './usage/fakes.js'
+export { recordInvoiceOutcome } from './fiscal/invoice-usage.js'
 export { readUsageMeasurement, setUsageMeasurement } from './usage/usage-measurement.js'
 export type { UsageMeasurementDeps } from './usage/usage-measurement.js'
 export { noopUsageEventSink } from './ports/usage-events.js'
@@ -852,6 +855,8 @@ export type {
   UsageMeasurement,
   UsageMeasurementChange,
   UsageMeasurementSwitch,
+  UsageMoment,
+  UsageRecorder,
   UsageSubject,
 } from './ports/usage-events.js'
 

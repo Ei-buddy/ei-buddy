@@ -54,7 +54,9 @@ module.exports = {
         'A seta aponta para dentro. Adapter que conhece core nao e substituivel — ' +
         'ele implementa uma porta declarada por core, e so.',
       severity: 'error',
-      from: { path: '^packages/(fiscal|whatsapp|banking|billing|payments|email|provider-faults)' },
+      from: {
+        path: '^packages/(fiscal|whatsapp|banking|billing|payments|email|provider-faults|usage-events)',
+      },
       to: { path: '^packages/(core|db|domain)' },
     },
     {
@@ -81,6 +83,16 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/observability' },
       to: { path: '^packages/(core|db|domain|agent)' },
+    },
+    {
+      name: 'envio-de-eventos-so-no-servidor',
+      comment:
+        'O pacote carrega o SDK do PostHog. O site e o app mandam o evento para a ' +
+        'api (FR-026, FR-027), e `core` so conhece a porta. A lista de eventos, que ' +
+        'todos usam, mora em contracts.',
+      severity: 'error',
+      from: { path: '^(apps|packages)/', pathNot: '^(apps/(api|worker)|packages/usage-events)/' },
+      to: { path: '^packages/usage-events/' },
     },
     {
       name: 'producao-nao-importa-fake',

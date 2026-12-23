@@ -37,6 +37,7 @@ import { IconCheck, IconPlus, IconSearch, IconUsers } from '@/components/Icons'
 import EtapaCatalogo from './EtapaCatalogo'
 import EtapaPagamento from './EtapaPagamento'
 import EtapaFiscal from './EtapaFiscal'
+import { useSaleUsage } from './use-sale-usage'
 import styles from './vendas.module.css'
 import { useDialogo } from '@/components/app/useDialogo'
 
@@ -72,6 +73,11 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
   const [itens, setItens] = useState<ItemCarrinho[]>([])
   const [desconto, setDesconto] = useState<Desconto | null>(null)
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([])
+  const usage = useSaleUsage({
+    isStarted: cliente !== null || itens.length > 0,
+    items: itens,
+    paymentCount: pagamentos.length,
+  })
 
   /*
    * A chave de idempotencia do fechamento — RNF-043.
@@ -171,6 +177,7 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
   /** Fecha a venda no servidor antes de entrar na etapa fiscal. */
   const fecharVenda = useCallback(async () => {
     setFechando(true)
+    usage.closing()
 
     /* `??=`: so gera na primeira vez. Uma retentativa reusa a mesma. */
     chaveDeFechamento.current ??= novoId()
@@ -192,9 +199,11 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
     if (!r.ok) {
       /* A chave FICA: o erro pode ter sido a resposta se perdendo depois de a
          venda entrar, e uma chave nova na proxima tentativa criaria a segunda. */
+      if (r.foiRecusada) usage.refused()
       setToast({ msg: r.error, tone: 'error' })
       return
     }
+    usage.completed()
 
     if (r.avisosDeEstoque.length > 0) {
       /* RF-028: vender sem saldo nao e recusado, mas o operador precisa saber. */
@@ -215,9 +224,10 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
     setVendaId(r.id)
     setVendaNumero(r.numero)
     setEtapa(4)
-  }, [cliente, itens, desconto, pagamentos, orcamento])
+  }, [cliente, itens, desconto, pagamentos, orcamento, usage])
 
   function cancelarVenda() {
+    usage.abandon()
     /* Carrinho novo, chave nova: a proxima venda nao pode ser confundida com
        esta pelo servidor. */
     chaveDeFechamento.current = null

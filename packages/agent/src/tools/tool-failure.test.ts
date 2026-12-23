@@ -35,7 +35,7 @@ class ConfirmacoesQueQuebram extends InMemoryConfirmations {
   override put(...args: Parameters<InMemoryConfirmations['put']>): Promise<void> {
     return this.metodo === 'put' ? quebra() : super.put(...args)
   }
-  override resolve(...args: Parameters<InMemoryConfirmations['resolve']>): Promise<void> {
+  override resolve(...args: Parameters<InMemoryConfirmations['resolve']>): Promise<boolean> {
     return this.metodo === 'resolve' ? quebra() : super.resolve(...args)
   }
 }

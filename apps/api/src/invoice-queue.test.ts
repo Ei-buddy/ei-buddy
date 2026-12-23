@@ -73,9 +73,15 @@ describe.skipIf(!REDIS_URL)('fila de emissao no Redis', () => {
 
   it('dois cliques seguidos sao um pedido so', async () => {
     const fila = createInvoiceQueue(connection, 'homologacao', { prefix })
-    await Promise.all([fila.enqueue(pedido('v1')), fila.enqueue(pedido('v1'))])
-    await fila.enqueue(pedido('v1'))
+    const as = (instante: string) => fila.enqueue({ ...pedido('v1'), requestedAt: instante })
+    const juntos = await Promise.all([
+      as('2026-12-22T12:00:00.000Z'),
+      as('2026-12-22T12:00:00.150Z'),
+    ])
+    const depois = await as('2026-12-22T12:00:01.000Z')
     expect(await observador.getWaitingCount()).toBe(1)
+    /* So um dos tres entrou, e e so ele que conta como nota pedida — NR-413. */
+    expect([...juntos, depois].filter(Boolean)).toHaveLength(1)
   })
 
   it('a nota recusada (job concluido) pode ser pedida de novo na hora', async () => {
@@ -84,7 +90,11 @@ describe.skipIf(!REDIS_URL)('fila de emissao no Redis', () => {
     await consumir('conclui')
     expect(await observador.getCompletedCount()).toBe(1)
 
-    await fila.enqueue({ ...pedido('v2'), requestedAt: '2026-12-22T12:05:00.000Z' })
+    const entrou = await fila.enqueue({
+      ...pedido('v2'),
+      requestedAt: '2026-12-22T12:05:00.000Z',
+    })
+    expect(entrou).toBe(true)
     expect(await observador.getWaitingCount()).toBe(1)
     /* E e o pedido NOVO, com a correcao, que o worker recebe. */
     expect(await consumir('conclui')).toMatchObject({ requestedAt: '2026-12-22T12:05:00.000Z' })

@@ -154,6 +154,8 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
 
     expect(segunda.resultado.accessKey).toBe(primeira.resultado.accessKey)
     expect(segunda.resultado.accessKey).toBe(chaveDe(3))
+    /* So a que entrou conta como nota autorizada — NR-413. */
+    expect([primeira.isNew, segunda.isNew]).toEqual([true, false])
   })
 
   it('guarda a rejeicao, para a tela explicar sem consultar o provedor', async () => {
@@ -201,6 +203,14 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     /* RF-054: o estado fiscal e explicito. Contingencia tem chave e ainda nao
        tem protocolo — alguem precisa retransmitir depois (RF-053). */
     expect(achada?.resultado.status).toBe('contingency')
+
+    /* Duas telas reconciliam juntas: so uma tira a nota da contingencia. */
+    const juntas = await Promise.all([
+      store.markAuthorized(empresaA, venda, autorizada(chaveDe(5), 20)),
+      store.markAuthorized(empresaA, venda, autorizada(chaveDe(5), 20)),
+    ])
+    expect(juntas.filter(Boolean)).toHaveLength(1)
+    expect((await store.findBySale(empresaA, venda))?.resultado.status).toBe('authorized')
   })
 
   it('cancelar tira a nota das duas buscas', async () => {

@@ -7,6 +7,7 @@ import { InMemoryLegalConsentRepository } from '../legal/fakes.js'
 import { InMemoryPartnerApplicationRepository } from '../partners/fakes.js'
 import { InMemoryCompanyRepository } from '../registration/fakes.js'
 import { InMemorySubscriptionRepository } from '../subscriptions/fakes.js'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { FakeIdentityProvider, InMemorySessionIssuer } from './fakes.js'
 import { signup } from './signup.js'
 
@@ -117,6 +118,25 @@ async function pegaErro(fn: () => Promise<unknown>) {
 }
 
 describe('cadastro de conta', () => {
+  it('conta como cadastro concluido da loja nova, e a tentativa recusada nao conta — NR-413', async () => {
+    const c = cenario()
+    const usage = new InMemoryUsage()
+    const deps = { ...(c.deps as object), usage } as never
+
+    const sessao = await signup(deps, entrada, AGORA)
+    await pegaErro(() => signup(deps, entrada, AGORA))
+
+    expect(await usage.events()).toEqual([
+      {
+        name: 'signup_completed',
+        platform: 'server',
+        companyId: sessao.activeCompanyId,
+        userId: c.criados[0]?.id,
+        occurredAt: AGORA,
+      },
+    ])
+  })
+
   it('cria pessoa, loja e vinculo, e devolve a sessao ABERTA', async () => {
     const c = cenario()
 

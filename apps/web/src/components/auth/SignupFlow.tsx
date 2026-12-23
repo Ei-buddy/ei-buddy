@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { conferirCadastro, createAccount } from '@/lib/auth-api'
+import { trackSignupStarted } from '@/lib/usage-events'
 import {
   maskCNPJ,
   maskPhone,
@@ -45,6 +46,7 @@ export default function SignupFlow() {
 
   /* Etapa 1 */
   const [nome, setNome] = useState('')
+  const hasNotedStart = useRef(false)
   const [email, setEmail] = useState('')
   const [telefone, setTelefone] = useState('')
   const [senha, setSenha] = useState('')
@@ -144,6 +146,13 @@ export default function SignupFlow() {
     return Boolean(conflitos.email || conflitos.cnpj || conflitos.phone)
   }
 
+  /** Comecou quem preencheu algo; abrir a pagina e olhar nao e iniciar — NR-413. */
+  function noteSignupStarted() {
+    if (hasNotedStart.current) return
+    hasNotedStart.current = true
+    trackSignupStarted()
+  }
+
   async function submitDados(event: FormEvent) {
     event.preventDefault()
 
@@ -232,7 +241,7 @@ export default function SignupFlow() {
         <>
           <FormHeader title="Criar conta" subtitle="Comece pelos seus dados de acesso." />
 
-          <form onSubmit={submitDados} noValidate>
+          <form onSubmit={submitDados} onChange={noteSignupStarted} noValidate>
             <TextField
               label="Nome completo"
               value={nome}

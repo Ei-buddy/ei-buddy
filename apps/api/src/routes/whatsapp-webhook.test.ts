@@ -108,7 +108,7 @@ function runtimeMinimo(peers: PeerDirectory): AgentRuntime {
     confirmations: {
       getOpen: async () => undefined,
       put: async () => {},
-      resolve: async () => {},
+      resolve: async () => true,
     },
     timeZone: 'America/Sao_Paulo',
     confirmationTtlMs: 300_000,

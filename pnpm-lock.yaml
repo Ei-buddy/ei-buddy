@@ -126,6 +126,9 @@ importers:
       '@na-regua/provider-faults':
         specifier: workspace:*
         version: link:../../packages/provider-faults
+      '@na-regua/usage-events':
+        specifier: workspace:*
+        version: link:../../packages/usage-events
       '@na-regua/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
@@ -150,9 +153,6 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
-      posthog-node:
-        specifier: 6.13.2
-        version: 6.13.2(@opentelemetry/api@1.10.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -411,6 +411,9 @@ importers:
       '@na-regua/provider-faults':
         specifier: workspace:*
         version: link:../../packages/provider-faults
+      '@na-regua/usage-events':
+        specifier: workspace:*
+        version: link:../../packages/usage-events
       '@na-regua/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
@@ -749,6 +752,25 @@ importers:
       '@na-regua/money':
         specifier: workspace:*
         version: link:../money
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@4.1.12)(jsdom@20.0.3)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/usage-events:
+    dependencies:
+      '@na-regua/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      posthog-node:
+        specifier: 6.13.2
+        version: 6.13.2(@opentelemetry/api@1.10.0)
     devDependencies:
       '@types/node':
         specifier: ^26.6.12

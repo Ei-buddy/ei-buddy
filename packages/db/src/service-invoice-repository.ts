@@ -227,7 +227,7 @@ export function createServiceInvoiceRepository(
      * cancelada.
      */
     record: async (companyId, saleId, r: ServiceInvoiceResult, em) => {
-      await withTenant(sql, companyId, (tx) => {
+      const updated = await withTenant(sql, companyId, (tx) => {
         switch (r.status) {
           case 'processing':
             return tx`
@@ -265,6 +265,7 @@ export function createServiceInvoiceRepository(
             `
         }
       })
+      return updated.count > 0
     },
 
     markCancelled: async (companyId, saleId, motivo, em, xmlPath) => {

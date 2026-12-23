@@ -27,6 +27,22 @@ describe('emissor falso com guarda — NR-265', () => {
     expect(await store.findBySale('empresa-1', 'venda-1')).toBeUndefined()
   })
 
+  it('avisa o desfecho uma vez, e nao a cada vez que o job roda — NR-413', async () => {
+    const store = new InMemoryInvoiceStore()
+    const desfechos: string[] = []
+    const emissor = criarEmissorFalsoComGuarda(store, undefined, (_pedido, { status }) =>
+      desfechos.push(status),
+    )
+    const recusavel = pedidoValido({ items: [itemValido({ cfop: '6102' })] })
+
+    await emissor.issue(recusavel)
+    await emissor.issue(recusavel)
+    await store.discardRejected('empresa-1', 'venda-1')
+    await Promise.all([emissor.issue(pedidoValido()), emissor.issue(pedidoValido())])
+
+    expect(desfechos).toEqual(['rejected', 'authorized'])
+  })
+
   it('CFOP de fora do estado e recusado como na SEFAZ, e corrigido sai', async () => {
     const store = new InMemoryInvoiceStore()
     const emissor = criarEmissorFalsoComGuarda(store)

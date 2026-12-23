@@ -4,6 +4,7 @@ import type { ExecutionContext } from '../context.js'
 import { InMemoryCustomerRepository } from '../registration/fakes.js'
 import { PREFIXO_RECEBIVEL_DE_CARTAO } from '@na-regua/contracts'
 import { textoDaCobrancaAoCliente, type WhatsappConsent } from './cobranca-do-cliente.js'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { InMemoryReceivables } from './fakes.js'
 import { prepareManualCharge, recordManualCharge } from './manual-charge.js'
 
@@ -59,6 +60,38 @@ async function cenario(consentimento: WhatsappConsent = ACEITOU, phone?: string 
   }
   return { deps, receivables, cliente, fiado, pedido }
 }
+
+describe('a cobranca pela conversa conta como uso — NR-413', () => {
+  it('o segundo toque nao conta; cobrar de novo mais tarde conta', async () => {
+    const c = await cenario()
+    const usage = new InMemoryUsage()
+    const cobrar = (segundos: number) =>
+      recordManualCharge(
+        { ...c.deps, usage },
+        contexto({ now: new Date(AGORA.getTime() + segundos * 1_000) }),
+        c.cliente.id,
+        { receivableIds: [c.fiado.id] },
+      )
+
+    await cobrar(0)
+    await cobrar(2)
+    expect(await usage.names()).toEqual(['charge_sent'])
+
+    await cobrar(3_600)
+    expect(await usage.names()).toEqual(['charge_sent', 'charge_sent'])
+  })
+
+  it('titulo que nao esta mais em aberto: recusa, e nada conta', async () => {
+    const c = await cenario()
+    const usage = new InMemoryUsage()
+    await expect(
+      recordManualCharge({ ...c.deps, usage }, contexto(), c.cliente.id, {
+        receivableIds: ['ja-pago'],
+      }),
+    ).rejects.toThrow()
+    expect(await usage.names()).toEqual([])
+  })
+})
 
 describe('prepareManualCharge — US-033', () => {
   it('traz tudo o que o cliente deve, menos a parcela do cartao', async () => {

@@ -63,8 +63,10 @@ export type InvoiceQueue = {
    *
    * O pedido que ja TERMINOU, com nota ou sem, nao segura o proximo: e assim que
    * a nota recusada sai depois de corrigida (NR-265).
+   *
+   * `false` quando ja havia um pedido desta venda andando, e este nao entrou.
    */
-  enqueue(request: IssueInvoiceRequest): Promise<void>
+  enqueue(request: IssueInvoiceRequest): Promise<boolean>
 }
 
 /**

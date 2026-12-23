@@ -43,6 +43,8 @@ import {
   settleReceivable,
   updateCustomer,
   updateProduct,
+  createUsageRecorder,
+  noopUsageEventSink,
 } from '@na-regua/core'
 import { processMessage, type PeerDirectory as AgentPeerDirectory } from '@na-regua/agent'
 import { createFakeMessageSender, criarRemetenteMeta } from '@na-regua/whatsapp'
@@ -69,6 +71,7 @@ import type {
   PartnerApplicationAlert,
   PasswordSetter,
   PlatformQueues,
+  UsageEventSink,
   UsageEventsDeps,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
@@ -249,11 +252,7 @@ import {
 } from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
-import {
-  createUsageEvents,
-  type UsageEvents,
-  type UsageEventsConfig,
-} from './usage-events/posthog-sink.js'
+import { createUsageEvents, type UsageEvents, type UsageEventsConfig } from '@na-regua/usage-events'
 
 /**
  * Validado aqui, na raiz de composicao, antes de qualquer I/O — NR-006. Se
@@ -317,15 +316,44 @@ export function buildPerformanceMonitor(
   })
 }
 
+/** O envio deste processo. Um so: as rotas e os casos de uso mandam para o mesmo. */
+let usageEventSink: UsageEventSink = noopUsageEventSink
+
+/**
+ * O que os casos de uso recebem para contar o que fizeram — NR-413. Le o envio a
+ * cada evento, para a ordem em que a api se monta nao importar.
+ */
+const usageRecorder = createUsageRecorder({
+  usageEvents: {
+    get isOn() {
+      return usageEventSink.isOn
+    },
+    send: (event) => usageEventSink.send(event),
+  },
+  usageMeasurement: {
+    isMeasured: (subject, at) =>
+      createUsageMeasurement(getClient(env.DATABASE_URL)).isMeasured(subject, at),
+  },
+})
+
 /** Os eventos de uso a caminho do PostHog — NR-412. Desligado por padrao. */
-export function buildUsageEvents(log: UsageEventsConfig['log']): Promise<UsageEvents> {
-  return createUsageEvents({
+export async function buildUsageEvents(log: UsageEventsConfig['log']): Promise<UsageEvents> {
+  const usageEvents = await createUsageEvents({
     isEnabled: env.USAGE_EVENTS_ENABLED,
     projectKey: env.POSTHOG_PROJECT_KEY,
     host: env.POSTHOG_HOST,
     environment: sentryEnvironment(env),
     log,
   })
+  usageEventSink = usageEvents.sink
+  return {
+    ...usageEvents,
+    /* A ultima venda antes do deploy ainda pode estar sendo conferida. */
+    close: async (timeoutMs) => {
+      await usageRecorder.settle(timeoutMs)
+      await usageEvents.close(timeoutMs)
+    },
+  }
 }
 
 export function buildUsageEventsDeps({ sink }: UsageEvents): UsageEventsDeps {
@@ -507,6 +535,7 @@ export function buildSaleDeps(): SaleRouteDeps {
        marco" e uma pergunta com fuso embutido, e a venda das 21h30 em Sao
        Paulo e 16 de marco em UTC. */
     history: createSaleHistoryRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
+    usage: usageRecorder,
   }
 }
 
@@ -618,6 +647,7 @@ export function buildAuthDeps(): AuthRouteDeps {
     phoneChanger: identidade,
     /* Meu perfil — NR-153: e-mail e senha no mesmo provedor do login. */
     editor: identidade,
+    usage: usageRecorder,
   }
 }
 
@@ -777,6 +807,7 @@ export function buildCadastroDeps(): CadastroDeps {
        prazos configurados, e o cadastro segue funcionando. A mesma regra do
        cadastro de conta: so quando a mensalidade pode ser paga — NR-262. */
     assinatura: montarTesteDoCadastro(),
+    usage: usageRecorder,
   }
 }
 
@@ -1535,6 +1566,7 @@ export function buildEmissaoDeps(): EmissaoDeps {
     audit: createAuditTrail(sql),
     ...montarProntidaoFiscal(sql),
     xml: montarXmlDaNota(sql),
+    usage: usageRecorder,
   }
 }
 
@@ -1637,6 +1669,7 @@ export function buildNfseDeps(): NfseDeps {
     audit: createAuditTrail(sql),
     ...montarProntidaoFiscal(sql),
     ...montarGatilhoDaNfse(sql),
+    usage: usageRecorder,
   }
 }
 
@@ -1721,6 +1754,7 @@ export function buildCobrancasDeps(): ManualChargeDeps {
     consents: createWhatsappConsentRepository(sql),
     companies: createCompanyRepository(sql),
     chargeLog: createChargeLog(sql),
+    usage: usageRecorder,
   }
 }
 
@@ -2088,6 +2122,7 @@ export function buildAgentUseCases(): AgentUseCases {
           /* Data e canal em cada titulo cobrado — RF-069. */
           chargeLog: createChargeLog(getClient(env.DATABASE_URL)),
           companies: cadastro.companies,
+          usage: usageRecorder,
         },
         ctx,
         input,
@@ -2142,6 +2177,7 @@ export async function buildAgentDeps(
       useCases,
       model: model ?? modeloDoAgente(),
       ...(onToolFailure === undefined ? {} : { onToolFailure }),
+      usage: usageRecorder,
       timeZone: env.TZ,
       confirmations: createConfirmationStore(sql),
       aiTurns,

@@ -152,6 +152,7 @@ evento, fila e chave de tradução.
 | Erro novo                  | `newErrors`        | Visto pela primeira vez em 90 dias, pela impressão digital do erro                                         |
 | Evento de uso              | `UsageEvent`       | Uma ação da lista fechada que vai ao PostHog. Os nomes estão em `usage-catalog.ts`, de `contracts`         |
 | Medição de uso             | `UsageMeasurement` | Se o uso da loja pode ser repassado. A loja que pede para não ser medida fica em `platform_usage_opt_outs` |
+| Venda abandonada           | `sale_abandoned`   | Venda iniciada no PDV e não concluída, que a pessoa limpou ou deixou saindo da tela ou fechando a aba      |
 
 ---
 

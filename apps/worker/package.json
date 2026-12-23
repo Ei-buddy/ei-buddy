@@ -25,6 +25,7 @@
     "@na-regua/money": "workspace:*",
     "@na-regua/observability": "workspace:*",
     "@na-regua/provider-faults": "workspace:*",
+    "@na-regua/usage-events": "workspace:*",
     "@na-regua/whatsapp": "workspace:*",
     "bullmq": "^6.7.16",
     "ioredis": "^6.2.0"

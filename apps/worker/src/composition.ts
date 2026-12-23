@@ -7,6 +7,7 @@ import {
   criarEmissorFocusNfe,
   criarEmissorNfsenFalso,
   criarEmissorNfsenFocus,
+  type OnInvoiceIssued,
 } from '@na-regua/fiscal'
 import {
   createCompanyMetrics,
@@ -18,12 +19,20 @@ import {
   createInvoiceStore,
   createInvoiceXmlArchive,
   createServiceInvoiceRepository,
+  createUsageMeasurement,
   getClient,
   lerChaveDeSegredo,
   listCompanyIds,
 } from '@na-regua/db'
+import {
+  createUsageRecorder,
+  recordInvoiceOutcome,
+  type SendWeeklyDigestDeps,
+  type UsageRecorder,
+  type WeeklyDigestContentDeps,
+} from '@na-regua/core'
+import { createUsageEvents, type UsageEvents } from '@na-regua/usage-events'
 import { createFakeMessageSender } from '@na-regua/whatsapp'
-import type { SendWeeklyDigestDeps, WeeklyDigestContentDeps } from '@na-regua/core'
 import { motivoDoErro } from '@na-regua/contracts'
 import type { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
@@ -144,6 +153,42 @@ export function buildPerformanceMonitor(store: ResponseTimeStore): Promise<Perfo
   })
 }
 
+export type UsageRecording = Pick<UsageEvents, 'offReason' | 'close'> & {
+  /** Ausente quando nada pode ser medido. */
+  readonly recorder?: UsageRecorder
+}
+
+/**
+ * Os eventos de uso que so o worker conhece: a nota autorizada e a recusada —
+ * NR-413. O mesmo envio, o mesmo portao e o mesmo interruptor da api. Sem banco nao
+ * ha como saber se a loja pediu para nao ser medida, e entao nao se mede.
+ */
+export async function buildUsageRecording(): Promise<UsageRecording> {
+  const usageEvents = await createUsageEvents({
+    isEnabled: env.USAGE_EVENTS_ENABLED,
+    projectKey: env.POSTHOG_PROJECT_KEY,
+    host: env.POSTHOG_HOST,
+    environment: sentryEnvironment(env),
+    log: (message, fields) => log('warn', message, fields),
+  })
+  if (usageEvents.offReason !== undefined) return usageEvents
+  if (env.DATABASE_URL === undefined) {
+    return { offReason: 'DATABASE_URL ausente', close: usageEvents.close }
+  }
+
+  const recorder = createUsageRecorder({
+    usageEvents: usageEvents.sink,
+    usageMeasurement: createUsageMeasurement(getClient(env.DATABASE_URL)),
+  })
+  return {
+    recorder,
+    close: async (timeoutMs) => {
+      await recorder.settle(timeoutMs)
+      await usageEvents.close(timeoutMs)
+    },
+  }
+}
+
 /**
  * O envio que LANCA: so conta como avisado o que saiu de verdade. O de log nao e
  * provedor externo, e por isso nao e medido.
@@ -196,7 +241,19 @@ function montarExpurgo(): Pick<ConsumerDeps, 'conversations' | 'listTenantIds'> 
  * lojista vende, ve "nota emitida" e descobre meses depois, com o contador, que
  * nunca saiu documento nenhum.
  */
-function montarEmissor(): ConsumerDeps['invoices'] {
+function montarEmissor(usage: UsageRecorder | undefined): ConsumerDeps['invoices'] {
+  const onIssued: OnInvoiceIssued = (request, result) =>
+    recordInvoiceOutcome(
+      usage,
+      {
+        companyId: request.companyId,
+        userId: request.requestedBy ?? null,
+        now: new Date(),
+        requestedAt: new Date(request.requestedAt),
+      },
+      result.status,
+    )
+
   if (env.FISCAL_PROVIDER === 'fake') {
     /* Com banco, o falso GUARDA a nota: a api e a tela a enxergam, e a emissao
        funciona de ponta a ponta sem credencial nenhuma — NR-265. */
@@ -205,6 +262,7 @@ function montarEmissor(): ConsumerDeps['invoices'] {
       : criarEmissorFalsoComGuarda(
           createInvoiceStore(getClient(env.DATABASE_URL), env.FISCAL_AMBIENTE),
           providerFaults?.invoices,
+          onIssued,
         )
   }
 
@@ -223,6 +281,7 @@ function montarEmissor(): ConsumerDeps['invoices'] {
     ambiente: env.FISCAL_AMBIENTE,
     credenciais: createFiscalCredentials(sql, chave, { ambiente: env.FISCAL_AMBIENTE }),
     store: createInvoiceStore(sql, env.FISCAL_AMBIENTE),
+    onIssued,
   })
 }
 
@@ -289,7 +348,10 @@ function montarVarreduraDeAssinatura(): ConsumerDeps['assinatura'] {
  * Consulta a mais nao faz mal — a de uma nota que ja saiu de "processando"
  * termina sem perguntar nada ao provedor.
  */
-function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
+function montarNfse(
+  queues: Map<QueueName, Queue>,
+  usage: UsageRecorder | undefined,
+): ConsumerDeps['nfse'] {
   if (env.DATABASE_URL === undefined) {
     if (env.FISCAL_PROVIDER === 'fake') return undefined
     throw new Error('FISCAL_PROVIDER=focusnfe exige DATABASE_URL para a NFS-e.')
@@ -323,6 +385,7 @@ function montarNfse(queues: Map<QueueName, Queue>): ConsumerDeps['nfse'] {
       },
     },
     now: () => new Date(),
+    usage,
   }
 }
 
@@ -423,11 +486,15 @@ function buildWeeklyDigest(redis: Redis): SendWeeklyDigestDeps | { readonly offR
   }
 }
 
-export function montarDeps(queues: Map<QueueName, Queue>, redis: Redis): ConsumerDeps {
+export function montarDeps(
+  queues: Map<QueueName, Queue>,
+  redis: Redis,
+  usage?: UsageRecorder,
+): ConsumerDeps {
   const expurgo = montarExpurgo()
   return {
     ambienteFiscal: env.FISCAL_AMBIENTE,
-    invoices: montarEmissor(),
+    invoices: montarEmissor(usage),
     messages: createFakeMessageSender(),
     overdue: leitorDeVencidosPendente,
     enqueue: {
@@ -445,7 +512,7 @@ export function montarDeps(queues: Map<QueueName, Queue>, redis: Redis): Consume
     conversations: expurgo.conversations,
     listTenantIds: expurgo.listTenantIds,
     assinatura: montarVarreduraDeAssinatura(),
-    nfse: montarNfse(queues),
+    nfse: montarNfse(queues, usage),
     xml: montarGuardaDoXml(),
     estoqueBaixo: montarResumoDeEstoque(),
     weeklyDigest: buildWeeklyDigest(redis),

@@ -15,7 +15,7 @@ import {
   provedorIndisponivel,
   referenciaFocus,
 } from './focusnfe-http.js'
-import type { InvoiceStore, NotaGuardada } from './invoice-store.js'
+import type { InvoiceStore, OnInvoiceIssued } from './invoice-store.js'
 
 /**
  * Emissor real — Focus NFe, NFC-e. NR-042, DEC-004.
@@ -69,6 +69,7 @@ export type FocusNfeOptions = {
   readonly ambiente: AmbienteFocusNfe
   readonly credenciais: CredenciaisFocusNfe
   readonly store: InvoiceStore
+  readonly onIssued?: OnInvoiceIssued | undefined
   /** Injetavel para teste. Sem isto, o teste falaria com a SEFAZ de verdade. */
   readonly fetch?: typeof globalThis.fetch
   /** Teto de espera por requisicao. Emissao trava o balcao; nao pode pendurar. */
@@ -454,11 +455,12 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
        * `save` devolve o vencedor: se outra execucao gravou no meio do caminho,
        * a nota dela e a que vale, e as duas emissoes dao uma nota so.
        */
-      const gravada: NotaGuardada = await opcoes.store.save({
+      const gravada = await opcoes.store.save({
         companyId: request.companyId,
         saleId: request.saleId,
         resultado,
       })
+      if (gravada.isNew) opcoes.onIssued?.(request, gravada.resultado)
 
       return gravada.resultado
     },
