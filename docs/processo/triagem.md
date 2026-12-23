@@ -69,10 +69,9 @@ Revisado em 2026-12-23 (NR-435). O que mais atrapalha a loja vem primeiro. Quem 
 | 27  | [TRI-007](triagem/TRI-007.md) | turno recusado pela OpenAI fica sem custo conhecido                                                                  |
 | 28  | [TRI-054](triagem/TRI-054.md) | toque em botão do WhatsApp não é lido; hoje o Buddy não manda botão                                                  |
 | 29  | [TRI-055](triagem/TRI-055.md) | só teste: a janela do Fake não reabre depois de 24 horas                                                             |
-| 30  | [TRI-097](triagem/TRI-097.md) | desconto por item, que só o Buddy manda, faz a venda ser recusada                                                    |
-| 31  | [TRI-098](triagem/TRI-098.md) | faturamento por mês soma o desconto inteiro de venda devolvida em parte                                              |
-| 32  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                                                                               |
-| 33  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies                                                                |
-| 34  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente                                                           |
-| 35  | [TRI-011](triagem/TRI-011.md) | S4: mês antigo em Métricas conta lojas de hoje                                                                       |
-| 36  | [TRI-028](triagem/TRI-028.md) | melhoria: Métricas não mostra o ID da loja                                                                           |
+| 30  | [TRI-098](triagem/TRI-098.md) | faturamento por mês soma o desconto inteiro de venda devolvida em parte                                              |
+| 31  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                                                                               |
+| 32  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies                                                                |
+| 33  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente                                                           |
+| 34  | [TRI-011](triagem/TRI-011.md) | S4: mês antigo em Métricas conta lojas de hoje                                                                       |
+| 35  | [TRI-028](triagem/TRI-028.md) | melhoria: Métricas não mostra o ID da loja                                                                           |
