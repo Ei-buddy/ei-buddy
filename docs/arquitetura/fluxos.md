@@ -218,6 +218,23 @@ sequenceDiagram
     Note over C: cobranças futuras daquele recebível cessam (RF-070)
 ```
 
+### Baixa: um pagamento entra uma vez
+
+Vale para recebível e pagável, por qualquer caminho: tela, Buddy, aviso de
+pagamento e conciliação.
+
+1. **O saldo é lido com a linha travada.** Quem chega ao mesmo tempo espera e lê o
+   saldo que sobrou. Estorno, cancelamento e devolução travam o mesmo título.
+2. **A ordem das travas é uma só**, senão duas operações se travam uma à outra:
+   chave da tentativa → venda ou compra → linha do extrato → títulos, por `id` →
+   clientes, por `id` → produtos. Quem mexe em vários títulos trava todos antes de
+   gravar. O aviso de pagamento não entra nessa regra: baixa cada título numa
+   transação própria.
+3. **A baixa aceita `idempotency-key`**, como a venda. Repetida com o mesmo
+   conteúdo, devolve a baixa já gravada (200, e não 201); com outro, responde 409 e
+   diz o que entrou. Sem a chave, que o aplicativo antigo não manda, cada pedido é
+   uma baixa. No aviso, a chave é a cobrança mais o título.
+
 ## Conciliação bancária
 
 Requisitos: RF-074 a RF-080.

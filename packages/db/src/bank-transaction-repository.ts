@@ -180,9 +180,11 @@ function escopo(tx: TransactionSql): ReconciliationTransaction {
      * a registrar o que nao aconteceu — ver `TransactionalAuditTrail`.
      */
     record: (entrada) => gravarTrilha(tx, entrada),
+    /* Travam o que leem — TRI-034. Primeiro a linha do extrato, depois o titulo:
+       a ordem esta em `settlement-writers.ts`. */
     findTransaction: async (_empresa, transactionId) => {
       const [linha] = await tx<LinhaTransacao[]>`
-        SELECT * FROM bank_transactions WHERE id = ${transactionId}
+        SELECT * FROM bank_transactions WHERE id = ${transactionId} FOR NO KEY UPDATE
       `
       return linha === undefined ? undefined : paraSaida(linha)
     },
@@ -200,6 +202,7 @@ function escopo(tx: TransactionSql): ReconciliationTransaction {
                      ) AS reconciled
               FROM payables p
               WHERE p.id = ${entryId}
+              FOR NO KEY UPDATE OF p
             `
           : await tx<LinhaCandidato[]>`
               SELECT 'receivable'::text AS entry_kind, r.id,
@@ -212,6 +215,7 @@ function escopo(tx: TransactionSql): ReconciliationTransaction {
               FROM receivables r
               LEFT JOIN customers c ON c.id = r.customer_id
               WHERE r.id = ${entryId}
+              FOR NO KEY UPDATE OF r
             `
 
       return linha === undefined ? undefined : paraCandidato(linha)
@@ -332,6 +336,7 @@ export function createConciliacaoComBaixaUnitOfWork(sql: Sql): ConciliacaoComBai
         fn({
           ...escopoDaBaixa(tx, companyId),
           ...escopo(tx),
+          lockPairs: (_empresa, pairs) => lockPairs(tx, pairs),
           setSettlement: async (_empresa, transactionId, settlementId) => {
             await tx`
               UPDATE bank_transactions SET settlement_id = ${settlementId}
@@ -341,6 +346,31 @@ export function createConciliacaoComBaixaUnitOfWork(sql: Sql): ConciliacaoComBai
         }),
       ),
   }
+}
+
+/** Uma tabela por vez, cada uma por id. Clientes por ultimo, com os titulos ja presos. */
+async function lockPairs(
+  tx: TransactionSql,
+  pairs: readonly { transactionId: string; entryKind: EntryKind; entryId: string }[],
+): Promise<void> {
+  const entriesOf = (kind: EntryKind) =>
+    pairs.filter((p) => p.entryKind === kind).map((p) => p.entryId)
+  const lock = (table: string, ids: string[]) => tx`
+    SELECT id FROM ${tx(table)} WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR NO KEY UPDATE
+  `
+  await lock(
+    'bank_transactions',
+    pairs.map((p) => p.transactionId),
+  )
+  await lock('payables', entriesOf('payable'))
+  await lock('receivables', entriesOf('receivable'))
+  await tx`
+    SELECT c.id FROM customers c
+     WHERE c.id IN (SELECT r.customer_id FROM receivables r
+                     WHERE r.id = ANY(${entriesOf('receivable')}::uuid[]) AND r.is_customer_debt)
+     ORDER BY c.id
+       FOR NO KEY UPDATE
+  `
 }
 
 export function createReconciliationQueries(sql: Sql): ReconciliationQueries {

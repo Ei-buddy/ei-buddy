@@ -52,15 +52,9 @@ const CUSTOMER = 'Joana Devedora'
 const DEBT = 'Fiado de dezembro'
 const REPAIR = 'Conserto do portao'
 
+const MAY_BE_RECORDED = 'A baixa pode já ter sido registrada.'
+
 /* Os erros ja registrados, cada um com o trecho da mensagem que o teste da. */
-const SETTLED_TWICE: KnownError = {
-  triage: 'TRI-034',
-  error: 'o mesmo pagamento entrou duas vezes',
-}
-const RETRIED_TWICE: KnownError = {
-  triage: 'TRI-035',
-  error: 'a mesma baixa parcial entrou duas vezes',
-}
 const LATE_NOTICE: KnownError = { triage: 'TRI-036', error: 'aviso atrasado:' }
 const CHARGED_AFTER_REFUSAL: KnownError = {
   triage: 'TRI-037',
@@ -441,7 +435,7 @@ test(
 
 test(
   'a resposta da baixa parcial se perde e a pessoa tenta de novo',
-  cell({ journey: 'cobranca', condition: 'internet-lenta', known: [HIDDEN_MENU, RETRIED_TWICE] }),
+  cell({ journey: 'cobranca', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
   async ({ page }) => {
     const store = await debtor(page)
     await loseNextResponse(page, settlePath(store.titleIds[0]!))
@@ -449,7 +443,7 @@ test(
     await startSettle(page, DEBT)
     await typePartial(page, '20')
     await confirmSettle(page).click()
-    await expect(settleDialog(page).getByRole('alert')).toContainText('Sem conexão')
+    await expect(settleDialog(page).getByRole('alert')).toContainText(MAY_BE_RECORDED)
     await expect(settleDialog(page).getByLabel('Valor recebido agora')).toHaveValue(/20/u)
     await checkAccessibility(page, 'baixa sem conexão')
     await confirmSettle(page).click()
@@ -459,6 +453,34 @@ test(
       (await settlementsOf(store.cnpj)).map((s) => s.amount),
       'a mesma baixa parcial entrou duas vezes',
     ).toEqual([2000])
+    expect(await titlesOf(store.cnpj)).toMatchObject([{ settled: 2000 }])
+    expect(await walletBalanceOf(store.customerId)).toBe(3000)
+  },
+)
+
+test(
+  'a resposta se perde e a pessoa muda o valor: a tela diz o que já entrou',
+  cell({ journey: 'cobranca', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  async ({ page }) => {
+    const store = await debtor(page)
+    await loseNextResponse(page, settlePath(store.titleIds[0]!))
+
+    await startSettle(page, DEBT)
+    await typePartial(page, '20')
+    await confirmSettle(page).click()
+    await expect(settleDialog(page).getByRole('alert')).toContainText(MAY_BE_RECORDED)
+    await typePartial(page, '30')
+    await confirmSettle(page).click()
+
+    await expect(settleDialog(page).getByRole('alert')).toContainText('já tinha sido registrada')
+    await expect(settleDialog(page)).toContainText('Este valor quita o título')
+    await checkAccessibility(page, 'baixa que já tinha entrado')
+    expect((await settlementsOf(store.cnpj)).map((s) => s.amount)).toEqual([2000])
+
+    /* Avisada, ela confirma o resto: agora e outra baixa. */
+    await confirmSettle(page).click()
+    await expect(page.getByText(/Título quitado/u)).toBeVisible()
+    expect((await settlementsOf(store.cnpj)).map((s) => s.amount)).toEqual([2000, 3000])
   },
 )
 
@@ -471,13 +493,11 @@ test(
 
     await startSettle(page, DEBT)
     await confirmSettle(page).click()
-    await expect(settleDialog(page).getByRole('alert')).toContainText('Sem conexão')
+    await expect(settleDialog(page).getByRole('alert')).toContainText(MAY_BE_RECORDED)
     await confirmSettle(page).click()
-    /* A recusa diz que nao ha mais o que baixar, e a lista recarregada confirma. */
-    await expect(settleDialog(page).getByRole('alert')).not.toContainText('Sem conexão')
-    await expect(settleDialog(page).getByRole('alert')).toContainText(
-      'Este título já está quitado.',
-    )
+    /* A mesma tentativa: o servidor devolve a baixa que ja tinha entrado. */
+    await expect(page.getByText(/Título quitado/u)).toBeVisible()
+    await expect(settleDialog(page)).toHaveCount(0)
 
     expect(await settlementsOf(store.cnpj)).toMatchObject([{ amount: 5000 }])
     await openReceivables(page)
@@ -531,7 +551,7 @@ test(
 
 test(
   'o mesmo aviso de pagamento chega duas vezes no mesmo instante',
-  cell({ journey: 'cobranca', condition: 'clique-duplo', known: [SETTLED_TWICE] }),
+  cell({ journey: 'cobranca', condition: 'clique-duplo' }),
   async ({ page }) => {
     const store = await debtor(page)
     const title = store.titleIds[0]!
@@ -540,9 +560,10 @@ test(
     ])
     const paid = { reference, amountCents: 5000, eventId: `evt_${store.cnpj}` }
 
-    await sendTogether(store, title, () =>
+    const answers = await sendTogether(store, title, () =>
       Promise.all([notifyPayment(page, paid), notifyPayment(page, paid)]),
     )
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200])
 
     expect(await titlesOf(store.cnpj)).toMatchObject([{ settled: 5000, status: 'settled' }])
     expect(
@@ -651,7 +672,7 @@ test(
 
 test(
   'as duas abas confirmam a baixa no mesmo instante',
-  cell({ journey: 'cobranca', condition: 'duas-abas', known: [SETTLED_TWICE] }),
+  cell({ journey: 'cobranca', condition: 'duas-abas' }),
   async ({ page }) => {
     const store = await debtor(page)
     const other = await secondTab(page)

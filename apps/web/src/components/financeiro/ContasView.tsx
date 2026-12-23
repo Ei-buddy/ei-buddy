@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { SETTLEMENT_TO_CHECK } from '@na-regua/contracts/settlement-notice'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { carregarPlano } from '@/lib/contabilidade-api'
 import {
   baixarTitulo,
@@ -15,6 +16,7 @@ import {
   type SituacaoVisual,
 } from '@/lib/financeiro-api'
 import { daParaCobrar, descreverUltimaCobranca, nomeDoRecebivel } from '@/lib/cobranca-api'
+import { novoId } from '@/lib/id'
 import { ocorrenciaDe, type OcorrenciaDaSerie } from '@/lib/recorrencia'
 import type { StatusTitulo } from '@/lib/types'
 import { daysUntil, describeDueDate, formatCentavos, formatDate, formatMoney } from '@/lib/format'
@@ -259,7 +261,19 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
   const [quantos, setQuantos] = useState(POR_VEZ)
 
   const [lancando, setLancando] = useState(false)
-  const [baixando, setBaixando] = useState<Linha | null>(null)
+  const [tituloEmBaixa, setTituloEmBaixa] = useState<Linha | null>(null)
+  /* O da lista, que recarrega quando o servidor recusa. O que saiu dela (cancelado
+     em outra aba) continua na janela, com o motivo da recusa. */
+  const baixando = linhas.find((l) => l.id === tituloEmBaixa?.id) ?? tituloEmBaixa
+  /**
+   * A tentativa de baixa em andamento — TRI-035, RNF-043.
+   *
+   * A chave nasce no primeiro "Confirmar" e FICA enquanto houver duvida, mesmo que
+   * a pessoa mude o valor: se a primeira entrou, o servidor recusa a segunda e diz
+   * o que ja foi registrado, em vez de somar as duas.
+   */
+  const chaveDaBaixa = useRef<string | null>(null)
+  const podeTerEntrado = useRef(false)
   const [estornando, setEstornando] = useState<Linha | null>(null)
   const [cobrando, setCobrando] = useState<{ linha: Linha; clienteId: string } | null>(null)
   const [mudando, setMudando] = useState<{
@@ -333,10 +347,18 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
     setProcessando(true)
     setErroDialogo(null)
 
-    const r = await baixarTitulo(tipo, baixando.id, dados)
+    chaveDaBaixa.current ??= novoId()
+    const r = await baixarTitulo(tipo, baixando.id, dados, chaveDaBaixa.current)
     setProcessando(false)
 
     if (!r.ok) {
+      if ('semResposta' in r) podeTerEntrado.current = true
+      /* O servidor so recusa por conflito depois de olhar a chave: acabou a duvida,
+         e a proxima e outra baixa. O saldo da janela mudou, entao le de novo. */
+      if (r.status === 409) {
+        esquecerTentativa()
+        void carregar()
+      }
       /* O erro fica DENTRO do dialogo, e nao num toast: valor acima do saldo e
          conta em branco sao coisas que a pessoa corrige ali mesmo. Fechar o
          dialogo a obrigaria a preencher tudo de novo. */
@@ -346,7 +368,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
 
     const quitou = baixando.valorBaixadoCents + r.dados.amountCents >= baixando.valorCents
 
-    setBaixando(null)
+    fecharBaixa()
     setToast({
       msg: quitou
         ? `Título quitado: ${formatMoney(r.dados.amountCents / 100)}.`
@@ -355,6 +377,26 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
     })
 
     await carregar()
+  }
+
+  function esquecerTentativa() {
+    chaveDaBaixa.current = null
+    podeTerEntrado.current = false
+  }
+
+  function fecharBaixa() {
+    esquecerTentativa()
+    setTituloEmBaixa(null)
+    setErroDialogo(null)
+  }
+
+  function desistirDaBaixa() {
+    /* Reabrir comeca outra baixa: o saldo tem de vir com a que talvez entrou. */
+    if (podeTerEntrado.current) {
+      setToast({ msg: SETTLEMENT_TO_CHECK, tone: 'error' })
+      void carregar()
+    }
+    fecharBaixa()
   }
 
   const [exportando, setExportando] = useState(false)
@@ -632,7 +674,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
                         size="sm"
                         onClick={() => {
                           setErroDialogo(null)
-                          setBaixando(l)
+                          setTituloEmBaixa(l)
                         }}
                       >
                         Baixar
@@ -682,10 +724,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
           processando={processando}
           erro={erroDialogo}
           onConfirmar={confirmarBaixa}
-          onCancelar={() => {
-            setBaixando(null)
-            setErroDialogo(null)
-          }}
+          onCancelar={desistirDaBaixa}
         />
       ) : null}
 

@@ -120,6 +120,20 @@ export type ReconciliationTransaction = TransactionalAuditTrail & {
 export type ConciliacaoComBaixaTransaction = ReconciliationTransaction &
   SettlementTransaction & {
     /**
+     * Trava tudo o que um lote vai mexer, na ordem de `settlement-writers.ts`.
+     * O lote segue a ordem do extrato; travar par a par faria dois lotes, ou um
+     * lote e uma baixa a mao, esperarem um pelo outro — TRI-034.
+     */
+    lockPairs(
+      companyId: CompanyId,
+      pairs: readonly {
+        readonly transactionId: string
+        readonly entryKind: EntryKind
+        readonly entryId: string
+      }[],
+    ): Promise<void>
+
+    /**
      * Guarda a baixa que a conciliacao lancou (nulo limpa). E ela que o
      * desfazer estorna — e so ela: a baixa que a pessoa lancou a mao na tela
      * de contas nao e da conciliacao.

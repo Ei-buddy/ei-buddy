@@ -106,12 +106,37 @@ export function escopoDaBaixa(tx: TransactionSql, companyId: string): Settlement
      * a registrar o que nao aconteceu — ver `TransactionalAuditTrail`.
      */
     record: (entrada) => gravarTrilha(tx, entrada),
+
     /**
-     * O titulo a pagar, DENTRO da transacao.
+     * A trava e pela CHAVE, como na venda: a linha ainda nao existe para ser
+     * travada, e sem ela o segundo envio morreria no indice unico.
+     */
+    findAttempt: async (_companyId, key) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`${companyId}:${key}`}, 0))`
+      const [linha] = await tx<{ request_hash: string; settlement_id: string }[]>`
+        SELECT request_hash, response->>'settlementId' AS settlement_id
+          FROM idempotency_keys
+         WHERE company_id = ${companyId} AND key = ${key}
+      `
+      return linha === undefined
+        ? undefined
+        : { key, contentHash: linha.request_hash, settlementId: linha.settlement_id }
+    },
+
+    saveAttempt: async (_companyId, { key, contentHash, settlementId }) => {
+      await tx`
+        INSERT INTO idempotency_keys (company_id, key, request_hash, response)
+        VALUES (${companyId}, ${key}, ${contentHash}, ${tx.json({ settlementId })})
+      `
+    },
+
+    /**
+     * O titulo a pagar, DENTRO da transacao e travado.
      *
-     * Ler aqui e nao fora: entre ler o saldo e grava-lo cabe outra baixa, e o
-     * caso de uso decide "parcial ou completa" com base neste numero. Ler antes
-     * da transacao decidiria sobre um saldo que ja mudou.
+     * Ler dentro nao bastava: duas transacoes liam o mesmo saldo e as duas
+     * gravavam a sua baixa (TRI-034). Com a trava, a segunda espera e le o que a
+     * primeira gravou. `NO KEY`, e nao `FOR UPDATE`: quem so aponta para o
+     * titulo (a cobranca que nasce, por exemplo) nao precisa esperar.
      *
      * `is_customer_debt` volta falso porque `payables` nao tem a coluna: quem paga
      * um fornecedor informa a CONTA de onde saiu, e nao a forma. A porta declara
@@ -130,6 +155,7 @@ export function escopoDaBaixa(tx: TransactionSql, companyId: string): Settlement
                NULL::uuid AS customer_id, false AS is_customer_debt
         FROM payables
         WHERE id = ${id}
+        FOR NO KEY UPDATE
       `
       return linha === undefined ? undefined : paraSnapshot(linha)
     },
@@ -156,6 +182,7 @@ export function escopoDaBaixa(tx: TransactionSql, companyId: string): Settlement
                r.is_customer_debt
         FROM receivables r
         WHERE r.id = ${id}
+        FOR NO KEY UPDATE
       `
       return linha === undefined ? undefined : paraSnapshot(linha)
     },
@@ -212,8 +239,7 @@ export function escopoDaBaixa(tx: TransactionSql, companyId: string): Settlement
      * Grava o saldo e o status que passam a valer.
      *
      * Absolutos, e nao incrementos: quem decidiu os dois foi o caso de uso, com
-     * o titulo lido DENTRO desta mesma transacao. Somar um delta aqui
-     * reintroduziria a corrida que ler la dentro evitou.
+     * o titulo lido e TRAVADO nesta mesma transacao.
      *
      * No recebivel, `settled_at` acompanha o status porque o schema EXIGE:
      * `CHECK ((settled_at IS NULL) = (status <> 'settled'))`.
