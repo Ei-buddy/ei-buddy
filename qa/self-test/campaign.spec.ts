@@ -95,6 +95,22 @@ test.describe('sem navegador proprio', () => {
     expect(output).toMatch(/^::error title=Campanha de QA::Erro novo: erro que ninguem registrou/mu)
   })
 
+  test('demais telas: resultado por tela, e a que ninguem abre aparece', () => {
+    const { status, output, report } = run('screens', test.info().outputPath('screens'), {
+      GITHUB_ACTIONS: 'true',
+    })
+
+    expect(status).toBe(0)
+    expect(report).toContain('| /app/caixa | passou | passou |')
+    expect(report).toContain('| /app/agenda | conhecido TRI-001 | conhecido TRI-001 |')
+    expect(report).toContain('| /app/tela-nova | **sem verificação** | **sem verificação** |')
+    expect(report).toContain('Tela /app/agenda (Desktop)')
+    expect(report).not.toContain('Fora da matriz')
+    expect(output).toMatch(
+      /^::warning title=Campanha de QA::Tela sem verificação: \/app\/tela-nova/mu,
+    )
+  })
+
   test('so conhecido e aprovado: a rodada fica verde', () => {
     const { status, report } = run('approved', test.info().outputPath('approved'))
     expect(status).toBe(0)

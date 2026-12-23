@@ -26,7 +26,11 @@ export const SCREENS = {
   celular: 'Celular Android',
 } as const
 
+/** Fora das cinco jornadas, cada tela do site so abre e e conferida — NR-428. */
+export const SCREEN_SWEEP = 'demais-telas'
+
 export type JourneyId = keyof typeof JOURNEYS
+export type SelectionId = JourneyId | typeof SCREEN_SWEEP
 export type ConditionId = keyof typeof CONDITIONS
 export type ScreenId = keyof typeof SCREENS
 

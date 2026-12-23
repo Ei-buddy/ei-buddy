@@ -259,8 +259,8 @@ Opções, limites e o que impede o uso em produção:
 
 São duas suítes no navegador. O E2E acima é o caminho crítico e roda em todo PR. A
 campanha ([spec 015](../../specs/015-qa-evals/spec.md)) cobre cinco jornadas em sete
-condições, no desktop e em tela de celular Android, e **nunca roda em PR, em push nem
-agendada**. Rode antes de promover `dev` para `main` com mudança grande.
+condições, mais a verificação básica das demais telas, no desktop e em tela de celular
+Android, e **nunca roda em PR, em push nem agendada**. Rode antes de promover `dev` para `main` com mudança grande.
 
 **No GitHub:** _Actions → Campanha de QA → Run workflow_, com a jornada e a tela. A matriz
 sai no resumo da rodada; gravações e capturas ficam no artefato por 7 dias.
@@ -270,6 +270,7 @@ sai no resumo da rodada; gravações e capturas ficam no artefato por 7 dias.
 ```bash
 pnpm qa                                          # tudo
 pnpm qa --journey primeira-venda --screen celular
+pnpm qa --journey demais-telas                   # so a verificacao basica das telas
 pnpm qa -- --headed                              # o que vem depois de -- vai para o Playwright
 pnpm qa:test                                     # os testes da própria campanha
 ```
@@ -297,6 +298,21 @@ O relatório fica em `qa/output/report/report.md`:
 | não terminou      | a rodada parou antes                                           | vermelha |
 | não coberta       | ainda não há teste                                             | verde    |
 | não rodou         | a rodada tinha filtro extra, ou nem começou                    | —        |
+
+### Demais telas — NR-428
+
+Cada tela do site abre nos dois tamanhos, e nela se confere: erro no console (`console.error`,
+erro de script e pedido que voltou com erro), a mesma acessibilidade das jornadas e a rolagem
+lateral. A lista **sai dos arquivos de rota** (`page.tsx` e `not-found.tsx` em
+`apps/web/src/app`), então tela nova entra sozinha: sem `[id]` no endereço, ela é aberta como
+visitante, lojista (`/app`) ou Super Admin (`/app/plataforma`).
+
+Tela com `[id]` pede uma receita em
+[`screens-support.ts`](../../qa/journeys/screens-support.ts), que diz qual dado abrir. Sem a
+receita, o relatório mostra **sem verificação** na linha dela. A rodada continua verde.
+
+Para o Super Admin, a campanha grava a concessão direto no banco (a api só deixa um Super Admin
+criar outro) e a apaga no fim do caso.
 
 ### Acrescentar uma célula
 

@@ -11,10 +11,12 @@ import type {
 } from '@playwright/test/reporter'
 import { FINDING_MARK } from './accessibility'
 import { ANNOTATION, plainText } from './campaign'
+import { CONSOLE_MARK } from './console'
 import type { ConditionId, JourneyId, ScreenId } from './matrix'
 import {
   isRoundApproved,
   renderReport,
+  routesWithoutCheck,
   type CaseResult,
   type Evidence,
   type Outcome,
@@ -26,6 +28,7 @@ type Options = {
   outputDir: string
   journeys: JourneyId[]
   screens: ScreenId[]
+  routes?: string[]
   partial: boolean
 }
 
@@ -43,7 +46,8 @@ const slashed = (path: string): string => path.replaceAll('\\', '/')
 
 const shortMessage = (error: TestError): string => {
   const text = plainText(error.message ?? error.value ?? 'Falha sem mensagem').trim()
-  if (text.includes(FINDING_MARK)) return text.split('\n')[0] ?? text
+  const isOneFinding = text.includes(FINDING_MARK) || text.includes(CONSOLE_MARK)
+  if (isOneFinding) return text.split('\n')[0] ?? text
   return text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT)}...` : text
 }
 
@@ -91,7 +95,7 @@ export default class CampaignReporter implements Reporter {
   }
 
   async onEnd(result: FullResult): Promise<{ status: FullResult['status'] }> {
-    const { outputDir, journeys, screens, partial } = this.options
+    const { outputDir, journeys, screens, routes, partial } = this.options
     rmSync(outputDir, { recursive: true, force: true })
     mkdirSync(outputDir, { recursive: true })
 
@@ -102,6 +106,7 @@ export default class CampaignReporter implements Reporter {
       ...(process.env.GITHUB_SHA ? { commit: process.env.GITHUB_SHA } : {}),
       journeys,
       screens,
+      ...(routes === undefined ? {} : { routes }),
       partial,
       cases,
       problems: this.problems,
@@ -115,6 +120,9 @@ export default class CampaignReporter implements Reporter {
     writeFileSync(join(outputDir, 'round.json'), JSON.stringify(round, null, 2))
     writeFileSync(join(outputDir, 'report.md'), markdown)
 
+    for (const route of routesWithoutCheck(round)) {
+      annotate('warning', `Tela sem verificação: ${route}`)
+    }
     for (const c of cases) {
       const place = `${c.title} (${c.screen}), ${c.location}`
       if (c.outcome === 'new') annotate('error', `Erro novo: ${place}`)
@@ -141,6 +149,7 @@ export default class CampaignReporter implements Reporter {
     const failed = test.results.findLast((r) => !isAcceptable(r)) ?? last
     const declared = test.annotations.find((a) => a.type === ANNOTATION.cell)?.description
     const [journey, condition] = (declared?.split('/') ?? []) as [JourneyId?, ConditionId?]
+    const route = test.annotations.find((a) => a.type === ANNOTATION.route)?.description
     const hasFailed = outcome === 'new' || outcome === 'unstable' || outcome === 'known'
     const reason = last?.annotations.find((a) => a.type === 'skip')?.description
     const errors = hasFailed ? (failed?.errors ?? []).map(shortMessage) : []
@@ -152,6 +161,7 @@ export default class CampaignReporter implements Reporter {
       title: test.title,
       location: `${slashed(relative(ROOT, test.location.file))}:${test.location.line}`,
       ...(journey !== undefined && condition !== undefined ? { cell: { journey, condition } } : {}),
+      ...(route === undefined ? {} : { route }),
       screen: test.parent.project()?.name as ScreenId,
       outcome,
       known: last === undefined ? [] : noted(last, ANNOTATION.confirmed),

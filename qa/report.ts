@@ -17,8 +17,10 @@ export type CaseResult = {
   title: string
   /** Arquivo e linha, para rodar so este caso. */
   location: string
-  /** Sem celula, o teste aparece em "Fora da matriz". */
+  /** Sem celula nem tela, o teste aparece em "Fora da matriz". */
   cell?: { journey: JourneyId; condition: ConditionId }
+  /** A tela fora das jornadas que o teste confere. */
+  route?: string
   screen: ScreenId
   outcome: Outcome
   known: string[]
@@ -36,6 +38,8 @@ export type Round = {
   commit?: string
   journeys: JourneyId[]
   screens: ScreenId[]
+  /** As telas do site, quando a rodada inclui as demais telas. */
+  routes?: string[]
   /** Rodada com filtro extra: celula em branco pode ter teste que nao foi chamado. */
   partial: boolean
   cases: CaseResult[]
@@ -81,11 +85,17 @@ export const isRoundApproved = (round: Round): boolean =>
 
 const unique = (values: string[]): string[] => [...new Set(values)].sort()
 
-function cellText(round: Round, cases: CaseResult[]): string {
+/* Com filtro, ou sem a rodada comecar, nao se sabe o que tem teste. */
+const isUncertain = (round: Round): boolean => round.partial || round.problems.length > 0
+
+export const routesWithoutCheck = (round: Round): string[] =>
+  isUncertain(round)
+    ? []
+    : (round.routes ?? []).filter((route) => round.cases.every((c) => c.route !== route))
+
+function cellText(round: Round, cases: CaseResult[], blank = 'não coberta'): string {
   const outcome = MOST_URGENT_FIRST.find((o) => cases.some((c) => c.outcome === o))
-  /* Se a rodada nem comecou, nao se sabe o que tem teste. */
-  const isUncertain = round.partial || round.problems.length > 0
-  if (outcome === undefined) return isUncertain ? 'não rodou' : 'não coberta'
+  if (outcome === undefined) return isUncertain(round) ? 'não rodou' : blank
   const cited = unique(
     cases.flatMap((c) => (outcome === 'fixed' ? c.fixed : outcome === 'known' ? c.known : [])),
   )
@@ -109,13 +119,86 @@ const table = (head: string[], rows: string[][]): string[] => [
   '',
 ]
 
-const placeOf = (c: CaseResult): string =>
-  c.cell === undefined
-    ? `Fora da matriz (${SCREENS[c.screen]})`
-    : `${JOURNEYS[c.cell.journey]}, ${CONDITIONS[c.cell.condition].toLowerCase()} (${SCREENS[c.screen]})`
+function placeOf(c: CaseResult): string {
+  const screen = SCREENS[c.screen]
+  if (c.route !== undefined) return `Tela ${safe(c.route)} (${screen})`
+  if (c.cell === undefined) return `Fora da matriz (${screen})`
+  return `${JOURNEYS[c.cell.journey]}, ${CONDITIONS[c.cell.condition].toLowerCase()} (${screen})`
+}
+
+/** Quantas verificacoes tiveram resultado, e de quantas. */
+function coverage(round: Round): string[] {
+  const done = round.cases.filter((c) => c.outcome !== 'not-run')
+  const sentences: string[] = []
+  if (round.journeys.length > 0) {
+    const cells = round.journeys.length * round.screens.length * idsOf(CONDITIONS).length
+    const covered = new Set(
+      done
+        .filter((c) => c.cell !== undefined)
+        .map((c) => `${c.cell?.journey}/${c.cell?.condition}/${c.screen}`),
+    ).size
+    sentences.push(`${covered} de ${cells} células com resultado.`)
+  }
+  const routes = round.routes ?? []
+  if (routes.length > 0) {
+    const covered = new Set(
+      done.filter((c) => c.route !== undefined).map((c) => `${c.route} ${c.screen}`),
+    ).size
+    const total = routes.length * round.screens.length
+    sentences.push(`${covered} de ${total} verificações de tela com resultado.`)
+  }
+  return sentences
+}
+
+function journeyTables(round: Round): string[] {
+  if (round.journeys.length === 0) return []
+  return round.screens.flatMap((screen) => [
+    `## ${SCREENS[screen]}`,
+    '',
+    ...table(
+      ['Jornada', ...idsOf(CONDITIONS).map((id) => CONDITIONS[id])],
+      round.journeys.map((journey) => [
+        JOURNEYS[journey],
+        ...idsOf(CONDITIONS).map((condition) =>
+          cellText(
+            round,
+            round.cases.filter(
+              (c) =>
+                c.screen === screen &&
+                c.cell?.journey === journey &&
+                c.cell.condition === condition,
+            ),
+          ),
+        ),
+      ]),
+    ),
+  ])
+}
+
+function routeTable(round: Round): string[] {
+  const routes = round.routes ?? []
+  if (routes.length === 0) return []
+  return [
+    '## Demais telas',
+    '',
+    ...table(
+      ['Tela', ...round.screens.map((screen) => SCREENS[screen])],
+      routes.map((route) => [
+        safe(route),
+        ...round.screens.map((screen) =>
+          cellText(
+            round,
+            round.cases.filter((c) => c.screen === screen && c.route === route),
+            '**sem verificação**',
+          ),
+        ),
+      ]),
+    ),
+  ]
+}
 
 export function renderReport(round: Round, links: Links): string {
-  const { cases, journeys, screens } = round
+  const { cases } = round
   /* A pasta vai no texto: no resumo do GitHub todo link leva ao mesmo arquivo zip. */
   const evidenceOf = (c: CaseResult) =>
     c.evidence.length === 0
@@ -126,19 +209,18 @@ export function renderReport(round: Round, links: Links): string {
   const failing = (outcome: Outcome) => cases.filter((c) => c.outcome === outcome)
 
   const lines: string[] = ['# Campanha de QA', '']
-  const cells = journeys.length * screens.length * idsOf(CONDITIONS).length
-  const covered = new Set(
-    cases
-      .filter((c) => c.cell !== undefined && c.outcome !== 'not-run')
-      .map((c) => `${c.cell?.journey}/${c.cell?.condition}/${c.screen}`),
-  ).size
+  const commit = round.commit === undefined ? '' : ` Commit: ${round.commit.slice(0, 8)}.`
   lines.push(
     isRoundApproved(round) ? 'Nenhum erro novo.' : '**A rodada pede atenção.**',
     '',
-    `${covered} de ${cells} células com resultado. Início: ${round.startedAt}.` +
-      (round.commit === undefined ? '' : ` Commit: ${round.commit.slice(0, 8)}.`),
+    [...coverage(round), `Início: ${round.startedAt}.`].join(' ') + commit,
     '',
   )
+  const unchecked = routesWithoutCheck(round)
+  if (unchecked.length > 0) {
+    const count = unchecked.length === 1 ? '1 tela' : `${unchecked.length} telas`
+    lines.push(`**${count} sem verificação**: ${unchecked.map(safe).join(', ')}.`, '')
+  }
   if (cases.length === 0 && round.problems.length === 0) {
     lines.push('Nenhum teste rodou: ainda não há teste nesta seleção.', '')
   }
@@ -150,28 +232,7 @@ export function renderReport(round: Round, links: Links): string {
     lines.push('## Falhas fora dos testes', '', ...round.problems.map((p) => `- ${safe(p)}`), '')
   }
 
-  for (const screen of screens) {
-    lines.push(`## ${SCREENS[screen]}`, '')
-    lines.push(
-      ...table(
-        ['Jornada', ...idsOf(CONDITIONS).map((id) => CONDITIONS[id])],
-        journeys.map((journey) => [
-          JOURNEYS[journey],
-          ...idsOf(CONDITIONS).map((condition) =>
-            cellText(
-              round,
-              cases.filter(
-                (c) =>
-                  c.screen === screen &&
-                  c.cell?.journey === journey &&
-                  c.cell.condition === condition,
-              ),
-            ),
-          ),
-        ]),
-      ),
-    )
-  }
+  lines.push(...journeyTables(round), ...routeTable(round))
 
   const failures = [
     { outcome: 'new', title: 'Erros novos' },

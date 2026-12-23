@@ -3,6 +3,7 @@ import {
   CONDITIONS,
   JOURNEYS,
   SCREENS,
+  SCREEN_SWEEP,
   idsOf,
   type ConditionId,
   type JourneyId,
@@ -13,6 +14,7 @@ import { assertTriageExists } from './triage'
 /** O que o teste conta ao relatorio, pelas `annotations` do Playwright. */
 export const ANNOTATION = {
   cell: 'celula',
+  route: 'tela',
   declared: 'conhecido-declarado',
   confirmed: 'conhecido',
   fixed: 'corrigido',
@@ -39,18 +41,30 @@ type CellOptions = {
 
 type TestDetails = { tag: string[]; annotation: { type: string; description: string }[] }
 
-/** Marca o teste como uma celula da matriz: `test('...', cell({ ... }), async ({ page }) => ...)`. */
-export function cell({ journey, condition, known = [] }: CellOptions): TestDetails {
+function declarations(known: KnownError[]): TestDetails['annotation'] {
   for (const { triage, error } of known) {
     assertTriageExists(triage)
     if (error.trim() === '') throw new Error(`${triage}: diga o trecho do erro esperado.`)
   }
+  return known.map((k) => ({ type: ANNOTATION.declared, description: JSON.stringify(k) }))
+}
+
+/** Marca o teste como uma celula da matriz: `test('...', cell({ ... }), async ({ page }) => ...)`. */
+export function cell({ journey, condition, known = [] }: CellOptions): TestDetails {
   return {
     tag: [`@${journey}`, `@${condition}`],
     annotation: [
       { type: ANNOTATION.cell, description: `${journey}/${condition}` },
-      ...known.map((k) => ({ type: ANNOTATION.declared, description: JSON.stringify(k) })),
+      ...declarations(known),
     ],
+  }
+}
+
+/** Marca o teste como a verificacao de uma tela fora das jornadas. */
+export function screenCheck(route: string, known: KnownError[] = []): TestDetails {
+  return {
+    tag: [`@${SCREEN_SWEEP}`],
+    annotation: [{ type: ANNOTATION.route, description: route }, ...declarations(known)],
   }
 }
 

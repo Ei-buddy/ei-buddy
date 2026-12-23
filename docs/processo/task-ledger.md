@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     304 |  514 |
+| ✅ Concluídas                 |     305 |  515 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      10 |   19 |
+| ⬜ A fazer, pode começar hoje |       9 |   18 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -586,7 +586,7 @@ pelas que não dependem de ninguém.
 | NR-425 | Campanha: cobrar o cliente ([detalhe](../../specs/015-qa-evals/tickets/NR-425.md))                                                                     |   🟢   | `web` `api`                           |   2 | NR-421, NR-422                                 | —    | RNF-032, RNF-043, RNF-054                   |   ✅   |
 | NR-426 | Campanha: emitir nota ([detalhe](../../specs/015-qa-evals/tickets/NR-426.md))                                                                          |   🟢   | `web` `api` `worker`                  |   2 | NR-421, NR-422                                 | —    | RNF-004, RNF-038, RNF-039                   |   ⬜   |
 | NR-427 | Campanha: Buddy no WhatsApp e no site ([detalhe](../../specs/015-qa-evals/tickets/NR-427.md))                                                          |   🟠   | `agent` `api` `web`                   |   2 | NR-419, NR-421, NR-422                         | —    | RF-103, RF-105, RNF-043                     |   ⬜   |
-| NR-428 | Verificação básica das demais telas do site ([detalhe](../../specs/015-qa-evals/tickets/NR-428.md))                                                    |   🟢   | `web`                                 |   1 | NR-421                                         | —    | RNF-055, RNF-056                            |   ⬜   |
+| NR-428 | Verificação básica das demais telas do site ([detalhe](../../specs/015-qa-evals/tickets/NR-428.md))                                                    |   🟢   | `web`                                 |   1 | NR-421                                         | —    | RNF-055, RNF-056                            |   ✅   |
 | NR-429 | Evals de segurança e de gravação (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-429.md))                                                    |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-103, RNF-021                             |   ⬜   |
 | NR-430 | Evals de consulta, contexto, pedido incompleto e recusa (40 casos) ([detalhe](../../specs/015-qa-evals/tickets/NR-430.md))                             |   🟠   | `agent`                               |   2 | NR-417                                         | —    | RF-096, RF-100, RF-105                      |   ✅   |
 | NR-431 | Evals por botão no GitHub, comparados com a rodada anterior ([detalhe](../../specs/015-qa-evals/tickets/NR-431.md))                                    |   🟠   | `agent` `repo`                        |   1 | NR-417                                         | —    | RNF-022, RNF-072                            |   ✅   |
