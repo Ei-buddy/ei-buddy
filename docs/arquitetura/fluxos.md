@@ -116,6 +116,20 @@ ou `service_invoices` (NFS-e).
 5. **Pedido parado não se perde.** `invoice-resume` roda a cada 2 minutos e retoma o que
    ficou sem resposta. Depois da primeira hora, tenta cada nota a cada 15 minutos. Vale
    para a NFC-e; a NFS-e tem a própria sequência de consultas.
+6. **O conteúdo sai da venda na hora do envio**, e não do job. Ela pode ter sido devolvida
+   em parte na espera (TRI-094). A devolução que chega depois dessa leitura retira o
+   pedido, e o carimbo é recusado.
+
+### Venda devolvida em parte — TRI-094, TRI-096
+
+O cliente recebe de volta a parte dos itens **no que ele pagou**, com o desconto da venda:
+
+`(bruto − desconto) × bruto devolvido ÷ bruto`, arredondado ao centavo, meio para cima.
+
+A conta é acumulada, e cada devolução vale a diferença entre o depois e o antes. Assim ela
+fecha no centavo em qualquer número de devoluções. A nota leva os itens que ficaram e soma
+o cobrado menos esse valor; item todo devolvido não aparece. `sales.returned_amount_cents`
+guarda o **preço cheio** do que voltou, e não o que o cliente recebeu.
 
 ## Venda pelo WhatsApp
 
