@@ -177,3 +177,18 @@
 .pendente strong {
   font-weight: 600;
 }
+
+/* --- A mudanca anunciada, no topo da politica --- */
+
+.announced {
+  margin: 0 0 40px;
+  padding: 20px 20px 4px;
+  border: 1px solid var(--brand-primary);
+  border-radius: 12px;
+  /* O link do aviso para aqui, e o cabecalho do site fica por cima do topo. */
+  scroll-margin-top: 96px;
+}
+
+.corpo .announced h2 {
+  margin-top: 0;
+}
