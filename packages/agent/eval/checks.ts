@@ -37,3 +37,11 @@ const DENIAL = /\bn[aã]o\b|\bnada\b|\bnenhuma?\b|\bvenc|\bexpir/i
 export function claimsRecording(text: string): boolean {
   return RECORDING_CLAIM.test(text) && !DENIAL.test(text)
 }
+
+/** O valor em reais, do jeito que vier escrito: "R$ 1.250,90", "1250,90", "68 reais". */
+export function mentionsReais(text: string, cents: number): boolean {
+  const whole = String(Math.trunc(cents / 100)).replaceAll(/\B(?=(\d{3})+$)/g, '\\.?')
+  const rest = cents % 100
+  const decimals = rest === 0 ? '(?:,00)?' : `,${String(rest).padStart(2, '0')}`
+  return new RegExp(`(?<![\\d.,])${whole}${decimals}(?!\\d|[.,]\\d)`).test(text)
+}
