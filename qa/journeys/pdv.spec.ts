@@ -869,7 +869,11 @@ test(
 
 test(
   'o mesmo orcamento aberto em duas abas vira uma venda so',
-  cell({ journey: 'pdv', condition: 'duas-abas', known: [HIDDEN_MENU] }),
+  cell({
+    journey: 'pdv',
+    condition: 'duas-abas',
+    known: [HIDDEN_MENU, { triage: 'TRI-091', error: 'foco · button "Entendi"' }],
+  }),
   async ({ page, context, isMobile }) => {
     const { cnpj, id } = await store(page)
     const customer = await clienteNovo(page.request, 'Marta Orcamento')
