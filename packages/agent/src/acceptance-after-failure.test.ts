@@ -5,7 +5,13 @@ import { InMemoryConfirmations } from './confirmations.js'
 import { createAgentRuntime } from './create-runtime.js'
 import { FRASE_DE_FALHA, processMessage } from './process-message.js'
 import { confirmDelivery } from './proposal-delivery.js'
-import { AGORA, CADASTRO_CLIENTE, cliente, criarLojaDeTeste } from './test-support/loja-de-teste.js'
+import {
+  AGORA,
+  CADASTRO_CLIENTE,
+  cliente,
+  criarLojaDeTeste,
+  ctxDaEmpresa,
+} from './test-support/loja-de-teste.js'
 import { modelThatAnswers, type EtapaRoteirizada } from './test-support/mock-model.js'
 import { definicoesDeProposta } from './tools/proposal-tools.js'
 import type { IncomingMessage } from './types.js'
@@ -45,14 +51,23 @@ function proposal(over: Partial<PendingConfirmation> = {}): PendingConfirmation 
 }
 
 /** Mensagem sem hora: o campo falta, e não vem como `undefined`. */
-function withoutUndefined({ sentAt, confirmationId }: MessageFacts): Partial<IncomingMessage> {
+function withoutUndefined({
+  sentAt,
+  confirmationId,
+  visibleConfirmationId,
+}: MessageFacts): Partial<IncomingMessage> {
   return {
+    ...(visibleConfirmationId === undefined ? {} : { visibleConfirmationId }),
     ...(sentAt === undefined ? {} : { sentAt }),
     ...(confirmationId === undefined ? {} : { confirmationId }),
   }
 }
 
-type MessageFacts = { readonly sentAt?: Date | undefined; readonly confirmationId?: string }
+type MessageFacts = {
+  readonly sentAt?: Date | undefined
+  readonly confirmationId?: string
+  readonly visibleConfirmationId?: string | null
+}
 
 type Setup = {
   readonly pending?: PendingConfirmation
@@ -355,6 +370,29 @@ describe('a qual proposta ela respondeu', () => {
     const { say, shop } = await chat({ pending: unmarked })
     await say('Sim, pode confirmar.', RECORDS, { confirmationId: 'conf-1' })
     expect(shop.gravacoes).toHaveLength(1)
+  })
+
+  it('WhatsApp: quem vale é a hora da mensagem, e não o que uma tela diria', async () => {
+    const { say, shop } = await chat()
+    await say('pode', [accept, { texto: 'Pronto.' }], { visibleConfirmationId: null })
+    expect(shop.gravacoes).toHaveLength(1)
+  })
+
+  it('outra pessoa da mesma loja, dizendo que mostra a proposta: não grava nem lê', async () => {
+    const ofAna = proposal({ conversationKey: 'app:emp-A:user-ana' })
+    const { runtime, shop, confirmations } = await chat({ pending: ofAna })
+    const reply = await processMessage(runtime, {
+      text: 'Sim, pode confirmar.',
+      requestId: 'req-2',
+      now: AGORA,
+      channel: 'app',
+      ctx: { ...ctxDaEmpresa('A'), userId: 'user-bia', channel: 'app', now: AGORA },
+      visibleConfirmationId: ofAna.id,
+    })
+    expect(reply.text).not.toMatch(/café/)
+    expect(shop.gravacoes).toEqual([])
+    const open = await confirmations.getOpen('emp-A', 'app:emp-A:user-ana', AGORA)
+    expect(open?.id).toBe(ofAna.id)
   })
 
   it('botão de proposta vencida: explica sem chamar o modelo', async () => {
