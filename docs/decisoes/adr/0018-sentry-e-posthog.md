@@ -99,6 +99,13 @@ mesmos motivos. A NR-412 o ligou com mais duas decisões:
    propriedade, os dois só como uuid. O funil é por loja, e apagar uma loja (NR-416) é apagar
    um `distinct_id`, sem levar os eventos de quem trabalha em outra.
 
+A NR-416 acrescentou uma:
+
+7. **A chave que apaga é outra, opcional, e só a api a tem.** O PostHog só apaga com uma chave
+   que também lê o projeto. Ela fica fora do arquivo de ambiente que os outros serviços leem, com
+   o menor escopo e um projeto só. Um comando rodado à mão tiraria a chave do servidor, mas
+   também o login de Super Admin, que é o que dá nome a quem apagou.
+
 ## Consequências
 
 ### Positivas
