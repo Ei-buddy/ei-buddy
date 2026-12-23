@@ -373,6 +373,39 @@ test(
 )
 
 test(
+  'site: a proposta se perde na volta, e "pode" às cegas não grava',
+  cell({ journey: 'buddy', condition: 'internet-lenta' }),
+  async ({ page }) => {
+    const store = await storeWithCoffee(page)
+    await openAssistant(page)
+    await loseNextResponse(page, MESSAGES_PATH)
+    expect(await ask(page, `vende 2 ${COFFEE} no pix`)).toContain('Sem conexão')
+
+    expect(await ask(page, 'pode')).toContain(COFFEE)
+    await nothingSold(store)
+    await ask(page, 'pode')
+    await soldOnce(store)
+  },
+)
+
+test(
+  'site: depois de recarregar a página, "pode" às cegas não grava',
+  cell({ journey: 'buddy', condition: 'internet-lenta' }),
+  async ({ page }) => {
+    const store = await storeWithCoffee(page)
+    await openAssistant(page)
+    await proposeSale(page, 2)
+    await page.reload()
+    await expect(messageField(page)).toBeVisible()
+
+    expect(await ask(page, 'pode')).toContain(COFFEE)
+    await nothingSold(store)
+    await confirm(page)
+    await soldOnce(store)
+  },
+)
+
+test(
   'site: a espera acaba antes de o Buddy terminar o aceite',
   cell({ journey: 'buddy', condition: 'internet-lenta' }),
   async ({ page, model }) => {
