@@ -94,6 +94,8 @@ export {
   createUsageMeasurement,
   createUsageMeasurementSwitch,
 } from './usage-measurement-repository.js'
+/* O pedido para apagar os eventos de uso da loja encerrada — NR-416. */
+export { createUsageEventDeletionLog } from './usage-event-deletion-repository.js'
 /* Ids de empresa para varredura de plataforma — SECURITY DEFINER, so id. */
 export { listCompanyIds } from './list-company-ids.js'
 
