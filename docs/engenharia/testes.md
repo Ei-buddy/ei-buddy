@@ -202,7 +202,7 @@ A conversa da lojista com o Buddy (`conversa-pelo-whatsapp.test.ts`) usa o
 modelo dublê; webhook, adapter, agente e Postgres são os de verdade. As falhas da
 Meta (duplicata, atraso, recusa, queda) estão em `whatsapp-com-falhas.test.ts`.
 
-## Telas do app — NR-432
+## Telas do app — NR-432 e NR-433
 
 O app tem dois executores, os dois no `pnpm test`: a lógica (`src/**/*.test.ts`) no vitest
 e as telas (`apps/mobile/test/screens/*.test.tsx`) no Jest, com o preset `jest-expo`, que é
@@ -225,6 +225,9 @@ Não troque módulo nosso por dublê: o que se falsifica é a rede e o que só e
 ```bash
 pnpm --filter @na-regua/mobile exec jest pdv
 ```
+
+O cache de transformação fica em `apps/mobile/node_modules/.cache/jest`, e a CI o guarda
+entre execuções: sem ele, transformar o React Native é a maior parte do tempo.
 
 ## Provedor fora do ar ou lento
 
