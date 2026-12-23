@@ -19,8 +19,9 @@ import type { RotulosDoOperador } from '../rotulos-do-operador.js'
  * E o canal `app`: a tela de assistente da web chama esta rota pelo BFF, com a
  * sessao do lojista. A mesma `processMessage` do webhook do WhatsApp. O
  * contexto (loja, papel, assinatura) vem da sessao autenticada, nunca de
- * `companyId` no body (schema strict so aceita `text`, `image` e
- * `confirmationId`, que diz a qual proposta o botao responde — TRI-032). Sem
+ * `companyId` no body (schema strict so aceita `text`, `image`,
+ * `confirmationId`, a proposta do botao — TRI-032 —, e `visibleConfirmationId`, a
+ * que a tela mostra — TRI-093). Sem
  * `OPENAI_API_KEY` a rota responde 503 `AGENT_NOT_CONFIGURED` e o processo segue.
  */
 
@@ -87,6 +88,9 @@ export function registerAgentRoutes(
         ctx,
         ...rotulos,
         ...(input.confirmationId === undefined ? {} : { confirmationId: input.confirmationId }),
+        ...(input.visibleConfirmationId === undefined
+          ? {}
+          : { visibleConfirmationId: input.visibleConfirmationId }),
         ...(input.image === undefined
           ? {}
           : {
