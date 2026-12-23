@@ -371,9 +371,11 @@ export type {
   SaleToCancel,
 } from './ports/sale-cancellation.js'
 export type { SettleDeps } from './settlements/settle.js'
+export type { SettleResult } from './settlements/settle-once.js'
 export { mexeNoSaldoDoCliente } from './settlements/customer-balance.js'
 export type {
   NewSettlement,
+  SettlementAttempt,
   SettlementQueries,
   SettlementTransaction,
   SettlementUnitOfWork,

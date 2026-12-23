@@ -48,6 +48,10 @@ export type SaleToCancel = {
 }
 
 export type SaleCancellationTransaction = TransactionalAuditTrail & {
+  /**
+   * A venda e os recebiveis dela, TRAVADOS ate o fim da transacao — TRI-034. Sem a
+   * trava, a baixa entra entre a conferencia e a escrita.
+   */
   findSale(saleId: string): Promise<SaleToCancel | undefined>
 
   /**

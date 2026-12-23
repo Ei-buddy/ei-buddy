@@ -53,12 +53,6 @@ export async function estornarNaTransacao(
     throw AppError.conflict('Esta linha já é um estorno. Para baixar de novo, lance uma baixa.')
   }
 
-  /* Sem isto, duas chamadas seguidas devolveriam a divida duas vezes — e o
-     titulo terminaria com saldo baixado negativo. */
-  if (await tx.hasReversal(ctx.companyId, baixa.id)) {
-    throw AppError.conflict('Esta baixa já foi estornada.')
-  }
-
   const ehPagar = baixa.payableId !== null
   const tituloId = (ehPagar ? baixa.payableId : baixa.receivableId)!
 
@@ -67,6 +61,13 @@ export async function estornarNaTransacao(
     : await tx.findReceivable(ctx.companyId, tituloId)
 
   if (titulo === undefined) throw AppError.notFound('Título da baixa não encontrado.')
+
+  /* Sem isto, duas chamadas seguidas devolveriam a divida duas vezes — e o
+     titulo terminaria com saldo baixado negativo. Depois da leitura do titulo,
+     que o trava: dois estornos juntos passariam os dois por aqui — TRI-034. */
+  if (await tx.hasReversal(ctx.companyId, baixa.id)) {
+    throw AppError.conflict('Esta baixa já foi estornada.')
+  }
 
   const r = estornarBaixa(titulo.amountCents, titulo.settledAmountCents, baixa.amountCents)
 
