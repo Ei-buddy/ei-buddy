@@ -114,7 +114,8 @@ ou `service_invoices` (NFS-e).
 4. **"Não saiu" só se grava com certeza**: nada foi enviado, o provedor recusou, ou ele
    diz que não conhece a nota mais de 2 minutos depois do último envio.
 5. **Pedido parado não se perde.** `invoice-resume` roda a cada 2 minutos e retoma o que
-   ficou sem resposta. Depois da primeira hora, tenta cada nota a cada 15 minutos.
+   ficou sem resposta. Depois da primeira hora, tenta cada nota a cada 15 minutos. Vale
+   para a NFC-e; a NFS-e tem a própria sequência de consultas.
 
 ## Venda pelo WhatsApp
 
@@ -391,8 +392,9 @@ percebe até a fiscalização.
   Enquanto ninguém souber, ele é recusado: aceitar e descobrir depois que a nota saiu
   deixaria a loja com nota válida de venda desfeita, e só 30 minutos para cancelá-la.
 - **A loja não fica presa:** 24 horas depois do último envio sem resposta, o estorno é
-  aceito. A nota continua sendo consultada, nunca reenviada. Se aparecer autorizada,
-  `invoice-resume` falha de propósito e o time é avisado.
+  aceito, e a nota nunca mais é reenviada. A NFC-e continua sendo consultada; se aparecer
+  autorizada, `invoice-resume` falha de propósito e o time é avisado. A NFS-e não tem esse
+  aviso: o desfecho chega pelo webhook da Focus ou quando alguém abre a venda.
 
 ## Onboarding até a primeira venda
 
