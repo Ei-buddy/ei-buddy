@@ -384,8 +384,8 @@ describe('resumo das compras do cliente', () => {
 /**
  * O agente responde na web — NR-254.
  *
- * O caminho por palavra-chave so entra quando a instalacao nao tem modelo
- * (503). Falha de rede ou erro da api aparece como falha, e nao como uma
+ * O caminho por palavra-chave so entra quando a api diz que a instalacao nao tem
+ * modelo. Falha de rede ou erro da api aparece como falha, e nao como uma
  * resposta de outro "cerebro".
  */
 describe('enviarMensagem — agente primeiro', () => {
@@ -444,7 +444,7 @@ describe('enviarMensagem — agente primeiro', () => {
     const r = await enviarMensagem(
       'quanto vendi hoje?',
       CONTEXTO_VAZIO,
-      agenteQue({ status: 'falhou', erro: 'Sem conexão. Verifique sua internet.' }),
+      agenteQue({ status: 'falhou', erro: 'Limite de mensagens atingido.' }),
       fontes({
         historico: async () => {
           consultou = true
@@ -452,12 +452,12 @@ describe('enviarMensagem — agente primeiro', () => {
         },
       }),
     )
-    expect(r.texto).toBe('Sem conexão. Verifique sua internet.')
+    expect(r.texto).toBe('Limite de mensagens atingido.')
     expect(r.intencao).toBe('agente:falha')
     expect(consultou).toBe(false)
   })
 
-  it('instalacao sem modelo (503) responde pela palavra-chave', async () => {
+  it('instalacao sem modelo responde pela palavra-chave', async () => {
     const r = await enviarMensagem(
       'bom dia, tudo bem?',
       CONTEXTO_VAZIO,
@@ -548,7 +548,7 @@ describe('os botoes de uma proposta — TRI-032', () => {
     const r = await responderProposta(
       { texto: RESPOSTA_SIM, confirmationId: 'c-1' },
       CONTEXTO_VAZIO,
-      async () => ({ status: 'falhou', erro: 'Sem conexão.' }),
+      async () => ({ status: 'sem_resposta', motivo: 'Sem conexão.' }),
       fontes({}),
     )
     expect(r.intencao).toBe(FALHA_DO_AGENTE)
