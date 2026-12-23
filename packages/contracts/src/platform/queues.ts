@@ -25,6 +25,7 @@ export const ROTULO_DA_FILA = {
   'charge-overdue': 'Cobrança automática',
   'bank-sync': 'Extrato bancário',
   'webhook-process': 'Avisos recebidos',
+  'weekly-digest': 'Resumo da semana (time)',
 } as const
 
 export type NomeDeFila = keyof typeof ROTULO_DA_FILA
