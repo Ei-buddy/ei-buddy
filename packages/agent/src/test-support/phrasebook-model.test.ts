@@ -3,6 +3,7 @@ import { InMemoryConfirmations } from '../confirmations.js'
 import { createAgentRuntime } from '../create-runtime.js'
 import { InMemoryConversationStore } from '../conversations.js'
 import { processMessage } from '../process-message.js'
+import { confirmDelivery } from '../proposal-delivery.js'
 import { AGORA, criarLojaDeTeste } from './loja-de-teste.js'
 import { createPhrasebookModel, PHRASEBOOK } from './phrasebook-model.js'
 
@@ -25,9 +26,11 @@ function startConversation() {
       text,
       requestId: `req-${requests}`,
       now: AGORA,
+      sentAt: AGORA,
       channel: 'whatsapp',
       peer: '5541988887777',
     })
+    await confirmDelivery(runtime, 'emp-A', reply, AGORA)
     /* O valor em reais sai com espaço inseparável. */
     return reply.text.replaceAll('\u00a0', ' ')
   }

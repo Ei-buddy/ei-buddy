@@ -7,6 +7,7 @@ import type { ConversarInput } from './buddy-brain.js'
 import { InMemoryConfirmations } from './confirmations.js'
 import { createAgentRuntime } from './create-runtime.js'
 import { FRASE_DE_FALHA, processMessage } from './process-message.js'
+import { confirmDelivery } from './proposal-delivery.js'
 import { criarLojaDeTeste } from './test-support/loja-de-teste.js'
 import { roteiroDoModelo, type EtapaRoteirizada } from './test-support/mock-model.js'
 import { modelName } from './turn-usage.js'
@@ -58,14 +59,18 @@ function montar(etapas: readonly EtapaRoteirizada[], opcoes: Opcoes = {}) {
         peer === PEER ? { companyId: 'emp-A', userId: 'user-A', role: 'owner' } : null,
     },
   })
-  const falar = (text: string) =>
-    processMessage(runtime, {
+  const falar = async (text: string) => {
+    const reply = await processMessage(runtime, {
       text,
       requestId: 'req-1',
       now: AGORA,
+      sentAt: AGORA,
       channel: 'whatsapp',
       peer: PEER,
     })
+    await confirmDelivery(runtime, 'emp-A', reply, AGORA)
+    return reply
+  }
   return { runtime, falar, gravados, loja }
 }
 

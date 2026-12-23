@@ -5,9 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ACAO_RESPONDER,
   CONTEXTO_VAZIO,
+  FALHA_DO_AGENTE,
+  blocosVisiveis,
   comandosMaisUsados,
   enviarMensagem,
   registrarUso,
+  responderProposta,
   viraSugestao,
   type Contexto,
   type Mensagem,
@@ -48,6 +51,8 @@ export default function ChatAssistente() {
   const [contexto, setContexto] = useState<Contexto>(CONTEXTO_VAZIO)
   const [entrada, setEntrada] = useState('')
   const [pensando, setPensando] = useState(false)
+  /* A mensagem cuja proposta ja recebeu o toque: os botoes dela somem. */
+  const [propostaRespondida, setPropostaRespondida] = useState<string | null>(null)
   const [todosComandos, setTodosComandos] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
@@ -78,7 +83,10 @@ export default function ChatAssistente() {
     caixa.scrollTo({ top: caixa.scrollHeight, behavior: 'smooth' })
   }, [mensagens, pensando])
 
-  async function perguntar(texto: string, origem: 'digitada' | 'botao' = 'digitada') {
+  async function perguntar(
+    texto: string,
+    proposta?: { mensagemId: string; confirmationId?: string | undefined },
+  ) {
     const limpo = texto.trim()
     if (!limpo || pensando) return
 
@@ -93,13 +101,17 @@ export default function ChatAssistente() {
     setMensagens((atual) => [...atual, daPessoa])
     setEntrada('')
     setPensando(true)
+    if (proposta) setPropostaRespondida(proposta.mensagemId)
 
     /* O agente responde (NR-254); sem modelo na instalacao, a palavra-chave.
        O contexto so serve a esse segundo caminho — o agente guarda o dele. */
-    const r = await enviarMensagem(limpo, contexto)
+    const r = proposta
+      ? await responderProposta({ texto: limpo, confirmationId: proposta.confirmationId }, contexto)
+      : await enviarMensagem(limpo, contexto)
+    if (proposta && r.intencao === FALHA_DO_AGENTE) setPropostaRespondida(null)
 
     /* SUBSTITUIR POR: POST /assistente/uso */
-    if (viraSugestao(r.intencao, origem)) registrarUso(r.intencao, limpo)
+    if (viraSugestao(r.intencao, proposta ? 'botao' : 'digitada')) registrarUso(r.intencao, limpo)
 
     setContexto(r.contexto)
     setMensagens((atual) => [
@@ -116,11 +128,11 @@ export default function ChatAssistente() {
     setPensando(false)
   }
 
-  function executarAcao(acao: string) {
+  function executarAcao(acao: string, mensagemId: string, confirmationId?: string) {
     /* Sim/nao de uma proposta do agente: vai como mensagem, igual ao
        WhatsApp, e e o agente quem grava ou desiste. */
     if (acao.startsWith(ACAO_RESPONDER)) {
-      void perguntar(acao.slice(ACAO_RESPONDER.length), 'botao')
+      void perguntar(acao.slice(ACAO_RESPONDER.length), { mensagemId, confirmationId })
       return
     }
     if (acao === 'cancelar') {
@@ -171,29 +183,37 @@ export default function ChatAssistente() {
             </div>
           ) : (
             <ul className={styles.mensagens}>
-              {mensagens.map((m) => (
-                <li
-                  key={m.id}
-                  className={`${styles.mensagem} ${
-                    m.autor === 'usuario' ? styles.daPessoa : styles.doAssistente
-                  }`}
-                >
-                  {m.autor === 'assistente' ? (
-                    <span className={styles.avatar} aria-hidden="true">
-                      <IconSparkles size={15} />
-                    </span>
-                  ) : null}
-
-                  <div className={styles.balao}>
-                    <p className={styles.balaoTexto}>{m.texto}</p>
-                    {m.blocos && m.blocos.length > 0 ? (
-                      <div className={styles.blocos}>
-                        <BlocosResposta blocos={m.blocos} onAcao={executarAcao} />
-                      </div>
+              {mensagens.map((m) => {
+                const blocos = blocosVisiveis(m, mensagens, propostaRespondida)
+                return (
+                  <li
+                    key={m.id}
+                    className={`${styles.mensagem} ${
+                      m.autor === 'usuario' ? styles.daPessoa : styles.doAssistente
+                    }`}
+                  >
+                    {m.autor === 'assistente' ? (
+                      <span className={styles.avatar} aria-hidden="true">
+                        <IconSparkles size={15} />
+                      </span>
                     ) : null}
-                  </div>
-                </li>
-              ))}
+
+                    <div className={styles.balao}>
+                      <p className={styles.balaoTexto}>{m.texto}</p>
+                      {blocos.length > 0 ? (
+                        <div className={styles.blocos}>
+                          <BlocosResposta
+                            blocos={blocos}
+                            onAcao={(acao, confirmationId) =>
+                              executarAcao(acao, m.id, confirmationId)
+                            }
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           )}
 

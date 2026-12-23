@@ -1,5 +1,11 @@
 import { RequestContext } from '@mastra/core/request-context'
-import { isAppError, type ExecutionContext, type PendingConfirmation } from '@na-regua/core'
+import {
+  isAppError,
+  type ConfirmationOutcome,
+  type DecidedConfirmation,
+  type ExecutionContext,
+  type PendingConfirmation,
+} from '@na-regua/core'
 import type {
   EntidadeDaConversa,
   IntencaoEmAndamento,
@@ -24,6 +30,13 @@ export type EstadoDoTurno = {
   readonly textoDaDona: string
   readonly resumo: ResumoDeEntidades
   readonly pendente?: PendingConfirmation
+  /**
+   * A pendente chegou à dona antes de ela responder. Ausente = não se sabe, e o
+   * aceite não vale — NR-427.
+   */
+  readonly hasSeenPending?: boolean
+  /** Sem pendente aberta: a última que ela aceitou, para quem repete o "pode". */
+  readonly lastAccepted?: DecidedConfirmation
   readonly coletor: ColetorDoTurno
   readonly conversationKey: string
   readonly ttlMs: number
@@ -33,13 +46,19 @@ export type EstadoDoTurno = {
 export class ColetorDoTurno {
   private readonly entidades = new Map<string, EntidadeDaConversa>()
   intencao: IntencaoEmAndamento | undefined
-  propostaNova: { readonly id: string } | undefined
+  propostaNova: { readonly id: string; readonly summary: string } | undefined
   /** `accept_proposal` ou `cancel_proposal` decidiu a pendente neste turno. */
   decidiuPendente = false
   /** O que aconteceu com a pendente. `failed` = a gravação começou e não terminou. */
   pendingOutcome: 'failed' | 'refused' | 'recorded' | 'declined' | undefined
   /** A dona corrigiu ou ressalvou a pendente, em vez de aceitar ou recusar. */
   wasCorrected = false
+  /** Como terminou o aceite ou o cancelamento deste turno, já para a dona ler. */
+  outcome: ConfirmationOutcome | undefined
+  /** Ela aceitou de novo o que já estava decidido. */
+  alreadyDecided: DecidedConfirmation | undefined
+  /** Ela aceitou uma proposta que ainda não tinha chegado: nada foi gravado. */
+  hasAnsweredUnseen = false
 
   registrar(...entidades: readonly EntidadeDaConversa[]): void {
     for (const e of entidades) {

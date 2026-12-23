@@ -3,6 +3,7 @@ import type { AgentUseCases } from '../catalog.js'
 import { InMemoryConfirmations } from '../confirmations.js'
 import { createAgentRuntime } from '../create-runtime.js'
 import { processMessage } from '../process-message.js'
+import { confirmDelivery } from '../proposal-delivery.js'
 import { AGORA, criarLojaDeTeste } from '../test-support/loja-de-teste.js'
 import { roteiroDoModelo, type EtapaRoteirizada } from '../test-support/mock-model.js'
 import { FALHA_DA_FERRAMENTA, type ToolFailure } from './shared.js'
@@ -108,7 +109,7 @@ async function rodar(caso: Caso) {
     aiTurns: { record: async (t) => void outcomes.push(t.outcome) },
   })
   for (const text of caso.falas) {
-    await processMessage(runtime, {
+    const reply = await processMessage(runtime, {
       text,
       requestId: 'req-1',
       now: AGORA,
@@ -122,6 +123,7 @@ async function rodar(caso: Caso) {
         now: AGORA,
       },
     }).catch(() => undefined)
+    if (reply !== undefined) await confirmDelivery(runtime, 'emp-A', reply, AGORA)
   }
   return { chamadas, outcomes, failures, escrito: log.mock.calls.flat().map(String).join('\n') }
 }

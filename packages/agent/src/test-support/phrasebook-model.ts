@@ -60,21 +60,29 @@ function answer({ prompt, tools }: ChamadaRecebida): EtapaRoteirizada {
   const last = messages.at(-1)
   if (last?.role === 'tool') return { texto: describeToolResult(last.content) }
 
-  /* A ferramenta de aceite só é oferecida quando há proposta aberta. */
-  const hasProposal = tools.some(({ name }) => name === 'accept_proposal')
-  return understand(textOf(last), { hasProposal, today: todayOf(messages) })
+  /* Cada ferramenta só é oferecida quando há a que responder. */
+  const isOffered = (tool: string) => tools.some(({ name }) => name === tool)
+  return understand(textOf(last), {
+    canAccept: isOffered('accept_proposal'),
+    canCancel: isOffered('cancel_proposal'),
+    today: todayOf(messages),
+  })
 }
 
-type TurnFacts = { readonly hasProposal: boolean; readonly today: string | undefined }
+type TurnFacts = {
+  readonly canAccept: boolean
+  readonly canCancel: boolean
+  readonly today: string | undefined
+}
 
-function understand(text: string, { hasProposal, today }: TurnFacts): EtapaRoteirizada {
+function understand(text: string, { canAccept, canCancel, today }: TurnFacts): EtapaRoteirizada {
   const phrase = withoutAccents(text).replace(/[.!?]+$/, '')
 
   if (/^(pode|sim|ok|isso|confirmo|pode sim)$/.test(phrase)) {
-    return hasProposal ? { tool: 'accept_proposal', args: {} } : { texto: NOTHING_PENDING }
+    return canAccept ? { tool: 'accept_proposal', args: {} } : { texto: NOTHING_PENDING }
   }
   if (/^(nao|cancela|deixa|nao pode)$/.test(phrase)) {
-    return hasProposal ? { tool: 'cancel_proposal', args: {} } : { texto: NOTHING_PENDING }
+    return canCancel ? { tool: 'cancel_proposal', args: {} } : { texto: NOTHING_PENDING }
   }
 
   const product =

@@ -237,7 +237,9 @@ export type {
 export type { ReminderScheduler } from './ports/reminder-scheduler.js'
 export type {
   ConfirmationDecision,
+  ConfirmationOutcome,
   ConfirmationStore,
+  DecidedConfirmation,
   PendingConfirmation,
 } from './ports/confirmations.js'
 export type {

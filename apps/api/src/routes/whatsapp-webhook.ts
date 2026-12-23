@@ -1,4 +1,5 @@
 import {
+  confirmDelivery,
   FRASE_PEDIDO_DE_TEXTO,
   processMessage,
   type AgentRuntime,
@@ -117,6 +118,8 @@ type Fragmento = {
   readonly from: string
   readonly requestId: string
   readonly now: Date
+  /** Quando ela escreveu; ausente = o carimbo nao e de confianca. */
+  readonly sentAt: Date | undefined
 }
 
 type Sequencia = {
@@ -145,8 +148,12 @@ type Resposta = {
   readonly inboundAt: string
   readonly requestId: string
   readonly prontaEm: number
-  /** Pede um "pode": so vale enquanto for a ultima palavra da conversa. */
-  isProposta: boolean
+  /** A proposta que o texto mostra: o "pode" dela so vale depois da entrega. */
+  readonly confirmationId?: string | undefined
+  /** A conversa seguiu antes de a proposta chegar: este texto nao vale mais. */
+  isAposentada: boolean
+  /** A Meta recusou um balao: ela nao leu a resposta inteira. */
+  hasRecusa: boolean
   partes: readonly string[]
   enviadas: number
   entrega: Promise<void> | undefined
@@ -329,6 +336,7 @@ export function registerWhatsAppWebhookRoutes(
       return CONCLUIDO
     }
 
+    const chegouEm = relogio()
     const texto = inbound.text?.trim() ?? ''
     const kind = texto === '' ? 'empty' : 'text'
     const agora = new Date()
@@ -393,8 +401,25 @@ export function registerWhatsAppWebhookRoutes(
       from: inbound.from,
       requestId,
       now: agora,
+      sentAt: horaDeEnvio(enviadaEm, chegouEm, { requestId, companyId: vinculo.companyId }),
     })
     return { conclusao }
+  }
+
+  /**
+   * O carimbo da Meta, que decide se ela respondeu depois de ler a proposta.
+   *
+   * Adiante da nossa chegada, um dos dois relogios esta errado e a comparacao
+   * com a hora da entrega nao diz nada — NR-427.
+   */
+  function horaDeEnvio(
+    enviadaEm: number,
+    chegouEm: Date,
+    ids: { readonly requestId: string; readonly companyId: string },
+  ): Date | undefined {
+    if (enviadaEm <= chegouEm.getTime()) return new Date(enviadaEm)
+    app.log.warn(ids, 'hora da mensagem do WhatsApp nao e de confianca')
+    return undefined
   }
 
   function entrarNaSequencia(fragmento: Fragmento): Sequencia {
@@ -480,7 +505,8 @@ export function registerWhatsAppWebhookRoutes(
 
     const turno = meta.executarTurno ?? traced(processMessage)
     const texto = fragmentos.map((fragmento) => fragmento.texto).join('\n')
-    const montar = (partes: readonly string[], isProposta = false) =>
+    const sentAt = primeiraHoraDeEnvio(fragmentos)
+    const montar = (partes: readonly string[], confirmationId?: string) =>
       criarResposta({
         conversa: chave,
         ids: [primeiro.id, ...fragmentos.slice(1).map((fragmento) => fragmento.id)],
@@ -489,7 +515,7 @@ export function registerWhatsAppWebhookRoutes(
         inboundAt: primeiro.receivedAt,
         requestId: primeiro.requestId,
         partes,
-        isProposta,
+        confirmationId,
       })
     let resposta = montar([])
     let respondida: AgentReply['kind'] = 'ignored'
@@ -499,7 +525,7 @@ export function registerWhatsAppWebhookRoutes(
     if (meta.runtime !== undefined) {
       await chamarPresenca(() => meta.remetente.showTyping(ultimo.id))
       try {
-        const { kind, text } = await renovarDigitando(
+        const { kind, text, confirmationId } = await renovarDigitando(
           meta,
           ultimo.id,
           turno(meta.runtime, {
@@ -508,11 +534,13 @@ export function registerWhatsAppWebhookRoutes(
             now: primeiro.now,
             channel: 'whatsapp',
             peer: primeiro.from,
+            ...(sentAt === undefined ? {} : { sentAt }),
           }),
         )
         if (RESPOSTAS_VISIVEIS.has(kind) && text.trim() !== '') {
           const partes = dividirRespostaWhatsapp(formatarTextoWhatsApp(text))
-          resposta = montar(partes, kind === 'confirmation')
+          resposta = montar(partes, confirmationId)
+          silenciarReapresentada(resposta)
           respondida = kind
         }
       } catch (erro) {
@@ -532,13 +560,12 @@ export function registerWhatsAppWebhookRoutes(
   }
 
   function criarResposta(
-    dados: Omit<Resposta, 'prontaEm' | 'isProposta' | 'enviadas' | 'entrega'> & {
-      readonly isProposta?: boolean
-    },
+    dados: Omit<Resposta, 'prontaEm' | 'isAposentada' | 'hasRecusa' | 'enviadas' | 'entrega'>,
   ): Resposta {
     return {
-      isProposta: false,
       ...dados,
+      isAposentada: false,
+      hasRecusa: false,
       partes: dados.partes.filter((parte) => parte.trim() !== ''),
       prontaEm: relogio().getTime(),
       enviadas: 0,
@@ -553,10 +580,20 @@ export function registerWhatsAppWebhookRoutes(
    */
   function aposentarPropostas(conversa: string): void {
     for (const resposta of respostasGuardadas.values()) {
-      if (resposta.conversa !== conversa || !resposta.isProposta) continue
-      resposta.isProposta = false
+      if (resposta.conversa !== conversa || resposta.confirmationId === undefined) continue
+      if (resposta.isAposentada) continue
+      resposta.isAposentada = true
       if (resposta.enviadas === resposta.partes.length) continue
       resposta.partes = [...resposta.partes.slice(0, resposta.enviadas), FRASE_DE_PEDIDO_PERDIDO]
+    }
+  }
+
+  /** A mesma proposta foi mostrada de novo: "mande de novo" criaria outra igual. */
+  function silenciarReapresentada({ conversa, confirmationId }: Resposta): void {
+    if (confirmationId === undefined) return
+    for (const antiga of respostasGuardadas.values()) {
+      if (antiga.conversa !== conversa || antiga.confirmationId !== confirmationId) continue
+      antiga.partes = antiga.partes.slice(0, antiga.enviadas)
     }
   }
 
@@ -571,11 +608,20 @@ export function registerWhatsAppWebhookRoutes(
   async function entregar(meta: MetaPronta, resposta: Resposta): Promise<void> {
     try {
       await enviarPartes(meta, resposta)
+      await avisarEntrega(meta, resposta)
       await marcarProcessado(meta, resposta.companyId, resposta.ids)
     } catch (erro) {
       guardar(resposta)
       throw erro
     }
+  }
+
+  /** Antes do turno seguinte, que so aceita proposta entregue. */
+  async function avisarEntrega(meta: MetaPronta, resposta: Resposta): Promise<void> {
+    const { companyId, confirmationId, hasRecusa, isAposentada } = resposta
+    if (meta.runtime === undefined || confirmationId === undefined) return
+    if (hasRecusa || isAposentada) return
+    await confirmDelivery(meta.runtime, companyId, { confirmationId }, relogio())
   }
 
   async function enviarPartes(meta: MetaPronta, resposta: Resposta): Promise<void> {
@@ -595,10 +641,13 @@ export function registerWhatsAppWebhookRoutes(
         idempotencyKey: `${primeiraMensagem}:${resposta.enviadas + 1}`,
         requestedAt: relogio().toISOString(),
       })
-      /* Recusado um balao, o resto sairia sem o comeco, ou seria recusado pelo
-         mesmo motivo. */
-      resposta.enviadas =
-        resultado.status === 'rejected' ? resposta.partes.length : resposta.enviadas + 1
+      if (resultado.status === 'rejected') {
+        /* O resto sairia sem o comeco, ou seria recusado pelo mesmo motivo. */
+        resposta.hasRecusa = true
+        resposta.enviadas = resposta.partes.length
+        return
+      }
+      resposta.enviadas += 1
     }
   }
 
@@ -689,6 +738,16 @@ export function registerWhatsAppWebhookRoutes(
     if (!resultado.ok) throw resultado.erro
     return resultado.valor
   }
+}
+
+/** Numa rajada, uma parte escrita antes da entrega basta para o aceite nao valer. */
+function primeiraHoraDeEnvio(fragmentos: readonly Fragmento[]): Date | undefined {
+  const horas: number[] = []
+  for (const { sentAt } of fragmentos) {
+    if (sentAt === undefined) return undefined
+    horas.push(sentAt.getTime())
+  }
+  return new Date(Math.min(...horas))
 }
 
 function criarSequencia(): Sequencia {

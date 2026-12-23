@@ -24,6 +24,12 @@ export const agentMessageInputSchema = z
   .object({
     text: z.string().trim().max(4000, 'Mensagem longa demais. Resuma e envie de novo.').optional(),
     image: agentImageInputSchema.optional(),
+    /**
+     * A qual proposta esta mensagem responde: o `confirmationId` da resposta que
+     * tinha os botoes. So o toque no botao manda; texto digitado, nao. Aplicativo
+     * antigo nao manda — TRI-032.
+     */
+    confirmationId: z.string().trim().min(1).max(100).optional(),
   })
   .strict()
   .superRefine((valor, ctx) => {
@@ -53,6 +59,7 @@ export const agentReplySchema = z
   .object({
     kind: agentReplyKindSchema,
     text: z.string(),
+    /** So em `confirmation`: a proposta aberta. O botao a devolve no aceite. */
     confirmationId: z.string().optional(),
   })
   .strict()

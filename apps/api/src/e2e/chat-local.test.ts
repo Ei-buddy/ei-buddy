@@ -8,6 +8,7 @@ import type { ChatShop, ChatState } from '@na-regua/whatsapp/fake-meta/chat'
 import { Client } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startLocalChat, type LocalChat } from '../local-chat/start-local-chat.js'
+import { nextSecond } from './next-second.js'
 
 /**
  * O chat local do comando à resposta na tela — NR-420, spec 015 FR-005 e FR-006.
@@ -185,6 +186,7 @@ describe.skipIf(!DATABASE_URL)('chat local — NR-420', () => {
     expect(await say('cadastra caneca, custo 20, vende a 49,90')).toContain('Posso?')
     expect(await productsNamed('caneca')).toHaveLength(0)
 
+    await nextSecond()
     expect(await say('pode')).toContain('Pronto')
     const accepted = (await entries()).filter(({ kind }) => kind === 'owner').at(-1)
     const count = (await entries()).length
