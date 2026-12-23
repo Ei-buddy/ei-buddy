@@ -219,7 +219,8 @@ O que sai é uma lista fechada, em
 
 ### Eventos de uso — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
 
-Só a api as lê (NR-412). O site e o app mandam o evento para ela e não têm chave nenhuma.
+Só a api e o worker as leem (NR-412, NR-413). O site e o app mandam o evento para a api e não
+têm chave nenhuma.
 
 | Variável               | Obr. | Seg. | local                              | Descrição                                                                                                                                                                                                               |
 | ---------------------- | :--: | :--: | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

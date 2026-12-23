@@ -96,10 +96,10 @@ externo. O que ainda não foi escolhido continua atrás de `DEC`.
 
 ### Observabilidade
 
-| Módulo                      | Responsabilidade                                               | Provedor        | Decisão                                              | Doc                                               |
-| --------------------------- | -------------------------------------------------------------- | --------------- | ---------------------------------------------------- | ------------------------------------------------- |
-| `packages/observability`    | Leva o erro inesperado para fora, só com o que a lista permite | Sentry, Discord | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/observability/README.md)  |
-| `apps/api/src/usage-events` | Repassa os eventos de uso, só com o que a lista permite        | PostHog         | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../apps/api/README.md#eventos-de-uso) |
+| Módulo                   | Responsabilidade                                               | Provedor        | Decisão                                              | Doc                                              |
+| ------------------------ | -------------------------------------------------------------- | --------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `packages/observability` | Leva o erro inesperado para fora, só com o que a lista permite | Sentry, Discord | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/observability/README.md) |
+| `packages/usage-events`  | Envia os eventos de uso, só com o que a lista permite          | PostHog         | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/usage-events/README.md)  |
 
 ### Teste
 
@@ -136,6 +136,7 @@ adapters   →  contracts, money            ← nunca core
 payments   →  contracts, money            ← idem: PSP é adapter
 ui         →  contracts, money
 observability → contracts                ← só os apps a importam
+usage-events → contracts                 ← só api e worker a importam
 api/worker →  core, contracts, adapters, db  ← adapters e db SÓ na composição
 mobile/web →  contracts, ui, money, observability ← nunca core, nunca db
 ```
