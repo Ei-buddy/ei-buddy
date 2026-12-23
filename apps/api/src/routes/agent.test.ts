@@ -230,7 +230,7 @@ describe('POST /agent/messages sem runtime', () => {
 
     expect(res.statusCode).toBe(503)
     const corpo = JSON.parse(res.body) as { error: { code: string; message: string } }
-    expect(corpo.error.code).toBe('UNAVAILABLE')
+    expect(corpo.error.code).toBe('AGENT_NOT_CONFIGURED')
     expect(corpo.error.message).toMatch(/indisponível/i)
     /* A tela da web mostra a recusa: nada de jargao de engenharia nela. */
     expect(corpo.error.message).not.toMatch(/harness|fixture|AGENT_HARNESS/i)
@@ -245,7 +245,7 @@ describe('POST /agent/messages sem runtime', () => {
 
     expect(res.statusCode).toBe(503)
     const corpo = JSON.parse(res.body) as { error: { code: string; message: string } }
-    expect(corpo.error.code).toBe('UNAVAILABLE')
+    expect(corpo.error.code).toBe('AGENT_NOT_CONFIGURED')
     expect(corpo.error.message).toMatch(/OPENAI_API_KEY/)
     await app.close()
   })
