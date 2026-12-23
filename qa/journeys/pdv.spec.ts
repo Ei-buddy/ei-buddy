@@ -108,15 +108,6 @@ async function toWallet(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Lançar no fiado' }).click()
 }
 
-/** Toca em "Fechar venda" e espera o servidor responder, qualquer que seja. */
-async function closeAndWaitAnswer(page: Page): Promise<void> {
-  const answered = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/vendas',
-  )
-  await closeButton(page).click()
-  await answered
-}
-
 const walletOf = (cnpj: string) =>
   query<{ balance: number }>(
     `select cu.wallet_balance_cents::int as balance from customers cu
@@ -546,11 +537,7 @@ async function holdLookups(page: Page) {
 
 test(
   'codigos bipados antes da resposta entram todos no carrinho',
-  cell({
-    journey: 'pdv',
-    condition: 'internet-lenta',
-    known: [{ triage: 'TRI-016', error: 'item bipado sumiu da venda' }],
-  }),
+  cell({ journey: 'pdv', condition: 'internet-lenta' }),
   async ({ page, isMobile }) => {
     const coffee = eanNovo()
     const beans = eanNovo()
@@ -577,20 +564,18 @@ test(
     await pay(page, 'Dinheiro')
     await closeSale(page)
 
-    expect.soft(await itemsOf(cnpj), 'item bipado sumiu da venda').toEqual([
+    expect(await itemsOf(cnpj)).toEqual([
       { sale: 1, product: COFFEE, quantity: 2 },
       { sale: 1, product: BEANS, quantity: 1 },
     ])
+    expect(await stockOf(cnpj, COFFEE)).toBe(8)
+    expect(await stockOf(cnpj, BEANS)).toBe(9)
   },
 )
 
 test(
-  'item acrescentado depois de uma resposta perdida tambem e gravado',
-  cell({
-    journey: 'pdv',
-    condition: 'internet-lenta',
-    known: [{ triage: 'TRI-017', error: 'item acrescentado depois da queda não foi gravado' }],
-  }),
+  'item acrescentado depois de uma resposta perdida vira uma venda so dele',
+  cell({ journey: 'pdv', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page)
     await addProduct(page.request, { description: BEANS, price: 700 })
@@ -599,7 +584,7 @@ test(
 
     await loseNextResponse(page, '/api/vendas')
     await closeButton(page).click()
-    await expect(page.getByText(/A venda não foi fechada/u)).toBeVisible()
+    await expect(page.getByText(/A venda pode já ter sido gravada/u)).toBeVisible()
 
     /* O cliente pede mais um produto antes de a pessoa tentar de novo. */
     await page.getByRole('button', { name: 'Voltar ao carrinho' }).click()
@@ -607,11 +592,30 @@ test(
     await openCart(page, isMobile)
     await checkout(page, 1700).click()
     await pay(page, 'Dinheiro')
-    await closeAndWaitAnswer(page)
+    await closeButton(page).click()
 
-    expect
-      .soft(await itemsOf(cnpj), 'item acrescentado depois da queda não foi gravado')
-      .toContainEqual({ sale: expect.any(Number), product: BEANS, quantity: 1 })
+    const notice = page.getByRole('alertdialog', { name: 'A venda nº 1 já tinha sido gravada' })
+    await expect(notice).toContainText(`Já entrou: 1× ${COFFEE}`)
+    await expect(notice).toContainText(`Não entrou: 1× ${BEANS}`)
+    await checkAccessibility(page, 'venda que ja tinha entrado')
+    expect(await itemsOf(cnpj)).toEqual([{ sale: 1, product: COFFEE, quantity: 1 }])
+
+    await notice.getByRole('button', { name: 'Vender só o que faltou' }).click()
+    await openCart(page, isMobile)
+    await checkout(page, 700).click()
+    await pay(page, 'Dinheiro')
+    await closeSale(page)
+
+    expect(await itemsOf(cnpj)).toEqual([
+      { sale: 1, product: COFFEE, quantity: 1 },
+      { sale: 2, product: BEANS, quantity: 1 },
+    ])
+    expect((await paymentsOf(cnpj)).map((p) => [p.sale, p.amount])).toEqual([
+      [1, 1000],
+      [2, 700],
+    ])
+    expect(await stockOf(cnpj, COFFEE)).toBe(9)
+    expect(await stockOf(cnpj, BEANS)).toBe(9)
   },
 )
 
@@ -874,11 +878,7 @@ test(
 
 test(
   'o mesmo orcamento aberto em duas abas vira uma venda so',
-  cell({
-    journey: 'pdv',
-    condition: 'duas-abas',
-    known: [{ triage: 'TRI-023', error: 'o orçamento virou duas vendas' }],
-  }),
+  cell({ journey: 'pdv', condition: 'duas-abas', known: [HIDDEN_MENU] }),
   async ({ page, context, isMobile }) => {
     const { cnpj, id } = await store(page)
     const customer = await clienteNovo(page.request, 'Marta Orcamento')
@@ -903,14 +903,26 @@ test(
     await openQuote(second)
 
     await closeSale(page)
-    await closeAndWaitAnswer(second)
+    await closeButton(second).click()
+    await expect(
+      second.getByRole('alertdialog', { name: 'Este orçamento já virou a venda nº 1' }),
+    ).toBeVisible()
+    await checkAccessibility(second, 'orcamento ja vendido em outra aba')
 
-    expect
-      .soft(
-        { sales: (await salesOf(cnpj)).length, stock: await stockOf(cnpj, COFFEE) },
-        'o orçamento virou duas vendas',
-      )
-      .toEqual({ sales: 1, stock: 8 })
+    expect(await writtenBySales(cnpj)).toEqual({
+      sales: 1,
+      items: 1,
+      payments: 1,
+      receivables: 1,
+      movements: 1,
+    })
+    expect(await stockOf(cnpj, COFFEE)).toBe(8)
+    const [stored] = await query<{ status: string; sale: number }>(
+      `select q.status, s.number::int as sale from quotes q join sales s on s.id = q.sale_id
+        where q.id = $1`,
+      [quote.id],
+    )
+    expect(stored).toEqual({ status: 'converted', sale: 1 })
   },
 )
 

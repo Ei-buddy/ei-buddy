@@ -22,9 +22,9 @@ import { validate } from '../plugins/validate.js'
 /**
  * Orcamento — NR-159.
  *
- * Nao baixa estoque nem gera financeiro. A conversao NAO cria a venda: a venda
- * nasce no PDV, pelo caminho de sempre, e esta rota so registra de qual
- * orcamento ela veio.
+ * Nao baixa estoque nem gera financeiro. Vira venda pelo `quoteId` de
+ * `POST /sales`, que fecha o orcamento junto com ela — TRI-023. A rota
+ * `/converter` fica para o aplicativo antigo, que vende e marca depois.
  */
 export type OrcamentosDeps = QuoteDeps
 

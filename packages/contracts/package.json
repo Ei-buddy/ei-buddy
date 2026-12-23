@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./declared-processors": "./src/legal/declared-processors.ts",
+    "./sale-conflict-notice": "./src/sale/sale-conflict-notice.ts",
     "./usage-catalog": "./src/usage/usage-catalog.ts"
   },
   "scripts": {

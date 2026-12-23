@@ -1,4 +1,9 @@
-import { rotuloDaNota, type AmbienteFiscal } from '@na-regua/contracts'
+import {
+  rotuloDaNota,
+  saleConflictNotice,
+  type AmbienteFiscal,
+  type SaleConflict,
+} from '@na-regua/contracts'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -17,6 +22,7 @@ import {
   emitirNfce,
   faltaPagarCentavos,
   fecharVenda,
+  itensQueFaltaram,
   listarHistoricoDeVendas,
   margemEmPontos,
   novaChaveDeVenda,
@@ -31,6 +37,7 @@ import {
   FORMAS,
   taxaDoPagamento,
   paraItemCarrinho,
+  semOsVendidos,
   subtotalCarrinho,
   subtotalItem,
   valorDesconto,
@@ -38,12 +45,7 @@ import {
 } from '@/lib/vendas-api'
 import { buscarEan, type ProdutoLido } from '@/lib/produtos-api'
 import { vencidoDoCliente } from '@/lib/clientes-api'
-import {
-  carregarOrcamento,
-  converterOrcamento,
-  criarOrcamento,
-  type Orcamento,
-} from '@/lib/orcamentos-api'
+import { carregarOrcamento, criarOrcamento, type Orcamento } from '@/lib/orcamentos-api'
 import type { FormaPagamento } from '@/lib/types'
 import { compartilharComprovante } from '@/lib/comprovante-da-venda'
 import { diaLocal, formatMoney } from '@/lib/format'
@@ -115,6 +117,8 @@ export default function Pdv() {
    * faria o reenvio virar uma segunda venda.
    */
   const chaveDoFechamento = useRef<string | null>(null)
+  /** A ultima tentativa ficou sem resposta: a venda pode ter entrado — TRI-017. */
+  const semResposta = useRef(false)
   const proximaParte = useRef(1)
   /* A tabela da loja (DEC-027): a mesma que o servidor usa no fechamento. So
      oferece as parcelas que a loja configurou — e a tabela pode chegar depois
@@ -270,8 +274,12 @@ export default function Pdv() {
     )
   }
 
-  function limparVenda() {
-    setItens([])
+  /** Comeca outra venda. Com `vendidos`, o que entrou no carrinho depois deles fica. */
+  function limparVenda(vendidos?: ItemCarrinho[]) {
+    /* Chave nova: com a antiga, a proxima venda seria comparada com esta. */
+    chaveDoFechamento.current = null
+    semResposta.current = false
+    setItens((atual) => (vendidos === undefined ? [] : semOsVendidos(atual, vendidos)))
     setCliente(null)
     setVencido(null)
     setDesconto(null)
@@ -305,16 +313,22 @@ export default function Pdv() {
     })
     setSalvandoOrcamento(false)
     if (!r.ok) return Alert.alert('Não deu para salvar o orçamento', r.erro)
-    limparVenda()
+    limparVenda(itens)
     Alert.alert('Orçamento salvo', `Orçamento nº ${r.dados.number} — compartilhe pela lista.`)
     router.push('/orcamentos')
   }
 
   function cancelar() {
-    Alert.alert('Cancelar a venda', 'O carrinho será esvaziado.', [
-      { text: 'Voltar', style: 'cancel' },
-      { text: 'Cancelar venda', style: 'destructive', onPress: limparVenda },
-    ])
+    Alert.alert(
+      'Cancelar a venda',
+      semResposta.current
+        ? 'O carrinho será esvaziado. A última tentativa ficou sem resposta e a venda pode ter sido gravada: confira em Vendas.'
+        : 'O carrinho será esvaziado.',
+      [
+        { text: 'Voltar', style: 'cancel' },
+        { text: 'Cancelar venda', style: 'destructive', onPress: () => limparVenda() },
+      ],
+    )
   }
 
   /** Divide: a forma escolhida vira a primeira parte, com o total. */
@@ -361,6 +375,34 @@ export default function Pdv() {
     return null
   }
 
+  /** A venda ja existe — TRI-017, TRI-023. Nenhuma saida daqui cobra duas vezes. */
+  function avisarConflito(conflito: SaleConflict) {
+    const aviso = saleConflictNotice(
+      conflito,
+      itens.map((i) => ({ productId: i.produtoId, description: i.descricao })),
+    )
+    const seguir =
+      aviso.canSellMissing && conflito.reason === 'sale_already_registered'
+        ? {
+            text: 'Vender só o que faltou',
+            onPress: () => {
+              const entraram = semOsVendidos(itens, itensQueFaltaram(itens, conflito.missingItems))
+              chaveDoFechamento.current = null
+              semResposta.current = false
+              setItens((atual) => semOsVendidos(atual, entraram))
+              setDesconto(null)
+              setPartes(null)
+              setRecebido('')
+              setOrcamento(null)
+            },
+          }
+        : { text: 'Ver vendas', onPress: () => router.push('/vendas') }
+    Alert.alert(aviso.title, aviso.lines.join('\n\n'), [
+      { text: 'Voltar', style: 'cancel' },
+      seguir,
+    ])
+  }
+
   /**
    * Fecha a venda — RF-036, RNF-043.
    *
@@ -376,26 +418,25 @@ export default function Pdv() {
     const r = await fecharVenda(itens, pagamentos, chaveDoFechamento.current, {
       ...(cliente === null ? {} : { clienteId: cliente.id }),
       ...(descontoCentavos > 0 ? { descontoCentavos } : {}),
+      ...(orcamento === null ? {} : { orcamentoId: orcamento.id }),
     })
 
     setFechando(false)
 
     if (!r.ok) {
       /* NAO limpa a chave: a proxima tentativa e do MESMO fechamento. */
+      if (r.conflito !== undefined) return avisarConflito(r.conflito)
+      if (r.semResposta) {
+        semResposta.current = true
+        return Alert.alert('Não sabemos se a venda entrou', r.erro)
+      }
       Alert.alert('Não deu para fechar', `${r.erro}\n\nO carrinho continua aqui. Tente de novo.`)
       return
     }
 
-    if (orcamento !== null) {
-      /* A venda ja entrou; marcar o orcamento e consequencia. */
-      const c = await converterOrcamento(orcamento.id, r.venda.id)
-      if (!c.ok) Alert.alert('Venda feita', `Mas o orçamento não foi marcado: ${c.erro}`)
-    }
-
-    chaveDoFechamento.current = null
     /* O "pronto" da venda fechada, como no web — NR-163. */
     tocarConfirmacao()
-    limparVenda()
+    limparVenda(itens)
     setResumo(r.venda)
   }
 

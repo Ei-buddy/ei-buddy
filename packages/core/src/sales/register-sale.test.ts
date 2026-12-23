@@ -1,7 +1,7 @@
 import { InMemoryAuditTrail } from '../audit/fakes.js'
 import type { CreateSaleInput, Role } from '@na-regua/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { isAppError } from '../app-error.js'
+import { type AppError, isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
 import { FakeCompanySettingsRepository, InMemoryUnitOfWork } from './fakes.js'
 import { InMemoryUsage } from '../usage/fakes.js'
@@ -429,6 +429,236 @@ describe('idempotencia — RF-036', () => {
     await registerSale(deps(), contexto(), venda())
     await registerSale(deps(), contexto(), venda())
     expect(unitOfWork.vendas).toHaveLength(2)
+  })
+})
+
+/* O reenvio com a chave reusada e o carrinho mudado devolvia a venda antiga como
+   se fosse a nova: o item acrescentado sumia sem aviso — TRI-017. */
+describe('a mesma chave com outro conteudo — TRI-017', () => {
+  const PAO = { ...CAFE, id: 'prod-pao', description: 'Pao frances', costPriceCents: 300 }
+  const comChave = contexto({ idempotencyKey: 'pdv-abc' })
+  const cafe = { productId: CAFE.id, quantity: 1, unitPriceCents: 1990 }
+  const pao = { productId: PAO.id, quantity: 2, unitPriceCents: 500 }
+
+  beforeEach(() => unitOfWork.adicionarProduto(EMPRESA, PAO))
+
+  const recusa = async (entrada: CreateSaleInput): Promise<AppError> => {
+    const erro = await registerSale(deps(), comChave, entrada).catch((e: unknown) => e)
+    if (!isAppError(erro)) throw new Error('a venda deveria ter sido recusada')
+    return erro
+  }
+
+  it('recusa com o numero da venda que entrou e o que ficou de fora', async () => {
+    const { sale } = await registerSale(deps(), comChave, venda())
+
+    const erro = await recusa(
+      venda({ items: [cafe, pao], payments: [{ method: 'cash', amountCents: 2990 }] }),
+    )
+
+    expect(erro.code).toBe('CONFLICT')
+    expect(erro.message).toContain('A venda nº 1 já tinha sido gravada')
+    expect(erro.details).toEqual({
+      reason: 'sale_already_registered',
+      sale: { id: sale.id, number: 1, totalCents: 1990 },
+      registeredItems: [{ productId: CAFE.id, description: CAFE.description, quantity: 1 }],
+      missingItems: [{ productId: PAO.id, quantity: 2 }],
+      extraItems: [],
+    })
+    expect(unitOfWork.vendas).toHaveLength(1)
+    expect(unitOfWork.estoque.get(PAO.id)).toBe(10)
+  })
+
+  it('diz o que a venda gravada tem a mais que o carrinho de agora', async () => {
+    await registerSale(
+      deps(),
+      comChave,
+      venda({
+        items: [{ ...cafe, quantity: 3 }],
+        payments: [{ method: 'cash', amountCents: 5970 }],
+      }),
+    )
+
+    const erro = await recusa(venda())
+
+    expect(erro.details).toMatchObject({
+      missingItems: [],
+      extraItems: [{ productId: CAFE.id, description: CAFE.description, quantity: 2 }],
+    })
+  })
+
+  it.each<[string, Partial<CreateSaleInput>]>([
+    ['a forma de pagamento', { payments: [{ method: 'pix', amountCents: 1990 }] }],
+    ['o valor recebido e o troco', { payments: [{ method: 'cash', amountCents: 5000 }] }],
+    ['o cliente', { customerId: 'cli-1' }],
+    ['a observacao', { notes: 'entregar amanha' }],
+    [
+      'o preco',
+      {
+        items: [{ ...cafe, unitPriceCents: 1500 }],
+        payments: [{ method: 'cash', amountCents: 1500 }],
+      },
+    ],
+    ['o desconto', { discountCents: 100, payments: [{ method: 'cash', amountCents: 1890 }] }],
+    ['um pagamento que nem cobre a venda', { payments: [{ method: 'cash', amountCents: 1 }] }],
+  ])('mudou so %s: recusa, sem produto faltando', async (_o_que, mudanca) => {
+    await registerSale(deps(), comChave, venda())
+
+    const erro = await recusa(venda(mudanca))
+
+    expect(erro.details).toMatchObject({ missingItems: [], extraItems: [] })
+    expect(unitOfWork.vendas).toHaveLength(1)
+  })
+
+  it('o parcelamento faz parte da comparacao', async () => {
+    const em = (installments: number) =>
+      venda({ payments: [{ method: 'credit', amountCents: 1990, brand: 'visa', installments }] })
+    await registerSale(deps(), comChave, em(3))
+
+    expect((await registerSale(deps(), comChave, em(3))).replayed).toBe(true)
+    expect((await recusa(em(1))).code).toBe('CONFLICT')
+  })
+
+  /* O mesmo pedido escrito de outro jeito: recusar aqui travaria o reenvio. */
+  it.each<[string, CreateSaleInput, CreateSaleInput]>([
+    [
+      'itens em outra ordem',
+      venda({ items: [cafe, pao], payments: [{ method: 'cash', amountCents: 2990 }] }),
+      venda({ items: [pao, cafe], payments: [{ method: 'cash', amountCents: 2990 }] }),
+    ],
+    [
+      'opcionais ausentes ou com o valor padrao',
+      venda({ payments: [{ method: 'credit', amountCents: 1990 }] }),
+      venda({
+        discountCents: 0,
+        surchargeRate: 0,
+        notes: '',
+        items: [{ ...cafe, discountCents: 0 }],
+        payments: [{ method: 'credit', amountCents: 1990, installments: 1 }],
+      }),
+    ],
+    [
+      'dinheiro com troco, em duas partes',
+      venda({
+        payments: [
+          { method: 'cash', amountCents: 2000 },
+          { method: 'cash', amountCents: 1000 },
+        ],
+      }),
+      venda({
+        payments: [
+          { method: 'cash', amountCents: 1000 },
+          { method: 'cash', amountCents: 2000 },
+        ],
+      }),
+    ],
+  ])('reenvio igual com %s devolve a mesma venda', async (_caso, primeira, segunda) => {
+    const { sale } = await registerSale(deps(), comChave, primeira)
+    const reenvio = await registerSale(deps(), comChave, segunda)
+
+    expect(reenvio).toMatchObject({ replayed: true, sale: { id: sale.id } })
+  })
+
+  /* O preco e o custo do cadastro mudam entre as tentativas, e o reenvio nao. */
+  it('reenvio igual vale mesmo com o produto inativado depois', async () => {
+    const { sale } = await registerSale(deps(), comChave, venda())
+    unitOfWork.removerProduto(CAFE.id)
+
+    expect((await registerSale(deps(), comChave, venda())).sale.id).toBe(sale.id)
+  })
+})
+
+/* A venda e a marca no orcamento eram dois pedidos, e duas abas vendiam o mesmo
+   orcamento duas vezes — TRI-023. */
+describe('venda a partir de um orcamento — TRI-023', () => {
+  const doOrcamento = (over: Partial<CreateSaleInput> = {}) => venda({ quoteId: 'orc-1', ...over })
+  const recusaDe = (r: Promise<unknown>) => r.then(() => undefined).catch((e: unknown) => e)
+
+  beforeEach(() => unitOfWork.adicionarOrcamento(EMPRESA, 'orc-1'))
+
+  it('a venda marca o orcamento como vendido, com registro na trilha', async () => {
+    const { sale } = await registerSale(deps(), contexto(), doOrcamento())
+
+    expect(unitOfWork.orcamentos.get('orc-1')).toMatchObject({
+      status: 'converted',
+      saleId: sale.id,
+    })
+    expect(unitOfWork.trilha.daEmpresa(EMPRESA).filter((e) => e.entity === 'Quote')).toMatchObject([
+      { entityId: 'orc-1', action: 'updated', after: { status: 'converted', saleId: sale.id } },
+    ])
+  })
+
+  it('a segunda venda do mesmo orcamento e recusada antes de gravar', async () => {
+    const { sale } = await registerSale(
+      deps(),
+      contexto({ idempotencyKey: 'aba-1' }),
+      doOrcamento(),
+    )
+
+    const erro = await recusaDe(
+      registerSale(deps(), contexto({ idempotencyKey: 'aba-2' }), doOrcamento()),
+    )
+
+    expect(erro).toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('Este orçamento já virou a venda nº 1'),
+      details: { reason: 'quote_already_sold', sale: { id: sale.id, number: 1 } },
+    })
+    expect(unitOfWork.vendas).toHaveLength(1)
+    expect(unitOfWork.estoque.get(CAFE.id)).toBe(9)
+  })
+
+  it('o reenvio da mesma venda nao e barrado pelo orcamento que ela marcou', async () => {
+    const ctx = contexto({ idempotencyKey: 'aba-1' })
+    const { sale } = await registerSale(deps(), ctx, doOrcamento())
+
+    expect(await registerSale(deps(), ctx, doOrcamento())).toMatchObject({
+      replayed: true,
+      sale: { id: sale.id },
+    })
+  })
+
+  /* A tela antiga vende sem dizer o orcamento e o marca depois, pela rota de
+     conversao: o reenvio dela tem de continuar reconhecido. */
+  it('reenvio sem o orcamento, de uma tela antiga, continua reconhecido', async () => {
+    const ctx = contexto({ idempotencyKey: 'aba-1' })
+    const { sale } = await registerSale(deps(), ctx, doOrcamento())
+
+    expect(await registerSale(deps(), ctx, venda())).toMatchObject({
+      replayed: true,
+      sale: { id: sale.id },
+    })
+  })
+
+  it('a mesma chave com outro orcamento e recusada', async () => {
+    unitOfWork.adicionarOrcamento(EMPRESA, 'orc-2')
+    const ctx = contexto({ idempotencyKey: 'aba-1' })
+    await registerSale(deps(), ctx, doOrcamento())
+
+    expect(
+      await recusaDe(registerSale(deps(), ctx, doOrcamento({ quoteId: 'orc-2' }))),
+    ).toMatchObject({ code: 'CONFLICT', details: { reason: 'sale_already_registered' } })
+    expect(unitOfWork.orcamentos.get('orc-2')?.status).toBe('open')
+  })
+
+  it('orcamento cancelado ou de outra loja nao vira venda', async () => {
+    unitOfWork.adicionarOrcamento(EMPRESA, 'orc-cancelado', 'cancelled')
+    unitOfWork.adicionarOrcamento('emp-2', 'orc-vizinho')
+
+    expect(
+      await recusaDe(registerSale(deps(), contexto(), doOrcamento({ quoteId: 'orc-cancelado' }))),
+    ).toMatchObject({ code: 'CONFLICT' })
+    expect(
+      await recusaDe(registerSale(deps(), contexto(), doOrcamento({ quoteId: 'orc-vizinho' }))),
+    ).toMatchObject({ code: 'NOT_FOUND' })
+    expect(unitOfWork.vendas).toHaveLength(0)
+  })
+
+  it('a venda que falha deixa o orcamento em aberto', async () => {
+    unitOfWork.falharDepoisDeGravar = true
+
+    await expect(registerSale(deps(), contexto(), doOrcamento())).rejects.toThrow(/falha simulada/)
+
+    expect(unitOfWork.orcamentos.get('orc-1')?.status).toBe('open')
   })
 })
 

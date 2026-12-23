@@ -23,7 +23,12 @@
  * alterar preco por fora.
  */
 
-import type { AmbienteFiscal } from '@na-regua/contracts'
+import {
+  SALE_WITHOUT_ANSWER,
+  saleConflictSchema,
+  type AmbienteFiscal,
+  type SaleConflict,
+} from '@na-regua/contracts'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { chamarApi } from './api'
 import type { FormaPagamento, Produto } from './types'
@@ -632,7 +637,36 @@ export function margemEmPontos(v: VendaRegistrada): number | null {
 
 export type ResultadoFecharVenda =
   | { readonly ok: true; readonly venda: VendaRegistrada }
-  | { readonly ok: false; readonly erro: string }
+  | {
+      readonly ok: false
+      readonly erro: string
+      /** Ninguem sabe se entrou: a mensagem nao pode dizer que nao. */
+      readonly semResposta?: true
+      /** Ja existe uma venda no lugar desta — TRI-017, TRI-023. */
+      readonly conflito?: SaleConflict
+    }
+
+/** O carrinho so com o que ficou de fora da venda gravada — TRI-017. */
+export function itensQueFaltaram(
+  itens: readonly ItemCarrinho[],
+  faltaram: readonly { productId: string; quantity: number }[],
+): ItemCarrinho[] {
+  return itens.flatMap((i) => {
+    const quantidade = faltaram.find((f) => f.productId === i.produtoId)?.quantity ?? 0
+    return quantidade > 0 ? [{ ...i, quantidade }] : []
+  })
+}
+
+/** Tira o que foi vendido e deixa o que entrou no carrinho durante o fechamento. */
+export function semOsVendidos(
+  itens: readonly ItemCarrinho[],
+  vendidos: readonly ItemCarrinho[],
+): ItemCarrinho[] {
+  return itens.flatMap((i) => {
+    const vendida = vendidos.find((v) => v.produtoId === i.produtoId)?.quantidade ?? 0
+    return i.quantidade > vendida ? [{ ...i, quantidade: i.quantidade - vendida }] : []
+  })
+}
 
 /**
  * Fecha a venda — RF-036, RNF-043.
@@ -656,7 +690,7 @@ export async function fecharVenda(
   itens: ItemCarrinho[],
   pagamentos: Pagamento[],
   chaveDeIdempotencia: string,
-  opcoes: { clienteId?: string; descontoCentavos?: number } = {},
+  opcoes: { clienteId?: string; descontoCentavos?: number; orcamentoId?: string } = {},
 ): Promise<ResultadoFecharVenda> {
   const r = await chamarApi<{
     sale: {
@@ -688,10 +722,22 @@ export async function fecharVenda(
         ...(p.forma === 'credito' && (p.parcelas ?? 1) > 1 ? { installments: p.parcelas } : {}),
       })),
       ...(opcoes.descontoCentavos === undefined ? {} : { discountCents: opcoes.descontoCentavos }),
+      /* O servidor grava a venda e fecha o orcamento juntos — TRI-023. */
+      ...(opcoes.orcamentoId === undefined ? {} : { quoteId: opcoes.orcamentoId }),
     },
   })
 
-  if (!r.ok) return { ok: false, erro: r.message }
+  if (!r.ok) {
+    /* `INTERNAL` e resposta da api: a transacao foi desfeita. Os outros 5xx sao
+       do caminho, e a venda pode ter entrado. */
+    if (r.status === 0 || (r.status >= 500 && r.code !== 'INTERNAL')) {
+      return { ok: false, semResposta: true, erro: `Sem resposta. ${SALE_WITHOUT_ANSWER}` }
+    }
+    const conflito = saleConflictSchema.safeParse(
+      (r.corpo as { error?: { details?: unknown } } | null)?.error?.details,
+    )
+    return { ok: false, erro: r.message, ...(conflito.success ? { conflito: conflito.data } : {}) }
+  }
 
   return {
     ok: true,

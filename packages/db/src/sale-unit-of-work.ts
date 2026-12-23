@@ -1,7 +1,9 @@
 import { gravarTrilha } from './audit-repository.js'
 import type {
   NewSale,
+  QuoteToSell,
   RegisteredSale,
+  RegisteredSaleContent,
   SaleProductSnapshot,
   SaleTransaction,
   StockMovementOrigin,
@@ -102,6 +104,10 @@ function escopo(tx: TransactionSql, companyId: string): SaleTransaction {
     decreaseStock: async (itens, origem) => baixarEstoque(tx, companyId, itens, origem),
 
     findByIdempotencyKey: async (key) => {
+      /* Dois envios da mesma chave ao mesmo tempo viam a chave livre os dois, e o
+         segundo morria no indice unico, com erro 500. Agora ele espera e encontra
+         a venda. */
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`sale:${companyId}:${key}`}, 0))`
       const [linha] = await tx<Record<string, unknown>[]>`
         SELECT id,
                number,
@@ -117,6 +123,41 @@ function escopo(tx: TransactionSql, companyId: string): SaleTransaction {
          WHERE idempotency_key = ${key}
       `
       return linha === undefined ? undefined : vendaGravada(linha)
+    },
+
+    readSaleContent: async (saleId) => lerConteudo(tx, companyId, saleId),
+
+    lockQuote: async (quoteId) => {
+      const [orcamento] = await tx<{ status: QuoteToSell['status']; saleId: string | null }[]>`
+        SELECT status, sale_id AS "saleId"
+          FROM quotes
+         WHERE company_id = ${companyId} AND id = ${quoteId}
+           FOR UPDATE
+      `
+      if (orcamento === undefined) return undefined
+      /* Consulta separada, e nao JOIN: quem esperou a trava le o orcamento novo,
+         mas o JOIN continuaria sem enxergar a venda que acabou de entrar. */
+      const [venda] = await tx<{ id: string; number: string }[]>`
+        SELECT id, number FROM sales
+         WHERE company_id = ${companyId} AND id = ${orcamento.saleId}
+      `
+      return {
+        status: orcamento.status,
+        sale: venda === undefined ? null : { id: venda.id, number: numero(venda.number) },
+      }
+    },
+
+    markQuoteSold: async (quoteId, venda) => {
+      const fechados = await tx`
+        UPDATE quotes
+           SET status = 'converted', sale_id = ${venda.id}, closed_at = ${venda.closedAt}
+         WHERE company_id = ${companyId} AND id = ${quoteId} AND status = 'open'
+        RETURNING id
+      `
+      /* `lockQuote` ja conferiu e travou. Falhar desfaz a venda. */
+      if (fechados.length === 0) {
+        throw new Error(`Orcamento ${quoteId} mudou no meio da transacao da venda ${venda.id}.`)
+      }
     },
 
     /**
@@ -270,6 +311,45 @@ async function inserirVenda(
   }
 
   return venda_gravada
+}
+
+/** O que foi informado numa venda ja gravada, para comparar com o reenvio — TRI-017. */
+async function lerConteudo(
+  tx: TransactionSql,
+  companyId: string,
+  saleId: string,
+): Promise<RegisteredSaleContent> {
+  const [venda] = await tx<Omit<RegisteredSaleContent, 'items' | 'payments'>[]>`
+    SELECT s.customer_id AS "customerId",
+           s.notes,
+           (SELECT q.id FROM quotes q
+             WHERE q.company_id = s.company_id AND q.sale_id = s.id
+             LIMIT 1) AS "quoteId"
+      FROM sales s
+     WHERE s.company_id = ${companyId} AND s.id = ${saleId}
+  `
+  const itens = await tx<RegisteredSaleContent['items'][number][]>`
+    SELECT product_id AS "productId", description, quantity,
+           unit_price_cents AS "unitPriceCents", discount_cents AS "discountCents"
+      FROM sale_items
+     WHERE company_id = ${companyId} AND sale_id = ${saleId}
+     ORDER BY description, id
+  `
+  const pagamentos = await tx<RegisteredSaleContent['payments'][number][]>`
+    SELECT method, amount_cents AS "amountCents", installments, brand
+      FROM payments
+     WHERE company_id = ${companyId} AND sale_id = ${saleId}
+  `
+
+  return {
+    ...venda!,
+    items: itens.map((i) => ({
+      ...i,
+      unitPriceCents: numero(i.unitPriceCents),
+      discountCents: numero(i.discountCents),
+    })),
+    payments: pagamentos.map((p) => ({ ...p, amountCents: numero(p.amountCents) })),
+  }
 }
 
 /**

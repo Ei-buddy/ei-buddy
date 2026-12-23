@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     316 |  541 |
-| ✅ Concluídas                 |     297 |  503 |
+| ✅ Concluídas                 |     298 |  505 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      17 |   30 |
+| ⬜ A fazer, pode começar hoje |      16 |   28 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -582,7 +582,7 @@ pelas que não dependem de ninguém.
 | NR-421 | Base da campanha: tela de celular, acessibilidade, relatório e botão no GitHub ([detalhe](../../specs/015-qa-evals/tickets/NR-421.md))                 |   🟢   | `repo` `web`                          |   2 | —                                              | —    | RNF-055, RNF-056                            |   ✅   |
 | NR-422 | Falha e lentidão nos provedores falsos ([detalhe](../../specs/015-qa-evals/tickets/NR-422.md))                                                         |   🟠   | `payments` `fiscal` `banking` `email` |   1 | —                                              | —    | RNF-010, RNF-011                            |   ✅   |
 | NR-423 | Campanha: cadastro até a primeira venda ([detalhe](../../specs/015-qa-evals/tickets/NR-423.md))                                                        |   🟢   | `web` `api`                           |   2 | NR-421, NR-422                                 | —    | RNF-043, RNF-054                            |   ✅   |
-| NR-424 | Campanha: PDV ([detalhe](../../specs/015-qa-evals/tickets/NR-424.md))                                                                                  |   🟢   | `web` `api`                           |   2 | NR-421, NR-422                                 | —    | RNF-043, RNF-046, RNF-054                   |   ⬜   |
+| NR-424 | Campanha: PDV ([detalhe](../../specs/015-qa-evals/tickets/NR-424.md))                                                                                  |   🟢   | `web` `api`                           |   2 | NR-421, NR-422                                 | —    | RNF-043, RNF-046, RNF-054                   |   ✅   |
 | NR-425 | Campanha: cobrar o cliente ([detalhe](../../specs/015-qa-evals/tickets/NR-425.md))                                                                     |   🟢   | `web` `api`                           |   2 | NR-421, NR-422                                 | —    | RNF-032, RNF-043, RNF-054                   |   ⬜   |
 | NR-426 | Campanha: emitir nota ([detalhe](../../specs/015-qa-evals/tickets/NR-426.md))                                                                          |   🟢   | `web` `api` `worker`                  |   2 | NR-421, NR-422                                 | —    | RNF-004, RNF-038, RNF-039                   |   ⬜   |
 | NR-427 | Campanha: Buddy no WhatsApp e no site ([detalhe](../../specs/015-qa-evals/tickets/NR-427.md))                                                          |   🟠   | `agent` `api` `web`                   |   2 | NR-419, NR-421, NR-422                         | —    | RF-103, RF-105, RNF-043                     |   ⬜   |

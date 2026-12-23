@@ -241,6 +241,9 @@ O PDV opera com rede instável ([RNF-051](../produto/requisitos-nao-funcionais.m
 Reenvio vai acontecer. Sem chave de idempotência, reenvio vira venda duplicada
 ([RNF-043](../produto/requisitos-nao-funcionais.md)).
 
+A mesma chave com outro conteúdo é recusada, e a recusa diz o que já foi gravado.
+Responder com o registro antigo faria o que mudou sumir sem aviso.
+
 ### 8. O tenant vem do contexto, nunca do cliente
 
 `companyId` é resolvido a partir da autenticação e injetado no contexto de

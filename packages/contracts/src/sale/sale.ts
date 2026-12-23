@@ -73,6 +73,12 @@ export const createSaleInputSchema = z
     discountCents: moneyCentsSchema.optional(),
     surchargeRate: rateSchema.optional(),
     notes: z.string().trim().max(500, 'Observação muito longa.').optional(),
+    /**
+     * O orcamento que esta virando venda — TRI-023. O servidor o fecha junto com a
+     * venda e recusa a segunda venda dele. Ausente nas telas antigas, que vendem e
+     * chamam `POST /orcamentos/:id/converter` depois.
+     */
+    quoteId: idSchema.optional(),
   })
   .strict()
   .refine((s) => s.payments.every((p) => p.method !== 'wallet') || s.customerId !== undefined, {

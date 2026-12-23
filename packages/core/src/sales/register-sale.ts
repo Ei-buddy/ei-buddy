@@ -28,10 +28,12 @@ import type {
   NewSalePayment,
   RegisteredSale,
   SaleProductSnapshot,
+  SaleTransaction,
   UnitOfWork,
 } from '../ports/sale-writers.js'
 import { hojeDaLoja } from '../dia-no-fuso.js'
 import type { UsageRecorder } from '../ports/usage-events.js'
+import { assertSameSale } from './assert-same-sale.js'
 
 export type RegisterSaleDeps = {
   readonly unitOfWork: UnitOfWork
@@ -109,16 +111,21 @@ export async function registerSale(
      * na mesma transacao, e o indice unico do banco e a garantia final.
      *
      * A chave vem do CONTEXTO, e nao do corpo da venda: ela identifica a
-     * TENTATIVA, nao o que esta sendo vendido. No corpo, o cliente poderia
-     * mudar os itens mantendo a chave, e o reenvio devolveria uma venda que
-     * nao corresponde ao que foi pedido.
+     * TENTATIVA, nao o que esta sendo vendido. Por isso o conteudo e comparado:
+     * a mesma chave com outro carrinho e recusada, e nao respondida com a venda
+     * de antes — TRI-017.
      */
     if (ctx.idempotencyKey !== undefined) {
       const anterior = await tx.findByIdempotencyKey(ctx.idempotencyKey)
       if (anterior) {
+        assertSameSale(anterior, await tx.readSaleContent(anterior.id), input)
         return { sale: anterior, replayed: true, stockWarnings: [] }
       }
     }
+
+    /* Depois da idempotencia: o reenvio da venda que fechou o orcamento nao pode
+       ser barrado por ele. Antes de gravar: a segunda venda nao deixa rastro. */
+    if (input.quoteId !== undefined) await assertQuoteCanBeSold(tx, input.quoteId)
 
     const produtos = await tx.products.findManyByIds(input.items.map((i) => i.productId))
     const porId = new Map(produtos.map((p) => [p.id, p]))
@@ -310,11 +317,45 @@ export async function registerSale(
       },
     })
 
+    if (input.quoteId !== undefined) {
+      await tx.markQuoteSold(input.quoteId, { id: venda.id, closedAt: ctx.now })
+      await tx.record({
+        companyId: ctx.companyId,
+        entity: 'Quote',
+        entityId: input.quoteId,
+        action: 'updated',
+        actorId: ctx.userId,
+        channel: ctx.channel,
+        occurredAt: ctx.now,
+        before: { status: 'open' },
+        after: { status: 'converted', saleId: venda.id },
+      })
+    }
+
     return { sale: venda, replayed: false, stockWarnings: avisos }
   })
 
   if (!registered.replayed) deps.usage?.record(ctx, 'sale_completed')
   return registered
+}
+
+/** Um orcamento vira UMA venda, em qualquer aba ou aparelho — TRI-023. */
+async function assertQuoteCanBeSold(tx: SaleTransaction, quoteId: string): Promise<void> {
+  const orcamento = await tx.lockQuote(quoteId)
+  if (orcamento === undefined) throw AppError.notFound('Orçamento não encontrado.')
+  if (orcamento.sale !== null) {
+    throw AppError.conflict(
+      `Este orçamento já virou a venda nº ${orcamento.sale.number}. Nada foi gravado agora. ` +
+        'Para vender os mesmos produtos outra vez, comece uma nova venda.',
+      [],
+      { reason: 'quote_already_sold', sale: orcamento.sale },
+    )
+  }
+  if (orcamento.status !== 'open') {
+    throw AppError.conflict(
+      'Este orçamento foi cancelado. Nada foi gravado. Para vender os produtos, comece uma nova venda.',
+    )
+  }
 }
 
 /**
