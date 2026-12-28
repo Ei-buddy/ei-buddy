@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@na-regua/contracts": "workspace:*",
-    "posthog-node": "6.13.2"
+    "posthog-node": "6.13.5"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
