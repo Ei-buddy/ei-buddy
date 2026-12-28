@@ -1,4 +1,10 @@
-import { ErroDeIntegracao, type InvoiceIssueResult } from '@na-regua/contracts'
+import {
+  type CancelledAtProvider,
+  ErroDeIntegracao,
+  type InvoiceConsultation,
+  type InvoiceIssueResult,
+  LOCAL_REJECTION_CODES,
+} from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import type { ExecutionContext } from '../context.js'
 import type { SituacaoDaNfce } from '../ports/sale-fiscal.js'
@@ -31,12 +37,15 @@ function cenario(
   situation?: SituacaoDaNfce,
 ) {
   const feito = { cancelados: [] as string[], trilha: 0 }
+  const marked: unknown[] = []
   const deps = {
     store: {
       findBySale: async () => (nota === undefined ? undefined : { resultado: nota }),
       situationOf: async () => situation,
+      markCancelled: async (...args: unknown[]) => void marked.push(args),
     },
     invoices: {
+      consult: async (): Promise<InvoiceConsultation | undefined> => nota,
       cancel: async (r: { accessKey: string }) => {
         if (sefazRecusa) {
           return {
@@ -56,7 +65,7 @@ function cenario(
     },
     audit: { record: async () => void (feito.trilha += 1) as never },
   }
-  return { deps, feito }
+  return { deps, feito, marked }
 }
 
 const pedido = { saleId: 'v-1', reason: 'Cliente desistiu da compra no caixa' }
@@ -65,6 +74,7 @@ describe('cancelar a nota da venda — RF-050, RF-051', () => {
   it('emissor fora do ar vira uma frase, e nao um erro interno — NR-265', async () => {
     const c = cenario(autorizada(10))
     const invoices = {
+      consult: async () => autorizada(10),
       cancel: async () => {
         throw new ErroDeIntegracao('Focus NFe respondeu 503', {
           provedor: 'focusnfe',
@@ -121,5 +131,103 @@ describe('cancelar a nota da venda — RF-050, RF-051', () => {
       code: 'VALIDATION_FAILED',
       message: 'Prazo expirado',
     })
+  })
+})
+
+describe('a SEFAZ cancelou e a resposta se perdeu — NR-441, TRI-095', () => {
+  const offline = () =>
+    new ErroDeIntegracao('fetch failed', { provedor: 'focusnfe', operacao: 'DELETE' })
+  const CANCELLED: CancelledAtProvider = {
+    status: 'cancelled',
+    protocol: 'P-9',
+    xml: '/arquivos/cancelamento.xml',
+  }
+  const lost = async (): Promise<never> => {
+    throw offline()
+  }
+  const refused = async () => ({
+    status: 'rejected' as const,
+    rejection: { code: '573', message: 'Rejeição: Duplicidade de Evento' },
+  })
+  const withProvider = (
+    minutesAgo: number,
+    cancel: () => Promise<never> | ReturnType<typeof refused>,
+    consult: () => Promise<InvoiceConsultation | undefined>,
+  ) => {
+    const c = cenario(autorizada(minutesAgo))
+    return {
+      ...c,
+      run: () => cancelSaleInvoice({ ...c.deps, invoices: { cancel, consult } }, ctx, pedido),
+    }
+  }
+
+  it.each([
+    ['sem resposta', 10, lost],
+    ['com a recusa de quem já está cancelada', 10, refused],
+    ['com o prazo vencido entre uma tentativa e outra', 31, lost],
+  ])('%s: a nota fica cancelada, com protocolo, XML e trilha', async (_case, minutes, cancel) => {
+    const c = withProvider(minutes, cancel, async () => CANCELLED)
+
+    expect(await c.run()).toEqual({ protocol: 'P-9', cancelledAt: AGORA.toISOString() })
+    expect(c.marked).toEqual([
+      [
+        'emp-1',
+        CHAVE,
+        { protocol: 'P-9', xml: '/arquivos/cancelamento.xml', cancelledAt: AGORA.toISOString() },
+      ],
+    ])
+    expect(c.feito.trilha).toBe(1)
+  })
+
+  it('cancelada lá, mas ainda sem protocolo: pede para tentar de novo, e nada muda aqui', async () => {
+    const c = withProvider(10, lost, async () => ({ status: 'cancelled' }))
+    await expect(c.run()).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringMatching(/já foi cancelada.*protocolo/su),
+    })
+    expect([c.marked, c.feito.trilha]).toEqual([[], 0])
+  })
+
+  it.each([
+    ['a nota continua valendo', async () => autorizada(10)],
+    ['a consulta também não responde', lost],
+  ])('%s: vale o que o cancelamento respondeu', async (_case, consult) => {
+    await expect(withProvider(10, lost, consult).run()).rejects.toMatchObject({
+      message: expect.stringMatching(/não respondeu agora/),
+    })
+    await expect(withProvider(10, refused, consult).run()).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: 'Rejeição: Duplicidade de Evento',
+    })
+    const late = withProvider(31, lost, consult)
+    await expect(late.run()).rejects.toMatchObject({
+      message: expect.stringMatching(/Passou o prazo/),
+    })
+    expect([late.marked, late.feito.trilha]).toEqual([[], 0])
+  })
+
+  it('justificativa inválida não saiu daqui: recusa sem consultar', async () => {
+    let asked = 0
+    const c = withProvider(
+      10,
+      async () => ({
+        status: 'rejected' as const,
+        rejection: { code: LOCAL_REJECTION_CODES.validation, message: 'Justificativa curta.' },
+      }),
+      async () => {
+        asked += 1
+        return CANCELLED
+      },
+    )
+    await expect(c.run()).rejects.toMatchObject({ message: 'Justificativa curta.' })
+    expect(asked).toBe(0)
+  })
+
+  it('defeito nosso não vira "o emissor não respondeu"', async () => {
+    const bug = async (): Promise<never> => {
+      throw new TypeError('bug')
+    }
+    await expect(withProvider(10, bug, async () => CANCELLED).run()).rejects.toThrow('bug')
+    await expect(withProvider(10, lost, bug).run()).rejects.toThrow('bug')
   })
 })

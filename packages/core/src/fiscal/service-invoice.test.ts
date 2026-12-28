@@ -839,6 +839,7 @@ describe('a tela e o cancelamento — NR-241', () => {
         {
           nfse: g.repo,
           issuer: {
+            consult: async () => AUTORIZADA,
             cancel: async () => {
               throw new ErroDeIntegracao('fora', { provedor: 'focusnfe', operacao: 'DELETE' })
             },
@@ -868,7 +869,12 @@ describe('a tela e o cancelamento — NR-241', () => {
     const r = await cancelSaleServiceInvoice(
       {
         nfse: g.repo,
-        issuer: { cancel: async () => ({ status: 'cancelled' }) },
+        issuer: {
+          cancel: async () => ({ status: 'cancelled' }),
+          consult: async () => {
+            throw new Error('nao devia consultar: o cancelamento respondeu')
+          },
+        },
         audit: trilha,
       },
       contexto(),
@@ -892,7 +898,7 @@ describe('a tela e o cancelamento — NR-241', () => {
       >,
     ) => ({
       nfse: g.repo,
-      issuer: { cancel },
+      issuer: { cancel, consult: async () => AUTORIZADA },
       audit: new InMemoryAuditTrail(),
     })
     const cedo = await pegaErro(() =>
@@ -920,5 +926,41 @@ describe('a tela e o cancelamento — NR-241', () => {
     )
     expect(isAppError(recusa) && recusa.message).toBe('Prazo encerrado.')
     expect(g.notas.get('venda-1')?.status).toBe('authorized')
+  })
+
+  it.each([
+    [
+      'a resposta se perdeu',
+      async (): Promise<never> => {
+        throw new ErroDeIntegracao('fetch failed', { provedor: 'focusnfe', operacao: 'DELETE' })
+      },
+    ],
+    [
+      'o provedor recusou porque ela já está cancelada',
+      async () => ({
+        status: 'rejected' as const,
+        rejection: { code: 'E9', message: 'Nota já cancelada.' },
+      }),
+    ],
+  ])('%s, mas a nota está cancelada lá: fica cancelada aqui — NR-441', async (_case, cancel) => {
+    const g = await processando()
+    await g.repo.record(EMPRESA, 'venda-1', AUTORIZADA, AGORA)
+    const trail = new InMemoryAuditTrail()
+
+    const r = await cancelSaleServiceInvoice(
+      {
+        nfse: g.repo,
+        issuer: {
+          cancel,
+          consult: async () => ({ status: 'cancelled', cancellationXmlPath: '/arquivos/ev.xml' }),
+        },
+        audit: trail,
+      },
+      contexto(),
+      { saleId: 'venda-1', reason: 'Servico lancado em duplicidade' },
+    )
+
+    expect(r.status).toBe('cancelled')
+    expect(trail.daEmpresa(EMPRESA)).toHaveLength(1)
   })
 })

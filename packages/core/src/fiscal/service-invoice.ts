@@ -14,7 +14,7 @@ import type { ExecutionContext } from '../context.js'
 import type { AuditTrail } from '../ports/audit-trail.js'
 import type { FiscalReadiness } from '../ports/sale-fiscal.js'
 import type { UsageMoment, UsageRecorder } from '../ports/usage-events.js'
-import { comProvedor } from './cancel-invoice.js'
+import { answerOrSilence, cancelOrConfirm } from './cancel-invoice.js'
 import { recordInvoiceOutcome } from './invoice-usage.js'
 import { grossOf, keptByCustomer } from './kept-by-customer.js'
 import { SALE_REVERSED } from './request-invoice.js'
@@ -552,7 +552,7 @@ export async function getSaleServiceInvoice(
 
 export type CancelServiceInvoiceDeps = {
   readonly nfse: Pick<ServiceInvoiceRepository, 'find' | 'markCancelled'>
-  readonly issuer: Pick<ServiceInvoiceIssuer, 'cancel'>
+  readonly issuer: Pick<ServiceInvoiceIssuer, 'cancel' | 'consult'>
   readonly audit: AuditTrail
 }
 
@@ -575,19 +575,16 @@ export async function cancelSaleServiceInvoice(
     )
   }
 
-  const r = await comProvedor(() =>
-    deps.issuer.cancel({
-      companyId: ctx.companyId,
-      saleId: input.saleId,
-      reason: input.reason,
-    }),
+  const { companyId } = ctx
+  const r = await cancelOrConfirm(
+    () => deps.issuer.cancel({ companyId, saleId: input.saleId, reason: input.reason }),
+    async () => {
+      const found = await answerOrSilence(() =>
+        deps.issuer.consult({ companyId, saleId: input.saleId }),
+      )
+      return found?.status === 'cancelled' ? { xmlPath: found.cancellationXmlPath } : undefined
+    },
   )
-
-  if (r.status === 'rejected') {
-    throw AppError.validation(r.rejection.message, [
-      { path: 'reason', message: r.rejection.message },
-    ])
-  }
 
   await deps.nfse.markCancelled(ctx.companyId, input.saleId, input.reason, ctx.now, r.xmlPath)
 

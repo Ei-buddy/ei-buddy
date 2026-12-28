@@ -219,4 +219,96 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)('estorno com a nota a caminho — T
     expect((await reverse(saleId)).statusCode).toBe(204)
     expect((await nfse().find(companyId, saleId))?.status).toBe('rejected')
   })
+
+  describe('cancelamento da NFC-e com a resposta perdida — NR-441, TRI-095', () => {
+    const REASON = 'Cliente desistiu da compra no caixa'
+    const cancel = (saleId: string) =>
+      send('POST', `/vendas/${saleId}/nota/cancelamento`, { reason: REASON })
+
+    async function authorizedSale(): Promise<string> {
+      const saleId = await newSale()
+      await nfce().save({
+        companyId,
+        saleId,
+        resultado: {
+          status: 'authorized',
+          accessKey: Array.from({ length: 44 }, () => randomInt(10)).join(''),
+          number: randomInt(1, 900_000_000),
+          series: 1,
+          danfeUrl: 'https://focus.invalid/danfe.html',
+          xml: '<nfe/>',
+          issuedAt: new Date().toISOString(),
+        },
+      })
+      return saleId
+    }
+
+    /** A SEFAZ cancela, e nem a resposta nem a consulta chegam aqui. */
+    async function cancelLosingTheAnswer(saleId: string) {
+      await providers.goDown('fiscal', companyId, { afterProcessing: true })
+      const lost = await cancel(saleId)
+      await providers.comeBack('fiscal', companyId)
+      expect(lost.statusCode).toBe(409)
+      expect(lost.json().error.message).toMatch(/não respondeu agora/)
+      expect(await ok('GET', `/vendas/${saleId}/nota`)).toMatchObject({ status: 'authorized' })
+      expect((await reverse(saleId)).statusCode, 'a nota ainda trava o estorno').toBe(409)
+    }
+
+    const storedCancellation = (saleId: string) =>
+      withTenant(
+        sql(),
+        companyId,
+        (tx) => tx<{ status: string; protocol: string; xml: string; trail: number }[]>`
+          SELECT status, cancellation_protocol AS protocol, cancellation_xml AS xml,
+                 (SELECT count(*)::int FROM audit_logs
+                   WHERE entity_id = ${saleId} AND after ->> 'invoice' = 'cancelled') AS trail
+            FROM invoices WHERE sale_id = ${saleId}
+        `,
+      ).then(([row]) => row)
+
+    it.each([
+      ['dentro do prazo', false],
+      ['com o prazo vencido no meio tempo', true],
+    ])('%s: tentar de novo acha a nota cancelada e destrava o estorno', async (_case, isLate) => {
+      const saleId = await authorizedSale()
+      await cancelLosingTheAnswer(saleId)
+      if (isLate) {
+        await withTenant(
+          sql(),
+          companyId,
+          (tx) => tx`
+            UPDATE invoices SET issued_at = issued_at - interval '31 minutes'
+            WHERE sale_id = ${saleId}
+          `,
+        )
+      }
+
+      const again = await cancel(saleId)
+      expect(again.statusCode, again.body).toBe(200)
+
+      expect(await storedCancellation(saleId)).toEqual({
+        status: 'cancelled',
+        protocol: again.json().protocol,
+        xml: expect.stringContaining('110111'),
+        trail: 1,
+      })
+      expect((await reverse(saleId)).statusCode).toBe(204)
+    })
+
+    it('fora do prazo e com a nota valendo la, continua recusada', async () => {
+      const saleId = await authorizedSale()
+      await withTenant(
+        sql(),
+        companyId,
+        (tx) => tx`
+          UPDATE invoices SET issued_at = issued_at - interval '31 minutes'
+          WHERE sale_id = ${saleId}
+        `,
+      )
+      const refused = await cancel(saleId)
+      expect(refused.statusCode).toBe(409)
+      expect(refused.json().error.message).toMatch(/Passou o prazo/)
+      expect(await storedCancellation(saleId)).toMatchObject({ status: 'authorized', trail: 0 })
+    })
+  })
 })

@@ -237,6 +237,9 @@ export function paraResultadoDaNfsen(corpo: RespostaDaNfsen): ServiceInvoiceResu
         status: 'cancelled',
         ...(corpo.numero === undefined ? {} : { number: String(corpo.numero) }),
         ...(chave === undefined ? {} : { accessKey: chave }),
+        ...(corpo.caminho_xml_cancelamento
+          ? { cancellationXmlPath: corpo.caminho_xml_cancelamento }
+          : {}),
       }
     }
 

@@ -498,6 +498,33 @@ test(
   },
 )
 
+test(
+  'o cancelamento sai na SEFAZ e a resposta se perde: tentar de novo resolve',
+  cell({ journey: 'nota', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
+  async ({ page }) => {
+    const store = await commoditySale(page)
+    await issueNfce(page, store.saleId)
+    await openSale(page, store.saleId)
+    providers = await connectProviderFaults()
+    await providers.goDown('fiscal', store.companyId, { afterProcessing: true })
+
+    await startCancel(page, 'NFC-e')
+    await confirmCancelButton(page, 'NFC-e').click()
+    await expect(page.getByText(/O emissor de notas não respondeu agora/u)).toBeVisible()
+    expect(await statusesOf(store.saleId)).toEqual(['authorized'])
+
+    await providers.comeBack('fiscal', store.companyId)
+    await page.reload()
+    await startCancel(page, 'NFC-e')
+    await confirmCancelButton(page, 'NFC-e').click()
+    await expect(page.getByText('NFC-e cancelada.', { exact: true })).toBeVisible()
+    expect(await statusesOf(store.saleId)).toEqual(['cancelled'])
+
+    await reverseSale(page)
+    await expect.poll(() => saleStatusOf(store.saleId)).toBe('cancelled')
+  },
+)
+
 /* TRI-038: o estorno nao via a nota pedida, e ela saia de uma venda estornada. */
 test(
   'estorna a venda com a nota ainda na fila: nenhuma nota sai de venda estornada',

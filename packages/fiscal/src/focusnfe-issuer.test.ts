@@ -48,11 +48,14 @@ function focusDeMentira(
     foraDoAr?: number
     /** O POST autoriza e a resposta se perde: a rede caiu no meio. */
     perderRespostaDoEnvio?: boolean
+    /** O DELETE cancela na SEFAZ e a resposta se perde — TRI-095. */
+    perderRespostaDoCancelamento?: boolean
     /** A SEFAZ ainda nao decidiu. */
     processando?: boolean
   } = {},
 ) {
   const emitidas = new Map<string, { numero: number; serie: number; chave: string }>()
+  const cancelled = new Set<string>()
   const proximoNumero = new Map<string, number>()
   const chamadas: { url: string; method: string; authorization: string; body: unknown }[] = []
 
@@ -141,7 +144,7 @@ function focusDeMentira(
         return responder(...configurar.consultaResponde)
       }
       const refConsultada = endereco.split('/').pop() ?? ''
-      if (configurar.consultaCancelada === true) {
+      if (configurar.consultaCancelada === true || cancelled.has(refConsultada)) {
         return responder(200, {
           status: 'cancelado',
           numero_protocolo: 'PROT-CANCEL',
@@ -176,6 +179,9 @@ function focusDeMentira(
         mensagem_sefaz: 'Justificativa deve ter ao menos 15 caracteres.',
       })
     }
+
+    cancelled.add(ref)
+    if (configurar.perderRespostaDoCancelamento === true) throw new TypeError('fetch failed')
 
     return responder(200, {
       status: 'cancelado',
@@ -454,7 +460,41 @@ describe('os cinco status que a SEFAZ devolve — RF-047', () => {
      * para na primeira nao autorizada, e uma cancelada ficaria ali para sempre.
      * Como `undefined`, diria "nunca foi enviada", e outra seria mandada (TRI-038).
      */
-    expect(r).toEqual({ status: 'cancelled' })
+    expect(r).toEqual({
+      status: 'cancelled',
+      protocol: 'PROT-CANCEL',
+      xml: '/arquivos/cancelamento.xml',
+    })
+  })
+
+  it('cancelada ainda sem protocolo: a consulta nao inventa um — NR-441', async () => {
+    const e = emissor({ consultaResponde: [200, { status: 'cancelado' }] })
+    expect(await e.emissor.consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toEqual({
+      status: 'cancelled',
+    })
+  })
+
+  it('a resposta do cancelamento se perde: a consulta traz a prova — NR-441', async () => {
+    const { emissor: issuer } = emissor({ perderRespostaDoCancelamento: true })
+    const issued = await issuer.issue(pedidoValido())
+    if (issued.status !== 'authorized') throw new Error('esperava nota autorizada')
+
+    await expect(
+      issuer.cancel({
+        companyId: 'empresa-1',
+        accessKey: issued.accessKey,
+        reason: 'Cliente desistiu da compra no balcao',
+        requestedAt: '2026-09-02T13:10:00.000Z',
+      }),
+    ).rejects.toBeInstanceOf(ErroDeIntegracao)
+
+    expect(await issuer.consult({ companyId: 'empresa-1', saleId: pedidoValido().saleId })).toEqual(
+      {
+        status: 'cancelled',
+        protocol: 'PROT-CANCEL',
+        xml: '/arquivos/cancelamento.xml',
+      },
+    )
   })
 
   it('consulta de nota ainda processando diz isso, e nao "nunca enviada" — TRI-038', async () => {

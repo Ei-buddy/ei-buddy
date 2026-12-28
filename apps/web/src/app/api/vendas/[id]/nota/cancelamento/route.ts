@@ -10,5 +10,8 @@ export async function POST(
   return encaminhar(`/vendas/${encodeURIComponent(id)}/nota/cancelamento`, {
     method: 'POST',
     body: await corpoDe(request),
+    /* Sem resposta ao cancelamento, a api ainda pergunta pela nota: sao ate 20 s em
+       cada chamada, e desistir antes esconderia da tela o que aconteceu (NR-441). */
+    timeoutMs: 45_000,
   })
 }
