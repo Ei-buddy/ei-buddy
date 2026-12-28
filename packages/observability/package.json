@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@na-regua/contracts": "workspace:*",
-    "@sentry/core": "11.28.0",
+    "@sentry/core": "11.29.0",
     "@sentry/node": "11.28.0"
   },
   "devDependencies": {
