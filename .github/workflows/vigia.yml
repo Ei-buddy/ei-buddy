@@ -7,9 +7,9 @@ name: Vigia da producao
 #
 # Com o secret DISCORD_ALERTS_WEBHOOK_URL no REPOSITORIO, avisa tambem no Discord,
 # uma vez na queda e uma na volta (NR-405). Nao pode ser so do Environment
-# `production`: usar o Environment aqui pediria aprovacao a cada volta. O que ja
-# foi avisado fica no cache do Actions, que e legivel por qualquer PR: so tem
-# titulo de problema e hora.
+# `production`: este job roda sem Environment, para nao receber os segredos de
+# deploy nem registrar um deploy a cada volta. O que ja foi avisado fica no cache
+# do Actions, que e legivel por qualquer PR: so tem titulo de problema e hora.
 #
 # O GitHub atrasa cron em hora de pico e desliga o de repositorio parado ha 60
 # dias. Para alarme de minuto em minuto, um monitor dedicado apontado para

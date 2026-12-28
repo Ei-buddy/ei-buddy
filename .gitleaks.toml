@@ -7,7 +7,7 @@ title = "na-regua"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = """
 .env.example e um template versionado de proposito: todo valor sensivel fica
 vazio e os unicos valores preenchidos sao defaults de desenvolvimento local
@@ -20,3 +20,16 @@ Se algum dia .env.example passar a carregar um valor de verdade, esta excecao
 tem de sair junto — ver engenharia/ambientes.md.
 """
 paths = ['''^\.env\.example$''']
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = """
+A senha da pessoa inventada no teste de criar conta (NR-432). Vale so para este
+texto, neste arquivo: a excecao por commit, no .gitleaksignore, se perde quando o
+PR entra na dev por squash e o commit muda de numero.
+"""
+condition = "AND"
+paths = ['''^apps/mobile/test/screens/criar-conta\.test\.tsx$''']
+regexes = ['''^Senha-forte-123$''']
