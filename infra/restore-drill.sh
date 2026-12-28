@@ -86,22 +86,60 @@ docker run --rm \
     chown postgres:postgres /destino/recovery.signal /destino/postgresql.auto.conf
   '
 
+passo 'Lendo os limites do servidor de origem'
+# A recuperacao aborta se algum destes limites for MENOR que o do servidor que
+# gerou o WAL — e a producao sobe com `max_connections=200`, na linha de comando
+# do compose, que nao vem dentro do backup. O ensaio falhou assim em novembro e
+# dezembro de 2026 (NR-317). Os valores saem do proprio backup: se o compose
+# mudar, o ensaio acompanha sozinho.
+controle=$(docker run --rm -v "$VOLUME_ENSAIO":/dados:ro "$IMAGEM" pg_controldata /dados)
+LIMITES=()
+while IFS='|' read -r rotulo parametro; do
+  valor=$(printf '%s\n' "$controle" | sed -n "s/^${rotulo} setting: *//p")
+  if ! [[ "$valor" =~ ^[0-9]+$ ]]; then
+    echo "O pg_controldata nao informou ${parametro}. A versao do Postgres mudou?"
+    exit 1
+  fi
+  echo "${parametro}=${valor}"
+  LIMITES+=(-c "${parametro}=${valor}")
+done <<'ROTULOS'
+max_connections|max_connections
+max_worker_processes|max_worker_processes
+max_wal_senders|max_wal_senders
+max_prepared_xacts|max_prepared_transactions
+max_locks_per_xact|max_locks_per_transaction
+ROTULOS
+
 passo 'Subindo o Postgres do ensaio'
 docker run -d --name "$CONTAINER" \
   -v "$VOLUME_ENSAIO":/var/lib/postgresql/data \
   -v "${VOLUME_WAL}":/wal:ro \
-  "$IMAGEM" >/dev/null
+  "$IMAGEM" postgres "${LIMITES[@]}" >/dev/null
 
-passo 'Esperando aceitar conexao'
-limite=$((SECONDS + 120))
-until docker exec "$CONTAINER" pg_isready -q 2>/dev/null; do
+desistir() {
+  echo "$1 Log:"
+  docker logs --tail 60 "$CONTAINER" 2>&1 || true
+  exit 1
+}
+
+passo 'Esperando terminar a recuperacao'
+# Aceitar conexao nao basta: durante a recuperacao o Postgres ja responde, so
+# para leitura, com o WAL ainda por aplicar. `pg_is_in_recovery()` vira `f`
+# quando ele aplicou tudo o que havia e abriu para escrita.
+limite=$((SECONDS + ${ESPERA_S:-600}))
+until [ "$(docker exec "$CONTAINER" psql -U "$USUARIO" -d "$BANCO" -tAc 'SELECT pg_is_in_recovery()' 2>/dev/null)" = f ]; do
+  # Container que morreu nao volta: esperar o prazo so atrasa a noticia.
+  if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" != true ]; then
+    desistir 'O Postgres restaurado parou no meio da recuperacao.'
+  fi
   if [ "$SECONDS" -ge "$limite" ]; then
-    echo 'O Postgres restaurado nao subiu em 120s. Log:'
-    docker logs --tail 60 "$CONTAINER" || true
-    exit 1
+    desistir "A recuperacao nao terminou em ${ESPERA_S:-600}s."
   fi
   sleep 3
 done
+# A resposta a pergunta do RPO, no historico do workflow.
+echo "ultima gravacao recuperada: $(docker exec "$CONTAINER" psql -U "$USUARIO" -d "$BANCO" -tAc \
+  "SELECT coalesce(pg_last_xact_replay_timestamp()::text, 'nenhuma depois do backup base')")"
 
 passo 'Conferindo o conteudo'
 # Subir nao basta: um diretorio vazio tambem sobe. O ensaio so passa se o

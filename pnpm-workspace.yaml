@@ -87,6 +87,14 @@ overrides:
   # ESM; o `simple-plist` (CommonJS) a carrega por `require()` no Node >=22.12,
   # e `parse`/`build` respondem igual. Teto na fronteira do major.
   'plist@<5.0.1': '>=5.0.1 <6'
+  # GHSA-42h4-gpjh-8xhf e GHSA-67qx-9g9r-35qr (altas, publicadas em 22/12): o
+  # `domutils` <4.1.0 gasta CPU demais com documento muito aninhado. Chega por
+  # `react-native-svg` > `css-select` 5, e SO por `react-native-svg/css` (SVG
+  # com folha de estilo), que o app nao importa. Os dois sobem juntos: o
+  # `css-select` 5 quebra com o `domutils` 4 (`isTag` saiu de la), e o app
+  # compila mesmo assim. Teto na fronteira do major.
+  'css-select@<7': '>=7.0.0 <8'
+  'domutils@<4.1.0': '>=4.1.0 <5'
 
 # Excecoes de auditoria — RNF-029. So para aviso SEM versao corrigida
 # alcancavel, e com prazo no comentario da propria linha (`# prazo AAAA-MM-DD`).
