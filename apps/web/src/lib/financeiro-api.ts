@@ -12,6 +12,7 @@
  * `/contas-a-receber/exportar` — o ultimo botao que ainda so simulava.
  */
 
+import { SETTLEMENT_WITHOUT_ANSWER } from '@na-regua/contracts/settlement-notice'
 import { pedir, type Resultado } from './http'
 import type { UltimaCobranca } from './cobranca-api'
 import type { StatusTitulo } from './types'
@@ -430,16 +431,35 @@ export type DadosDaBaixa = {
  *
  * Uma funcao para os dois tipos porque a ROTA e simetrica; o que difere e o
  * corpo, e quem monta o corpo e a tela, que sabe qual titulo esta baixando.
+ *
+ * `idempotencyKey` vem de fora, como na venda: a tela a gera uma vez e a reusa ao
+ * tentar de novo — TRI-035. Gerada aqui, cada tentativa seria outra baixa.
  */
-export const baixarTitulo = (
+export async function baixarTitulo(
   tipo: TipoDeTitulo,
   tituloId: string,
   dados: DadosDaBaixa,
-): Promise<ResultadoContas<Baixa>> =>
-  pedir<Baixa>(caminhoDoTitulo(tipo, tituloId), {
+  idempotencyKey: string,
+): Promise<ResultadoDaBaixa> {
+  const r = await pedir<Baixa>(caminhoDoTitulo(tipo, tituloId), {
     method: 'POST',
+    headers: { 'idempotency-key': idempotencyKey },
     body: JSON.stringify(dados),
   })
+  if (r.ok && typeof r.dados.id === 'string') return r
+
+  /* `INTERNAL` e resposta da api: a transacao foi desfeita. Os outros 5xx sao do
+     caminho, e a baixa pode ter entrado. O sucesso ilegivel, com certeza entrou. */
+  const status = r.ok ? 200 : r.status
+  if (!r.ok && status !== undefined && (status < 500 || r.code === 'INTERNAL')) return r
+  const motivo = status === undefined ? 'Sem conexão.' : 'O servidor não respondeu.'
+  return { ok: false, semResposta: true, erro: `${motivo} ${SETTLEMENT_WITHOUT_ANSWER}` }
+}
+
+export type ResultadoDaBaixa =
+  | ResultadoContas<Baixa>
+  /** Ninguem sabe se entrou. Repetir com a mesma chave e seguro. */
+  | { ok: false; semResposta: true; erro: string; status?: undefined }
 
 /**
  * Estorno — RF-067.

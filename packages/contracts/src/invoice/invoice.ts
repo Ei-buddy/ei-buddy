@@ -167,10 +167,14 @@ export const accessKeySchema = z
   .string()
   .regex(/^\d{44}$/, 'Chave de acesso inválida. Deve ter 44 dígitos.')
 
-/** Estado fiscal da venda, explicito — RF-054. */
-export const invoiceStatusSchema = z.enum(['authorized', 'contingency', 'rejected', 'cancelled'], {
-  error: 'Estado fiscal inválido.',
-})
+/**
+ * Estado fiscal da venda, explicito — RF-054. `processing` e a nota pedida que
+ * ainda nao tem resposta: ela existe no banco antes de ir para a fila (TRI-038).
+ */
+export const invoiceStatusSchema = z.enum(
+  ['processing', 'authorized', 'contingency', 'rejected', 'cancelled'],
+  { error: 'Estado fiscal inválido.' },
+)
 export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>
 
 /** Item da nota, com a classificacao fiscal que a SEFAZ exige — RF-046. */
@@ -241,12 +245,23 @@ export const issueInvoiceRequestSchema = z
     recipient: invoiceRecipientSchema.optional(),
     requestedAt: dateTimeSchema,
     /**
+     * Quando ESTE envio sai. O pedido pode esperar horas pelo provedor, e a nota
+     * leva a data da emissao: e dela que contam os 30 minutos do cancelamento.
+     * Ausente vale `requestedAt`.
+     */
+    sentAt: dateTimeSchema.optional(),
+    /**
      * Em que ambiente o pedido foi feito — NR-264. Quem enfileira preenche, e o
      * worker descarta o que veio do outro: um pedido de teste que sobrou na
      * fila nao pode sair como nota de verdade depois da virada. Ausente vale
      * como `homologacao`, que era o unico ambiente antes deste campo.
      */
     environment: ambienteFiscalSchema.optional(),
+    /**
+     * Quem pediu. Nao vai na nota: serve para o worker nao contar como uso da loja
+     * o que o Super Admin pediu dentro dela — NR-413.
+     */
+    requestedBy: idSchema.optional(),
   })
   .strict()
 
@@ -285,7 +300,17 @@ export const LOCAL_REJECTION_CODES = {
   notFound: 'LOCAL-NOTA-NAO-ENCONTRADA',
   /** O pedido nao chegou ao provedor, e ja passou da hora — NR-265. */
   notSent: 'LOCAL-NAO-ENVIADA',
+  /** O provedor diz que ela saiu e foi cancelada por fora do sistema. */
+  cancelledAtProvider: 'LOCAL-CANCELADA-NO-EMISSOR',
 } as const
+
+/** Dita pelo emissor ao enviar, e por quem pergunta depois: a mesma recusa nos dois. */
+export const CANCELLED_AT_PROVIDER: InvoiceRejection = {
+  code: LOCAL_REJECTION_CODES.cancelledAtProvider,
+  message:
+    'Esta NFC-e foi cancelada direto no emissor de notas, fora do sistema. ' +
+    'Uma venda não emite uma segunda NFC-e.',
+}
 
 export type LocalRejectionCode = (typeof LOCAL_REJECTION_CODES)[keyof typeof LOCAL_REJECTION_CODES]
 
@@ -352,6 +377,14 @@ export const invoiceIssueResultSchema = z.discriminatedUnion('status', [
 ])
 
 export type InvoiceIssueResult = z.infer<typeof invoiceIssueResultSchema>
+
+/**
+ * O que o provedor sabe da nota de uma venda. `undefined`, e so ele, quer dizer
+ * "nunca recebi": e o que autoriza enviar, e o que prova que nada saiu. Nota
+ * andando ou cancelada por la nao pode se confundir com isso — TRI-038.
+ */
+export type InvoiceConsultation =
+  InvoiceIssueResult | { readonly status: 'processing' } | { readonly status: 'cancelled' }
 
 /**
  * Cancelamento — RF-050.

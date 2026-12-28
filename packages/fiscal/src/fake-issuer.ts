@@ -139,7 +139,7 @@ export class FakeInvoiceIssuer {
           number: numero,
           series: request.series,
           xml: xmlDeNota(accessKey, validado.data),
-          issuedAt: request.requestedAt,
+          issuedAt: request.sentAt ?? request.requestedAt,
           reason: 'SEFAZ indisponivel. A nota foi emitida em contingencia e sera transmitida.',
         }
       : {
@@ -149,7 +149,7 @@ export class FakeInvoiceIssuer {
           series: request.series,
           danfeUrl: `https://fake.fiscal.local/danfe/${accessKey}`,
           xml: xmlDeNota(accessKey, validado.data),
-          issuedAt: request.requestedAt,
+          issuedAt: request.sentAt ?? request.requestedAt,
         }
 
     const nota: NotaEmitida = { companyId: request.companyId, saleId: request.saleId, resultado }

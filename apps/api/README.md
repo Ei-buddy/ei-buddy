@@ -120,6 +120,41 @@ trás da porta `IdentityProvider`. Consequência para este app: o principal sai
 de `company_users`, e não de um _claim_ de token de terceiro — trocar de
 provedor não toca em rota nenhuma.
 
+## Nota da venda
+
+| Rota                                 | O quê                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `POST /vendas/:id/nota`              | pede a NFC-e: `202`. Repetir enquanto ela anda também responde `202`, e é o mesmo pedido |
+| `GET /vendas/:id/nota`               | o estado: `status` e `environment`, mais os campos de cada estado                        |
+| `POST /vendas/:id/nota/cancelamento` | cancela a autorizada, até 30 minutos depois da emissão                                   |
+
+| `status`                    | O que quer dizer                                  | Campos                                                         |
+| --------------------------- | ------------------------------------------------- | -------------------------------------------------------------- |
+| `pending`                   | nunca foi pedida                                  | nenhum                                                         |
+| `processing`                | pedida e sem resposta (TRI-024)                   | `requestedAt`; `isWithdrawn`, quando o estorno parou os envios |
+| `authorized`, `contingency` | tem nota                                          | `accessKey`, `number`, `series`, `xml`, `issuedAt`             |
+| `rejected`                  | não saiu; dá para corrigir e pedir de novo        | `rejection.code`, `rejection.message`                          |
+| `cancelled`                 | saiu e foi cancelada; a venda não tem uma segunda | nenhum                                                         |
+
+`POST /sales/:id/cancelar` e `POST /sales/:id/devolucao` respondem `409` quando a venda tem
+NFC-e ou NFS-e valendo, ou enviada e ainda sem resposta. A mensagem diz o que fazer e quando
+tentar de novo ([o fluxo](../../docs/arquitetura/fluxos.md#cancelamento-de-venda-com-nota-emitida)).
+
+Depois de uma devolução parcial, a nota leva só o que ficou com o cliente. Se sobrou só
+serviço, `POST /vendas/:id/nota` responde `400` e manda para a NFS-e; se sobrou só
+mercadoria, a NFS-e manda para a NFC-e.
+
+### O valor da devolução
+
+`POST /sales/:id/devolucao` responde `refundCents`, a parte dos itens no que o cliente pagou,
+já com o desconto da venda. Ele se divide em `paidBackCents` (sai do caixa) e
+`uncollectedCents` (deixa de ser cobrado). Em `GET /sales` e `GET /sales/:id`:
+
+| Campo                 | O que é                                                     |
+| --------------------- | ----------------------------------------------------------- |
+| `refundedAmountCents` | quanto o cliente já recebeu de volta. É o que a tela mostra |
+| `returnedAmountCents` | o preço cheio do que voltou, antes do desconto da venda     |
+
 ## Webhooks
 
 | Regra                                                        | Requisito                                                  |
@@ -167,11 +202,59 @@ resposta e do log — NR-401. Erro esperado (400, 401, 403, 404, 409, 429) não 
 
 Rota que responde mesmo com a falha não passa pelo `error-handler` e relata por
 conta própria, com `reportRequestError` de `src/plugins/error-reporting.ts`. São
-três: o turno do WhatsApp, o aviso da Focus e o cadastro na Focus.
+quatro: o turno do WhatsApp, o aviso da Focus, o cadastro na Focus e o Asaas fora do
+ar na assinatura. A ferramenta do Buddy que quebra chega por `agentFailureReporter`: a
+resposta é 200, com um pedido de desculpas.
+
+Falha em venda, nota ou cobrança, e taxa de 5xx acima de 2%, avisam também no Discord
+do time ([`infra/README.md`](../../infra/README.md#alertas-no-discord-nr-405)).
 
 O que sai é uma lista fechada, em
 [`packages/observability`](../../packages/observability/README.md). Sem
 `SENTRY_DSN`, nada é enviado e o resto funciona igual.
+
+### Tempo de resposta
+
+Toda requisição é medida, menos `/health` e `/health/live`, e uma parte vira traço no
+Sentry (NR-407). `pnpm --filter @na-regua/api tempos-de-resposta` mostra o p95 de cada rota
+e de cada provedor contra a meta. Caso de uso que grava dinheiro ou chama provedor é chamado
+por `traced(...)`, para aparecer no traço com o nome dele. Detalhes em
+[`packages/observability`](../../packages/observability/README.md#tempo-de-resposta-nr-407).
+
+### Eventos de uso
+
+O site e o app mandam o que a pessoa fez para `POST /usage-events`, e a api repassa ao
+PostHog (NR-412). Antes do login só existe `POST /usage-events/anonymous`, para o cadastro
+iniciado. Loja e pessoa são as da sessão, nunca as do corpo.
+
+- **Só sai o que está na lista** de [`contracts`](../../packages/contracts/src/usage/usage-catalog.ts),
+  a mesma que a política de privacidade publica. O filtro roda na entrada e de novo na saída.
+- **O que o servidor sabe** (venda concluída, nota pedida) sai do próprio caso de uso, em `core`,
+  pelo `usage` das dependências: depois de gravado, sem esperar, e uma vez só, mesmo que o PDV
+  reenvie ou o webhook se repita. Vale para a tela e para o WhatsApp. A nota autorizada e a
+  recusada saem também do worker.
+- **Não é medida** a loja que pediu, a encerrada, nem o Super Admin dentro da loja. A
+  conferência é no banco, a cada lote.
+- **PostHog fora do ar** não atrasa nem quebra nada: o evento espera em memória e, sem
+  resposta, é descartado.
+- No PostHog, a pessoa (`distinct_id`) é a **loja**; quem usou vai em `user_id`. O porquê está em
+  [`posthog-sink.ts`](../../packages/usage-events/src/posthog-sink.ts).
+
+### Apagar os eventos da loja encerrada
+
+`DELETE /admin/empresas/:id/eventos-de-uso`, só para Super Admin (NR-416). As regras estão em
+[`delete-usage-events.ts`](../../packages/core/src/usage/delete-usage-events.ts), e a conversa
+com o PostHog em [`posthog-private-api.ts`](src/usage-event-deletion/posthog-private-api.ts).
+
+- **Uma loja por vez**, por uuid, e só com `deleted_at` preenchido há pelo menos uma hora. Se o
+  perfil no PostHog responder por mais alguém, nada é apagado.
+- **A fila daqui esvazia antes**: o PostHog só apaga o que recebeu até o pedido.
+- **A falha é resposta 200**, com `deletion.status: "failed"` e o motivo: fica gravada, aparece na
+  tela e pode ser repetida. A chave e o texto do PostHog não vão para o log nem para a resposta.
+- **Aceito não é apagado**: o lote roda no fim de semana.
+  `POST /admin/empresas/:id/eventos-de-uso/conferencia` pergunta se terminou.
+- **Sem `POSTHOG_DELETION_KEY`** a lista abre com `isDeletionConfigured: false`. Não depende de
+  `USAGE_EVENTS_ENABLED`: desligar o envio não apaga o que já foi.
 
 ### O que nunca entra no log
 
@@ -208,7 +291,8 @@ const cobranca = await withExternalCallLogging(request.log, {
 ## Variáveis de ambiente
 
 `API_PORT`, `LOG_LEVEL`, `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `SENTRY_DSN`,
-`SENTRY_ENVIRONMENT` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
+`SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG`, `USAGE_EVENTS_ENABLED`, `POSTHOG_PROJECT_KEY`,
+`POSTHOG_HOST`, `POSTHOG_DELETION_KEY`, `POSTHOG_PROJECT_ID` e as dos adapters. Ver [`ambientes.md`](../../docs/engenharia/ambientes.md).
 
 ## Desenvolvimento
 

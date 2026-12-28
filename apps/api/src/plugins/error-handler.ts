@@ -1,3 +1,4 @@
+import type { SaleConflict } from '@na-regua/contracts'
 import { AppError, type AppErrorCode, isAppError } from '@na-regua/core'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { reportRequestError } from './error-reporting.js'
@@ -27,6 +28,8 @@ export type ErrorBody = {
     message: string
     /** Só em VALIDATION_FAILED. Vazio nos demais. */
     fields: readonly { path: string; message: string }[]
+    /** So quando a tela tem uma saida a oferecer alem da mensagem. */
+    details?: SaleConflict
   }
   /** Correlaciona com o log. E o que o suporte pede, em vez de "deu erro". */
   requestId: string
@@ -86,7 +89,12 @@ export function registerErrorHandler(app: FastifyInstance): void {
       request.log.warn({ code: error.code, status }, error.message)
 
       return reply.code(status).send({
-        error: { code: error.code, message: error.message, fields: error.fields },
+        error: {
+          code: error.code,
+          message: error.message,
+          fields: error.fields,
+          ...(error.details === undefined ? {} : { details: error.details }),
+        },
         requestId,
       } satisfies ErrorBody)
     }

@@ -1,5 +1,8 @@
+import type { PendingInvoiceDeps } from '@na-regua/core'
 import postgres, { type Sql } from 'postgres'
 import { CONFIGURACAO_DA_CONEXAO } from './connection.js'
+import { createInvoiceStore } from './invoice-repository.js'
+import { createServiceInvoiceRepository } from './service-invoice-repository.js'
 
 /**
  * Apoio para os testes de isolamento. NAO e exportado pelo `index.ts`.
@@ -147,3 +150,15 @@ export async function conectarComoAplicacao(
     encerrar: () => sql.end({ timeout: 5 }),
   }
 }
+
+/** Para quem estorna venda sem nota: nenhum provedor a consultar. */
+export const withoutInvoices = (sql: Sql): PendingInvoiceDeps => ({
+  nfce: {
+    requests: createInvoiceStore(sql, 'homologacao'),
+    issuer: { consult: async () => undefined },
+  },
+  nfse: {
+    requests: createServiceInvoiceRepository(sql, 'homologacao'),
+    issuer: { consult: async () => undefined },
+  },
+})

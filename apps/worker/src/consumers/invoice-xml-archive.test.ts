@@ -1,3 +1,4 @@
+import { InMemoryInvoices } from '@na-regua/core'
 import { createFakeInvoiceIssuer } from '@na-regua/fiscal'
 import { createFakeMessageSender } from '@na-regua/whatsapp'
 import { describe, expect, it } from 'vitest'
@@ -11,6 +12,7 @@ import type { ConsumerDeps } from './types.js'
 const deps = (over: Partial<ConsumerDeps>): ConsumerDeps => ({
   ambienteFiscal: 'homologacao',
   invoices: createFakeInvoiceIssuer(),
+  invoiceRequests: new InMemoryInvoices(),
   messages: createFakeMessageSender(),
   overdue: { listOverdue: async () => [] },
   enqueue: { add: async () => {} },

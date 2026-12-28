@@ -22,6 +22,17 @@ export type InboundText = {
   readonly profileName?: string
 }
 
+/** O toque dela em um botao, ou em um item de lista, de uma mensagem nossa. */
+export type InteractiveReply = Omit<InboundText, 'text'> & {
+  readonly reply: {
+    readonly type: 'button_reply' | 'list_reply'
+    readonly id: string
+    readonly title: string
+  }
+  /** O id da mensagem que tinha o botao. */
+  readonly inReplyTo: string
+}
+
 /** Recibo de uma mensagem NOSSA: chega no mesmo endereco das mensagens. */
 export type StatusUpdate = {
   readonly messageId: string
@@ -31,7 +42,7 @@ export type StatusUpdate = {
   readonly errorCode?: number
 }
 
-export type BatchItem = InboundText | StatusUpdate
+export type BatchItem = InboundText | InteractiveReply | StatusUpdate
 
 /** Em que nivel do corpo a Meta juntou os avisos. */
 export type BatchGrouping = 'messages' | 'changes' | 'entry'
@@ -58,7 +69,7 @@ export function batchPayload(
   items: readonly BatchItem[],
   groupedBy: BatchGrouping = 'messages',
 ) {
-  const contents = items.map(itemContent)
+  const contents = items.map((item) => itemContent(business, item))
   const values = groupedBy === 'messages' ? [mergeContents(contents)] : contents
   const changes = values.map((content) => ({
     field: 'messages',
@@ -79,10 +90,10 @@ export function batchPayload(
   }
 }
 
-type ItemContent = ReturnType<typeof textContent> | ReturnType<typeof statusContent>
+type ItemContent = ReturnType<typeof messageContent> | ReturnType<typeof statusContent>
 
-function itemContent(item: BatchItem): ItemContent {
-  return 'status' in item ? statusContent(item) : textContent(item)
+function itemContent(business: BusinessNumber, item: BatchItem): ItemContent {
+  return 'status' in item ? statusContent(item) : messageContent(business, item)
 }
 
 function mergeContents(contents: readonly ItemContent[]) {
@@ -99,7 +110,7 @@ function mergeContents(contents: readonly ItemContent[]) {
   }
 }
 
-function textContent(message: InboundText) {
+function messageContent(business: BusinessNumber, message: InboundText | InteractiveReply) {
   const userId = businessScopedUserId(message.from)
   return {
     contacts: [
@@ -115,10 +126,24 @@ function textContent(message: InboundText) {
         from_user_id: userId,
         id: message.id ?? newMessageId(),
         timestamp: inSeconds(message.sentAt ?? new Date()),
-        type: 'text',
-        text: { body: message.text },
+        ...('reply' in message ? replyBody(business, message) : textBody(message)),
       },
     ],
+  }
+}
+
+function textBody({ text }: InboundText) {
+  return { type: 'text', text: { body: text } }
+}
+
+function replyBody(
+  { displayPhoneNumber }: BusinessNumber,
+  { reply: { type, id, title }, inReplyTo }: InteractiveReply,
+) {
+  return {
+    context: { from: displayPhoneNumber, id: inReplyTo },
+    type: 'interactive',
+    interactive: { type, [type]: { id, title } },
   }
 }
 

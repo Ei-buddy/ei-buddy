@@ -63,6 +63,11 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     return id
   }
 
+  const pedidoDe = (requestedAt: string) => ({
+    requestedAt: new Date(requestedAt),
+    requestedBy: null,
+  })
+
   const autorizada = (chave: string, numero = 1) => ({
     status: 'authorized' as const,
     accessKey: chave,
@@ -142,7 +147,7 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     })
 
     /*
-     * `ON CONFLICT DO NOTHING` mais releitura, e nao `DO UPDATE`.
+     * O conflito so atualiza pedido sem resposta, ou recusa que virou documento.
      *
      * Sobrescrever trocaria a chave de acesso de um documento que a SEFAZ ja
      * autorizou, e o lojista ficaria com um XML apontando para uma nota que nao
@@ -154,6 +159,8 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
 
     expect(segunda.resultado.accessKey).toBe(primeira.resultado.accessKey)
     expect(segunda.resultado.accessKey).toBe(chaveDe(3))
+    /* So a que entrou conta como nota autorizada — NR-413. */
+    expect([primeira.isNew, segunda.isNew]).toEqual([true, false])
   })
 
   it('guarda a rejeicao, para a tela explicar sem consultar o provedor', async () => {
@@ -201,6 +208,14 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     /* RF-054: o estado fiscal e explicito. Contingencia tem chave e ainda nao
        tem protocolo — alguem precisa retransmitir depois (RF-053). */
     expect(achada?.resultado.status).toBe('contingency')
+
+    /* Duas telas reconciliam juntas: so uma tira a nota da contingencia. */
+    const juntas = await Promise.all([
+      store.markAuthorized(empresaA, venda, autorizada(chaveDe(5), 20)),
+      store.markAuthorized(empresaA, venda, autorizada(chaveDe(5), 20)),
+    ])
+    expect(juntas.filter(Boolean)).toHaveLength(1)
+    expect((await store.findBySale(empresaA, venda))?.resultado.status).toBe('authorized')
   })
 
   it('cancelar tira a nota das duas buscas', async () => {
@@ -270,12 +285,22 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
       rejection: { code: '462', message: 'CSC invalido' },
     })
 
-    /* Outra empresa nao descarta a recusa desta. */
-    await store.discardRejected(empresaB, venda)
+    /* Outra empresa nao reabre a recusa desta: para ela, a venda nao existe. */
+    expect(await store.open(empresaB, venda, pedidoDe('2026-09-02T14:00:00.000Z'))).toEqual({
+      status: 'sale-reversed',
+    })
     expect((await store.situationOf(empresaA, venda))?.status).toBe('rejected')
 
-    await store.discardRejected(empresaA, venda)
-    expect(await store.situationOf(empresaA, venda)).toBeUndefined()
+    /* Reaberta, ela processa na mesma linha, e a recusa velha nao responde mais. */
+    expect(await store.open(empresaA, venda, pedidoDe('2026-09-02T14:00:00.000Z'))).toMatchObject({
+      status: 'opened',
+    })
+    expect(await store.situationOf(empresaA, venda)).toEqual({
+      status: 'processing',
+      requestedAt: '2026-09-02T14:00:00.000Z',
+      isWithdrawn: false,
+    })
+    expect(await store.findBySale(empresaA, venda)).toBeUndefined()
 
     const gravada = await store.save({
       companyId: empresaA,
@@ -285,12 +310,14 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
     expect(gravada.resultado.status).toBe('authorized')
   })
 
-  it('descartar so vale para a recusada, e a cancelada aparece como cancelada', async () => {
+  it('so a recusada reabre, e a cancelada aparece como cancelada', async () => {
     const venda = await criarVenda(empresaA)
     const chave = chaveDe(14)
     await store.save({ companyId: empresaA, saleId: venda, resultado: autorizada(chave, 81) })
 
-    await store.discardRejected(empresaA, venda)
+    expect(await store.open(empresaA, venda, pedidoDe('2026-09-02T14:00:00.000Z'))).toEqual({
+      status: 'settled',
+    })
     expect(await store.situationOf(empresaA, venda)).toEqual({ status: 'authorized' })
 
     await store.markCancelled(empresaA, chave, {
@@ -298,7 +325,9 @@ describe.skipIf(!DATABASE_URL)('guarda de notas fiscais — NR-042', () => {
       xml: '<x/>',
       cancelledAt: '2026-09-02T13:30:00.000Z',
     })
-    await store.discardRejected(empresaA, venda)
+    expect(await store.open(empresaA, venda, pedidoDe('2026-09-02T14:00:00.000Z'))).toEqual({
+      status: 'settled',
+    })
     expect(await store.situationOf(empresaA, venda)).toEqual({ status: 'cancelled' })
   })
 

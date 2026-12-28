@@ -127,6 +127,14 @@ function escopo(tx: TransactionSql): PayableTransaction {
       cancelledBy,
       cancelledAt,
     ) => {
+      /* Trava em ordem, como quem mexe em varios titulos — TRI-034. O UPDATE
+         confere tudo de novo. */
+      await tx`
+        SELECT id FROM payables
+         WHERE recurrence_id = ${recurrenceId} AND status = 'open'
+         ORDER BY id
+           FOR NO KEY UPDATE
+      `
       const linhas = await tx<{ id: string }[]>`
         UPDATE payables
         SET status = 'cancelled',

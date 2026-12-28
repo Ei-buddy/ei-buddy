@@ -44,6 +44,18 @@ export type IncomingMessage = {
   readonly requestId: string
   readonly now: Date
   readonly channel: Channel
+  /**
+   * Quando a pessoa escreveu. No WhatsApp, ausente = não se sabe, e nenhum
+   * aceite vale; no site e no app o pedido chega na hora, e vale `now`.
+   */
+  readonly sentAt?: Date
+  /** A proposta cujo botão ela tocou — TRI-032. */
+  readonly confirmationId?: string
+  /**
+   * A proposta que a tela dela mostra, com botões; `null` = nenhuma. Ausente = o
+   * aplicativo é antigo e não diz. Só no site e no app — TRI-093.
+   */
+  readonly visibleConfirmationId?: string | null
   /** Foto não é tratada nesta fatia: recebe o pedido de texto. */
   readonly image?: {
     readonly mimeType: 'image/jpeg' | 'image/png' | 'image/webp'

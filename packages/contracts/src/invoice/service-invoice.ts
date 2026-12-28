@@ -116,6 +116,8 @@ export const serviceInvoiceRequestSchema = z
     /** Dia em que o servico foi prestado (competencia do ISS). */
     competenceDate: dateSchema,
     requestedAt: dateTimeSchema,
+    /** Quem pediu. Nao vai na nota — ver `issueInvoiceRequestSchema`. */
+    requestedBy: idSchema.optional(),
   })
   .strict()
 
@@ -252,5 +254,6 @@ export const serviceInvoiceCheckSchema = z
      * conta propria, e duas filas para a mesma nota so dobrariam as idas.
      */
     oneOff: z.literal(true).optional(),
+    requestedBy: idSchema.optional(),
   })
   .strict()

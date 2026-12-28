@@ -47,7 +47,7 @@ describe('historico', () => {
     netAmountCents: 1000,
     taxAmountCents: 0,
     cardFeeAmountCents: 0,
-    returnedAmountCents: 0,
+    refundedAmountCents: 0,
     items: [],
     payments: [],
     invoiceNumber: 12,

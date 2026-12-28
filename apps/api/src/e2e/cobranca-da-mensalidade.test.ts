@@ -12,6 +12,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { registerErrorHandler } from '../plugins/error-handler.js'
+import { registerErrorReporting } from '../plugins/error-reporting.js'
 import { registerRateLimit } from '../plugins/rate-limit.js'
 import { registerSession } from '../plugins/session.js'
 import { registerAssinaturaRoutes } from '../routes/assinatura.js'
@@ -51,6 +52,7 @@ function cnpjValido(base12: string): string {
 
 describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', () => {
   let app: FastifyInstance
+  const reported: (string | undefined)[] = []
   let semCobranca: FastifyInstance
   let token: string
   const provedor = createFakeSubscriptionProvider()
@@ -73,6 +75,10 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
     const politica = { diasDeTeste: 16, diasDeAvisoDoFimDoTeste: 6, diasDeTolerancia: 8 }
 
     app = Fastify({ logger: false })
+    registerErrorReporting(app, {
+      report: (_error, context) => void reported.push(context?.route),
+      flush: async () => undefined,
+    })
     registerErrorHandler(app)
     await registerRateLimit(app)
     const authDeps = composicao.buildAuthDeps()
@@ -185,6 +191,7 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
     )
     const recusou = await assinar()
     expect(recusou.statusCode).toBe(422)
+    expect(reported).toEqual([])
     expect(recusou.json().error).toEqual({
       code: 'PROVIDER_REFUSED',
       message:
@@ -196,6 +203,8 @@ describe.skipIf(!DATABASE_URL)('mensalidade, do plano ao Pix pago — NR-063', (
     )
     const caiu = await assinar()
     expect(caiu.statusCode).toBe(502)
+    /* Recusa e resposta; fora do ar e falha nossa de cobrar, e o time sabe — NR-405. */
+    expect(reported).toEqual(['/assinatura'])
     expect(caiu.json().error.message).toMatch(/em alguns minutos/)
     falha.mockRestore()
   })

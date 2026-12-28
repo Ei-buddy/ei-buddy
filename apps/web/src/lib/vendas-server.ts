@@ -30,7 +30,7 @@ type VendaDaApi = {
   netAmountCents: number
   taxAmountCents: number
   cardFeeAmountCents: number
-  returnedAmountCents: number
+  refundedAmountCents: number
   changeCents?: number
   items: {
     productId: string | null
@@ -103,7 +103,7 @@ export async function buscarVenda(id: string): Promise<VendaDoHistorico | null> 
     liquido: reais(v.netAmountCents),
     imposto: reais(v.taxAmountCents),
     taxaCartao: reais(v.cardFeeAmountCents),
-    devolvidoValor: reais(v.returnedAmountCents),
+    devolvidoValor: reais(v.refundedAmountCents),
     troco: reais(v.changeCents ?? 0),
     itens: v.items.map((i) => ({
       produtoId: i.productId,

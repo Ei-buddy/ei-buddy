@@ -7,7 +7,12 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./declared-processors": "./src/legal/declared-processors.ts"
+    "./announced-policy-change": "./src/legal/announced-policy-change.ts",
+    "./declared-processors": "./src/legal/declared-processors.ts",
+    "./sale-conflict-notice": "./src/sale/sale-conflict-notice.ts",
+    "./settlement-notice": "./src/settlement/settlement-notice.ts",
+    "./sale-usage": "./src/usage/sale-usage.ts",
+    "./usage-catalog": "./src/usage/usage-catalog.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

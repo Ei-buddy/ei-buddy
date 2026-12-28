@@ -254,6 +254,35 @@ describe('o que o Fake entrega ao webhook', () => {
     })
   })
 
+  it('o toque em um botao chega como resposta interativa, e o adapter a le sem texto', async () => {
+    const { url, received } = await startWebhook()
+    await fake.connectWebhook(url, VERIFY_TOKEN)
+
+    const { status } = await fake.sendBatch([
+      {
+        from: OWNER,
+        reply: { type: 'button_reply', id: 'sim', title: 'Pode' },
+        inReplyTo: 'wamid.pergunta',
+      },
+    ])
+
+    expect(status).toBe(200)
+    const body = JSON.parse(received[0]!.raw) as {
+      entry: { changes: { value: { messages: Record<string, unknown>[] } }[] }[]
+    }
+    const [message] = body.entry[0]!.changes[0]!.value.messages
+    expect(message).toMatchObject({
+      type: 'interactive',
+      context: { from: '554130000000', id: 'wamid.pergunta' },
+      interactive: { type: 'button_reply', button_reply: { id: 'sim', title: 'Pode' } },
+    })
+    expect(message).not.toHaveProperty('text')
+    expect(sender().readInbound(received[0]!.raw, received[0]!.signature)).toMatchObject({
+      status: 'accepted',
+      messages: [{ text: null }],
+    })
+  })
+
   it('repete a entrega com os mesmos bytes', async () => {
     const { url, received } = await startWebhook()
     await fake.connectWebhook(url, VERIFY_TOKEN)
@@ -327,6 +356,83 @@ describe('o que o Fake entrega ao webhook', () => {
       { messageId, kind: 'read' },
       { messageId, kind: 'typing' },
     ])
+  })
+})
+
+describe('botoes e listas que saem', () => {
+  const post = (interactive: unknown) =>
+    fetch(`${fake.url}/v25.0/${PHONE_NUMBER_ID}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${API_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: CUSTOMER,
+        type: 'interactive',
+        interactive,
+      }),
+    })
+  const button = (id: string, title: string) => ({ type: 'reply', reply: { id, title } })
+  const buttons = (...list: unknown[]) => ({
+    type: 'button',
+    body: { text: 'Posso?' },
+    action: { buttons: list },
+  })
+  const list = (rows: unknown[]) => ({
+    type: 'list',
+    body: { text: 'Qual deles?' },
+    action: { button: 'Escolher', sections: [{ rows }] },
+  })
+
+  it('guarda o que da para tocar', async () => {
+    expect((await post(buttons(button('s', 'Pode'), button('n', 'Não')))).status).toBe(200)
+    expect((await post(list([{ id: '1', title: 'Café', description: 'R$ 25,00' }]))).status).toBe(
+      200,
+    )
+
+    expect(fake.sent).toMatchObject([
+      {
+        type: 'interactive',
+        text: 'Posso?',
+        interactive: { replyType: 'button_reply', options: [{ id: 's' }, { id: 'n' }] },
+      },
+      {
+        text: 'Qual deles?',
+        interactive: {
+          replyType: 'list_reply',
+          options: [{ id: '1', title: 'Café', description: 'R$ 25,00' }],
+        },
+      },
+    ])
+  })
+
+  it.each([
+    ['quatro botoes', buttons(...['a', 'b', 'c', 'd'].map((id) => button(id, id)))],
+    ['botao de 21 letras', buttons(button('a', 'x'.repeat(21)))],
+    ['botoes com o mesmo nome', buttons(button('a', 'Pode'), button('b', 'Pode'))],
+    [
+      'lista de onze itens',
+      list(Array.from({ length: 11 }, (_, i) => ({ id: `${i}`, title: 'a' }))),
+    ],
+    ['lista vazia', list([])],
+    ['tipo que nao existe', { type: 'carrossel' }],
+  ])('recusa como a Meta: %s', async (_name, interactive) => {
+    expect((await post(interactive)).status).toBe(400)
+    expect(fake.sent).toEqual([])
+  })
+})
+
+describe('recusa', () => {
+  it('avisa quem ouve, e o numero devolvido volta a receber', async () => {
+    const refused: (string | null)[] = []
+    fake.onRefused((message) => refused.push(message.text))
+
+    fake.removeFromWhatsApp(CUSTOMER)
+    const first = await sender().sendText(pedidoDeTexto({ body: 'um', idempotencyKey: 'um' }))
+    fake.returnToWhatsApp(CUSTOMER)
+    const second = await sender().sendText(pedidoDeTexto({ body: 'dois', idempotencyKey: 'dois' }))
+
+    expect([first.status, second.status]).toEqual(['rejected', 'sent'])
+    expect(refused).toEqual(['um'])
   })
 })
 

@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 
 const PAGINA = fileURLToPath(new URL('../app/politica-de-privacidade/page.tsx', import.meta.url))
 /** Quem so entra na politica junto do codigo que envia o dado. */
-const COM_PORTAO = ['Sentry']
+const COM_PORTAO = ['Sentry', 'PostHog']
 
 /* Comentario do arquivo nao e texto que o titular le. */
 const texto = readFileSync(PAGINA, 'utf8')

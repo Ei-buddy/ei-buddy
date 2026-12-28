@@ -152,9 +152,3 @@ export const editarOrcamento = (id: string, o: NovoOrcamento): Promise<Resultado
 
 export const cancelarOrcamento = (id: string): Promise<Resultado<Orcamento>> =>
   pedir(`/api/orcamentos/${encodeURIComponent(id)}/cancelar`, { method: 'POST' })
-
-export const converterOrcamento = (id: string, saleId: string): Promise<Resultado<Orcamento>> =>
-  pedir(`/api/orcamentos/${encodeURIComponent(id)}/converter`, {
-    method: 'POST',
-    body: JSON.stringify({ saleId }),
-  })

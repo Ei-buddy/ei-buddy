@@ -117,6 +117,11 @@ services:
     env_file: ../.env.production
     environment:
       ARQUIVOS_DIR: /arquivos
+      # A chave que apaga do PostHog os eventos da loja encerrada — NR-416. Vem do
+      # `infra/.env`, e nao do `.env.production`: aquele chega tambem ao site, ao
+      # worker e ao banco, e so a api pode ter esta chave.
+      POSTHOG_DELETION_KEY: ${POSTHOG_DELETION_KEY:-}
+      POSTHOG_PROJECT_ID: ${POSTHOG_PROJECT_ID:-}
       # O commit da imagem vira a versao do erro no Sentry — NR-401.
       DEPLOY_TAG: ${DEPLOY_TAG:-}
     # Fotos de produto e anexos de chamado — NR-285. No HOST, e nao num volume:

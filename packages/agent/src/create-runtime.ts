@@ -1,3 +1,4 @@
+import type { UsageRecorder } from '@na-regua/core'
 import { createBuddyBrain, type CreateBuddyBrainOptions } from './buddy-brain.js'
 import type { AgentUseCases } from './catalog.js'
 import { InMemoryConfirmations } from './confirmations.js'
@@ -23,7 +24,11 @@ export type CreateRuntimeOptions = {
   readonly conversations?: ConversationStore
 } & (
   | { readonly brain: BuddyBrain }
-  | { readonly model: CreateBuddyBrainOptions['model']; readonly useCases: AgentUseCases }
+  | {
+      readonly model: CreateBuddyBrainOptions['model']
+      readonly useCases: AgentUseCases
+      readonly usage?: UsageRecorder
+    }
 )
 
 /**
@@ -44,6 +49,7 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
           confirmations,
           ttlMs: confirmationTtlMs,
           ...reporting,
+          ...(opcoes.usage === undefined ? {} : { usage: opcoes.usage }),
         })
 
   return {

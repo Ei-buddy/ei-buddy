@@ -1,5 +1,6 @@
 import type { AmbienteFiscal, IssueInvoiceRequest } from '@na-regua/contracts'
 import type { InvoiceQueue } from '@na-regua/core'
+import { queueTrace } from '@na-regua/observability/node'
 import { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -38,7 +39,7 @@ export function createInvoiceQueue(
   /** So o teste muda: um prefixo proprio nunca encosta na fila de ninguem. */
   opcoes: { readonly prefix?: string } = {},
 ): InvoiceQueue {
-  const fila = new Queue(FILA_DE_EMISSAO, { connection, ...opcoes })
+  const fila = new Queue<IssueInvoiceRequest>(FILA_DE_EMISSAO, { connection, ...opcoes })
 
   /*
    * O BullMQ DUPLICA a conexao, e a copia nasce sem ouvinte de `error`.
@@ -99,7 +100,14 @@ export function createInvoiceQueue(
          * sem desaparecer da vida dele.
          */
         removeOnFail: false,
+        ...queueTrace(),
       })
+
+      /* O BullMQ ignora calado o id repetido, e devolve o pedido como se tivesse
+         entrado. Quem entrou e o que ficou la. O pedido ja esta na fila: nao
+         conseguir conferir nao pode virar erro para quem pediu. */
+      const queued = await fila.getJob(id).catch(() => undefined)
+      return queued === undefined || queued.data.requestedAt === pedido.requestedAt
     },
   }
 }

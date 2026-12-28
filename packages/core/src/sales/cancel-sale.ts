@@ -2,10 +2,17 @@ import type { CancelSaleInput } from '@na-regua/contracts'
 import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
+import {
+  type PendingInvoiceDeps,
+  reverseResolvingInvoices,
+  withdrawPendingInvoices,
+} from '../fiscal/pending-invoice-reversal.js'
 import type { SaleCancellationUnitOfWork } from '../ports/sale-cancellation.js'
 
 export type CancelSaleDeps = {
   readonly uow: SaleCancellationUnitOfWork
+  /** Como saber o que houve com a nota ja enviada — TRI-038. */
+  readonly pendingInvoices: PendingInvoiceDeps
 }
 
 /** RF-050 primeiro: a nota sai do ar antes do estoque voltar. */
@@ -26,10 +33,10 @@ const MSG_JA_BAIXADO =
  *
  * ## O que ele RECUSA, e por que recusar e a resposta certa
  *
- * - **Venda com nota emitida.** O cancelamento precisa passar pela Focus
- *   (RF-050) ANTES do estorno, e esse caminho ainda nao existe. Estornar assim
- *   mesmo deixaria a nota valida na SEFAZ e a mercadoria de volta na loja — a
- *   divergencia que o fisco encontra depois.
+ * - **Venda com nota emitida.** A nota e cancelada (RF-050) ANTES do estorno.
+ *   Estornar assim mesmo deixaria a nota valida na SEFAZ e a mercadoria de volta
+ *   na loja — a divergencia que o fisco encontra depois.
+ * - **Venda com nota enviada e sem resposta.** Ver `reverseResolvingInvoices`.
  * - **Venda com recebimento ja baixado.** Desfazer em cascata mexeria em
  *   movimentacao de caixa possivelmente ja conciliada. Quem quer desfazer
  *   estorna a baixa antes, de propria conta e com trilha propria.
@@ -47,7 +54,17 @@ export async function cancelSale(
 ): Promise<void> {
   assertCanWrite(ctx)
 
-  return deps.uow.transaction(ctx.companyId, async (tx) => {
+  return reverseResolvingInvoices(deps.pendingInvoices, ctx, input.saleId, () =>
+    cancelInTransaction(deps.uow, ctx, input),
+  )
+}
+
+function cancelInTransaction(
+  uow: SaleCancellationUnitOfWork,
+  ctx: ExecutionContext,
+  input: CancelSaleInput,
+): Promise<void> {
+  return uow.transaction(ctx.companyId, async (tx) => {
     const venda = await tx.findSale(input.saleId)
 
     /* Venda de outra empresa cai aqui como inexistente, e responde 404 — nunca
@@ -68,24 +85,25 @@ export async function cancelSale(
       throw AppError.conflict(MSG_JA_BAIXADO)
     }
 
-    /*
-     * A ordem importa pouco para o banco — e tudo uma transacao —, mas importa
-     * para quem le: primeiro se desfaz o efeito no mundo (estoque, divida,
-     * carteira), depois se marca a venda. Marcar antes e depois estornar daria
-     * uma janela, na leitura do codigo, em que a venda esta cancelada e o
-     * estoque ainda nao voltou.
-     */
-    await tx.restoreStock(venda.items, {
-      saleId: venda.id,
-      createdBy: ctx.userId,
-      createdAt: ctx.now,
-    })
+    await withdrawPendingInvoices(tx, venda)
 
+    /*
+     * Primeiro se desfaz o efeito no mundo (divida, carteira, estoque), depois se
+     * marca a venda. O cliente vem antes do produto, como na venda: na ordem
+     * contraria, cancelar e vender para o mesmo cliente se travavam. Ver a ordem
+     * das travas em `settlement-writers.ts`.
+     */
     await tx.cancelReceivables(venda.id)
 
     if (venda.walletCents > 0 && venda.customerId !== null) {
       await tx.decreaseWalletBalance(venda.customerId, venda.walletCents)
     }
+
+    await tx.restoreStock(venda.items, {
+      saleId: venda.id,
+      createdBy: ctx.userId,
+      createdAt: ctx.now,
+    })
 
     await tx.markCancelled(venda.id, {
       reason: input.reason,

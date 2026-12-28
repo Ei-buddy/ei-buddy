@@ -115,7 +115,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
   it('le a venda com o NBS de cada item, e a empresa com os dados da NFS-e', async () => {
     const venda = await criarVenda(empresaA)
     const v = await repo.saleForNfse(empresaA, venda)
-    expect(v).toMatchObject({ grossAmountCents: 10000, discountCents: 1000 })
+    expect(v).toMatchObject({ discountCents: 1000, returnedAmountCents: 0 })
     expect(v?.items.map((i) => [i.description, i.nbsCode]).sort()).toEqual([
       ['Corte', '101011000'],
       ['Pomada', null],
@@ -134,8 +134,8 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
 
   it('uma por venda: o segundo pedido perde, e a rejeitada volta a processar', async () => {
     const venda = await criarVenda(empresaA)
-    expect(await repo.open(empresaA, venda, pedido)).toBe(true)
-    expect(await repo.open(empresaA, venda, pedido)).toBe(false)
+    expect(await repo.open(empresaA, venda, pedido)).toBe('opened')
+    expect(await repo.open(empresaA, venda, pedido)).toBe('already-open')
 
     await repo.record(
       empresaA,
@@ -149,7 +149,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
       checks: 1,
     })
 
-    expect(await repo.open(empresaA, venda, pedido)).toBe(true)
+    expect(await repo.open(empresaA, venda, pedido)).toBe('opened')
     expect(await repo.find(empresaA, venda)).toMatchObject({
       status: 'processing',
       rejection: null,
@@ -161,13 +161,19 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
     const venda = await criarVenda(empresaA)
     await repo.open(empresaA, venda, pedido)
     await repo.record(empresaA, venda, { status: 'processing' }, new Date())
-    await repo.record(empresaA, venda, AUTORIZADA, new Date())
-    await repo.record(
+    /* A fila e a tela descobrem juntas: so uma muda a nota — NR-413. */
+    const juntas = await Promise.all([
+      repo.record(empresaA, venda, AUTORIZADA, new Date()),
+      repo.record(empresaA, venda, AUTORIZADA, new Date()),
+    ])
+    expect(juntas.filter(Boolean)).toHaveLength(1)
+    const atrasada = await repo.record(
       empresaA,
       venda,
       { status: 'rejected', rejection: { code: 'X', message: 'tarde' } },
       new Date(),
     )
+    expect(atrasada).toBe(false)
 
     expect(await repo.find(empresaA, venda)).toMatchObject({
       status: 'authorized',
@@ -176,7 +182,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
       danfseUrl: 'https://nfse.invalid/x.pdf',
       checks: 2,
     })
-    expect(await repo.open(empresaA, venda, pedido)).toBe(false)
+    expect(await repo.open(empresaA, venda, pedido)).toBe('already-open')
   })
 
   it('cancela so a autorizada, com o motivo', async () => {
@@ -207,7 +213,7 @@ describe.skipIf(!DATABASE_URL)('NFS-e da venda — NR-241', () => {
     await repo.record(empresaA, venda, AUTORIZADA, new Date())
     expect(await producao.find(empresaA, venda)).toBeUndefined()
 
-    expect(await producao.open(empresaA, venda, pedido)).toBe(true)
+    expect(await producao.open(empresaA, venda, pedido)).toBe('opened')
     await producao.record(empresaA, venda, { ...AUTORIZADA, number: '1' }, new Date())
 
     /* Cancelar uma nao toca a outra. */

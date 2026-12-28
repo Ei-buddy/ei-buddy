@@ -1,4 +1,6 @@
+import { ANNOUNCED_POLICY_CHANGE } from '@na-regua/contracts/announced-policy-change'
 import type { Metadata } from 'next'
+import AnnouncedChange from '@/components/legal/AnnouncedChange'
 import PaginaLegal, { Pendente } from '@/components/legal/PaginaLegal'
 import { BRAND } from '@/content/site'
 
@@ -51,6 +53,8 @@ export const metadata: Metadata = {
 export default function PoliticaDePrivacidade() {
   return (
     <PaginaLegal eyebrow="Documentos" titulo="Política de Privacidade" atualizadoEm="2026-12-22">
+      <AnnouncedChange change={ANNOUNCED_POLICY_CHANGE} />
+
       <p>
         Esta página explica quais dados o {BRAND} trata, por que, por quanto tempo e o que você pode
         exigir a respeito. Ela descreve o funcionamento real do sistema.

@@ -57,12 +57,13 @@ async function markDataCompleted(
   tx: TransactionSql,
   company: CompanyOutput,
   at: Date | null,
-): Promise<void> {
-  if (!isCompanyDataComplete(company)) return
-  await tx`
+): Promise<boolean> {
+  if (!isCompanyDataComplete(company)) return false
+  const marked = await tx`
     UPDATE companies SET data_completed_at = COALESCE(${at}::timestamptz, now())
      WHERE id = ${company.id} AND data_completed_at IS NULL
   `
+  return marked.count > 0
 }
 
 /**
@@ -305,8 +306,7 @@ export function createCompanyRepository(sql: Sql): CompanyRepository {
         }
 
         const empresa = paraEmpresa(linha)
-        await markDataCompleted(tx, empresa, null)
-        return empresa
+        return { company: empresa, hasCompletedData: await markDataCompleted(tx, empresa, null) }
       })
     },
   }

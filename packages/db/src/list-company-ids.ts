@@ -1,3 +1,5 @@
+import type { AmbienteFiscal } from '@na-regua/contracts'
+import { JANELA_DO_ENVIO_MS } from '@na-regua/core'
 import type { Sql } from 'postgres'
 import { withPlatformScope } from './tenant.js'
 
@@ -21,4 +23,23 @@ export async function listCompanyIds(sql: Sql): Promise<readonly string[]> {
     (tx) => tx<{ id: string }[]>`SELECT id FROM list_company_ids()`,
   )
   return linhas.map((l) => l.id)
+}
+
+/**
+ * As lojas com NFC-e pedida e parada, para o worker retomar — TRI-039. Pela mesma
+ * saida estreita (migration 0070): so o id da loja, e nada da nota.
+ */
+export async function listCompaniesWithPendingInvoices(
+  sql: Sql,
+  ambiente: AmbienteFiscal,
+): Promise<readonly string[]> {
+  const rows = await withPlatformScope(
+    sql,
+    (tx) => tx<{ id: string }[]>`
+      SELECT id FROM list_companies_with_pending_invoices(
+        ${ambiente}, now() - ${JANELA_DO_ENVIO_MS} * interval '1 millisecond'
+      )
+    `,
+  )
+  return rows.map((r) => r.id)
 }

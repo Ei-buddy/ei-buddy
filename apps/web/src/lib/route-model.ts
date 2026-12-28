@@ -1,3 +1,5 @@
+import { WEB_SCREENS } from '@na-regua/contracts/usage-catalog'
+
 /**
  * A rota MODELO de uma tela (`/app/clientes/:id`) — spec 014, FR-003.
  *
@@ -5,68 +7,10 @@
  * cliente, o que foi digitado na busca e, num endereco errado, qualquer coisa.
  *
  * A lista e escrita, e nao deduzida do que parece um id: endereco fora dela nao
- * vira rota nenhuma. `route-model.test.ts` a compara com as pastas de `src/app`.
+ * vira rota nenhuma. Ela mora em `contracts`, porque a api so aceita evento de uso
+ * destas telas (NR-412). `route-model.test.ts` a compara com as pastas de `src/app`.
  */
-export const SCREENS: readonly string[] = [
-  '/',
-  '/app',
-  '/app/agenda',
-  '/app/assinatura',
-  '/app/assistente-ia',
-  '/app/auditoria',
-  '/app/auditoria/:actorId',
-  '/app/cadastros/fornecedores',
-  '/app/caixa',
-  '/app/clientes',
-  '/app/clientes/:id',
-  '/app/clientes/:id/editar',
-  '/app/clientes/novo',
-  '/app/compras',
-  '/app/conexoes',
-  '/app/crm',
-  '/app/empresa',
-  '/app/financeiro',
-  '/app/financeiro/conciliacao',
-  '/app/financeiro/contas-a-pagar',
-  '/app/financeiro/contas-a-receber',
-  '/app/financeiro/contas-bancarias',
-  '/app/financeiro/dre',
-  '/app/financeiro/plano-de-contas',
-  '/app/financeiro/relatorios',
-  '/app/financeiro/taxas-de-recebimento',
-  '/app/fornecedores',
-  '/app/orcamentos',
-  '/app/orcamentos/:id',
-  '/app/perfil',
-  '/app/plataforma/assinaturas',
-  '/app/plataforma/auditoria',
-  '/app/plataforma/auditoria/:actorId',
-  '/app/plataforma/cargos',
-  '/app/plataforma/chamados',
-  '/app/plataforma/email',
-  '/app/plataforma/filas',
-  '/app/plataforma/lista-vip',
-  '/app/plataforma/parceiros',
-  '/app/privacidade-e-termos',
-  '/app/produtos',
-  '/app/produtos/:id',
-  '/app/produtos/:id/editar',
-  '/app/produtos/novo',
-  '/app/suporte',
-  '/app/vendas',
-  '/app/vendas/:id',
-  '/app/vendas/:id/comprovante',
-  '/app/vendas/nova',
-  '/criar-conta',
-  '/encerrar-conta',
-  '/lista-vip',
-  '/login',
-  '/politica-de-cookies',
-  '/politica-de-privacidade',
-  '/recuperar-senha',
-  '/redefinir-senha',
-  '/termos-de-uso',
-]
+export const SCREENS: readonly string[] = WEB_SCREENS
 
 const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean)
 
@@ -85,6 +29,10 @@ export function routeModelOf(pathname: string): string | undefined {
   /* `/app/clientes/novo` e uma tela, e nao o cliente de id "novo". */
   return candidates.find((screen) => !screen.includes(':')) ?? candidates[0]
 }
+
+/** O painel, onde so se chega com a conta aberta. */
+export const isPanelPath = (pathname: string | null): boolean =>
+  pathname === '/app' || pathname?.startsWith('/app/') === true
 
 /**
  * O caminho do ARQUIVO da rota, como o Next o informa no servidor:

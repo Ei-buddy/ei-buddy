@@ -120,6 +120,19 @@ afterEach(() => {
 })
 
 describe('erro no navegador', () => {
+  it('na troca de tela, leva a que quebrou, e nao a que ainda esta no endereco', async () => {
+    const { captureScreenError } = await openPage('/app/suporte')
+    captureScreenError(new Error('x'), `/app/clientes/${USER_ID}`)
+    await sentOne()
+    captureScreenError(new Error('y'))
+    await vi.waitFor(() => expect(envelopes).toHaveLength(2))
+
+    expect(events().map(({ transaction }) => transaction)).toEqual([
+      '/app/clientes/:id',
+      '/app/suporte',
+    ])
+  })
+
   it('chega com a tela, a versao e os ids da sessao', async () => {
     cookie = `outro=1; nr_session=${SESSION}`
     api = () => Response.json({ userId: USER_ID, activeCompanyId: COMPANY_ID, role: 'owner' })

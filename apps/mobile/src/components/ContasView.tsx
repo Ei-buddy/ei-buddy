@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { SETTLEMENT_TO_CHECK } from '@na-regua/contracts'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
@@ -7,6 +8,7 @@ import {
   type DadosDaBaixa,
   listarContasPagar,
   listarContasReceber,
+  novaChaveDeBaixa,
   situacaoDoTitulo,
   ROTULO_SITUACAO,
   type Titulo,
@@ -92,7 +94,19 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
    * a ver a lista que acabou de mudar. Uma faixa que aparece e sai sozinha
    * mostra o resultado sem interromper.
    */
-  const [baixando, setBaixando] = useState<Linha | null>(null)
+  const [tituloEmBaixa, setTituloEmBaixa] = useState<Linha | null>(null)
+  /* O da lista, que recarrega quando o servidor recusa. O que saiu dela (cancelado
+     em outra aba) continua na janela, com o motivo da recusa. */
+  const baixando = linhas.find((l) => l.id === tituloEmBaixa?.id) ?? tituloEmBaixa
+  /**
+   * A tentativa de baixa em andamento — TRI-035, RNF-043.
+   *
+   * A chave nasce no primeiro "Confirmar" e FICA enquanto houver duvida, mesmo que
+   * a pessoa mude o valor: se a primeira entrou, o servidor recusa a segunda e diz
+   * o que ja foi registrado, em vez de somar as duas.
+   */
+  const chaveDaBaixa = useRef<string | null>(null)
+  const podeTerEntrado = useRef(false)
   const [estornando, setEstornando] = useState<Linha | null>(null)
   const [cobrando, setCobrando] = useState<{ linha: Linha; clienteId: string } | null>(null)
   const [mudando, setMudando] = useState<{
@@ -156,10 +170,18 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
     setProcessando(true)
     setErroDoDialogo(null)
 
-    const r = await baixarTitulo(tipo, baixando.id, dados)
+    chaveDaBaixa.current ??= novaChaveDeBaixa()
+    const r = await baixarTitulo(tipo, baixando.id, dados, chaveDaBaixa.current)
     setProcessando(false)
 
     if (!r.ok) {
+      if ('semResposta' in r) podeTerEntrado.current = true
+      /* O servidor so recusa por conflito depois de olhar a chave: acabou a duvida,
+         e a proxima e outra baixa. O saldo da folha mudou, entao le de novo. */
+      if (r.status === 409) {
+        esquecerTentativa()
+        void buscar()
+      }
       /* O erro fica DENTRO da folha: valor acima do saldo e conta em branco sao
          coisas que a pessoa corrige ali. Fechar a obrigaria a preencher tudo de
          novo, com o teclado no caminho. */
@@ -169,7 +191,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
 
     const quitou = baixando.baixadoCents + r.dados.amountCents >= baixando.valorCents
 
-    setBaixando(null)
+    fecharBaixa()
     setAviso(
       quitou
         ? `Título quitado: ${formatMoney(r.dados.amountCents / 100)}.`
@@ -179,6 +201,26 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
     await buscar()
   }
 
+  function esquecerTentativa() {
+    chaveDaBaixa.current = null
+    podeTerEntrado.current = false
+  }
+
+  function fecharBaixa() {
+    esquecerTentativa()
+    setTituloEmBaixa(null)
+    setErroDoDialogo(null)
+  }
+
+  function desistirDaBaixa() {
+    /* Reabrir comeca outra baixa: o saldo tem de vir com a que talvez entrou. */
+    if (podeTerEntrado.current) {
+      setAviso(SETTLEMENT_TO_CHECK)
+      void buscar()
+    }
+    fecharBaixa()
+  }
+
   /* As tres sanfonas desenham a mesma linha. */
   const linhaDoTitulo = (l: Linha) => (
     <LinhaTitulo
@@ -186,7 +228,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
       linha={l}
       onBaixar={() => {
         setErroDoDialogo(null)
-        setBaixando(l)
+        setTituloEmBaixa(l)
       }}
       onEstornar={() => setEstornando(l)}
       onCobrar={(clienteId) => setCobrando({ linha: l, clienteId })}
@@ -343,10 +385,7 @@ export default function ContasView({ tipo }: { tipo: 'pagar' | 'receber' }) {
           processando={processando}
           erro={erroDoDialogo}
           onConfirmar={confirmarBaixa}
-          onFechar={() => {
-            setBaixando(null)
-            setErroDoDialogo(null)
-          }}
+          onFechar={desistirDaBaixa}
         />
       ) : null}
 

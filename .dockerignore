@@ -19,6 +19,11 @@ infra
 .github
 e2e
 
-# O Fake WhatsApp e ferramenta de desenvolvimento — NR-418. Quem confere e
+# O Fake WhatsApp e o chat local sao ferramentas de desenvolvimento — NR-418, NR-420. Quem confere e
 # `scripts/fake-fora-da-imagem.test.mjs`.
 packages/whatsapp/src/fake-meta
+apps/api/src/local-chat
+
+# A queda simulada dos provedores falsos — NR-422, conferida no mesmo teste. O
+# `package.json` do pacote fica: o install da imagem confere o lockfile com ele.
+packages/provider-faults/src

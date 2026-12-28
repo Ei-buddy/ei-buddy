@@ -9,6 +9,7 @@ import type { ExecutionContext } from '../context.js'
 import type { MessageSender } from '../ports/message-sender.js'
 import type { ChargeLog, ReceivableQueries } from '../ports/receivable-repository.js'
 import type { CompanyRepository, CustomerRepository } from '../ports/registration-repositories.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 import {
   contatoParaCobrar,
   textoDaCobrancaAoCliente,
@@ -45,6 +46,8 @@ export type SendCustomerChargeDeps = {
   readonly chargeLog?: ChargeLog | undefined
   /** Para a mensagem dizer de que loja e. */
   readonly companies?: Pick<CompanyRepository, 'findById'> | undefined
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 export type SendCustomerChargeResult =
@@ -131,6 +134,7 @@ export async function sendCustomerCharge(
 
   const r = await deps.messages.sendText(pedido)
   if (r.status === 'rejected') {
+    deps.usage?.record(ctx, 'charge_declined')
     return {
       status: 'rejected',
       customerName: cliente.name,
@@ -138,6 +142,8 @@ export async function sendCustomerCharge(
       message: r.message,
     }
   }
+
+  deps.usage?.record(ctx, 'charge_sent')
 
   await registrarUltimaCobranca(deps, ctx, titulos)
 

@@ -129,6 +129,20 @@ describe('baixa pelo pagamento do link — RF-068, RF-059', () => {
     expect(segunda.status).toBe('ignored')
     expect(c.uow.totalDeBaixas).toBe(2)
   })
+
+  it('dois avisos que viram a cobranca pendente baixam cada titulo uma vez — TRI-034', async () => {
+    const c = cenario()
+    /* O segundo leu a cobranca antes de o primeiro marca-la como paga. */
+    const charges = { ...c.deps.charges, porReferencia: async () => cobranca() }
+    const deps = { ...c.deps, charges }
+    const nextDay = new Date('2026-09-21T15:00:00.000Z')
+
+    await settleCustomerCharge(deps, evento(), EMPRESA, AGORA)
+    const second = await settleCustomerCharge(deps, evento({ eventId: 'evt_2' }), EMPRESA, nextDay)
+
+    expect([second.status, second.titulosBaixados]).toEqual(['settled', 0])
+    expect(c.uow.totalDeBaixas).toBe(2)
+  })
 })
 
 describe('avisos que nao baixam nada', () => {

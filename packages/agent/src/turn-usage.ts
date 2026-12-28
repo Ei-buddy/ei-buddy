@@ -1,4 +1,6 @@
 import type { AiTurnUsage } from '@na-regua/core'
+import type { SnapshotDeTurno } from './conversation-context.js'
+import type { TurnClosing } from './turn-closing.js'
 
 /** O que interessa do evento `onStepFinish` do Mastra. */
 export type StepFinished = {
@@ -82,12 +84,19 @@ type ToolResultPart = {
 }
 
 /** O turno parou no meio. Leva o que ja foi consumido, porque foi cobrado. */
+export type TurnProgress = {
+  readonly closing: TurnClosing
+  readonly snapshot: SnapshotDeTurno
+}
+
 export class InterruptedTurnError extends Error {
   override readonly name = 'InterruptedTurnError'
 
   constructor(
     readonly usage: AiTurnUsage,
     cause: unknown,
+    /** O que as ferramentas fizeram antes da queda; ausente = nada. */
+    readonly progress?: TurnProgress,
   ) {
     super('O turno do Buddy foi interrompido.', { cause })
   }

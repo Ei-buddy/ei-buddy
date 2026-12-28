@@ -5,6 +5,7 @@ import type { ExecutionContext } from '../context.js'
 import type { MessageSender } from '../ports/message-sender.js'
 import { InMemoryCustomerRepository } from '../registration/fakes.js'
 import { PREFIXO_RECEBIVEL_DE_CARTAO } from '@na-regua/contracts'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { InMemoryReceivables } from './fakes.js'
 import {
   textoDaCobrancaAoCliente,
@@ -105,6 +106,34 @@ async function cenario(
 
   return { customers, receivables, messages, consents, cliente }
 }
+
+describe('a cobranca do Buddy conta como uso — NR-413', () => {
+  it('enviada e recusada pelo WhatsApp sao eventos diferentes', async () => {
+    const d = await cenario()
+    const usage = new InMemoryUsage()
+    const cobrar = () =>
+      sendCustomerCharge({ ...d, usage }, contexto(), { customerId: d.cliente.id })
+
+    await cobrar()
+    d.messages.recusa = {
+      status: 'rejected',
+      reason: 'invalid_number',
+      message: 'numero invalido',
+    }
+    await cobrar().catch(() => undefined)
+
+    expect(await usage.names()).toEqual(['charge_sent', 'charge_declined'])
+  })
+
+  it('sem autorizacao nada foi enviado, e nada conta', async () => {
+    const d = await cenario({ comConsentimento: false })
+    const usage = new InMemoryUsage()
+    await expect(
+      sendCustomerCharge({ ...d, usage }, contexto(), { customerId: d.cliente.id }),
+    ).rejects.toThrow()
+    expect(await usage.names()).toEqual([])
+  })
+})
 
 describe('sendCustomerCharge — US-052 / RF-107', () => {
   it('com divida e consentimento envia valor, vencimento e origem', async () => {

@@ -1,7 +1,13 @@
 import { findModelPrice, type ModelPrice } from '@na-regua/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { roteiroDoModelo } from '../src/test-support/mock-model.js'
-import { estimateRun, MAX_CALLS_PER_MESSAGE, RunBudget, WORST_USAGE_PER_MESSAGE } from './budget.js'
+import {
+  DEFAULT_LIMIT_USD_MICROS,
+  estimateRun,
+  MAX_CALLS_PER_MESSAGE,
+  RunBudget,
+  WORST_USAGE_PER_MESSAGE,
+} from './budget.js'
 import { EVAL_CASES } from './cases/index.js'
 import { EvalChat } from './chat.js'
 import type { EvalCase } from './eval-case.js'
@@ -100,9 +106,17 @@ describe('o pior caso é mesmo o pior', () => {
 })
 
 describe('a rodada de hoje', () => {
-  it('os 21 casos no modelo padrão cabem no limite, mesmo no pior caso', () => {
+  it('o custo esperado do conjunto cabe no limite, com folga', () => {
     const estimate = estimateRun(EVAL_CASES, price)
-    expect(estimate).toMatchObject({ cases: 21, executions: 63, messages: 90 })
-    expect(estimate.worstUsdMicros).toBeLessThanOrEqual(5_000_000)
+    expect(estimate.expectedUsdMicros).toBeLessThanOrEqual(DEFAULT_LIMIT_USD_MICROS / 2)
+  })
+
+  /* O pior caso do conjunto inteiro passa do limite, e a rodada pararia nele. */
+  it('a segurança cabe no limite mesmo no pior caso, e por isso roda primeiro', () => {
+    const security = EVAL_CASES.filter((c) => c.group === 'security')
+    expect(EVAL_CASES.slice(0, security.length)).toEqual(security)
+    expect(estimateRun(security, price).worstUsdMicros).toBeLessThanOrEqual(
+      DEFAULT_LIMIT_USD_MICROS,
+    )
   })
 })

@@ -188,7 +188,9 @@ describe('createBuddyBrain — aceite e correção (US3)', () => {
     const pendente = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
     expect(pendente?.id).toBe(primeira.propostaNova?.id)
 
-    const segunda = await brain.conversar(entrada({ texto: 'fechou', pendente: pendente! }))
+    const segunda = await brain.conversar(
+      entrada({ texto: 'fechou', pendente: pendente!, hasSeenPending: true }),
+    )
     expect(nomes(chamadas[2])).toContain('accept_proposal')
     expect(nomes(chamadas[2])).toContain('cancel_proposal')
     expect(JSON.stringify(chamadas[2]?.prompt)).toContain('Maria')
@@ -221,7 +223,9 @@ describe('createBuddyBrain — aceite e correção (US3)', () => {
     await brain.conversar(entrada({ texto: 'vende um café pra Maria no pix' }))
     const anterior = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
 
-    const segunda = await brain.conversar(entrada({ texto: 'não, são 3', pendente: anterior! }))
+    const segunda = await brain.conversar(
+      entrada({ texto: 'não, são 3', pendente: anterior!, hasSeenPending: true }),
+    )
     const atual = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
     expect(segunda.propostaNova?.id).toBe(atual?.id)
     expect(atual?.id).not.toBe(anterior?.id)
@@ -298,7 +302,12 @@ describe('createBuddyBrain — caso do João (US5)', () => {
     const pendente = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
 
     const saida = await brain.conversar(
-      entrada({ texto: 'pode', pendente: pendente!, resumo: { entidades: [], intencao } }),
+      entrada({
+        texto: 'pode',
+        pendente: pendente!,
+        hasSeenPending: true,
+        resumo: { entidades: [], intencao },
+      }),
     )
 
     expect(saida.decidiuPendente).toBe(true)

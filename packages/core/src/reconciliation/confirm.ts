@@ -160,6 +160,7 @@ export async function confirmReconciliations(
   )
 
   return baixas.transaction(ctx.companyId, async (tx) => {
+    await tx.lockPairs(ctx.companyId, pares)
     const order: ConfirmReconciliationsOutput['order'][number][] = []
     for (const par of pares) {
       order.push(await conciliarEBaixar(tx, ctx, par, conta))

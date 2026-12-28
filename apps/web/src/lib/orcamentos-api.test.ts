@@ -144,6 +144,7 @@ describe('carregarOrcamentos', () => {
     expect(await carregarOrcamentos(filtro())).toEqual({
       ok: false,
       erro: 'O início do período não pode ser depois do fim.',
+      status: 400,
     })
   })
 })

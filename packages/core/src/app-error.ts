@@ -1,3 +1,5 @@
+import type { SaleConflict } from '@na-regua/contracts'
+
 /**
  * Erro de aplicacao tipado.
  *
@@ -37,16 +39,24 @@ export type FieldIssue = {
 export class AppError extends Error {
   readonly code: AppErrorCode
   readonly fields: readonly FieldIssue[]
+  /** O que a tela precisa para oferecer a saida, alem da mensagem. */
+  readonly details: SaleConflict | undefined
 
   /**
    * `message` vai para o usuario: diz o que aconteceu e o que fazer, sem
    * jargao nem codigo cru — RNF-054. Nada de "constraint violation".
    */
-  constructor(code: AppErrorCode, message: string, fields: readonly FieldIssue[] = []) {
+  constructor(
+    code: AppErrorCode,
+    message: string,
+    fields: readonly FieldIssue[] = [],
+    details?: SaleConflict,
+  ) {
     super(message)
     this.name = 'AppError'
     this.code = code
     this.fields = fields
+    this.details = details
   }
 
   static notFound(message = 'Não encontramos o que você procura.'): AppError {
@@ -62,8 +72,12 @@ export class AppError extends Error {
   }
 
   /** `fields` opcional: o cadastro aponta o campo repetido (e-mail, CNPJ, celular). */
-  static conflict(message: string, fields: readonly FieldIssue[] = []): AppError {
-    return new AppError('CONFLICT', message, fields)
+  static conflict(
+    message: string,
+    fields: readonly FieldIssue[] = [],
+    details?: SaleConflict,
+  ): AppError {
+    return new AppError('CONFLICT', message, fields, details)
   }
 
   static validation(message: string, fields: readonly FieldIssue[] = []): AppError {

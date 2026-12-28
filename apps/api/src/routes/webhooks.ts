@@ -7,6 +7,7 @@ import {
   type WebhookInbox,
 } from '@na-regua/core'
 import type { SubscriptionWebhookResult, WebhookReadResult } from '@na-regua/contracts'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 
 export type WebhookRouteDeps = {
@@ -152,7 +153,7 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
           return reply.code(200).send({ ok: true, repetido: true })
         }
 
-        await handleSubscriptionEvent(assinatura, evento)
+        await traced(handleSubscriptionEvent)(assinatura, evento)
 
         await assinatura.inbox.marcarProcessado({
           provider: PROVEDOR,
@@ -232,7 +233,7 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
           return reply.code(200).send({ ok: true, repetido: true })
         }
 
-        const r = await settleCustomerCharge(cobranca, evento, companyId, agora)
+        const r = await traced(settleCustomerCharge)(cobranca, evento, companyId, agora)
 
         await cobranca.inbox.marcarProcessado({
           provider: 'asaas-lojas',

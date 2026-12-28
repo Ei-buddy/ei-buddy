@@ -100,16 +100,16 @@ erDiagram
     SUBSCRIPTIONS ||--o{ SUBSCRIPTION_CYCLES : "ciclos"
 ```
 
-| Grupo                  | Tabelas                                                                                                                        | RLS                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
-| Empresa e acesso       | `companies`, `users`, `company_integrations`                                                                                   | sim (`companies` pela PK)      |
-| Cadastros e estoque    | `customers`, `products`, `inventory_movements`                                                                                 | sim                            |
-| Venda e nota           | `sales`, `sale_items`, `payments`, `invoices`                                                                                  | sim                            |
-| Financeiro             | `ledger_accounts`, `receivables`, `payables`, `settlements`                                                                    | sim                            |
-| Agenda / CRM / suporte | `appointments`, `crm_cards`, `support_tickets`, `ticket_messages`                                                              | sim                            |
-| Assistente             | `conversations`, `messages`, `confirmations`, `ai_turns`                                                                       | sim                            |
-| Assinatura SaaS        | `subscriptions`, `subscription_cycles`, `subscription_status_changes`, `partners`, `coupons`                                   | `partners` e `coupons` **não** |
-| Plataforma             | `attachments`, `idempotency_keys`, `outbox`, `audit_logs`, `webhook_events`, `platform_test_companies`, `platform_admin_reads` | `webhook_events` **não**       |
+| Grupo                  | Tabelas                                                                                                                                                                                                            | RLS                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| Empresa e acesso       | `companies`, `users`, `company_integrations`                                                                                                                                                                       | sim (`companies` pela PK)      |
+| Cadastros e estoque    | `customers`, `products`, `inventory_movements`                                                                                                                                                                     | sim                            |
+| Venda e nota           | `sales`, `sale_items`, `payments`, `invoices`                                                                                                                                                                      | sim                            |
+| Financeiro             | `ledger_accounts`, `receivables`, `payables`, `settlements`                                                                                                                                                        | sim                            |
+| Agenda / CRM / suporte | `appointments`, `crm_cards`, `support_tickets`, `ticket_messages`                                                                                                                                                  | sim                            |
+| Assistente             | `conversations`, `messages`, `confirmations`, `ai_turns`                                                                                                                                                           | sim                            |
+| Assinatura SaaS        | `subscriptions`, `subscription_cycles`, `subscription_status_changes`, `partners`, `coupons`                                                                                                                       | `partners` e `coupons` **não** |
+| Plataforma             | `attachments`, `idempotency_keys`, `outbox`, `audit_logs`, `webhook_events`, `platform_test_companies`, `platform_usage_opt_outs`, `platform_usage_event_deletions`, `platform_admin_reads`, `policy_notice_views` | `webhook_events` **não**       |
 
 ---
 
@@ -371,7 +371,8 @@ não há `billing_type` de vendor.
 
 ### `invoices`
 
-Espelho da nota no provedor fiscal. Linha **só** quando há emissão. `kind` só `nfce` \| `nfse`. Sem
+Espelho da nota no provedor fiscal. A linha nasce no **pedido**, como `processing`, antes da
+fila (TRI-038); a contagem de notas e o histórico só olham as que têm desfecho. `kind` só `nfce` \| `nfse`. Sem
 colunas de NF-e modelo 55.
 
 | Coluna                 | Tipo                   | Notas                                                                             |
@@ -382,6 +383,11 @@ colunas de NF-e modelo 55.
 | `environment`          | `text NOT NULL`        | `homologacao` \| `producao` (NR-264). `UNIQUE (company_id, sale_id, environment)` |
 | `kind`                 | `text NOT NULL`        | `nfce` \| `nfse`                                                                  |
 | `status`               | `text NOT NULL`        | `processing` \| `authorized` \| `rejected` \| `contingency` \| `cancelled`        |
+| `requested_at`         | `timestamptz`          | obrigatória em `processing`; identifica o pedido                                  |
+| `requested_by`         | `uuid`                 | quem pediu                                                                        |
+| `last_sent_at`         | `timestamptz`          | último envio ao provedor; nulo = nunca saiu daqui                                 |
+| `sending_since`        | `timestamptz`          | a vez de enviar, por 60 s: dois jobs não enviam juntos                            |
+| `withdrawn_at`         | `timestamptz`          | o estorno parou os envios; daí em diante, só consulta                             |
 | `provider_ref`         | `text NOT NULL`        | `UNIQUE (company_id, provider_ref)`                                               |
 | `provider_status_code` | `text`                 |                                                                                   |
 | `provider_message`     | `text`                 |                                                                                   |
@@ -789,6 +795,12 @@ cita é apagado depois de um dia.
 | `deleted_at`   | `timestamptz`          | nulo = vigente             |
 | `created_at`   | `timestamptz NOT NULL` |                            |
 
+Usada pela baixa (NR-425), na mesma transação dela. `key` leva um prefixo:
+`settlement:` na baixa de uma pessoa ou do Buddy, `customer-charge:` na do aviso de
+pagamento. `response` guarda só o `settlementId`, e `request_hash` é um resumo do
+conteúdo, porque a observação pode ter dado pessoal. A venda não a usa: a chave dela
+fica em `sales`.
+
 ### `platform_test_companies` e `platform_admin_reads`
 
 As duas da 0066 (NR-410), com RLS sem política: só as funções
@@ -799,6 +811,31 @@ conferem o Super Admin.
   `marked_at`. Sem linha = loja real. A mudança também entra em `audit_logs`.
 - `platform_admin_reads`: `admin_user_id`, `resource`, `filters`, `read_at`. Uma
   linha por leitura de todas as lojas. Não cabe em `audit_logs`, que exige loja.
+
+### `platform_usage_opt_outs`
+
+Da 0067 (NR-412), com RLS sem política: a loja que pediu para não ter o uso medido.
+`target_company_id` (PK), `is_measured`, `changed_by`, `changed_at`. Sem linha = nunca
+pediu. Só Super Admin lê e muda, por `platform_company_usage_measured` e
+`platform_company_set_usage_measured`; a mudança também entra em `audit_logs`. A cada lote
+de eventos a api pergunta a `company_usage_can_be_measured`, que só responde sim ou não.
+
+### `platform_usage_event_deletions`
+
+Da 0068 (NR-416), com RLS sem política: o último pedido para apagar do PostHog os eventos de
+uma loja encerrada. `target_company_id` (PK), `status` (`requested`, `failed`, `queued`,
+`completed`, `nothing_found`), `failure`, `stored_profile_id`, `requested_by`, `requested_at`,
+`completed_at`. Só Super Admin lê e grava, por `platform_closed_accounts`,
+`platform_usage_event_deletion_start` e `platform_usage_event_deletion_finish`; cada passo entra
+também em `audit_logs`. Só aceita loja com `deleted_at`.
+
+### `policy_notice_views`
+
+Da 0069 (NR-415), com RLS sem política: quem viu o aviso de que a Política de Privacidade vai
+mudar. `user_id` e `policy_version` (PK), `seen_at`. É da pessoa, e não da loja: quem tem duas
+lojas tem uma linha. Repetir não muda a data. Só `policy_notice_was_seen` e
+`policy_notice_record_view` a alcançam. O aceite, que vem depois de a versão valer, continua em
+`user_consents`.
 
 ### `outbox`
 

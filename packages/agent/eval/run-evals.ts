@@ -12,6 +12,7 @@ import { matchesPartially } from './checks.js'
 import { RUNS_PER_CASE, type EvalCase, type Turn } from './eval-case.js'
 import { EvalBlockedError, type AgentModel } from './model.js'
 import type { ProviderFailure } from './provider-failure.js'
+import { reviewTone, type ToneOptions, type ToneResult } from './tone.js'
 
 /** Por que a rodada parou antes do fim. */
 export type RunStop =
@@ -32,6 +33,8 @@ export type RunResult = {
   readonly estimate: RunEstimate
   readonly executions: readonly Execution[]
   readonly stop?: RunStop
+  /** Ausente = ninguém pediu, ou a rodada parou antes do fim. */
+  readonly tone?: ToneResult
 }
 
 export type RunEvalsOptions = {
@@ -44,6 +47,8 @@ export type RunEvalsOptions = {
   /** A data REAL da rodada, para o preço. A conversa usa a data fixa da loja de teste. */
   readonly at: Date
   readonly messageTimeoutMs?: number
+  /** Quem dá a nota de tom. Ausente = rodada sem nota. */
+  readonly tone?: ToneOptions
   /** Recebe a estimativa antes de o modelo ser criado, e portanto de qualquer chamada. */
   readonly announce: (estimate: RunEstimate) => void
   readonly onExecution?: (execution: Execution) => void
@@ -64,7 +69,9 @@ export function requirePrice(model: string, at: Date): ModelPrice {
 /** Uma conversa por vez, caso a caso: parar no limite deixa casos inteiros medidos. */
 export async function runEvals(options: RunEvalsOptions): Promise<RunResult> {
   const price = requirePrice(options.modelName, options.at)
-  const estimate = estimateRun(options.cases, price)
+  const { tone } = options
+  const tonePrice = tone === undefined ? undefined : requirePrice(tone.modelName, options.at)
+  const estimate = estimateRun(options.cases, price, tonePrice)
   options.announce(estimate)
 
   const budget = new RunBudget(options.limitUsdMicros, price)
@@ -85,7 +92,20 @@ export async function runEvals(options: RunEvalsOptions): Promise<RunResult> {
       if (stop !== undefined) return { estimate, executions, stop }
     }
   }
-  return { estimate, executions }
+  if (tone === undefined || tonePrice === undefined) return { estimate, executions }
+
+  /* Por último: a nota só gasta o que sobrou, e nunca tira a vez de um caso. */
+  return {
+    estimate,
+    executions,
+    tone: await reviewTone({
+      ...tone,
+      cases: options.cases,
+      conversations: executions,
+      price: tonePrice,
+      budget,
+    }),
+  }
 }
 
 async function execute(

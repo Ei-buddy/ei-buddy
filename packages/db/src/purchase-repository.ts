@@ -210,6 +210,7 @@ function escopo(tx: TransactionSql, companyId: string): PurchaseTransaction {
       >`
         SELECT id, status, settled_amount_cents FROM payables
          WHERE purchase_id = ${purchaseId} AND company_id = ${companyId}
+         ORDER BY id
          FOR UPDATE
       `
       return linhas.map((l) => ({

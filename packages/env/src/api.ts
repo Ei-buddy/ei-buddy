@@ -1,8 +1,13 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia, providerSchema } from './base.js'
 import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
-import { observabilityEnvShape } from './observability.js'
+import { observabilityEnvShape, usageEventsEnvShape } from './observability.js'
 import { parseEnv } from './parse.js'
+import {
+  PROVIDER_FAULTS_REFUSAL,
+  providerFaultsAllowed,
+  providerFaultsEnvShape,
+} from './provider-faults.js'
 
 /** Caminho default relativo a raiz do repo. Ausente/vazio no .env cai aqui. */
 export const DEFAULT_AGENT_STUDIO_PRESETS = 'packages/agent/studio/presets.json'
@@ -334,6 +339,8 @@ const apiEnvFields = baseEnvSchema.extend({
   ),
 
   ...observabilityEnvShape,
+  ...providerFaultsEnvShape,
+  ...usageEventsEnvShape,
 })
 
 /**
@@ -343,13 +350,12 @@ const apiEnvFields = baseEnvSchema.extend({
  * com `WHATSAPP_PROVIDER=fake`: a variavel esquecida no servidor esperaria
  * calada ate alguem ligar o canal. A mensagem nao repete o valor recebido.
  */
-export const apiEnvSchema = apiEnvFields.refine(
-  (env) => env.NODE_ENV !== 'production' || env.WHATSAPP_API_BASE_URL === META_API_URL,
-  {
+export const apiEnvSchema = apiEnvFields
+  .refine((env) => env.NODE_ENV !== 'production' || env.WHATSAPP_API_BASE_URL === META_API_URL, {
     path: ['WHATSAPP_API_BASE_URL'],
     message: `em producao so pode ser ${META_API_URL}. Apague a variavel do servidor.`,
-  },
-)
+  })
+  .refine(providerFaultsAllowed, PROVIDER_FAULTS_REFUSAL)
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>
 

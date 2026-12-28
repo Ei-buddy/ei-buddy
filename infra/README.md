@@ -277,15 +277,22 @@ DEPLOY_TAG=<commit> ./infra/deploy.sh
 Para o workflow alcançar a VM, configure no **Environment** `production` (não
 em Repository secrets — assim um PR de fork não os alcança):
 
-| Segredo             | O que é                                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VPS_HOST`          | endereço da máquina                                                                                                                           |
-| `VPS_USER`          | usuário do SSH, com permissão de `docker`                                                                                                     |
-| `VPS_SSH_KEY`       | chave privada correspondente à pública no `authorized_keys` da VM                                                                             |
-| `VPS_KNOWN_HOSTS`   | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                                 |
-| `SMTP_PASSWORD`     | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                                 |
-| `SENTRY_DSN`        | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-401). Em produção só liga com a NR-402 no ar                  |
-| `SENTRY_AUTH_TOKEN` | opcional: token de organização do Sentry que envia os mapas de código do site (NR-403). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT` |
+| Segredo               | O que é                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VPS_HOST`            | endereço da máquina                                                                                                                                                 |
+| `VPS_USER`            | usuário do SSH, com permissão de `docker`                                                                                                                           |
+| `VPS_SSH_KEY`         | chave privada correspondente à pública no `authorized_keys` da VM                                                                                                   |
+| `VPS_KNOWN_HOSTS`     | opcional, e recomendado: `ssh-keyscan <host>`. Sem ele, o deploy confia em quem responder na primeira conexão                                                       |
+| `SMTP_PASSWORD`       | opcional: senha do SMTP (no Gmail, a **senha de app**). Com ele, o deploy grava o e-mail no `.env.production`                                                       |
+| `SENTRY_DSN`          | opcional: endereço de envio de erros ao Sentry, da região da União Europeia (NR-401). Em produção só liga com a NR-402 no ar                                        |
+| `SENTRY_AUTH_TOKEN`   | opcional: token de organização do Sentry que envia os mapas de código do site (NR-403). Precisa das variables `SENTRY_ORG` e `SENTRY_PROJECT`                       |
+| `POSTHOG_PROJECT_KEY` | opcional: chave de envio (`phc_…`) do projeto no PostHog (NR-412). Só liga com a variable `USAGE_EVENTS_ENABLED=true` ([abaixo](#eventos-de-uso-no-posthog-nr-412)) |
+
+Um segredo é exceção e fica em **Repository secrets**: `DISCORD_ALERTS_WEBHOOK_URL`, o canal
+que recebe os alertas ([abaixo](#alertas-no-discord-nr-405)). O vigia externo roda sem
+Environment, e o deploy lê o mesmo. Para a dev avisar em outro canal, crie um secret de mesmo
+nome no Environment `dev`. A variable `SENTRY_ORG` (opcional, a mesma dos mapas de código) põe o link do Sentry no
+alerta.
 
 E, se a máquina fugir do padrão, as **variables** `VPS_SSH_PORT` (padrão `22`)
 e `VPS_DEPLOY_PATH` (padrão `/opt/na-regua`).
@@ -303,8 +310,127 @@ O que ele lê está em `https://api.eibuddy.com.br/health`: `worker` (`ok`, `par
 `filas` (`ok`, `atrasadas`, `falhando`) e `erros` (`ok`, `alta`). São só palavras, porque
 o endereço é público. Nenhum deles muda o código HTTP, que o deploy usa.
 
+Com `DISCORD_ALERTS_WEBHOOK_URL`, o vigia avisa também no Discord: uma vez na queda e uma na
+volta, sem repetir a cada execução. Antes de avisar de worker parado ou fila atrasada, ele
+confere de novo 45 segundos depois, porque um deploy reinicia o worker. Para ver se o canal
+funciona, rode o workflow à mão com `testar_canal` marcado.
+
 O GitHub atrasa agendamento em hora de pico. Para alarme de minuto em minuto, aponte um
 monitor dedicado (UptimeRobot, por exemplo) para esse mesmo endereço.
+
+### Alertas no Discord (NR-405)
+
+| O que aconteceu                                                                                      | Quem avisa    | Quando                               |
+| ---------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------ |
+| Falha inesperada em venda, nota ou cobrança                                                          | api ou worker | na primeira vez, em segundos         |
+| Processo que caiu                                                                                    | api ou worker | antes de encerrar                    |
+| Mais de 2% de erros 5xx em 5 minutos                                                                 | api           | no erro que passou do limite         |
+| Erro novo, de qualquer parte (só em produção)                                                        | api ou worker | na primeira vez em 90 dias           |
+| Site, api, banco ou Redis fora, worker parado, fila atrasada mais de 5 minutos, certificado vencendo | vigia externo | na volta seguinte, a cada 20 minutos |
+
+O mesmo erro não avisa duas vezes na mesma hora, nem depois de reiniciar. O que conta como
+venda, nota ou cobrança está em
+[`critical-operations.ts`](../packages/observability/src/alerts/critical-operations.ts). Um job
+só avisa quando **para** de tentar: com cinco tentativas, a espera entre elas soma 75 segundos.
+
+A mensagem leva ids internos e links, nunca nome, valor ou o texto do erro. **Não crie regra
+de alerta para o Discord dentro do Sentry**: o mesmo erro avisaria duas vezes.
+
+Não chegou nada? Procure `alerta nao chegou ao Discord` ou `alertas no Discord desligados` no
+log da api e do worker. Se o endereço vazar, apague o webhook no Discord e troque o secret.
+
+### Resumo da semana no Discord (NR-406)
+
+Toda segunda-feira, às 8h de Brasília, o worker de **produção** manda ao mesmo canal como foi
+a semana anterior, de segunda a domingo: jobs descartados, erros novos, tempo acima da meta,
+lojas paradas e custo de IA. Usa o mesmo `DISCORD_ALERTS_WEBHOOK_URL`, sem nada a mais para
+configurar.
+
+**Sai mesmo sem novidade.** Se segunda passou das 8h e não chegou nada, o resumo quebrou.
+
+| No texto                | O que quer dizer                                                                |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| "nenhum"                | foi medido, e deu zero                                                          |
+| "Sem dado"              | a fonte não respondeu, ou ninguém mediu. **Não** é zero                         |
+| "contados só em X"      | a contagem começou no meio da semana, ou a api ou o worker ficou parado         |
+| "pelo menos US$ X"      | alguma resposta do Buddy usou modelo sem preço cadastrado; o custo real é maior |
+| "menos de 20 respostas" | rota pouco usada: uma resposta lenta sozinha já passa da meta                   |
+
+| Se acontecer                                 | O que o worker faz                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------- |
+| Reiniciar, ou rodar com dois workers         | não repete                                                                      |
+| Estar parado às 8h e voltar na segunda       | manda ao subir                                                                  |
+| Estar parado a segunda inteira               | não manda sozinho; use o comando abaixo                                         |
+| Discord fora                                 | tenta de novo por duas horas e meia; depois, use "Tentar de novo" na tela Filas |
+| Cair entre o Discord aceitar e ele registrar | manda de novo: é melhor chegar duas vezes do que nenhuma                        |
+
+Para ver o resumo da semana passada, ou mandar um de teste ao canal, em qualquer ambiente:
+
+```bash
+docker exec naregua-worker ./node_modules/.bin/tsx src/bin/weekly-digest.ts            # só mostra
+docker exec naregua-worker ./node_modules/.bin/tsx src/bin/weekly-digest.ts --enviar   # manda ao Discord
+```
+
+No seu computador, `pnpm --filter @na-regua/worker resumo-da-semana`. O envio à mão chega
+marcado como teste e não substitui o de segunda-feira.
+
+Não chegou? Procure `weekly-digest` no log do worker. `skipped` traz o motivo de estar
+desligado; `fonte do resumo da semana nao respondeu` diz qual fonte virou "sem dado".
+
+### Eventos de uso no PostHog (NR-412)
+
+Desligados por padrão. Para ligar, uma vez:
+
+1. Crie a organização no PostHog escolhendo **EU Cloud**: a região não muda depois. Fique no
+   plano grátis (1 milhão de eventos por mês, guardados por 1 ano). Se um dia houver cartão,
+   ponha antes um limite de cobrança: passou dele, o PostHog para de receber em vez de cobrar.
+2. Em **Settings → Project → General → IP data capture configuration**, mande descartar o IP.
+   Nenhum evento leva IP de quem usa; isto descarta também o endereço do nosso servidor.
+3. Copie a chave de envio do projeto (`phc_…`) para o secret `POSTHOG_PROJECT_KEY` do
+   Environment `production`, e crie ali a variable `USAGE_EVENTS_ENABLED` com `true`.
+4. Faça o deploy. Se o log da api ou do worker disser `eventos de uso desligados`, o motivo vem junto.
+
+Para desligar, mude a variable para `false` e faça o deploy. Na hora, sem deploy: troque a
+linha no `.env.production` e recrie os containers da api e do worker.
+
+**Uma loja pediu para não ser medida?** O pedido chega em Suporte e vale para a loja inteira.
+Ainda não há botão: com a sessão de Super Admin, `PUT /admin/empresas/<id>/medicao` com
+`{"isMeasured": false}`. Vale na hora e fica na auditoria da loja.
+
+Deixe a `dev` desligada. O plano grátis tem um projeto só, e os testes do time se misturariam
+ao uso das lojas.
+
+### Apagar os eventos da loja que encerrou a conta (NR-416)
+
+Em **Plataforma → Contas encerradas**, só para Super Admin. A loja aparece ali quando o
+encerramento é concluído (`companies.deleted_at` preenchido); loja só desativada não aparece,
+porque pode voltar. O que a tela chama de serviço de medição é o PostHog. O botão libera **uma hora depois**, para nenhum evento chegar ao PostHog
+depois de apagado.
+
+O PostHog aceita o pedido na hora e apaga em lote, no fim de semana. O pedido precisa chegar uns
+dois dias antes; se perder o lote, fica para o seguinte. Conte com até duas semanas, e use
+**Conferir** para saber se terminou. Cada pedido fica na auditoria da loja, inclusive o que falhou.
+
+Sem a chave abaixo a tela abre e diz que a exclusão não está configurada. A chave **lê e apaga o
+projeto inteiro**, então trate-a como a senha do banco. Para criar:
+
+1. No PostHog, crie uma **conta de serviço** e uma chave dela. Se o plano não oferecer, use uma
+   chave pessoal. As duas começam com `phx_`.
+2. Escopo: só **Person → Write**. Projeto: só o do EiBuddy, nunca todos. Validade: a mais curta
+   que o time consiga renovar.
+3. O número do projeto está em **Settings → Project**, e no endereço: `/project/<número>`.
+4. No servidor, no `infra/.env` (e **não** no `.env.production`, que o site, o worker e o banco
+   também leem):
+
+   ```
+   POSTHOG_DELETION_KEY=phx_...
+   POSTHOG_PROJECT_ID=12345
+   ```
+
+   Deixe o arquivo legível só pelo dono (`chmod 600 infra/.env`) e recrie o container da api.
+
+Encerramento é raro: dá para pôr a chave, apagar, tirar a chave e revogá-la no PostHog. Para
+conferir depois é preciso ter uma chave de novo. Se ela vazar, revogue primeiro no PostHog.
 
 ### Um pedido falhou de vez (RNF-062)
 

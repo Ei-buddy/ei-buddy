@@ -18,6 +18,7 @@ import {
   returnSaleItems,
   type ReturnSaleItemsDeps,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { IDEMPOTENCY_HEADER, requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -166,7 +167,7 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
 
     const input = validate(createSaleInputSchema, request.body)
 
-    const resultado = await registerSale(deps, ctx, input)
+    const resultado = await traced(registerSale)(deps, ctx, input)
 
     /*
      * 200 no reenvio, 201 na venda nova.
@@ -190,6 +191,10 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
    * POST, e nao DELETE: a venda NAO e apagada (RNF-040). Ela fica no
    * historico, cancelada, com o motivo — que e o que permite responder depois
    * por que o caixa daquele dia nao fecha.
+   *
+   * 409 quando ha nota valendo (cancele a nota antes) ou nota enviada e ainda sem
+   * resposta: a mensagem diz quando tentar de novo. A nota pedida e nunca enviada e
+   * retirada junto (TRI-038).
    */
   app.post(
     '/sales/:id/cancelar',
@@ -202,7 +207,7 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
         ...(request.body as Record<string, unknown>),
       })
 
-      await cancelSale(deps, ctx, input)
+      await traced(cancelSale)(deps, ctx, input)
 
       return reply.code(204).send()
     },
@@ -213,6 +218,10 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
    * O corpo diz os produtos e quantidades; o valor quem calcula e o servidor.
    * A resposta diz quanto sai do caixa (`paidBackCents`) e quanto so deixa de
    * ser recebido (`uncollectedCents`) — o operador precisa saber o que entregar.
+   *
+   * 409, como no cancelamento, quando ha nota valendo (cancele a nota antes) ou nota enviada e ainda sem
+   * resposta: a mensagem diz quando tentar de novo. A nota pedida e nunca enviada e
+   * retirada junto (TRI-038).
    */
   app.post(
     '/sales/:id/devolucao',
@@ -225,7 +234,7 @@ export function registerSaleRoutes(app: FastifyInstance, deps: SaleRouteDeps): v
         ...(request.body as Record<string, unknown>),
       })
 
-      return reply.code(200).send(await returnSaleItems(deps, ctx, input))
+      return reply.code(200).send(await traced(returnSaleItems)(deps, ctx, input))
     },
   )
 }

@@ -13,6 +13,8 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "test:e2e": "playwright test",
+    "qa": "turbo run build --filter=@na-regua/web --output-logs=errors-only && tsx qa/run.ts",
+    "qa:test": "tsc -p qa && eslint qa && playwright test --config qa/self-test/playwright.config.ts",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
@@ -34,12 +36,14 @@
     "changelog": "node scripts/changelog.mjs",
     "db:super-admin": "pnpm --filter @na-regua/db super-admin",
     "studio": "pnpm --filter @na-regua/api studio",
+    "chat:local": "pnpm --filter @na-regua/api chat:local",
     "pendencias": "node scripts/pendencias.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^9.39.5",
+    "@na-regua/provider-faults": "workspace:*",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^4.1.12",

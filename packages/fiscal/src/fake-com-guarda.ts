@@ -2,12 +2,13 @@ import {
   type CancelInvoiceRequest,
   cancelInvoiceRequestSchema,
   type InvoiceCancellation,
+  type InvoiceConsultation,
   type InvoiceIssueResult,
   type IssueInvoiceRequest,
   LOCAL_REJECTION_CODES,
 } from '@na-regua/contracts'
 import { createFakeInvoiceIssuer, type FakeInvoiceIssuerOptions } from './fake-issuer.js'
-import type { InvoiceStore } from './invoice-store.js'
+import type { InvoiceStore, OnInvoiceIssued } from './invoice-store.js'
 
 /**
  * O emissor falso que LEMBRA das notas no banco — `FISCAL_PROVIDER=fake`, NR-265.
@@ -31,7 +32,38 @@ const recusaDaSefaz = (r: IssueInvoiceRequest): FakeInvoiceIssuerOptions['rejeit
     ? { code: '725', message: 'NFC-e com CFOP inválido: use um CFOP de venda dentro do estado.' }
     : undefined
 
-export function criarEmissorFalsoComGuarda(store: InvoiceStore) {
+/**
+ * O caminho ate o provedor. Cada chamada que no emissor verdadeiro iria a rede
+ * passa por aqui, ANTES de a resposta chegar a guarda: e onde a queda e a demora
+ * simuladas entram (`packages/provider-faults`, NR-422). Sem ninguem no meio, a
+ * resposta volta direto.
+ */
+export type ProviderPassage = {
+  issue(
+    request: IssueInvoiceRequest,
+    reply: () => Promise<InvoiceIssueResult>,
+  ): Promise<InvoiceIssueResult>
+  consult(
+    request: { readonly companyId: string; readonly saleId: string },
+    reply: () => Promise<InvoiceConsultation | undefined>,
+  ): Promise<InvoiceConsultation | undefined>
+  cancel(
+    request: CancelInvoiceRequest,
+    reply: () => Promise<InvoiceCancellation>,
+  ): Promise<InvoiceCancellation>
+}
+
+const DIRECT_PASSAGE: ProviderPassage = {
+  issue: (_request, reply) => reply(),
+  consult: (_request, reply) => reply(),
+  cancel: (_request, reply) => reply(),
+}
+
+export function criarEmissorFalsoComGuarda(
+  store: InvoiceStore,
+  passage: ProviderPassage = DIRECT_PASSAGE,
+  onIssued?: OnInvoiceIssued,
+) {
   const falso = createFakeInvoiceIssuer()
 
   return {
@@ -39,25 +71,34 @@ export function criarEmissorFalsoComGuarda(store: InvoiceStore) {
       const guardada = await store.findBySale(request.companyId, request.saleId)
       if (guardada !== undefined) return guardada.resultado
 
-      const recusa = recusaDaSefaz(request)
-      const resultado: InvoiceIssueResult =
-        recusa === undefined
-          ? await falso.issue(request)
+      const resultado = await passage.issue(request, async () => {
+        const recusa = recusaDaSefaz(request)
+        return recusa === undefined
+          ? falso.issue(request)
           : { status: 'rejected', rejection: { ...recusa } }
+      })
 
       const gravada = await store.save({
         companyId: request.companyId,
         saleId: request.saleId,
         resultado,
       })
+      if (gravada.isNew) onIssued?.(request, gravada.resultado)
       return gravada.resultado
     },
 
     async consult(request: {
       readonly companyId: string
       readonly saleId: string
-    }): Promise<InvoiceIssueResult | undefined> {
-      return (await store.findBySale(request.companyId, request.saleId))?.resultado
+    }): Promise<InvoiceConsultation | undefined> {
+      /* A memoria do falso e a da "SEFAZ": e ela que sabe da nota cuja resposta se
+         perdeu antes de chegar a guarda. */
+      return passage.consult(
+        request,
+        async () =>
+          (await store.findBySale(request.companyId, request.saleId))?.resultado ??
+          (await falso.consult(request)),
+      )
     },
 
     async cancel(request: CancelInvoiceRequest): Promise<InvoiceCancellation> {
@@ -83,13 +124,22 @@ export function criarEmissorFalsoComGuarda(store: InvoiceStore) {
         }
       }
 
-      const evento = {
+      const resposta = await passage.cancel(request, async () => ({
+        status: 'cancelled',
+        accessKey: request.accessKey,
         protocol: `FAKE${request.accessKey.slice(-12)}`,
         xml: `<evento tpEvento="110111"><chNFe>${request.accessKey}</chNFe></evento>`,
         cancelledAt: request.requestedAt,
+      }))
+      if (resposta.status === 'cancelled') {
+        const { protocol, xml, cancelledAt } = resposta
+        await store.markCancelled(request.companyId, request.accessKey, {
+          protocol,
+          xml,
+          cancelledAt,
+        })
       }
-      await store.markCancelled(request.companyId, request.accessKey, evento)
-      return { status: 'cancelled', accessKey: request.accessKey, ...evento }
+      return resposta
     },
   }
 }

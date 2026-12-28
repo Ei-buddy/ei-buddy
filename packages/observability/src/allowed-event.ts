@@ -13,12 +13,13 @@ import { allowedFrames, stackWithoutMessage } from './stack-frames.ts'
  * Campo novo entra AQUI, com um formato que ele precisa obedecer.
  */
 
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-const HTTP_METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/
-/** Rota modelo. Sem `%`, `?` ou numero longo: isso ja seria a URL pedida. */
-const ROUTE = /^(?!.*\d{5})\/[\w\-/:*.]{0,150}$/
-const QUEUE = /^[a-z]+(-[a-z]+)*$/
-const SMALL_NUMBER = /^\d{1,3}$/
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+export const HTTP_METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/
+/** Rota modelo. Sem `%`, `?` ou tres digitos seguidos: isso ja seria a URL pedida. */
+export const ROUTE = /^(?!.*\d{3})\/[\w\-/:*.]{0,150}$/
+export const QUEUE = /^[a-z]+(-[a-z]+)*$/
+const TOOL = /^[a-z]+(_[a-z]+)*$/
+export const SMALL_NUMBER = /^\d{1,3}$/
 /**
  * O codigo que o Next da ao erro do servidor. A tela recebe so ele, no lugar da
  * mensagem: e o que junta o erro visto no navegador ao que quebrou no servidor.
@@ -30,6 +31,7 @@ const ALLOWED_TAGS: Readonly<Record<string, RegExp>> = {
   route: ROUTE,
   method: HTTP_METHOD,
   queue: QUEUE,
+  tool: TOOL,
   attempt: SMALL_NUMBER,
   maxAttempts: SMALL_NUMBER,
   jobRef: UUID,
@@ -38,15 +40,16 @@ const ALLOWED_TAGS: Readonly<Record<string, RegExp>> = {
   digest: NEXT_DIGEST,
 }
 
-const EVENT_ID = /^[0-9a-f]{32}$/
-const RELEASE = /^[\w.@+-]{1,80}$/
-const ENVIRONMENT = /^(development|test|dev|staging|production)$/
+export const EVENT_ID = /^[0-9a-f]{32}$/
+export const RELEASE = /^[\w.@+-]{1,80}$/
+export const ENVIRONMENT = /^(development|test|dev|staging|production)$/
 
-function matching(value: unknown, format: RegExp): string | undefined {
+export function matching(value: unknown, format: RegExp): string | undefined {
   return typeof value === 'string' && format.test(value) ? value : undefined
 }
 
-function allowedTags(tags: ErrorEvent['tags']): Record<string, string> {
+/** O Discord usa a mesma lista: o que nao pode ir ao Sentry nao vai a lugar nenhum. */
+export function allowedTags(tags: ErrorEvent['tags']): Record<string, string> {
   return Object.fromEntries(
     Object.entries(ALLOWED_TAGS).flatMap(([key, format]) => {
       const value = tags?.[key]
@@ -68,8 +71,9 @@ function allowedException(error: unknown, parseStack: ParseStack, isHandled: boo
   }
 }
 
-/** Onde aconteceu, para o titulo do erro no Sentry: `POST /sales` ou a fila. */
-function transactionOf(tags: Record<string, string>): string | undefined {
+/** Onde aconteceu, para o titulo do erro no Sentry: `POST /sales`, a fila ou a ferramenta. */
+export function transactionOf(tags: Record<string, string>): string | undefined {
+  if (tags.tool !== undefined) return tags.tool
   if (tags.route !== undefined) return [tags.method, tags.route].filter(Boolean).join(' ')
   return tags.queue
 }

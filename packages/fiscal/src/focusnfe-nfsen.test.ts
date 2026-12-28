@@ -403,3 +403,14 @@ describe('emissor falso de NFS-e — NR-240', () => {
     )
   })
 })
+
+describe('sem credencial — TRI-038', () => {
+  it('a consulta e falha de integracao, e nao "nota desconhecida"', async () => {
+    const neverCalled = async (): Promise<Response> => {
+      throw new Error('sem token nao ha chamada')
+    }
+    await expect(
+      emissor(neverCalled, null).consult({ companyId: 'empresa-1', saleId: 'venda-1' }),
+    ).rejects.toBeInstanceOf(ErroDeIntegracao)
+  })
+})

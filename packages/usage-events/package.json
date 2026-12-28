@@ -1,0 +1,27 @@
+{
+  "name": "@na-regua/usage-events",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./test-support": "./src/test-support/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist .turbo",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@na-regua/contracts": "workspace:*",
+    "posthog-node": "6.13.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

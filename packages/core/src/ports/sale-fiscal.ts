@@ -21,6 +21,8 @@ export type ItemFiscalDaVenda = {
   readonly productId: string | null
   readonly description: string
   readonly quantity: number
+  /** Quanto desta linha o cliente ja devolveu: nao vai na nota — TRI-094. */
+  readonly returnedQuantity: number
   readonly unitPriceCents: number
   readonly unitOfMeasure: InvoiceItem['unitOfMeasure']
   /** Nulos quando o produto ainda nao foi classificado — RF-046. */
@@ -38,6 +40,8 @@ export type VendaParaNota = {
   readonly saleId: string
   /** Desconto no total da venda — NR-243. Ausente vale zero. */
   readonly discountCents?: number
+  /** Preco cheio do que ja voltou, ANTES do desconto da venda — TRI-094. */
+  readonly returnedAmountCents: number
   readonly items: readonly ItemFiscalDaVenda[]
   readonly payments: readonly { readonly method: PaymentMethod; readonly amountCents: number }[]
   /** Nome e documento do cliente, quando a venda teve um. */
@@ -63,8 +67,10 @@ export type InvoiceQueue = {
    *
    * O pedido que ja TERMINOU, com nota ou sem, nao segura o proximo: e assim que
    * a nota recusada sai depois de corrigida (NR-265).
+   *
+   * `false` quando ja havia um pedido desta venda andando, e este nao entrou.
    */
-  enqueue(request: IssueInvoiceRequest): Promise<void>
+  enqueue(request: IssueInvoiceRequest): Promise<boolean>
 }
 
 /**
@@ -76,11 +82,16 @@ export type InvoiceQueue = {
 export type SituacaoDaNfce =
   | { readonly status: 'authorized' | 'contingency' | 'cancelled' }
   | { readonly status: 'rejected'; readonly rejection: InvoiceRejection }
+  | {
+      /** Pedida, e ainda sem resposta. */
+      readonly status: 'processing'
+      readonly requestedAt: string
+      /** O estorno parou os envios — TRI-038. */
+      readonly isWithdrawn: boolean
+    }
 
 export type SaleInvoiceState = {
   situationOf(companyId: CompanyId, saleId: string): Promise<SituacaoDaNfce | undefined>
-  /** Tira a recusa do caminho para a venda ser pedida de novo. So mexe em `rejected`. */
-  discardRejected(companyId: CompanyId, saleId: string): Promise<void>
 }
 
 /**

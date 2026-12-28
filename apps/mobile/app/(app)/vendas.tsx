@@ -343,8 +343,8 @@ export default function Vendas() {
 
                   {/* A nota que nao saiu no PDV, ou que a SEFAZ recusou, e pedida
                       daqui — NR-265. */}
-                  {v.nota === null && !estornada ? (
-                    <EmitirNfce vendaId={v.id} onEmitida={recarregar} />
+                  {v.nota === null ? (
+                    <EmitirNfce vendaId={v.id} isSaleReversed={estornada} onEmitida={recarregar} />
                   ) : null}
 
                   {/* Os servicos da venda saem na NFS-e nacional — NR-242. So

@@ -9,6 +9,8 @@
 export const QUEUES = {
   /** Emissao fiscal assincrona. Nao pode bloquear o fechamento da venda — RNF-004. */
   invoiceIssue: 'invoice-issue',
+  /** Retoma a NFC-e pedida que ficou sem resposta — TRI-039. */
+  invoiceResume: 'invoice-resume',
   /** Envio de mensagem pelo WhatsApp: cobranca, comprovante, catalogo. */
   whatsappSend: 'whatsapp-send',
   /** Varredura diaria de recebiveis vencidos — docs/arquitetura/fluxos.md */
@@ -35,6 +37,8 @@ export const QUEUES = {
   invoiceXmlArchive: 'invoice-xml-archive',
   /** Processamento de webhook recebido, apos resposta 200 imediata. */
   webhookProcess: 'webhook-process',
+  /** Resumo da semana no Discord do time, segunda as 8h — FR-012, NR-406. */
+  weeklyDigest: 'weekly-digest',
 } as const
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES]

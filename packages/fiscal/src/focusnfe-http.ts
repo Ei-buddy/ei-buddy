@@ -100,8 +100,24 @@ export function criarChamadaFocus(opcoes: {
       }
 
       return { status: resposta.status, corpo }
+    } catch (erro) {
+      if (erro instanceof ErroDeIntegracao) throw erro
+      /* Rede caida ou espera estourada tambem e o provedor sem responder: quem
+         trata queda procura este erro, e o pedido pode ter chegado la. */
+      const motivo = erro instanceof Error ? erro.message : 'falha de rede'
+      throw new ErroDeIntegracao(`Focus NFe não respondeu em ${caminho}: ${motivo}`, {
+        provedor: 'focusnfe',
+        operacao: `${init.method} ${caminho}`,
+      })
     } finally {
       clearTimeout(relogio)
     }
   }
 }
+
+/** Loja sem token ou CNPJ: nada foi perguntado a Focus, entao nada se sabe da nota. */
+export const semCredencial = (companyId: string, falta: string): ErroDeIntegracao =>
+  new ErroDeIntegracao(
+    `Empresa ${companyId} não tem emissão fiscal habilitada (${falta} ausente).`,
+    { provedor: 'focusnfe', operacao: 'ler a credencial da loja' },
+  )

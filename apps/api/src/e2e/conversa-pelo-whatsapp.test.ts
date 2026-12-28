@@ -11,6 +11,7 @@ import { registerSession } from '../plugins/session.js'
 import { registerAuthRoutes } from '../routes/auth.js'
 import { registerCadastroRoutes } from '../routes/cadastro.js'
 import { registerWhatsAppWebhookRoutes } from '../routes/whatsapp-webhook.js'
+import { nextSecond } from './next-second.js'
 
 /**
  * A lojista conversa com o Buddy pelo WhatsApp, sem a Meta — NR-418, spec 015 US1.
@@ -196,6 +197,7 @@ describe.skipIf(!DATABASE_URL)('conversa pelo WhatsApp, de ponta a ponta — NR-
     expect(proposal?.text).toContain('Posso?')
     expect(await findProducts('camiseta m')).toEqual([])
 
+    await nextSecond()
     await fake.sendText({ from: owner, text: 'pode' })
     const [, , confirmation] = await fake.waitForMessages(owner, 3)
     expect(confirmation?.text).toBe('Pronto, camiseta m cadastrada.')

@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server'
-import { corpoDe, encaminhar } from '@/lib/bff'
+import { chaveDaTentativa, corpoDe, encaminhar } from '@/lib/bff'
 
 /**
  * Fechar a venda — NR-049, RF-024 a RF-030.
@@ -16,14 +16,12 @@ import { corpoDe, encaminhar } from '@/lib/bff'
  * um pedido que nao pode ser repetido com seguranca nao deve parecer que pode.
  */
 export async function POST(request: NextRequest) {
-  const chave = request.headers.get('idempotency-key')
-
   return encaminhar('/sales', {
     method: 'POST',
     body: await corpoDe(request),
     /* Sem `okStatus`: o 201 da venda nova e o 200 do reenvio precisam chegar
        distintos na tela, que mostra "venda registrada" ou "esta venda ja tinha
        sido fechada". */
-    ...(chave === null ? {} : { headers: { 'idempotency-key': chave } }),
+    ...chaveDaTentativa(request),
   })
 }

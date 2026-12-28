@@ -1,5 +1,5 @@
 /*
- * Aviso de documento legal atualizado — RF-03.
+ * Aviso de documento legal atualizado — RF-03. E o de que a politica vai mudar — NR-415.
  *
  * Tom de atencao, e nao de erro: nada esta quebrado, e pintar de vermelho
  * ensinaria a ignorar o vermelho de verdade. Fica no fluxo do conteudo (nao
@@ -20,6 +20,10 @@
   background: var(--warn-soft, rgba(180, 83, 9, 0.08));
 }
 
+.area:focus {
+  outline: none;
+}
+
 .texto {
   flex: 1 1 320px;
   min-width: 0;
@@ -35,6 +39,7 @@
   color: var(--accent-strong, var(--accent));
   text-decoration: underline;
   text-underline-offset: 2px;
+  white-space: nowrap;
 }
 
 .erro {

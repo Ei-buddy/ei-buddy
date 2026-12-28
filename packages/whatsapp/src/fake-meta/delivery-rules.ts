@@ -16,6 +16,7 @@ export type DeliveryRules = {
   /** O numero escreveu para nos: a janela dele recomeca naquele instante. */
   recordInbound(phone: string, at: Date): void
   removeFromWhatsApp(phone: string): void
+  returnToWhatsApp(phone: string): void
   limitSends(remaining: number | undefined): void
   advanceTime(ms: number): void
   /** A recusa da Meta, ou `undefined` se a mensagem sai. */
@@ -40,6 +41,9 @@ export function createDeliveryRules(): DeliveryRules {
     },
     removeFromWhatsApp: (phone) => {
       withoutWhatsApp.add(phone)
+    },
+    returnToWhatsApp: (phone) => {
+      withoutWhatsApp.delete(phone)
     },
     limitSends: (remaining) => {
       remainingSends = remaining ?? Number.POSITIVE_INFINITY

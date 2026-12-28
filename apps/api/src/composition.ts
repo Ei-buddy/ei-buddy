@@ -43,6 +43,8 @@ import {
   settleReceivable,
   updateCustomer,
   updateProduct,
+  createUsageRecorder,
+  noopUsageEventSink,
 } from '@na-regua/core'
 import { processMessage, type PeerDirectory as AgentPeerDirectory } from '@na-regua/agent'
 import { createFakeMessageSender, criarRemetenteMeta } from '@na-regua/whatsapp'
@@ -65,11 +67,16 @@ import type {
   IdentityRegistrar,
   ManualChargeDeps,
   PartnerApplicantNotice,
+  PendingInvoiceDeps,
   PartnerApplicationAlert,
   PasswordSetter,
   PlatformQueues,
+  UsageEventDeletionDeps,
+  UsageEventSink,
+  UsageEventsDeps,
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
+import type { LegalRouteDeps } from './routes/legal.js'
 import { agentFailureReporter } from './plugins/error-reporting.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
@@ -135,6 +142,7 @@ import {
   createCustomerChargeRepository,
   createWebhookInbox,
   createLegalConsentRepository,
+  createPolicyNoticeViews,
   createCouponRepository,
   createPasswordResetTokens,
   createUserContacts,
@@ -157,6 +165,9 @@ import {
   createSaleReturnUnitOfWork,
   createSaleUnitOfWork,
   createSupplierDirectory,
+  createUsageEventDeletionLog,
+  createUsageMeasurement,
+  createUsageMeasurementSwitch,
   createUserDirectory,
   createWaitlistRepository,
   createWhatsappConsentRepository,
@@ -183,8 +194,14 @@ import {
   criarContaAsaas,
   criarProvedorDeAssinaturaAsaas,
 } from '@na-regua/billing'
-import { criarGatewayAsaas } from '@na-regua/payments'
-import type { GetInvoiceXmlDeps, InvoiceIssuer, ServiceInvoiceIssuer } from '@na-regua/core'
+import { createFakePaymentGateway, criarGatewayAsaas } from '@na-regua/payments'
+import type {
+  GetInvoiceXmlDeps,
+  InvoiceIssuer,
+  PaymentGateway,
+  ServiceInvoiceIssuer,
+  SubscriptionProvider,
+} from '@na-regua/core'
 import type { CadastroDeps } from './routes/cadastro.js'
 import type { ConnectionsRouteDeps } from './routes/connections.js'
 import type { ConciliacaoDeps } from './routes/conciliacao.js'
@@ -227,9 +244,25 @@ import type { ConferenciaDeps } from './conferir-integracoes.js'
 import type { EnsaioDeps } from './ensaio-da-mensalidade.js'
 import { loadApiEnv, sentryEnvironment } from '@na-regua/env'
 import type { ErrorReporter } from '@na-regua/observability'
-import { createErrorReporter, type ErrorReporting } from '@na-regua/observability/node'
+import {
+  createErrorReporter,
+  createPerformanceMonitor,
+  createTeamAlerts,
+  tracedAll,
+  withEmailDelivery,
+  type ErrorReporting,
+  type PerformanceMonitor,
+  type PerformanceMonitorConfig,
+  type TeamAlerts,
+  type TeamAlertsConfig,
+} from '@na-regua/observability/node'
 import { Redis } from 'ioredis'
-import { motivoDoErro } from '@na-regua/contracts'
+import { ANNOUNCED_POLICY_CHANGE, ErroDeIntegracao, motivoDoErro } from '@na-regua/contracts'
+import { createUsageEvents, type UsageEvents, type UsageEventsConfig } from '@na-regua/usage-events'
+import {
+  createPostHogEventStore,
+  posthogDeletionOffReason,
+} from './usage-event-deletion/posthog-private-api.js'
 
 /**
  * Validado aqui, na raiz de composicao, antes de qualquer I/O — NR-006. Se
@@ -237,6 +270,17 @@ import { motivoDoErro } from '@na-regua/contracts'
  * packages/env/README.md.
  */
 export const env = loadApiEnv()
+
+/**
+ * Queda e lentidao simuladas nos provedores falsos — NR-422.
+ *
+ * `import()` e nao `import`: a imagem de deploy nao tem o codigo, e so quem
+ * pediu (`PROVIDER_FAULTS=1`, recusada em producao) o carrega.
+ */
+const providerFaults =
+  env.NODE_ENV !== 'production' && env.PROVIDER_FAULTS
+    ? (await import('@na-regua/provider-faults')).createProviderFaults({ redisUrl: env.REDIS_URL })
+    : undefined
 
 /** Para onde vao os erros inesperados — spec 014. Sem chave, para lugar nenhum. */
 export function buildErrorReporting(): Promise<ErrorReporting> {
@@ -246,6 +290,114 @@ export function buildErrorReporting(): Promise<ErrorReporting> {
     environment: sentryEnvironment(env),
     release: env.DEPLOY_TAG,
   })
+}
+
+/** Os alertas imediatos no Discord — NR-405. Sem webhook, nenhum. */
+export function buildTeamAlerts(
+  sentry: ErrorReporting,
+  log: TeamAlertsConfig['log'],
+  channel?: TeamAlertsConfig['channel'],
+): TeamAlerts {
+  return createTeamAlerts({
+    service: 'api',
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    webhookUrl: env.DISCORD_ALERTS_WEBHOOK_URL,
+    webUrl: env.WEB_URL,
+    sentryOrgSlug: sentry.offReason === undefined ? env.SENTRY_ORG_SLUG : undefined,
+    store: getRedis(),
+    log,
+    ...(channel === undefined ? {} : { channel }),
+  })
+}
+
+/** O tempo de cada rota e de cada provedor, e o traco — NR-407. */
+export function buildPerformanceMonitor(
+  log: PerformanceMonitorConfig['log'],
+): Promise<PerformanceMonitor> {
+  return createPerformanceMonitor({
+    service: 'api',
+    dsn: env.SENTRY_DSN,
+    environment: sentryEnvironment(env),
+    release: env.DEPLOY_TAG,
+    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+    store: getRedis(),
+    log,
+  })
+}
+
+/** O envio deste processo. Um so: as rotas e os casos de uso mandam para o mesmo. */
+let usageEventSink: UsageEventSink = noopUsageEventSink
+
+/**
+ * O que os casos de uso recebem para contar o que fizeram — NR-413. Le o envio a
+ * cada evento, para a ordem em que a api se monta nao importar.
+ */
+const usageRecorder = createUsageRecorder({
+  usageEvents: {
+    get isOn() {
+      return usageEventSink.isOn
+    },
+    send: (event) => usageEventSink.send(event),
+  },
+  usageMeasurement: {
+    isMeasured: (subject, at) =>
+      createUsageMeasurement(getClient(env.DATABASE_URL)).isMeasured(subject, at),
+  },
+})
+
+/** Os eventos de uso a caminho do PostHog — NR-412. Desligado por padrao. */
+export async function buildUsageEvents(log: UsageEventsConfig['log']): Promise<UsageEvents> {
+  const usageEvents = await createUsageEvents({
+    isEnabled: env.USAGE_EVENTS_ENABLED,
+    projectKey: env.POSTHOG_PROJECT_KEY,
+    host: env.POSTHOG_HOST,
+    environment: sentryEnvironment(env),
+    log,
+  })
+  usageEventSink = usageEvents.sink
+  return {
+    ...usageEvents,
+    /* A ultima venda antes do deploy ainda pode estar sendo conferida. */
+    close: async (timeoutMs) => {
+      await usageRecorder.settle(timeoutMs)
+      await usageEvents.close(timeoutMs)
+    },
+  }
+}
+
+export function buildUsageEventsDeps({ sink }: UsageEvents): UsageEventsDeps {
+  return {
+    usageEvents: sink,
+    usageMeasurement: createUsageMeasurement(getClient(env.DATABASE_URL)),
+  }
+}
+
+/**
+ * As contas encerradas e a exclusao dos eventos delas no PostHog — NR-416. Nao
+ * depende de `USAGE_EVENTS_ENABLED`: desligar o envio nao apaga o que ja foi.
+ */
+export function buildClosedAccountsDeps(
+  { outgoing }: UsageEvents,
+  log: UsageEventsConfig['log'],
+): UsageEventDeletionDeps {
+  const sql = getClient(env.DATABASE_URL)
+  const destination = {
+    key: env.POSTHOG_DELETION_KEY,
+    projectId: env.POSTHOG_PROJECT_ID,
+    host: env.POSTHOG_HOST,
+    environment: sentryEnvironment(env),
+  }
+  const offReason = posthogDeletionOffReason(destination)
+  /* Sem a chave e o normal. Com ela, e mesmo assim desligada, alguem errou. */
+  if (offReason !== undefined && destination.key !== undefined) {
+    log('exclusao de eventos de uso desligada', { motivo: offReason })
+  }
+  return {
+    platformAdmin: createPlatformAdminAccess(sql),
+    usageEventDeletions: createUsageEventDeletionLog(sql),
+    usageEventStore: createPostHogEventStore({ ...destination, outgoing, log }),
+  }
 }
 
 export type RedisHealth = {
@@ -420,6 +572,36 @@ export function buildSaleDeps(): SaleRouteDeps {
        marco" e uma pergunta com fuso embutido, e a venda das 21h30 em Sao
        Paulo e 16 de marco em UTC. */
     history: createSaleHistoryRepository(sql, env.TZ, env.FISCAL_AMBIENTE),
+    usage: usageRecorder,
+    pendingInvoices: buildPendingInvoiceDeps(sql),
+  }
+}
+
+/**
+ * Como o estorno descobre o que houve com a nota ja enviada — TRI-038.
+ *
+ * Sem `SECRETS_KEY` nao ha como perguntar, e os emissores de consulta daqui
+ * responderiam "nao conheco": para o estorno isso e a PROVA de que nada saiu. Sem
+ * chave a resposta e "nao sei", e o estorno espera.
+ */
+function buildPendingInvoiceDeps(sql: ReturnType<typeof getClient>): PendingInvoiceDeps {
+  const requests = createInvoiceStore(sql, env.FISCAL_AMBIENTE)
+  const canAsk = env.FISCAL_PROVIDER === 'fake' || env.SECRETS_KEY !== undefined
+  const cannotAsk = {
+    consult: async () => {
+      throw new ErroDeIntegracao('API sem SECRETS_KEY: não dá para consultar a nota.', {
+        provedor: 'focusnfe',
+        operacao: 'consultar nota',
+      })
+    },
+  }
+  return {
+    nfce: { requests, issuer: canAsk ? montarEmissorDaApi(sql, requests) : cannotAsk },
+    nfse: {
+      requests: createServiceInvoiceRepository(sql, env.FISCAL_AMBIENTE),
+      issuer: canAsk ? montarEmissorNfsenDaApi(sql) : cannotAsk,
+    },
+    usage: usageRecorder,
   }
 }
 
@@ -475,6 +657,8 @@ export function buildAuthDeps(): AuthRouteDeps {
     platformAudit: createPlatformAuditQueries(sql),
     /* Metricas do produto e funil por loja — NR-410. */
     platformMetrics: createPlatformMetrics(sql),
+    /* O pedido da loja para nao ser medida — NR-412. */
+    usageMeasurementSwitch: createUsageMeasurementSwitch(sql),
     metricsSettings: {
       timeZone: env.TZ,
       brlMicrosPerUsd:
@@ -501,7 +685,7 @@ export function buildAuthDeps(): AuthRouteDeps {
      * Prova de aceite dos documentos legais — RF-02/RF-03, migration 0015.
      *
      * Vem no mesmo objeto pelo mesmo motivo de `partners`: serve `signup()`
-     * (que grava o aceite do cadastro) e `registerLegalRoutes` (`/legal/*`,
+     * (que grava o aceite do cadastro) e `buildLegalDeps` (`/legal/*`,
      * que cuida do reaceite quando sai versao nova).
      */
     legalConsents: createLegalConsentRepository(sql),
@@ -529,6 +713,17 @@ export function buildAuthDeps(): AuthRouteDeps {
     phoneChanger: identidade,
     /* Meu perfil — NR-153: e-mail e senha no mesmo provedor do login. */
     editor: identidade,
+    usage: usageRecorder,
+  }
+}
+
+/** `/legal/*`: o reaceite (RF-03) e o aviso de que a politica vai mudar (NR-415). */
+export function buildLegalDeps({ legalConsents, users }: AuthRouteDeps): LegalRouteDeps {
+  return {
+    legalConsents,
+    users,
+    policyNoticeViews: createPolicyNoticeViews(getClient(env.DATABASE_URL)),
+    announcedPolicyChange: ANNOUNCED_POLICY_CHANGE,
   }
 }
 
@@ -688,6 +883,7 @@ export function buildCadastroDeps(): CadastroDeps {
        prazos configurados, e o cadastro segue funcionando. A mesma regra do
        cadastro de conta: so quando a mensalidade pode ser paga — NR-262. */
     assinatura: montarTesteDoCadastro(),
+    usage: usageRecorder,
   }
 }
 
@@ -739,8 +935,20 @@ export function modoDoEmail(): 'smtp' | 'log' {
   return montarEnvioDeEmail().mode
 }
 
+/** O envio de verdade e um provedor externo; o de log nao sai daqui — NR-407. */
+function medirEnvio(envio: EnvioDeEmail): EnvioDeEmail {
+  if (envio.mode === 'log') return envio
+  return {
+    ...envio,
+    send: (mensagem) => withEmailDelivery(() => envio.send(mensagem)),
+    enviarOuFalhar: (mensagem) => withEmailDelivery(() => envio.enviarOuFalhar(mensagem)),
+  }
+}
+
 function montarEnvioDeEmail(): EnvioDeEmail {
-  envioDeEmail ??= criarEnvioDeEmail(env)
+  if (envioDeEmail !== undefined) return envioDeEmail
+  const envio = criarEnvioDeEmail(env)
+  envioDeEmail = medirEnvio(providerFaults?.email(envio) ?? envio)
   return envioDeEmail
 }
 
@@ -915,6 +1123,7 @@ export function buildConciliacaoDeps(): ConciliacaoDeps {
    * lido.
    */
   const audit = createAuditTrail(sql)
+  const transactions = createBankTransactionWriter(sql)
 
   return {
     uow: createReconciliationUnitOfWork(sql),
@@ -926,7 +1135,7 @@ export function buildConciliacaoDeps(): ConciliacaoDeps {
     listQueries: queries,
     import: {
       parser: createFileStatementReader(),
-      transactions: createBankTransactionWriter(sql),
+      transactions: providerFaults?.bankStatements(transactions) ?? transactions,
       audit,
       ids: { next: () => randomUUID() },
     },
@@ -1028,7 +1237,7 @@ export function montarTesteDoCadastro() {
  * Os prazos (QST-002) sao condicao para as tres: sem eles a maquina de
  * estados nao sabe o que fazer com a fatura que vence.
  */
-let provedorFalsoDaAssinatura: ReturnType<typeof createFakeSubscriptionProvider> | undefined
+let provedorFalsoDaAssinatura: SubscriptionProvider | undefined
 function montarCobrancaDaAssinatura() {
   const inicio = montarInicioDoTeste()
   if (inicio === undefined) return undefined
@@ -1047,7 +1256,10 @@ function montarCobrancaDaAssinatura() {
   if (env.NODE_ENV === 'production') return undefined
   /* Um por processo: o falso guarda as faturas em memoria, e criar um por
      pedido esqueceria a assinatura entre "Assinar" e "Pagar". */
-  provedorFalsoDaAssinatura ??= createFakeSubscriptionProvider()
+  if (provedorFalsoDaAssinatura === undefined) {
+    const falso = createFakeSubscriptionProvider()
+    provedorFalsoDaAssinatura = providerFaults?.billing(falso) ?? falso
+  }
   return { politica: inicio.politica, provider: provedorFalsoDaAssinatura }
 }
 
@@ -1430,6 +1642,7 @@ export function buildEmissaoDeps(): EmissaoDeps {
     audit: createAuditTrail(sql),
     ...montarProntidaoFiscal(sql),
     xml: montarXmlDaNota(sql),
+    usage: usageRecorder,
   }
 }
 
@@ -1500,7 +1713,9 @@ function montarEmissorDaApi(
   /* `fake`: a nota que o worker emitiu esta no banco, e e la que se consulta e
      cancela. Ir a Focus por ela era um erro 500 na tela — o mesmo que a NR-246
      corrigiu na NFS-e. */
-  if (env.FISCAL_PROVIDER === 'fake') return criarEmissorFalsoComGuarda(store)
+  if (env.FISCAL_PROVIDER === 'fake') {
+    return criarEmissorFalsoComGuarda(store, providerFaults?.invoices)
+  }
   if (env.SECRETS_KEY === undefined) return createFakeInvoiceIssuer()
 
   return criarEmissorFocusNfe({
@@ -1530,6 +1745,7 @@ export function buildNfseDeps(): NfseDeps {
     audit: createAuditTrail(sql),
     ...montarProntidaoFiscal(sql),
     ...montarGatilhoDaNfse(sql),
+    usage: usageRecorder,
   }
 }
 
@@ -1590,10 +1806,11 @@ function montarEmissorNfsenDaApi(
   sql: ReturnType<typeof getClient>,
 ): Pick<ServiceInvoiceIssuer, 'consult' | 'cancel'> {
   if (env.SECRETS_KEY === undefined || env.FISCAL_PROVIDER === 'fake') {
-    return {
+    const falso: Pick<ServiceInvoiceIssuer, 'consult' | 'cancel'> = {
       consult: async () => undefined,
       cancel: async () => ({ status: 'cancelled' }),
     }
+    return providerFaults?.serviceInvoiceQueries(falso) ?? falso
   }
 
   return criarEmissorNfsenFocus({
@@ -1613,6 +1830,7 @@ export function buildCobrancasDeps(): ManualChargeDeps {
     consents: createWhatsappConsentRepository(sql),
     companies: createCompanyRepository(sql),
     chargeLog: createChargeLog(sql),
+    usage: usageRecorder,
   }
 }
 
@@ -1747,7 +1965,7 @@ function tentarDiretorioStudio(): FixturePeerDirectory | undefined {
  * verificado antes de saber de qual empresa ele fala, entao nao da para
  * resolver uma chave por empresa nesse ponto.
  */
-export function montarGatewayDePagamento() {
+function montarGatewayAsaas() {
   if (env.SECRETS_KEY === undefined) return undefined
 
   const sql = getClient(env.DATABASE_URL)
@@ -1759,6 +1977,20 @@ export function montarGatewayDePagamento() {
       : { webhookSecret: env.ASAAS_WEBHOOK_AUTH_TOKEN }),
   })
 }
+
+/**
+ * De onde sai o link da cobranca. Com a falha simulada ligada e o gateway falso,
+ * que ate entao so existia nos testes: sem ele nao havia como derrubar o
+ * pagamento com o sistema no ar (NR-422). O webhook continua lendo pelo Asaas.
+ */
+export function montarGatewayDePagamento(): PaymentGateway | undefined {
+  if (providerFaults === undefined) return montarGatewayAsaas()
+  /* Um por processo: e na memoria dele que a mesma cobranca volta igual. */
+  gatewayFalso ??= providerFaults.payments(createFakePaymentGateway())
+  return gatewayFalso
+}
+
+let gatewayFalso: PaymentGateway | undefined
 
 /**
  * O webhook da mensalidade — RNF-028, NR-063.
@@ -1778,7 +2010,7 @@ export function montarGatewayDePagamento() {
  * fala, e nesse ponto nao da para buscar segredo por empresa.
  */
 function montarCobrancaDasLojas(): WebhookRouteDeps['cobranca'] {
-  const gateway = montarGatewayDePagamento()
+  const gateway = montarGatewayAsaas()
   if (gateway === undefined) return undefined
 
   const sql = getClient(env.DATABASE_URL)
@@ -1966,6 +2198,7 @@ export function buildAgentUseCases(): AgentUseCases {
           /* Data e canal em cada titulo cobrado — RF-069. */
           chargeLog: createChargeLog(getClient(env.DATABASE_URL)),
           companies: cadastro.companies,
+          usage: usageRecorder,
         },
         ctx,
         input,
@@ -2007,7 +2240,7 @@ export async function buildAgentDeps({
 } = {}): Promise<AgentComposition | null> {
   if (model === undefined && motivoDoAgenteIndisponivel() !== undefined) return null
 
-  const useCases = buildAgentUseCases()
+  const useCases = tracedAll(buildAgentUseCases())
   /* Presets de fixture so quando o Studio pode subir: em producao sem
      harness eles nao tem uso, e o aviso de "presets ausentes" seria ruido. */
   const studioDirectory =
@@ -2022,6 +2255,7 @@ export async function buildAgentDeps({
     runtime: createAgentRuntime({
       useCases,
       model: model ?? modeloDoAgente(),
+      usage: usageRecorder,
       timeZone: env.TZ,
       confirmations: createConfirmationStore(sql),
       aiTurns,

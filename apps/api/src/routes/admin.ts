@@ -9,6 +9,7 @@ import {
   supportReplyInputSchema,
   testCompanyInputSchema,
   testEmailInputSchema,
+  usageMeasurementSchema,
 } from '@na-regua/contracts'
 import {
   AppError,
@@ -29,8 +30,10 @@ import {
   listFailedJobs,
   markTestCompany,
   readPlatformMetrics,
+  readUsageMeasurement,
   resolveFailedJobs,
   sendTestEmail,
+  setUsageMeasurement,
   type FileStorage,
   type EmailTester,
   type IdentityRegistrar,
@@ -42,6 +45,7 @@ import {
   type SessionClaims,
   type SessionIssuer,
   type SupportInbox,
+  type UsageMeasurementSwitch,
   type UserDirectory,
 } from '@na-regua/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -76,9 +80,11 @@ export type AdminRouteDeps = {
   /** M1 a M7, funil e marca de loja de teste — NR-410. */
   readonly platformMetrics: PlatformMetrics
   readonly metricsSettings: MetricsSettings
+  /** O pedido da loja para nao ser medida — NR-412. */
+  readonly usageMeasurementSwitch: UsageMeasurementSwitch
 }
 
-function sessaoOuFalha(request: FastifyRequest): SessionClaims {
+export function sessaoOuFalha(request: FastifyRequest): SessionClaims {
   const claims = request.sessionClaims
   if (claims === undefined) {
     throw AppError.unauthorized('Entre na sua conta para continuar.')
@@ -301,6 +307,22 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     const { id } = request.params as { id: string }
     const { isTest } = validate(testCompanyInputSchema, request.body)
     await markTestCompany(deps, sessao.userId, id, isTest)
+    return reply.code(204).send()
+  })
+
+  /** Se o uso das telas desta loja e medido — NR-412, FR-032. */
+  app.get('/admin/empresas/:id/medicao', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    return reply.code(200).send(await readUsageMeasurement(deps, sessao.userId, id))
+  })
+
+  /** Atende o pedido para nao ser medida (`isMeasured: false`), ou o desfaz. */
+  app.put('/admin/empresas/:id/medicao', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    const { isMeasured } = validate(usageMeasurementSchema, request.body)
+    await setUsageMeasurement(deps, sessao.userId, id, isMeasured)
     return reply.code(204).send()
   })
 }

@@ -48,7 +48,7 @@ export type VendaDoHistorico = {
   readonly netAmountCents: number
   readonly taxAmountCents: number
   readonly cardFeeAmountCents: number
-  /** Ja devolvido ao cliente, cumulativo — RF-044. */
+  /** Preco cheio do que ja voltou, cumulativo, ANTES do desconto da venda — RF-044. */
   readonly returnedAmountCents: number
   /** Troco devolvido em dinheiro — NR-156. */
   readonly changeCents: number

@@ -1,5 +1,5 @@
 import { InMemoryAuditTrail } from '../audit/fakes.js'
-import type { MovementKind } from '@na-regua/contracts'
+import type { MovementKind, QuoteStatus } from '@na-regua/contracts'
 import type { CardFeeTable, DiscountPolicy, TaxRules } from '@na-regua/domain'
 import type { CompanyId, UserId } from '../context.js'
 import type {
@@ -59,6 +59,21 @@ export class InMemoryUnitOfWork implements UnitOfWork {
    */
   constructor(readonly trilha: InMemoryAuditTrail) {}
 
+  /** Orcamentos que podem virar venda — TRI-023. */
+  readonly orcamentos = new Map<
+    string,
+    { companyId: CompanyId; status: QuoteStatus; saleId: string | null }
+  >()
+
+  adicionarOrcamento(companyId: CompanyId, id: string, status: QuoteStatus = 'open'): void {
+    this.orcamentos.set(id, { companyId, status, saleId: null })
+  }
+
+  /** Como inativar no cadastro: some da busca, e as vendas feitas continuam. */
+  removerProduto(id: string): void {
+    this.produtos.delete(id)
+  }
+
   adicionarProduto(companyId: CompanyId, produto: SaleProductSnapshot): void {
     this.produtos.set(produto.id, { ...produto, companyId })
     this.estoque.set(produto.id, produto.stockQuantity)
@@ -73,6 +88,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
     const vendasAntes = [...this.vendas]
     const estoqueAntes = new Map(this.estoque)
     const movimentosAntes = [...this.movimentos]
+    const orcamentosAntes = new Map(this.orcamentos)
     const sequenciaAntes = this.sequencia
 
     try {
@@ -85,6 +101,8 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       for (const [k, v] of estoqueAntes) this.estoque.set(k, v)
       this.movimentos.length = 0
       this.movimentos.push(...movimentosAntes)
+      this.orcamentos.clear()
+      for (const [k, v] of orcamentosAntes) this.orcamentos.set(k, v)
       this.sequencia = sequenciaAntes
       throw erro
     }
@@ -168,6 +186,39 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         if (!achada) return undefined
         const { companyId: _fora, dados: _dados, ...resto } = achada
         return resto
+      },
+
+      readSaleContent: async (saleId) => {
+        const { dados } = this.vendas.find((v) => v.companyId === companyId && v.id === saleId)!
+        const [quoteId] =
+          [...this.orcamentos].find(([, orcamento]) => orcamento.saleId === saleId) ?? []
+        return {
+          customerId: dados.customerId ?? null,
+          notes: dados.notes ?? null,
+          quoteId: quoteId ?? null,
+          items: dados.items,
+          payments: dados.payments.map((p) => ({
+            method: p.method,
+            amountCents: p.amountCents,
+            installments: p.installments ?? null,
+            brand: p.brand ?? null,
+          })),
+        }
+      },
+
+      lockQuote: async (quoteId) => {
+        const orcamento = this.orcamentos.get(quoteId)
+        if (orcamento === undefined || orcamento.companyId !== companyId) return undefined
+        const venda = this.vendas.find((v) => v.id === orcamento.saleId)
+        return {
+          status: orcamento.status,
+          sale: venda === undefined ? null : { id: venda.id, number: venda.number },
+        }
+      },
+
+      markQuoteSold: async (quoteId, { id }) => {
+        const orcamento = this.orcamentos.get(quoteId)!
+        this.orcamentos.set(quoteId, { ...orcamento, status: 'converted', saleId: id })
       },
 
       /**

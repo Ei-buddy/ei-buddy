@@ -10,6 +10,7 @@ import {
   registrarCobranca,
 } from '@/lib/cobranca-api'
 import { formatMoney } from '@/lib/format'
+import { trackUsage } from '@/lib/usage-events'
 import Botao from '@/components/ui/Botao'
 import { Vazio } from '@/components/ui/Cartao'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
@@ -44,6 +45,9 @@ export default function CobrancaModal({
   const [rascunho, setRascunho] = useState<RascunhoDaCobranca | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [abrindo, setAbrindo] = useState(false)
+
+  /* O modal so existe aberto: montar e comecar a cobranca — NR-414. */
+  useEffect(() => trackUsage('charge_started'), [])
 
   useEffect(() => {
     let cancelado = false

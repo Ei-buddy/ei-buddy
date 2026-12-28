@@ -399,6 +399,9 @@ se o jurídico pedir, o texto muda depois. Falta validar:
   32/2026, que o texto publicado não cita);
 - os contratos de tratamento de dados com Sentry e PostHog;
 - os prazos de até 90 dias (erros) e até 12 meses (cliques);
+- o canal interno do time no Discord (NR-405), que recebe alertas com ids internos de
+  loja e de usuário, sem nome, contato nem valor. A política não o cita: falta dizer
+  se id interno basta para tratá-lo como operador;
 - se o aceite de novo, pedido por causa da nova versão, basta enquanto o aviso
   prévio de mudança (NR-415) não existe.
 

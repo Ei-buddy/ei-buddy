@@ -8,6 +8,7 @@ import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
 import type { ChargeLog, ReceivableQueries } from '../ports/receivable-repository.js'
 import type { CompanyRepository, CustomerRepository } from '../ports/registration-repositories.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 import {
   contatoParaCobrar,
   textoDaCobrancaAoCliente,
@@ -22,7 +23,12 @@ export type ManualChargeDeps = {
   readonly consents: WhatsappConsentReader
   readonly companies: Pick<CompanyRepository, 'findById'>
   readonly chargeLog: ChargeLog
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
+
+/** Repetir a mesma cobranca dentro deste prazo e o segundo clique, e nao outra cobranca. */
+const REPEATED_CHARGE_MS = 60_000
 
 /**
  * A mensagem de cobranca pronta, para o lojista mandar do WhatsApp dele —
@@ -89,12 +95,17 @@ export async function recordManualCharge(
   const receivableIds = abertos.map((t) => t.id).filter((id) => input.receivableIds.includes(id))
   if (receivableIds.length === 0) throw nadaEmAberto()
 
-  await deps.chargeLog.recordCharge({
+  const { previousAt } = await deps.chargeLog.recordCharge({
     companyId: ctx.companyId,
     receivableIds,
     channel: 'whatsapp_loja',
     at: ctx.now,
   })
+
+  const isRepeated =
+    previousAt !== null && ctx.now.getTime() - previousAt.getTime() < REPEATED_CHARGE_MS
+  if (!isRepeated) deps.usage?.record(ctx, 'charge_sent')
+
   return { lastChargedAt: ctx.now.toISOString(), lastChargeChannel: 'whatsapp_loja' }
 }
 

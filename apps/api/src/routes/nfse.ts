@@ -7,6 +7,7 @@ import {
   requestServiceInvoice,
   type RequestServiceInvoiceDeps,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -42,7 +43,7 @@ export function registerNfseRoutes(app: FastifyInstance, deps: NfseDeps): void {
       const ctx = requireContext(request)
       const { id } = request.params as { id: string }
 
-      const r = await requestServiceInvoice(deps, ctx, { saleId: id })
+      const r = await traced(requestServiceInvoice)(deps, ctx, { saleId: id })
 
       /* Sem esperar: o gatilho so ADIANTA a resposta, e a falha dele nao e
          problema de quem pediu a nota — o worker consulta de qualquer jeito. */
@@ -76,7 +77,10 @@ export function registerNfseRoutes(app: FastifyInstance, deps: NfseDeps): void {
       const { id } = request.params as { id: string }
       const input = validate(cancelSaleServiceInvoiceInputSchema, request.body)
 
-      const r = await cancelSaleServiceInvoice(deps, ctx, { saleId: id, reason: input.reason })
+      const r = await traced(cancelSaleServiceInvoice)(deps, ctx, {
+        saleId: id,
+        reason: input.reason,
+      })
 
       return reply.code(200).send(r)
     },

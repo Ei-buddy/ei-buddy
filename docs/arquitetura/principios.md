@@ -107,6 +107,7 @@ Esta tabela é a fonte da verdade. O arquivo de configuração do
 | `packages/agent`                                                    |   ✅    |    ❌    |     ✅      |  ❌  |   ✅   |    ❌    |  ❌  |
 | `packages/fiscal` `whatsapp` `banking` `billing` `payments` `email` |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
 | `packages/observability` ³                                          |   ❌    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
+| `packages/usage-events` ⁴                                           |   ❌    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  ❌  |
 | `packages/ui`                                                       |   ✅    |    ❌    |     ✅      |  ❌  |   ❌   |    ❌    |  —   |
 | `apps/api` `apps/worker`                                            |   ✅    |    ❌    |     ✅      | ✅ ¹ |   ✅   |   ✅ ¹   |  ❌  |
 | `apps/mobile` `apps/web`                                            |   ✅    |    ❌    |     ✅      |  ❌  |  ❌ ²  |    ❌    |  ✅  |
@@ -119,6 +120,10 @@ alguém precisa montar o grafo de dependências; se ela vazar para além do
 ² Os apps de interface falam com a API por HTTP, não importam `core` diretamente.
 ³ Só os apps importam `observability`, os de interface também (NR-403). Nenhum outro pacote a conhece: quem relata o
 erro é a borda.
+⁴ Só a composição de `api` e `worker` o importa: site e app nunca falam com o PostHog (NR-413).
+
+`packages/provider-faults` (NR-422) é de teste: importa os adapters, e só a composição o
+carrega, por `import()`, fora de produção.
 
 ### As quatro proibições que mais importam
 
@@ -235,6 +240,9 @@ própria transação impossibilita compor operações atomicamente.
 O PDV opera com rede instável ([RNF-051](../produto/requisitos-nao-funcionais.md)).
 Reenvio vai acontecer. Sem chave de idempotência, reenvio vira venda duplicada
 ([RNF-043](../produto/requisitos-nao-funcionais.md)).
+
+A mesma chave com outro conteúdo é recusada, e a recusa diz o que já foi gravado.
+Responder com o registro antigo faria o que mudou sumir sem aviso.
 
 ### 8. O tenant vem do contexto, nunca do cliente
 

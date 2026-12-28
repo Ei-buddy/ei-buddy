@@ -13,6 +13,7 @@ import {
   lerTutorialAtivoNoServidor,
   tutorialJaVisto,
 } from '@/lib/tutorial'
+import { trackUsage } from '@/lib/usage-events'
 import styles from './Tutorial.module.css'
 
 type Passo = {
@@ -233,6 +234,7 @@ export default function Tutorial({
   }
 
   function pular() {
+    trackUsage('tutorial_skipped')
     fecharNav()
     encerrarTutorial()
   }

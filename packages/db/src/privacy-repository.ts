@@ -178,6 +178,10 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
     'Datas em que a assinatura mudou de situacao (NR-410), para medir cancelamento. Controle da EiBuddy, sem pessoa.',
   platform_test_companies:
     'Quais lojas sao do time da EiBuddy (NR-410). Marca da plataforma, fora do alcance da loja.',
+  platform_usage_opt_outs:
+    'Lojas que pediram para nao ter o uso medido (NR-412). Decisao da loja; o rastro dela ja sai na auditoria.',
+  platform_usage_event_deletions:
+    'Pedido para apagar os eventos de uso da loja encerrada (NR-416). Controle da plataforma; o rastro dele ja sai na auditoria.',
   platform_admin_reads:
     'Quem leu as metricas de todas as lojas (RF-131, NR-410). Trilha administrativa, sem loja nenhuma.',
   subscription_cycles:
@@ -200,6 +204,9 @@ export const FORA_DA_EXPORTACAO: Readonly<Record<string, string>> = {
      completo do titular, para atender pedido de acesso (LGPD art. 18 II). */
   user_consents:
     'Aceite dos documentos legais — dado da PESSOA, nao da empresa. Historico sai por `legal_consent_history`.',
+  /* Como `user_consents`: da pessoa, e quem tem duas lojas tem uma linha so. */
+  policy_notice_views:
+    'Quem viu o aviso de mudanca da politica (NR-415) — dado da PESSOA, nao da empresa. So a versao e a data.',
   /* RF-131: trilha de quando um Super Admin entrou em cada empresa, e por
      que. Fica de fora pela mesma razao de `audit_logs` ser INCLUIDA seria
      estranho aqui: isto e trilha SOBRE acesso administrativo, nao dado que o
@@ -537,7 +544,7 @@ export function createDataSubjectRepository(sql: Sql): DataSubjectRepository {
               AS recebiveis,
             (SELECT count(*) FROM invoices i
               JOIN sales s ON s.id = i.sale_id
-             WHERE s.customer_id = ${pedido.customerId})::text AS notas
+             WHERE s.customer_id = ${pedido.customerId} AND i.status <> 'processing')::text AS notas
         `
 
         return {

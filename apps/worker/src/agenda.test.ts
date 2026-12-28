@@ -15,10 +15,12 @@ import { QUEUES, type QueueName } from './queues.js'
  * so, e no horario certo.
  */
 describe('agenda', () => {
-  it.each([QUEUES.subscriptionSweep, QUEUES.lowStockDigest, QUEUES.conversationPurge])(
-    '%s esta agendada',
-    (fila) => expect(AGENDA.map((a) => a.fila)).toContain(fila),
-  )
+  it.each([
+    QUEUES.subscriptionSweep,
+    QUEUES.lowStockDigest,
+    QUEUES.conversationPurge,
+    QUEUES.invoiceResume,
+  ])('%s esta agendada', (fila) => expect(AGENDA.map((a) => a.fila)).toContain(fila))
 
   /* Mandar cobranca ao cliente dos outros sem ninguem pedir e decisao do
      lojista. Ligar isto por engano manda mensagem de verdade. */

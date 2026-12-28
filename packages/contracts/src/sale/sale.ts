@@ -32,6 +32,11 @@ export const saleItemInputSchema = z
      * registrar o que foi cobrado de fato.
      */
     unitPriceCents: moneyCentsSchema,
+    /**
+     * So zero ou ausente. `registerSale` recusa valor maior: o desconto vai no
+     * `discountCents` da VENDA, o unico que devolucao, nota e relatorio leem —
+     * TRI-097. O campo fica no contrato para a recusa dizer o que fazer.
+     */
     discountCents: moneyCentsSchema.optional(),
   })
   .strict()
@@ -69,10 +74,16 @@ export const createSaleInputSchema = z
       .min(1, 'A venda precisa de ao menos um item.')
       .max(200, 'Venda com itens demais. Divida em duas.'),
     payments: z.array(paymentInputSchema).min(1, 'Informe ao menos uma forma de pagamento.'),
-    /** Desconto no total, alem dos descontos por item. */
+    /** O desconto da venda inteira: a soma, quando ele foi combinado por item. */
     discountCents: moneyCentsSchema.optional(),
     surchargeRate: rateSchema.optional(),
     notes: z.string().trim().max(500, 'Observação muito longa.').optional(),
+    /**
+     * O orcamento que esta virando venda — TRI-023. O servidor o fecha junto com a
+     * venda e recusa a segunda venda dele. Ausente nas telas antigas, que vendem e
+     * chamam `POST /orcamentos/:id/converter` depois.
+     */
+    quoteId: idSchema.optional(),
   })
   .strict()
   .refine((s) => s.payments.every((p) => p.method !== 'wallet') || s.customerId !== undefined, {
@@ -164,8 +175,10 @@ export const saleHistoryEntrySchema = z.object({
   netAmountCents: z.number().int(),
   taxAmountCents: z.number().int(),
   cardFeeAmountCents: z.number().int(),
-  /** Quanto ja foi devolvido ao cliente — RF-044. O bruto nao muda. */
+  /** Preco cheio do que ja voltou, ANTES do desconto da venda — RF-044. O bruto nao muda. */
   returnedAmountCents: z.number().int(),
+  /** Quanto o cliente ja recebeu de volta, com o desconto da venda — TRI-096. A tela mostra este. */
+  refundedAmountCents: z.number().int(),
   /** Troco devolvido em dinheiro — NR-156. Os pagamentos ja vem sem ele. */
   changeCents: z.number().int(),
   items: z.array(saleHistoryItemSchema),
@@ -244,7 +257,7 @@ export type CancelSaleInput = z.infer<typeof cancelSaleInputSchema>
  * Devolucao parcial — RF-044, NR-122.
  *
  * Diz QUAIS produtos voltam e quantos. O valor nao vem da tela: quem calcula e
- * o servidor, proporcional ao que foi cobrado por item — mandar o valor daqui
+ * o servidor, proporcional ao que o cliente pagou — mandar o valor daqui
  * seria deixar a tela decidir quanto dinheiro sai do caixa.
  */
 export const returnSaleItemsInputSchema = z
@@ -272,7 +285,7 @@ export type ReturnSaleItemsInput = z.infer<typeof returnSaleItemsInputSchema>
 
 /** O que a devolucao fez com o dinheiro. */
 export const saleReturnOutputSchema = z.object({
-  /** O valor devolvido, somado dos itens. */
+  /** O que volta para o cliente: a parte dos itens no que ele pagou, com o desconto da venda. */
   refundCents: z.number().int(),
   /**
    * A parte que JA tinha entrado (dinheiro, Pix, cartao a receber liquidado):

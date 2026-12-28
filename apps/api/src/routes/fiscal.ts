@@ -15,6 +15,7 @@ import {
   type RequestInvoiceDeps,
 } from '@na-regua/core'
 import type { CadastroDeEmpresasFocus, DadosDaEmpresaFocus, EmpresaNaFocus } from '@na-regua/fiscal'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance, FastifyBaseLogger } from 'fastify'
 import { lerCertificadoA1, validadeConferida } from '../certificado-a1.js'
 import type { DesfechoDoGatilho } from '../gatilho-da-nfse.js'
@@ -252,6 +253,10 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
    *
    * `202` e nao `201`: nada foi criado ainda. A SEFAZ nem viu o pedido, e
    * responder 201 diria a quem integra que existe um documento fiscal.
+   *
+   * O pedido fica gravado antes de ir para a fila: repetir enquanto ele anda
+   * devolve 202 e continua o mesmo pedido. Venda estornada ou devolvida responde
+   * 404, ou 409 quando o estorno chegou no mesmo instante (TRI-038).
    */
   app.post(
     '/vendas/:id/nota',
@@ -260,18 +265,12 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
       const ctx = requireContext(request)
       const { id } = request.params as { id: string }
 
-      const r = await requestInvoice(deps, ctx, { saleId: id })
+      const r = await traced(requestInvoice)(deps, ctx, { saleId: id })
 
       return reply.code(202).send(r)
     },
   )
 
-  /**
-   * O estado fiscal da venda — RF-054.
-   *
-   * `queued` quando ainda nao ha nota: a tela precisa distinguir "esperando" de
-   * "nunca pedida", e as duas nao sao a mesma coisa para quem esta olhando.
-   */
   /**
    * Reconcilia as notas em contingencia — RF-053.
    *
@@ -291,7 +290,7 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
     async (request, reply) => {
       const ctx = requireContext(request)
 
-      const r = await reconcileContingency(deps, ctx)
+      const r = await traced(reconcileContingency)(deps, ctx)
 
       return reply.code(200).send(r)
     },
@@ -311,7 +310,7 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
       const { id } = request.params as { id: string }
       const input = validate(cancelSaleInvoiceInputSchema, request.body)
 
-      const r = await cancelSaleInvoice(deps, ctx, { saleId: id, reason: input.reason })
+      const r = await traced(cancelSaleInvoice)(deps, ctx, { saleId: id, reason: input.reason })
 
       return reply.code(200).send(r)
     },
@@ -339,21 +338,29 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
     })
   }
 
+  /**
+   * O estado fiscal da venda — RF-054. `status` e um destes:
+   *
+   * - `pending`: a nota nunca foi pedida.
+   * - `processing`: pedida e sem resposta (TRI-024). Vem com `requestedAt` e com
+   *   `isWithdrawn`, verdadeiro quando o estorno parou os envios (TRI-038).
+   * - `authorized`, `contingency`, `rejected`: o desfecho, com os dados da nota ou
+   *   o motivo da recusa.
+   * - `cancelled`: saiu e foi cancelada. A venda nao tem segunda nota (NR-265).
+   *
+   * `environment` vai junto em qualquer estado — NR-264: "autorizada" sozinha, em
+   * homologacao, faria o lojista achar que tem uma nota.
+   */
   app.get('/vendas/:id/nota', async (request, reply) => {
     const ctx = requireContext(request)
     const { id } = request.params as { id: string }
 
     const nota = await deps.store.findBySale(ctx.companyId, id)
-    /* A cancelada nao e nota valendo, mas a tela precisa saber: oferecer
-       "Emitir" para ela terminaria numa recusa — NR-265. */
-    const cancelada =
-      nota === undefined &&
-      (await deps.store.situationOf(ctx.companyId, id))?.status === 'cancelled'
+    const semDesfecho =
+      nota === undefined ? await deps.store.situationOf(ctx.companyId, id) : undefined
 
-    /* O ambiente vai junto em qualquer estado — NR-264: "autorizada" sozinha,
-       em homologacao, faria o lojista achar que tem uma nota. */
     return reply.code(200).send({
-      ...(nota?.resultado ?? { status: cancelada ? 'cancelled' : 'pending' }),
+      ...(nota?.resultado ?? semDesfecho ?? { status: 'pending' }),
       environment: deps.ambiente,
     })
   })

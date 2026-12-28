@@ -15,23 +15,25 @@ handler HTTP — desempacota o job, monta o contexto, chama o caso de uso.
 
 ## Fronteiras
 
-|                       |                                               |
-| --------------------- | --------------------------------------------- |
-| **Depende de**        | `core`, `contracts`, `money`, `observability` |
-| **Composição apenas** | `db` e adapters, só na raiz de composição     |
-| **Proibido**          | importar `domain`; ter lógica de negócio      |
+|                       |                                                               |
+| --------------------- | ------------------------------------------------------------- |
+| **Depende de**        | `core`, `contracts`, `money`, `observability`, `usage-events` |
+| **Composição apenas** | `db` e adapters, só na raiz de composição                     |
+| **Proibido**          | importar `domain`; ter lógica de negócio                      |
 
 ## Filas
 
-| Fila                 | O quê                                                                                                                                                | Requisito                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `invoice-issue`      | emissão fiscal assíncrona                                                                                                                            | [RNF-004](../../docs/produto/requisitos-nao-funcionais.md) |
-| `whatsapp-send`      | cobrança, comprovante, catálogo                                                                                                                      | RF-048, RF-068                                             |
-| `charge-overdue`     | varredura diária de recebíveis vencidos                                                                                                              | RF-071                                                     |
-| `bank-sync`          | importação periódica de extrato                                                                                                                      | RF-074                                                     |
-| `webhook-process`    | processa webhook após o 200 imediato                                                                                                                 | RNF-028                                                    |
-| `subscription-sweep` | varredura da mensalidade, **agendada** para 7h17 de Brasília: confere com o Asaas, move o estado e manda o aviso por e-mail                          | RF-111, RF-116, RF-117 / NR-262                            |
-| `conversation-purge` | expurgo de corpos de mensagem com mais de 30 dias (conversa órfã ganha `deleted_at`; não apaga venda). Consome `purgeConversationHistory` em `core`. | RNF-035 / NR-062                                           |
+| Fila                 | O quê                                                                                                                                                                        | Requisito                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `invoice-issue`      | emissão fiscal assíncrona                                                                                                                                                    | [RNF-004](../../docs/produto/requisitos-nao-funcionais.md) |
+| `invoice-resume`     | retoma a NFC-e pedida que ficou sem resposta, **agendada** a cada 2 minutos. Falha só quando aparece nota autorizada em venda estornada                                      | TRI-038, TRI-039 / NR-426                                  |
+| `whatsapp-send`      | cobrança, comprovante, catálogo                                                                                                                                              | RF-048, RF-068                                             |
+| `charge-overdue`     | varredura diária de recebíveis vencidos                                                                                                                                      | RF-071                                                     |
+| `bank-sync`          | importação periódica de extrato                                                                                                                                              | RF-074                                                     |
+| `webhook-process`    | processa webhook após o 200 imediato                                                                                                                                         | RNF-028                                                    |
+| `subscription-sweep` | varredura da mensalidade, **agendada** para 7h17 de Brasília: confere com o Asaas, move o estado e manda o aviso por e-mail                                                  | RF-111, RF-116, RF-117 / NR-262                            |
+| `conversation-purge` | expurgo de corpos de mensagem com mais de 30 dias (conversa órfã ganha `deleted_at`; não apaga venda). Consome `purgeConversationHistory` em `core`.                         | RNF-035 / NR-062                                           |
+| `weekly-digest`      | resumo da semana no Discord do time, **agendado** para segunda às 8h de Brasília, só em produção ([como funciona](../../infra/README.md#resumo-da-semana-no-discord-nr-406)) | FR-012 da spec 014 / NR-406                                |
 
 > **Fila com consumidor não é job que roda.** Quem dispara sozinho está em
 > [`src/agenda.ts`](src/agenda.ts), e só lá. Hoje é **apenas** a
@@ -61,6 +63,13 @@ referência e loja. Tentativa intermediária se resolve sozinha e fica no log. V
 > `DATABASE_URL` carregam usuário e senha no próprio texto. `safeUrl` deixa só
 > protocolo, host e porta — [RNF-022](../../docs/produto/requisitos-nao-funcionais.md).
 
+## Eventos de uso
+
+A nota autorizada e a recusada contam como uso da loja (NR-413), pelo mesmo envio, portão e
+interruptor da api: [`packages/usage-events`](../../packages/usage-events/README.md). Só conta
+quem tirou a nota do estado anterior, então o job repetido não conta de novo. O pedido leva
+`requestedBy`, para a nota que o Super Admin pediu não virar uso da loja.
+
 ## Política padrão de job
 
 ```ts
@@ -89,10 +98,15 @@ A venda **fecha antes da nota**. A SEFAZ é instável e o balcão não pode para
 a venda e enfileira; o worker emite e atualiza o estado. Se a SEFAZ estiver
 fora, a nota entra em contingência e a venda continua válida.
 
+O job só avisa que há um pedido: quem diz se ele ainda vale, e o que vai na nota, é o banco,
+porque a venda pode ter sido estornada ou devolvida em parte na espera. Ver
+[o pedido da nota](../../docs/arquitetura/fluxos.md#o-pedido-da-nota--tri-038).
+
 ## Variáveis de ambiente
 
-`REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT` e as dos
-adapters.
+`REDIS_URL`, `DATABASE_URL`, `LOG_LEVEL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`,
+`DISCORD_ALERTS_WEBHOOK_URL`, `SENTRY_ORG_SLUG`, `USAGE_EVENTS_ENABLED`, `POSTHOG_PROJECT_KEY`,
+`POSTHOG_HOST` e as dos adapters.
 
 ## Desenvolvimento
 

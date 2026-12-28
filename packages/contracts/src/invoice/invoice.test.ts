@@ -106,9 +106,12 @@ describe('chave de acesso', () => {
 })
 
 describe('estado fiscal', () => {
-  it.each(['authorized', 'contingency', 'rejected', 'cancelled'])('aceita %s', (estado) => {
-    expect(invoiceStatusSchema.safeParse(estado).success).toBe(true)
-  })
+  it.each(['processing', 'authorized', 'contingency', 'rejected', 'cancelled'])(
+    'aceita %s',
+    (estado) => {
+      expect(invoiceStatusSchema.safeParse(estado).success).toBe(true)
+    },
+  )
 
   it('recusa estado inventado, com mensagem para a tela', () => {
     const r = invoiceStatusSchema.safeParse('pendente')

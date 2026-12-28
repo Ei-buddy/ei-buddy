@@ -29,6 +29,12 @@ async function readSettings(): Promise<ErrorSettings> {
   return settings
 }
 
+/** A versao no ar, ou `undefined` quando ninguem a informou. Nunca rejeita. */
+export async function currentRelease(): Promise<string | undefined> {
+  const { release } = await readSettings().catch(() => ({ release: null }))
+  return release ?? undefined
+}
+
 async function deliver(event: ErrorEvent): Promise<void> {
   const { enabled, release } = await readSettings()
   if (!enabled) return
@@ -44,9 +50,17 @@ async function deliver(event: ErrorEvent): Promise<void> {
   })
 }
 
+/** O endereco que a tela de erro informou, enquanto o erro dela e montado. */
+let brokenPathname: string | null = null
+
+function currentRoute(): string | undefined {
+  if (brokenPathname !== null) return routeModelOf(brokenPathname)
+  return typeof location === 'undefined' ? undefined : routeModelOf(location.pathname)
+}
+
 const reporter = createClientErrorReporter({
   service: 'web',
-  route: () => (typeof location === 'undefined' ? undefined : routeModelOf(location.pathname)),
+  route: currentRoute,
   deliver,
 })
 
@@ -54,8 +68,16 @@ const reporter = createClientErrorReporter({
  * O ponto unico de captura de uma tela que quebrou. Devolve o codigo do erro,
  * que e o id dele no Sentry. Chamar de novo com o mesmo erro devolve o mesmo
  * codigo, entao pode ficar dentro do `render` da tela de erro (NR-404).
+ *
+ * Quem chama no `render` passa o `usePathname()`: na troca de tela, o Next so
+ * muda o `location` depois de desenhar, e o erro iria com o nome da anterior.
  */
-export const captureScreenError = (error: unknown): string => reporter.capture(error)
+export function captureScreenError(error: unknown, pathname: string | null = null): string {
+  brokenPathname = pathname
+  const code = reporter.capture(error)
+  brokenPathname = null
+  return code
+}
 
 /** A api respondeu 5xx: o `requestId` dela liga a tela ao log do servidor. */
 export const noteFailedRequest = (requestId: unknown): void => reporter.noteFailedRequest(requestId)

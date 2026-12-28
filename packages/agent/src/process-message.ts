@@ -3,22 +3,39 @@ import {
   recordAiTurn,
   type AiTurnOutcome,
   type AiTurnUsage,
+  type DecidedConfirmation,
   type ExecutionContext,
   type PendingConfirmation,
 } from '@na-regua/core'
 import type { AgentReply } from '@na-regua/contracts'
+import { ehConcordanciaPura } from './acceptance-guard.js'
 import type { ConversarInput } from './buddy-brain.js'
 import { FRASE_PEDIDO_DE_TEXTO, TEXTO_TETO_IA } from './catalog.js'
 import { montarResumoDeEntidades, RESUMO_VAZIO } from './conversation-context.js'
 import { errorCode } from './error-code.js'
 import { chaveDaConversa, diaIso } from './format.js'
+import { recentDecisions, wasSeenBefore } from './proposal-delivery.js'
+import {
+  askToConfirm,
+  askWhichProposal,
+  CLOSED_PROPOSAL,
+  describeDecided,
+  FRASE_DE_FALHA,
+  readable,
+  type TurnClosing,
+} from './turn-closing.js'
 import { InterruptedTurnError } from './turn-usage.js'
 import type { AgentRuntime, IncomingMessage, LinkedPeer } from './types.js'
 
 export const CONFIRMATION_TTL_MS = 5 * 60_000
 
-/** Falha inesperada (modelo ou banco fora): sem modelo para redigir, frase fixa. */
-export const FRASE_DE_FALHA = 'Opa, não consegui responder agora. Tenta de novo em instantes?'
+export { FRASE_DE_FALHA }
+
+/**
+ * O texto que o botão manda, no site e no app. Sem `confirmationId`, só a frase
+ * exata separa o toque de um aplicativo antigo de um aceite digitado.
+ */
+const YES_BUTTON_TEXT = 'Sim, pode confirmar.'
 
 /**
  * Borda do Buddy — identidade, janela, agente, turno.
@@ -55,15 +72,31 @@ export async function processMessage(
 
   const janela = await carregarJanela(runtime, ctx, conversationKey)
   const { pendente, avisos } = await pendenteDaConversa(runtime, ctx, conversationKey)
+
+  const misdirected = await answerToAnotherProposal(runtime, ctx, input, conversationKey, pendente)
+  if (misdirected !== undefined) {
+    await gravarTurno(runtime, ctx, conversationKey, input.text, misdirected.text, undefined)
+    return misdirected
+  }
+
+  const resumo = janela.length === 0 ? RESUMO_VAZIO : montarResumoDeEntidades(janela)
+  const lastAccepted =
+    pendente === undefined && ehConcordanciaPura(input.text, resumo)
+      ? await lastAcceptedOf(runtime, ctx, conversationKey)
+      : undefined
+  const facts = [...avisos, ...(lastAccepted === undefined ? [] : [repeatedNotice(lastAccepted)])]
   const entrada: ConversarInput = {
     execucao: ctx,
     conversationKey,
     texto: input.text,
     janela: janela.map((m) => ({ role: m.role, body: m.body })),
-    resumo: janela.length === 0 ? RESUMO_VAZIO : montarResumoDeEntidades(janela),
+    resumo,
     hoje: diaIso(ctx.now, runtime.timeZone),
-    ...(pendente === undefined ? {} : { pendente }),
-    ...(avisos.length === 0 ? {} : { avisos }),
+    ...(pendente === undefined
+      ? {}
+      : { pendente, hasSeenPending: hasSeenProposal(pendente, input) }),
+    ...(lastAccepted === undefined ? {} : { lastAccepted }),
+    ...(facts.length === 0 ? {} : { avisos: facts }),
     ...rotulos,
   }
 
@@ -71,17 +104,19 @@ export async function processMessage(
   try {
     saida = await runtime.brain.conversar(entrada)
   } catch (erro) {
-    /* Provedor fora, timeout, erro não tratado: nada foi gravado pelo modelo
-       (gravação só no aceite) e a mensagem técnica não chega à dona. Sem
-       corpo no log — RNF-034. */
+    /* Provedor fora, timeout, erro não tratado: a mensagem técnica não chega à
+       dona. Sem corpo no log — RNF-034. */
     console.error(`Falha no agente companyId=${ctx.companyId} requestId=${ctx.requestId}`)
     runtime.reportFailure?.(erro, ctx)
     /* As etapas de antes da falha foram cobradas, e o turno conta na M5. */
     if (erro instanceof InterruptedTurnError) {
       recordTurnInBackground(runtime, ctx, erro.usage, 'failed', startedAt)
     }
-    await gravarTurno(runtime, ctx, conversationKey, input.text, FRASE_DE_FALHA, undefined)
-    return { kind: 'answer', text: FRASE_DE_FALHA }
+    /* O aceite pode ter gravado antes da queda, e então é isso que se diz. */
+    const progress = erro instanceof InterruptedTurnError ? erro.progress : undefined
+    const reply = fixedReply(runtime, progress?.closing ?? { text: FRASE_DE_FALHA })
+    await gravarTurno(runtime, ctx, conversationKey, input.text, reply.text, progress?.snapshot)
+    return reply
   }
 
   recordTurnInBackground(runtime, ctx, saida.usage, saida.outcome, startedAt)
@@ -91,17 +126,96 @@ export async function processMessage(
   if (
     pendente !== undefined &&
     saida.decidiuPendente !== true &&
-    saida.propostaNova === undefined
+    saida.propostaNova === undefined &&
+    saida.closing?.proposal === undefined
   ) {
     await runtime.confirmations.resolve(ctx.companyId, pendente.id, 'rejected')
   }
-  const reply: AgentReply =
-    saida.propostaNova === undefined
-      ? { kind: 'answer', text: saida.texto }
-      : { kind: 'confirmation', text: saida.texto, confirmationId: saida.propostaNova.id }
+  const reply =
+    saida.closing === undefined
+      ? replyWith(saida.texto, saida.propostaNova)
+      : fixedReply(runtime, saida.closing)
 
   await gravarTurno(runtime, ctx, conversationKey, input.text, reply.text, saida.snapshot)
   return reply
+}
+
+function replyWith(text: string, proposal: { readonly id: string } | undefined): AgentReply {
+  if (proposal === undefined) return { kind: 'answer', text }
+  return { kind: 'confirmation', text, confirmationId: proposal.id }
+}
+
+/** Texto do código, e não do modelo: as datas ainda estão no formato do banco. */
+function fixedReply(runtime: AgentRuntime, { text, proposal }: TurnClosing): AgentReply {
+  return replyWith(readable(text, runtime.timeZone), proposal)
+}
+
+/**
+ * O botão só existe em quem já mostrou a proposta. Para o texto digitado, a tela
+ * diz o que mostra: a api sabe que respondeu, mas não que a resposta chegou, nem
+ * que a página não foi recarregada — TRI-093. O resto depende da hora.
+ */
+function hasSeenProposal(pending: PendingConfirmation, input: IncomingMessage): boolean {
+  if (input.confirmationId === pending.id) return true
+  if (input.channel !== 'whatsapp' && input.visibleConfirmationId !== undefined) {
+    return input.visibleConfirmationId === pending.id
+  }
+  const sentAt = input.sentAt ?? (input.channel === 'whatsapp' ? undefined : input.now)
+  return wasSeenBefore(pending, sentAt)
+}
+
+/**
+ * O toque num botão que não é o da proposta aberta: explica, e não grava.
+ *
+ * Não passa pelo modelo, que veria só um "sim" e aceitaria a que está aberta. A
+ * aberta continua aberta: ninguém respondeu a ela.
+ */
+async function answerToAnotherProposal(
+  runtime: AgentRuntime,
+  ctx: ExecutionContext,
+  input: IncomingMessage,
+  conversationKey: string,
+  pending: PendingConfirmation | undefined,
+): Promise<AgentReply | undefined> {
+  const { confirmationId, visibleConfirmationId } = input
+  if (confirmationId === undefined) {
+    const isOldButton = visibleConfirmationId === undefined && input.text.trim() === YES_BUTTON_TEXT
+    if (pending === undefined || !isOldButton) return undefined
+    const decided = await recentDecisions(runtime.confirmations, ctx, conversationKey)
+    if (!decided.some(wasLeftUnanswered)) return undefined
+    return fixedReply(runtime, { text: askWhichProposal(pending.summary) })
+  }
+  if (confirmationId === pending?.id) return undefined
+
+  const decided = await recentDecisions(runtime.confirmations, ctx, conversationKey)
+  const touched = decided.find(({ id }) => id === confirmationId)
+  const explanation = touched === undefined ? CLOSED_PROPOSAL : describeDecided(touched)
+  if (pending === undefined) return fixedReply(runtime, { text: explanation })
+  return fixedReply(runtime, {
+    text: `${explanation}\n\n${askToConfirm(pending.summary)}`,
+    proposal: pending,
+  })
+}
+
+/** Trocada ou vencida: num aplicativo antigo, os botões dela seguem na tela. */
+function wasLeftUnanswered({ decision, outcome }: DecidedConfirmation): boolean {
+  return decision !== 'accepted' && outcome === undefined
+}
+
+async function lastAcceptedOf(
+  { confirmations }: AgentRuntime,
+  ctx: ExecutionContext,
+  conversationKey: string,
+): Promise<DecidedConfirmation | undefined> {
+  const [last] = await recentDecisions(confirmations, ctx, conversationKey)
+  return last?.decision === 'accepted' ? last : undefined
+}
+
+function repeatedNotice(accepted: DecidedConfirmation): string {
+  return (
+    `${describeDecided(accepted)} ` +
+    'Se ela estiver só repetindo o aceite, chame accept_proposal e diga isso; não proponha de novo.'
+  )
 }
 
 /**

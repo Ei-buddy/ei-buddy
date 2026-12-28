@@ -192,11 +192,14 @@ de segurança (RLS furada, `AUTH_PROVIDER=fake`).
 
 ### Erros — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
 
-| Variável             | Obr. | Seg. | local                     | Descrição                                                                                                                                                                                                                                                                                                                                                                                    |
-| -------------------- | :--: | :--: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SENTRY_DSN`         |      |  🔒  | vazio                     | api, worker e servidor do site: para onde vão os erros inesperados (NR-401). O navegador e o app não a recebem: mandam o erro ao site, que repassa (NR-403). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-402). No deploy vem do secret do Environment |
-| `SENTRY_ENVIRONMENT` |      |      | vazio (`NODE_ENV` decide) | `development` \| `test` \| `dev` \| `staging` \| `production`. O deploy grava o nome do Environment: a VM de dev também roda com `NODE_ENV=production`. Valor desconhecido vale `production`                                                                                                                                                                                                 |
-| `DEPLOY_TAG`         |      |      | vazio                     | commit que gerou a imagem; vira a versão do erro. O `infra/deploy.sh` define e o compose repassa, também ao site — não se preenche à mão                                                                                                                                                                                                                                                     |
+| Variável                     | Obr. | Seg. | local                     | Descrição                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | :--: | :--: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SENTRY_DSN`                 |      |  🔒  | vazio                     | api, worker e servidor do site: para onde vão os erros inesperados (NR-401). O navegador e o app não a recebem: mandam o erro ao site, que repassa (NR-403). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-402). No deploy vem do secret do Environment                                                 |
+| `SENTRY_ENVIRONMENT`         |      |      | vazio (`NODE_ENV` decide) | `development` \| `test` \| `dev` \| `staging` \| `production`. O deploy grava o nome do Environment: a VM de dev também roda com `NODE_ENV=production`. Valor desconhecido vale `production`                                                                                                                                                                                                                                                 |
+| `SENTRY_TRACES_SAMPLE_RATE`  |      |      | vazio (`0.1`)             | api e worker: quantas requisições viram traço no Sentry, de 0 a 1 (NR-407). `0` desliga só os traços; valor fora disso também, com aviso no log. Só vale com `SENTRY_DSN`. O tempo de resposta por rota é contado sempre, no Redis, sem depender dela. No deploy vem da variable de mesmo nome do Environment                                                                                                                                |
+| `DEPLOY_TAG`                 |      |      | vazio                     | commit que gerou a imagem; vira a versão do erro. O `infra/deploy.sh` define e o compose repassa, também ao site — não se preenche à mão                                                                                                                                                                                                                                                                                                     |
+| `DISCORD_ALERTS_WEBHOOK_URL` |      |  🔒  | vazio                     | api, worker e vigia externo: canal do time que recebe os alertas imediatos (NR-405) e, em produção, o resumo de segunda-feira ([NR-406](../../infra/README.md#resumo-da-semana-no-discord-nr-406)). Vazio = desligado. Formato `https://discord.com/api/webhooks/ID/TOKEN`; fora de produção aceita também um destino falso em `http://127.0.0.1`. No deploy vem do secret, que fica no **repositório**, porque o vigia roda sem Environment |
+| `SENTRY_ORG_SLUG`            |      |      | vazio                     | só para o alerta ter link: o `NOME` de `https://NOME.sentry.io`. Vazio = o alerta leva só o link da Plataforma. No deploy vem da variable `SENTRY_ORG`, a mesma dos mapas de código                                                                                                                                                                                                                                                          |
 
 Os mapas de código (NR-403) usam três valores que só existem no **deploy** e no build do
 app, e nunca em container nenhum. Sem os três, o erro chega com o código minificado:
@@ -213,6 +216,23 @@ No app, `EXPO_PUBLIC_RELEASE` é o commit do pacote e **liga** o envio. O workfl
 
 O que sai é uma lista fechada, em
 [`packages/observability`](../../packages/observability/README.md).
+
+### Eventos de uso — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
+
+Só a api e o worker as leem (NR-412, NR-413). O site e o app mandam o evento para a api e não
+têm chave nenhuma.
+
+| Variável               | Obr. | Seg. | local                              | Descrição                                                                                                                                                                                                               |
+| ---------------------- | :--: | :--: | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `USAGE_EVENTS_ENABLED` |      |      | `false`                            | o interruptor geral: só `true` liga. No deploy vem da variable de mesmo nome do Environment, e apagá-la desliga                                                                                                         |
+| `POSTHOG_PROJECT_KEY`  |      |  🔒  | vazio                              | a chave de **envio** do projeto (`phc_…`). A pessoal (`phx_…`) é recusada: ela lê e apaga. Em produção só envia com a política de privacidade que cita o PostHog no ar (NR-402). No deploy vem do secret do Environment |
+| `POSTHOG_HOST`         |      |      | vazio (`https://eu.i.posthog.com`) | não se preenche. Fora de produção aceita um destino falso em `http://127.0.0.1`; qualquer outro endereço desliga o envio                                                                                                |
+| `POSTHOG_DELETION_KEY` |      |  🔒  | vazio                              | a chave que **apaga** os eventos da loja encerrada (`phx_…`, NR-416). Lê e apaga o projeto inteiro: só na api. Em produção fica no `infra/.env`, e não no `.env.production`                                             |
+| `POSTHOG_PROJECT_ID`   |      |      | vazio                              | o número do projeto, que a chave acima exige. Fica no mesmo arquivo                                                                                                                                                     |
+
+O que sai é a lista de
+[`usage-catalog.ts`](../../packages/contracts/src/usage/usage-catalog.ts), a mesma que a
+política de privacidade publica.
 
 ### Webhooks em desenvolvimento
 
@@ -246,6 +266,10 @@ Isso é decisão de arquitetura, não conveniência:
 
 Regra: **o adapter falso implementa a mesma porta**, inclusive os caminhos de
 erro. Falso que só devolve sucesso esconde exatamente o que precisa ser testado.
+
+`PROVIDER_FAULTS=1` (vazia por padrão, api e worker) deixa um teste derrubar ou atrasar
+os provedores falsos: [`testes.md`](testes.md#provedor-fora-do-ar-ou-lento). Só `1` liga;
+em produção, com `1` o processo não sobe.
 
 ## Gestão de segredos
 

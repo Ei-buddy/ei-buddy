@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat local do Buddy</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/chat.css" />
+    <script src="/chat.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Chat local do Buddy</h1>
+      <p id="model">
+        <strong id="model-title">Conectando…</strong> <span id="model-notice"></span>
+      </p>
+      <p id="model-cost" hidden></p>
+    </header>
+
+    <p id="alert" role="alert"></p>
+
+    <main>
+      <section class="panel" aria-labelledby="who-title">
+        <h2 id="who-title">Quem fala</h2>
+        <form id="phone-form">
+          <label for="phone">Celular da dona da loja, com DDD</label>
+          <div class="row">
+            <input id="phone" type="tel" autocomplete="off" placeholder="41 98888-7777" required />
+            <button type="submit">Usar</button>
+          </div>
+        </form>
+        <p id="who" role="status">Escolha uma loja ou crie uma de teste.</p>
+        <button type="button" id="create-shop">Criar loja de teste</button>
+        <div id="shops-box" hidden>
+          <h3>Lojas de teste deste banco</h3>
+          <ul id="shops" class="plain"></ul>
+        </div>
+      </section>
+
+      <section class="chat" aria-labelledby="chat-title">
+        <h2 id="chat-title">Conversa</h2>
+        <div id="messages" role="log" aria-label="Mensagens" tabindex="0"></div>
+        <div id="phrases-box" hidden>
+          <h3>O que o modelo dublê entende</h3>
+          <ul id="phrases" class="plain chips"></ul>
+        </div>
+        <form id="message-form">
+          <label for="text">Mensagem</label>
+          <textarea id="text" rows="2" maxlength="4096" aria-describedby="text-help"></textarea>
+          <p id="text-help" class="help">
+            Enter envia, e Shift+Enter quebra a linha. O Buddy espera 3 segundos antes de responder.
+          </p>
+          <div class="row">
+            <label for="delivery">Como chega</label>
+            <select id="delivery">
+              <option value="now">Na hora</option>
+              <option value="late">Com 5 minutos de atraso</option>
+              <option value="together">Cada linha é uma mensagem, todas juntas</option>
+            </select>
+            <button type="submit" id="send" class="main" disabled>Enviar</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="meta-title">
+        <h2 id="meta-title">Problemas da Meta</h2>
+        <button type="button" id="duplicate" disabled>Repetir a última mensagem (duplicata)</button>
+        <button type="button" id="outage">Derrubar a Meta</button>
+        <p class="help">
+          Na queda, a resposta não sai. Depois da volta, use “Entregar de novo” na mensagem que
+          falhou.
+        </p>
+        <button type="button" id="limit">Esgotar o limite de envio</button>
+        <button type="button" id="number" disabled>Tirar este número do WhatsApp</button>
+        <button type="button" id="window" disabled>Passar 25 horas</button>
+        <p class="help">
+          Fecha a janela de 24 horas. Para ver a recusa, entregue de novo uma mensagem que falhou na
+          queda. Uma mensagem nova reabre a janela.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

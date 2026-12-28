@@ -58,14 +58,16 @@ describe.skipIf(!DATABASE_URL)('ambiente da nota — NR-264', () => {
       for (const nota of notas) {
         if (nota.tipo === 'nfce') {
           const rejeitada = nota.status === 'rejected'
+          const emitida = !rejeitada && nota.status !== 'processing'
           await tx`
             INSERT INTO invoices
               (company_id, sale_id, environment, access_key, number, series, status,
-               rejection_code, rejection_message, cancelled_at)
-            VALUES (${empresa}, ${id}, ${nota.ambiente}, ${rejeitada ? null : chave()},
-                    ${rejeitada ? null : n}, 1, ${nota.status},
+               rejection_code, rejection_message, cancelled_at, requested_at)
+            VALUES (${empresa}, ${id}, ${nota.ambiente}, ${emitida ? chave() : null},
+                    ${emitida ? n : null}, 1, ${nota.status},
                     ${rejeitada ? '539' : null}, ${rejeitada ? 'Recusada' : null},
-                    ${nota.status === 'cancelled' ? `${mes}-10T16:00:00Z` : null})
+                    ${nota.status === 'cancelled' ? `${mes}-10T16:00:00Z` : null},
+                    ${`${mes}-10T15:00:00Z`})
           `
         } else {
           const autorizada = nota.status === 'authorized'
@@ -314,6 +316,8 @@ describe.skipIf(!DATABASE_URL)('ambiente da nota — NR-264', () => {
       ['NFC-e cancelada', [{ tipo: 'nfce', ambiente: 'producao', status: 'cancelled' }], false],
       /* Nao ha documento para cancelar: travar aqui deixava a venda sem saida. */
       ['NFC-e rejeitada', [{ tipo: 'nfce', ambiente: 'producao', status: 'rejected' }], false],
+      /* Pedida e sem resposta: trava ate alguem saber o que houve — TRI-038. */
+      ['NFC-e processando', [{ tipo: 'nfce', ambiente: 'producao', status: 'processing' }], true],
       ['NFS-e autorizada', [{ tipo: 'nfse', ambiente: 'producao', status: 'authorized' }], true],
       ['NFS-e processando', [{ tipo: 'nfse', ambiente: 'producao', status: 'processing' }], true],
       ['NFS-e rejeitada', [{ tipo: 'nfse', ambiente: 'producao', status: 'rejected' }], false],
@@ -352,8 +356,9 @@ describe.skipIf(!DATABASE_URL)('ambiente da nota — NR-264', () => {
         empresa,
         (tx) => tx.findSale(id),
       )
-      expect(cancelar?.hasIssuedInvoice).toBe(trava)
-      expect(devolver?.hasIssuedInvoice).toBe(trava)
+      for (const lida of [cancelar!, devolver!]) {
+        expect(lida.hasIssuedInvoice || lida.pendingInvoices.length > 0).toBe(trava)
+      }
     })
   })
 })

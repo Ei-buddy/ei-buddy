@@ -2,6 +2,7 @@ import type { AmbienteFiscal, PaymentMethod } from '@na-regua/contracts'
 import type { FiltroDoHistorico, SaleHistoryRepository, VendaDoHistorico } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
 import {
+  descontoDoQueFicou,
   impostoComNota,
   liquidoComNota,
   semDevolucao,
@@ -234,7 +235,7 @@ export function createSaleHistoryRepository(
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_liquido,
                    COALESCE(SUM(v.card_fee_amount_cents)
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_tarifa,
-                   COALESCE(SUM(${semDevolucao(tx, tx`v.discount_cents`)})
+                   COALESCE(SUM(${descontoDoQueFicou(tx)})
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_desconto,
                    COALESCE(SUM(${semDevolucao(tx, tx`v.imposto_cents`)})
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_imposto

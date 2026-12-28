@@ -500,3 +500,34 @@ describe('trilha de auditoria — RF-123', () => {
     expect(c.audit.daEmpresa('empresa-1')[1]?.after).toMatchObject({ reason: 'Engano' })
   })
 })
+
+/* Ao mesmo tempo, contra o banco: `packages/db/src/settlement-races.test.ts`. */
+describe('a mesma tentativa, repetida — TRI-035', () => {
+  const ctx = contexto({ idempotencyKey: 'baixa-1' })
+
+  it('repetir devolve a baixa que ja entrou, sem mexer no saldo nem na trilha', async () => {
+    const c = cenario()
+    const first = await settleReceivable(c.deps, ctx, { ...baixaReceber, amountCents: 10_000 })
+    const audited = c.audit.total
+
+    const again = await settleReceivable(c.deps, ctx, { ...baixaReceber, amountCents: 10_000 })
+
+    expect(again).toEqual({ ...first, replayed: true })
+    expect(c.uow.totalDeBaixas).toBe(1)
+    expect(c.uow.saldoDe('cliente-1')).toBe(0)
+    expect(c.audit.total).toBe(audited)
+  })
+
+  it('mesma chave na conta a pagar, depois de usada na de receber, e recusada', async () => {
+    const c = cenario()
+    await settleReceivable(c.deps, ctx, { ...baixaReceber, amountCents: 2_000 })
+
+    await expect(
+      settlePayable(c.deps, ctx, { ...baixaPagar, amountCents: 2_000 }),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('já tinha sido registrada'),
+    })
+    expect(c.uow.tituloDe('pay-1')?.settledAmountCents).toBe(0)
+  })
+})

@@ -4,15 +4,12 @@ import {
   PREFIXO_RECEBIVEL_DE_CARTAO,
 } from '@na-regua/contracts'
 import {
-  applyDiscount,
   calculateCardFeeAmount,
-  calculateChange,
   calculateDebitFeeAmount,
   calculateInstallmentPlan,
   calculatePixFeeAmount,
   calculateSaleTotals,
   DEFAULT_SETTLEMENT_DAYS,
-  DomainError,
   type PaymentInput,
   type SaleItemInput,
 } from '@na-regua/domain'
@@ -28,13 +25,19 @@ import type {
   NewSalePayment,
   RegisteredSale,
   SaleProductSnapshot,
+  SaleTransaction,
   UnitOfWork,
 } from '../ports/sale-writers.js'
 import { hojeDaLoja } from '../dia-no-fuso.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
+import { assertSameSale } from './assert-same-sale.js'
+import { calculateSaleCharge, comErroDeDominio } from './sale-charge.js'
 
 export type RegisterSaleDeps = {
   readonly unitOfWork: UnitOfWork
   readonly settings: CompanySettingsRepository
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /** Item vendido sem saldo — aviso, nao erro (RF-028). */
@@ -99,23 +102,31 @@ export async function registerSale(
 
   const settings = await deps.settings.forSale(ctx.companyId, ctx.role)
 
-  return deps.unitOfWork.transaction(ctx.companyId, async (tx) => {
+  const registered = await deps.unitOfWork.transaction(ctx.companyId, async (tx) => {
     /*
      * Idempotencia DENTRO da transacao — RF-036. Entre uma consulta fora e a
      * gravacao cabe um segundo envio do PDV; aqui a leitura e a escrita estao
      * na mesma transacao, e o indice unico do banco e a garantia final.
      *
      * A chave vem do CONTEXTO, e nao do corpo da venda: ela identifica a
-     * TENTATIVA, nao o que esta sendo vendido. No corpo, o cliente poderia
-     * mudar os itens mantendo a chave, e o reenvio devolveria uma venda que
-     * nao corresponde ao que foi pedido.
+     * TENTATIVA, nao o que esta sendo vendido. Por isso o conteudo e comparado:
+     * a mesma chave com outro carrinho e recusada, e nao respondida com a venda
+     * de antes — TRI-017.
      */
     if (ctx.idempotencyKey !== undefined) {
       const anterior = await tx.findByIdempotencyKey(ctx.idempotencyKey)
       if (anterior) {
+        assertSameSale(anterior, await tx.readSaleContent(anterior.id), input)
         return { sale: anterior, replayed: true, stockWarnings: [] }
       }
     }
+
+    /* Depois da idempotencia: venda antiga reenviada responde com o que ja foi gravado. */
+    assertNoItemDiscount(input.items)
+
+    /* Depois da idempotencia: o reenvio da venda que fechou o orcamento nao pode
+       ser barrado por ele. Antes de gravar: a segunda venda nao deixa rastro. */
+    if (input.quoteId !== undefined) await assertQuoteCanBeSold(tx, input.quoteId)
 
     const produtos = await tx.products.findManyByIds(input.items.map((i) => i.productId))
     const porId = new Map(produtos.map((p) => [p.id, p]))
@@ -151,39 +162,18 @@ export async function registerSale(
       }
     })
 
-    const bruto = Money.sum(itensDeDominio.map((i) => i.unitPrice.multiply(i.quantity)))
-
-    const pagamentosDaEntrada: PaymentInput[] = input.payments.map((p) => ({
-      method: p.method,
-      amount: Money.fromCents(p.amountCents),
-      ...(p.installments === undefined ? {} : { installments: p.installments }),
-      ...(p.brand === undefined ? {} : { brand: p.brand }),
-    }))
-
     /*
      * Troco antes dos totais, e nao depois, porque um depende do outro na ordem
-     * certa: `calculateChange` valida a cobertura e mede a sobra EM DINHEIRO;
+     * certa: a cobranca valida a cobertura e mede a sobra EM DINHEIRO;
      * `calculateSaleTotals` exige que a soma dos pagamentos seja exatamente o
-     * bruto. Com R$ 50 em dinheiro numa venda de R$ 30, os dois nao podem
+     * cobrado. Com R$ 50 em dinheiro numa venda de R$ 30, os dois nao podem
      * receber a mesma lista — o troco de R$ 20 nao e receita.
      */
-    /* Desconto no total, dentro da alcada do papel de quem vende — RF-031.
-       `applyDiscount` recusa o que passa do teto (staff: 10%) e o que passa
-       da propria venda. */
-    const desconto =
-      input.discountCents === undefined || input.discountCents === 0
-        ? Money.zero()
-        : comErroDeDominio(
-            () =>
-              applyDiscount(
-                bruto,
-                { kind: 'amount', amount: Money.fromCents(input.discountCents!) },
-                settings.discountPolicy,
-              ).discountAmount,
-          )
-    const cobrado = bruto.subtract(desconto)
-
-    const troco = comErroDeDominio(() => calculateChange(cobrado, pagamentosDaEntrada))
+    const {
+      discount: desconto,
+      change: troco,
+      payments: pagamentosDaEntrada,
+    } = calculateSaleCharge(input, settings.discountPolicy)
 
     const pagamentos = troco.isZero()
       ? pagamentosDaEntrada
@@ -211,8 +201,9 @@ export async function registerSale(
         quantity: item.quantity,
         unitPriceCents: item.unitPriceCents,
         costPriceCents: produto.costPriceCents,
-        discountCents: item.discountCents ?? 0,
-        totalCents: item.unitPriceCents * item.quantity - (item.discountCents ?? 0),
+        /* O desconto vive so no total da venda — TRI-097. */
+        discountCents: 0,
+        totalCents: item.unitPriceCents * item.quantity,
       }
     })
 
@@ -307,18 +298,47 @@ export async function registerSale(
       },
     })
 
+    if (input.quoteId !== undefined) {
+      await tx.markQuoteSold(input.quoteId, { id: venda.id, closedAt: ctx.now })
+      await tx.record({
+        companyId: ctx.companyId,
+        entity: 'Quote',
+        entityId: input.quoteId,
+        action: 'updated',
+        actorId: ctx.userId,
+        channel: ctx.channel,
+        occurredAt: ctx.now,
+        before: { status: 'open' },
+        after: { status: 'converted', saleId: venda.id },
+      })
+    }
+
     return { sale: venda, replayed: false, stockWarnings: avisos }
   })
+
+  if (!registered.replayed) deps.usage?.record(ctx, 'sale_completed')
+  return registered
 }
 
-/**
- * Traduz `DomainError` em `AppError` de validacao.
- *
- * `domain` fala em codigo (`PAYMENT_TOTAL_MISMATCH`), que a api usa para
- * escolher o status HTTP. Deixar a excecao de `domain` subir crua faria o
- * handler de erro tratar regra de negocio como falha inesperada — e responder
- * 500 para "faltam R$ 10 para fechar a venda".
- */
+/** Um orcamento vira UMA venda, em qualquer aba ou aparelho — TRI-023. */
+async function assertQuoteCanBeSold(tx: SaleTransaction, quoteId: string): Promise<void> {
+  const orcamento = await tx.lockQuote(quoteId)
+  if (orcamento === undefined) throw AppError.notFound('Orçamento não encontrado.')
+  if (orcamento.sale !== null) {
+    throw AppError.conflict(
+      `Este orçamento já virou a venda nº ${orcamento.sale.number}. Nada foi gravado agora. ` +
+        'Para vender os mesmos produtos outra vez, comece uma nova venda.',
+      [],
+      { reason: 'quote_already_sold', sale: orcamento.sale },
+    )
+  }
+  if (orcamento.status !== 'open') {
+    throw AppError.conflict(
+      'Este orçamento foi cancelado. Nada foi gravado. Para vender os produtos, comece uma nova venda.',
+    )
+  }
+}
+
 const reais = (centavos: number): string => `R$ ${(centavos / 100).toFixed(2).replace('.', ',')}`
 
 /** A recusa do fiado diz o numero que o operador precisa para resolver no balcao. */
@@ -328,19 +348,6 @@ function mensagemDeLimite(limiteCents: number, saldoCents: number, novaCents: nu
   }
   const disponivel = Math.max(limiteCents - saldoCents, 0)
   return `Fiado acima do limite: o limite e ${reais(limiteCents)}, o cliente já deve ${reais(saldoCents)} e ainda cabem ${reais(disponivel)}. Esta venda põe ${reais(novaCents)} no fiado.`
-}
-
-function comErroDeDominio<T>(calcular: () => T): T {
-  try {
-    return calcular()
-  } catch (erro) {
-    if (erro instanceof DomainError) {
-      /* A mensagem de `domain` ja e para o usuario: "Faltam R$ 10 para fechar
-         a venda". O codigo fica no `cause` para o log correlacionar. */
-      throw AppError.validation(erro.message)
-    }
-    throw erro
-  }
 }
 
 /**
@@ -361,6 +368,21 @@ function descontarTroco(pagamentos: readonly PaymentInput[], troco: Money): Paym
     restante = restante.subtract(abater)
     return { ...pagamento, amount: pagamento.amount.subtract(abater) }
   })
+}
+
+/**
+ * Desconto por item e recusado, e nao ignorado — TRI-097.
+ *
+ * Ficava so na linha: a venda saia pelo preco cheio, a devolucao abatia o desconto e o teto do
+ * papel nao o enxergava. Devolucao, nota e relatorios leem o desconto do total da venda.
+ */
+function assertNoItemDiscount(items: CreateSaleInput['items']): void {
+  const index = items.findIndex((item) => (item.discountCents ?? 0) > 0)
+  if (index === -1) return
+  throw AppError.validation(
+    'O desconto não pode ficar no item. Dê o mesmo valor como desconto no total da venda.',
+    [{ path: `items.${index}.discountCents`, message: 'Use o desconto no total da venda.' }],
+  )
 }
 
 /** RF-028: avisa, e deixa prosseguir. O produto esta na mao do cliente. */

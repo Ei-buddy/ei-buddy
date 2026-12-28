@@ -1,5 +1,11 @@
 import { RequestContext } from '@mastra/core/request-context'
-import { isAppError, type ExecutionContext, type PendingConfirmation } from '@na-regua/core'
+import {
+  isAppError,
+  type ConfirmationOutcome,
+  type DecidedConfirmation,
+  type ExecutionContext,
+  type PendingConfirmation,
+} from '@na-regua/core'
 import type {
   EntidadeDaConversa,
   IntencaoEmAndamento,
@@ -25,6 +31,13 @@ export type EstadoDoTurno = {
   readonly textoDaDona: string
   readonly resumo: ResumoDeEntidades
   readonly pendente?: PendingConfirmation
+  /**
+   * A pendente chegou à dona antes de ela responder. Ausente = não se sabe, e o
+   * aceite não vale — NR-427.
+   */
+  readonly hasSeenPending?: boolean
+  /** Sem pendente aberta: a última que ela aceitou, para quem repete o "pode". */
+  readonly lastAccepted?: DecidedConfirmation
   readonly coletor: ColetorDoTurno
   readonly conversationKey: string
   readonly ttlMs: number
@@ -34,13 +47,19 @@ export type EstadoDoTurno = {
 export class ColetorDoTurno {
   private readonly entidades = new Map<string, EntidadeDaConversa>()
   intencao: IntencaoEmAndamento | undefined
-  propostaNova: { readonly id: string } | undefined
+  propostaNova: { readonly id: string; readonly summary: string } | undefined
   /** `accept_proposal` ou `cancel_proposal` decidiu a pendente neste turno. */
   decidiuPendente = false
   /** O que aconteceu com a pendente. `failed` = a gravação começou e não terminou. */
   pendingOutcome: 'failed' | 'refused' | 'recorded' | 'declined' | undefined
   /** A dona corrigiu ou ressalvou a pendente, em vez de aceitar ou recusar. */
   wasCorrected = false
+  /** Como terminou o aceite ou o cancelamento deste turno, já para a dona ler. */
+  outcome: ConfirmationOutcome | undefined
+  /** Ela aceitou de novo o que já estava decidido. */
+  alreadyDecided: DecidedConfirmation | undefined
+  /** Ela aceitou uma proposta que ainda não tinha chegado: nada foi gravado. */
+  hasAnsweredUnseen = false
 
   registrar(...entidades: readonly EntidadeDaConversa[]): void {
     for (const e of entidades) {
@@ -127,8 +146,7 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
         console.error(
           `Falha na ferramenta ferramenta=${id} ${idsDoTurno(args[1])} codigo=${errorCode(erro)}`,
         )
-        const execucao = execucaoDe(args[1])
-        if (execucao !== undefined) reportFailure?.(erro, execucao)
+        notifyFailure(reportFailure, id, erro, args[1])
         throw new Error(FALHA_DA_FERRAMENTA)
       }
     }
@@ -136,13 +154,29 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
   return ferramentas
 }
 
+/** No aceite, vai a ferramenta da proposta aceita: e ela que diz O QUE nao gravou. */
+function notifyFailure(
+  reportFailure: ReportAgentFailure | undefined,
+  id: string,
+  error: unknown,
+  context: unknown,
+): void {
+  const turno = estadoDoTurno(context)
+  const aceita = id === 'accept_proposal' ? turno?.pendente?.toolId : undefined
+  try {
+    reportFailure?.(error, turno?.execucao, aceita ?? id)
+  } catch {
+    /* Quem avisa o time nao pode mudar o que a dona recebe. */
+  }
+}
+
 /** Sem `turnoDe`: a falha pode ser justamente a falta do turno no contexto. */
-function execucaoDe(context: unknown): ExecutionContext | undefined {
-  const estado = (context as ComRequestContext | undefined)?.requestContext?.getRaw(CHAVE_DO_TURNO)
-  return (estado as EstadoDoTurno | undefined)?.execucao
+function estadoDoTurno(context: unknown): EstadoDoTurno | undefined {
+  return (context as ComRequestContext | undefined)?.requestContext?.getRaw(CHAVE_DO_TURNO) as
+    EstadoDoTurno | undefined
 }
 
 function idsDoTurno(context: unknown): string {
-  const execucao = execucaoDe(context)
+  const execucao = estadoDoTurno(context)?.execucao
   return `companyId=${execucao?.companyId} requestId=${execucao?.requestId}`
 }

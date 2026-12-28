@@ -74,6 +74,30 @@ degradar em silêncio. Para este pacote isso é o comportamento desejado.
 A última é fácil de violar por conveniência e cara de descobrir: um `companyId`
 no corpo é uma porta para acessar dados de outra empresa.
 
+## Anunciar uma mudança da política
+
+A lojista é avisada **antes** de a Política de Privacidade mudar (FR-034 da
+[spec 014](../../specs/014-observabilidade-analytics/spec.md)). O anúncio fica em
+[`src/legal/announced-policy-change.ts`](src/legal/announced-policy-change.ts), ao lado da
+versão vigente, e vale `null` enquanto não há mudança.
+
+1. **Antes de valer:** preencha `ANNOUNCED_POLICY_CHANGE` e faça o deploy. `version` é o dia
+   em que passa a valer, `summary` é a frase do aviso e `details` é o que muda, ponto a ponto.
+   O site e o app mostram o aviso a cada pessoa até ela tocar em "Entendi", e a página da
+   política ganha um quadro no topo com `details`. O texto da política **não** muda ainda.
+2. **No dia:** no mesmo commit, troque o texto da política, suba `VERSOES_LEGAIS.privacy` para
+   aquela data e volte o anúncio para `null`. O reaceite assume, e um teste reprova quem
+   esquecer o anúncio ligado.
+
+Não publique depois do dia: o aviso para de aparecer sozinho nessa data, mas a página só troca
+de texto com o deploy. Para adiar, mude `version`: quem já viu a data antiga vê a nova.
+
+O registro de quem viu, e quando, fica em `policy_notice_views`:
+
+```sql
+SELECT user_id, seen_at FROM policy_notice_views WHERE policy_version = '2027-01-15';
+```
+
 ## Mudança quebra-contrato
 
 `contracts` é consumido por api, agent, mobile, web e core. Mudar um campo

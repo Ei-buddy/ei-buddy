@@ -31,10 +31,16 @@ sequenceDiagram
     A->>C: registerSale(deps, ctx, input)
 
     C->>DB: verifica chave de idempotência
-    alt chave já usada
+    alt chave já usada, mesmo conteúdo
         DB-->>C: venda existente
         C-->>A: 200 com a mesma venda (RNF-043)
+    else chave já usada, outro conteúdo
+        DB-->>C: venda existente
+        C-->>A: 409 com a venda gravada e o que faltou
     else chave nova
+        opt venda de um orçamento
+            C->>DB: trava o orçamento, recusa se já virou venda (409)
+        end
         C->>D: calculateSaleTotals(itens, pagamentos, regras, tarifas)
         D-->>C: bruto, custo, imposto, tarifa, líquido, margem
 
@@ -44,6 +50,7 @@ sequenceDiagram
             C->>DB: baixa estoque (InventoryMovement)
             C->>DB: cria Receivable por parcela, com valor líquido
             C->>DB: atualiza carteira do cliente (se wallet)
+            C->>DB: marca o orçamento como vendido (se houver)
             C->>DB: grava AuditLog (autor, canal, antes/depois)
         end
 
@@ -53,7 +60,9 @@ sequenceDiagram
         Note over M: RNF-003: ≤ 1,5 s<br/>sem esperar a SEFAZ — RNF-004
     end
 
+    Note over DB: o pedido da nota já está gravado,<br/>como "em processamento" (TRI-038)
     Q->>W: consome invoice-issue
+    W->>DB: o pedido ainda vale? carimba o envio
     W->>FI: emite NFC-e
     alt autorizada
         FI-->>W: chave de acesso + XML
@@ -69,19 +78,58 @@ sequenceDiagram
     end
 ```
 
-**Três decisões visíveis aqui:**
+**Decisões visíveis aqui:**
 
 1. **A venda fecha antes da nota.** A emissão é assíncrona porque a SEFAZ é
    instável e o balcão não pode parar por causa disso.
 2. **Uma transação para tudo que muda valor.** Ou venda, estoque, recebível e
    auditoria mudam juntos, ou nada muda.
 3. **A idempotência é verificada antes de qualquer cálculo.** Rede ruim gera
-   reenvio; reenvio não pode gerar venda dupla.
-4. **Estado visível ao lojista é composto**, não um `status` na venda. Nota,
+   reenvio; reenvio não pode gerar venda dupla. A chave identifica a tentativa, e
+   não o conteúdo: com outro carrinho, o 409 traz em `error.details` a venda que
+   entrou e o que ficou de fora (`saleConflictSchema`), e a tela oferece vender só
+   o resto, com chave nova. A comparação lê a própria venda gravada, então vale
+   também para as antigas.
+4. **Um orçamento vira uma venda só.** `quoteId` vai no `POST /sales`, e o
+   orçamento fecha na mesma transação. `POST /orcamentos/:id/converter` continua
+   para o aplicativo antigo, que vende e marca depois: nesse caminho, a segunda
+   venda não é impedida.
+5. **Estado visível ao lojista é composto**, não um `status` na venda. Nota,
    recebível e falha de job vivem nas tabelas deles — ver
    [`dados.md`](dados.md#estados-da-venda).
    Falha no `registerSale` = nenhuma linha; falha na SEFAZ/Pix depois = venda
    existe com o estado filho explícito (RF-054, US-025).
+
+### O pedido da nota — TRI-038
+
+A fila só avisa que há um pedido. Quem diz se ele vale é a linha em `invoices` (NFC-e)
+ou `service_invoices` (NFS-e).
+
+1. **O pedido entra no banco antes da fila**, com a venda travada, como `processing`.
+   Venda estornada ou devolvida não abre pedido.
+2. **Antes de cada envio, o worker carimba `last_sent_at`.** Se o estorno retirou o
+   pedido (`withdrawn_at`), o carimbo é recusado e nada é enviado.
+3. **Quem já enviou uma vez consulta antes de enviar de novo.** A resposta do primeiro
+   envio pode ter se perdido com a nota emitida.
+4. **"Não saiu" só se grava com certeza**: nada foi enviado, o provedor recusou, ou ele
+   diz que não conhece a nota mais de 2 minutos depois do último envio.
+5. **Pedido parado não se perde.** `invoice-resume` roda a cada 2 minutos e retoma o que
+   ficou sem resposta. Depois da primeira hora, tenta cada nota a cada 15 minutos. Vale
+   para a NFC-e; a NFS-e tem a própria sequência de consultas.
+6. **O conteúdo sai da venda na hora do envio**, e não do job. Ela pode ter sido devolvida
+   em parte na espera (TRI-094). A devolução que chega depois dessa leitura retira o
+   pedido, e o carimbo é recusado.
+
+### Venda devolvida em parte — TRI-094, TRI-096
+
+O cliente recebe de volta a parte dos itens **no que ele pagou**, com o desconto da venda:
+
+`(bruto − desconto) × bruto devolvido ÷ bruto`, arredondado ao centavo, meio para cima.
+
+A conta é acumulada, e cada devolução vale a diferença entre o depois e o antes. Assim ela
+fecha no centavo em qualquer número de devoluções. A nota leva os itens que ficaram e soma
+o cobrado menos esse valor; item todo devolvido não aparece. `sales.returned_amount_cents`
+guarda o **preço cheio** do que voltou, e não o que o cliente recebeu.
 
 ## Venda pelo WhatsApp
 
@@ -203,6 +251,23 @@ sequenceDiagram
     Note over C: cobranças futuras daquele recebível cessam (RF-070)
 ```
 
+### Baixa: um pagamento entra uma vez
+
+Vale para recebível e pagável, por qualquer caminho: tela, Buddy, aviso de
+pagamento e conciliação.
+
+1. **O saldo é lido com a linha travada.** Quem chega ao mesmo tempo espera e lê o
+   saldo que sobrou. Estorno, cancelamento e devolução travam o mesmo título.
+2. **A ordem das travas é uma só**, senão duas operações se travam uma à outra:
+   chave da tentativa → venda ou compra → nota → linha do extrato → títulos, por `id` →
+   clientes, por `id` → produtos. Quem mexe em vários títulos trava todos antes de
+   gravar. O aviso de pagamento não entra nessa regra: baixa cada título numa
+   transação própria.
+3. **A baixa aceita `idempotency-key`**, como a venda. Repetida com o mesmo
+   conteúdo, devolve a baixa já gravada (200, e não 201); com outro, responde 409 e
+   diz o que entrou. Sem a chave, que o aplicativo antigo não manda, cada pedido é
+   uma baixa. No aviso, a chave é a cobrança mais o título.
+
 ## Conciliação bancária
 
 Requisitos: RF-074 a RF-080.
@@ -308,6 +373,10 @@ flowchart TD
     START([lojista pede cancelamento]) --> HASINV{nota emitida?}
 
     HASINV -->|não| REVERT
+    HASINV -->|pedida, sem resposta| ASK{o provedor<br/>diz o que houve?}
+    ASK -->|não saiu| REVERT
+    ASK -->|saiu| DEADLINE
+    ASK -->|não responde| WAIT[recusa e diz quando<br/>tentar de novo<br/>TRI-038]
     HASINV -->|sim| DEADLINE{dentro do<br/>prazo legal?}
 
     DEADLINE -->|sim| CANCELNF[cancela na SEFAZ<br/>com justificativa]
@@ -321,6 +390,7 @@ flowchart TD
     REVERT --> DONE([venda marcada como cancelada<br/>nunca apagada — RNF-040])
 
     style REFUSE fill:#7c2d12,color:#fff
+    style WAIT fill:#7c2d12,color:#fff
     style FAIL fill:#7c2d12,color:#fff
     style DONE fill:#14532d,color:#fff
 ```
@@ -328,6 +398,17 @@ flowchart TD
 **A ordem importa:** cancela a nota **antes** de estornar. O contrário deixaria
 o sistema estornado e a SEFAZ com nota válida — divergência fiscal que ninguém
 percebe até a fiscalização.
+
+**Nota pedida e sem resposta** vale igual para o cancelamento e para a devolução:
+
+- A que nunca foi enviada é retirada na mesma transação do estorno.
+- A que já foi enviada pode ter saído. O estorno para os envios e pergunta ao provedor.
+  Enquanto ninguém souber, ele é recusado: aceitar e descobrir depois que a nota saiu
+  deixaria a loja com nota válida de venda desfeita, e só 30 minutos para cancelá-la.
+- **A loja não fica presa:** 24 horas depois do último envio sem resposta, o estorno é
+  aceito, e a nota nunca mais é reenviada. A NFC-e continua sendo consultada; se aparecer
+  autorizada, `invoice-resume` falha de propósito e o time é avisado. A NFS-e não tem esse
+  aviso: o desfecho chega pelo webhook da Focus ou quando alguém abre a venda.
 
 ## Onboarding até a primeira venda
 

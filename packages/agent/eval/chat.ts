@@ -6,6 +6,7 @@ import { InMemoryConversationStore } from '../src/conversations.js'
 import { createAgentRuntime } from '../src/create-runtime.js'
 import { chaveDaConversa } from '../src/format.js'
 import { CONFIRMATION_TTL_MS, processMessage } from '../src/process-message.js'
+import { confirmDelivery } from '../src/proposal-delivery.js'
 import { AGORA, criarLojaDeTeste, type LojaDeTeste } from '../src/test-support/loja-de-teste.js'
 import { InterruptedTurnError } from '../src/turn-usage.js'
 import type { LinkedPeer } from '../src/types.js'
@@ -128,6 +129,7 @@ export class EvalChat implements Chat {
         text,
         requestId: `eval-${this.sent}`,
         now: this.now,
+        sentAt: this.now,
         channel: 'whatsapp',
         peer: PEER,
       }),
@@ -136,6 +138,7 @@ export class EvalChat implements Chat {
        resposta do Buddy. */
     if (this.turnError !== undefined) throw this.turnError
 
+    await confirmDelivery(this.runtime, this.speaker.companyId, reply, this.now)
     const proposal = await this.openProposal()
     const turn: Turn = {
       owner: text,

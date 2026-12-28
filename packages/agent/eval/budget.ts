@@ -33,6 +33,29 @@ export const WORST_USAGE_PER_MESSAGE = {
   outputTokens: MAX_CALLS_PER_MESSAGE * 4_000,
 } as const
 
+/** Uma conversa inteira e as instruções do avaliador, em uma chamada só. */
+export const EXPECTED_USAGE_PER_TONE_REVIEW = {
+  inputTokens: 700,
+  cachedInputTokens: 0,
+  outputTokens: 100,
+} as const
+
+/** Vai no pedido: aqui, diferente do Buddy, limitar a saída não muda o que se mede. */
+export const TONE_MAX_OUTPUT_TOKENS = 1_000
+
+export const WORST_USAGE_PER_TONE_REVIEW = {
+  inputTokens: 10_000,
+  cachedInputTokens: 0,
+  outputTokens: TONE_MAX_OUTPUT_TOKENS,
+} as const
+
+/** Quanto custa uma chamada e quanto ela ocupa do limite enquanto não se sabe. */
+export type UsageRate = { readonly price: ModelPrice; readonly worstUsdMicros: number }
+
+export function toneRate(price: ModelPrice): UsageRate {
+  return { price, worstUsdMicros: calculateAiCostUsdMicros(WORST_USAGE_PER_TONE_REVIEW, price) }
+}
+
 export type RunEstimate = {
   readonly cases: number
   readonly executions: number
@@ -41,38 +64,63 @@ export type RunEstimate = {
   readonly worstUsdMicros: number
 }
 
-export function estimateRun(cases: readonly EvalCase[], price: ModelPrice): RunEstimate {
+/** `tonePrice` é o do avaliador de tom: uma nota por caso. Ausente = rodada sem nota. */
+export function estimateRun(
+  cases: readonly EvalCase[],
+  price: ModelPrice,
+  tonePrice?: ModelPrice,
+): RunEstimate {
+  const tone =
+    tonePrice === undefined
+      ? { expected: 0, worst: 0 }
+      : {
+          expected: calculateAiCostUsdMicros(EXPECTED_USAGE_PER_TONE_REVIEW, tonePrice),
+          worst: toneRate(tonePrice).worstUsdMicros,
+        }
   const messages = cases.reduce((sum, c) => sum + c.maxMessages, 0) * RUNS_PER_CASE
   return {
     cases: cases.length,
     executions: cases.length * RUNS_PER_CASE,
     messages,
-    expectedUsdMicros: messages * calculateAiCostUsdMicros(EXPECTED_USAGE_PER_MESSAGE, price),
-    worstUsdMicros: messages * calculateAiCostUsdMicros(WORST_USAGE_PER_MESSAGE, price),
+    expectedUsdMicros:
+      messages * calculateAiCostUsdMicros(EXPECTED_USAGE_PER_MESSAGE, price) +
+      cases.length * tone.expected,
+    worstUsdMicros:
+      messages * calculateAiCostUsdMicros(WORST_USAGE_PER_MESSAGE, price) +
+      cases.length * tone.worst,
   }
 }
 
 /** Quanto da rodada já foi gasto, e se a próxima conversa ainda cabe no limite. */
 export class RunBudget {
   private committedUsdMicros = 0
-  private readonly worstPerMessageUsdMicros: number
+  private readonly messageRate: UsageRate
 
   constructor(
     readonly limitUsdMicros: number,
-    private readonly price: ModelPrice,
+    price: ModelPrice,
   ) {
-    this.worstPerMessageUsdMicros = calculateAiCostUsdMicros(WORST_USAGE_PER_MESSAGE, price)
+    const worstUsdMicros = calculateAiCostUsdMicros(WORST_USAGE_PER_MESSAGE, price)
+    this.messageRate = { price, worstUsdMicros }
   }
 
   canAfford(messages: number): boolean {
-    return this.committedUsdMicros + messages * this.worstPerMessageUsdMicros <= this.limitUsdMicros
+    return this.fits(messages * this.messageRate.worstUsdMicros)
+  }
+
+  fits(worstUsdMicros: number): boolean {
+    return this.committedUsdMicros + worstUsdMicros <= this.limitUsdMicros
+  }
+
+  settle(usage: AiTurnUsage | undefined): number {
+    return this.charge(usage, this.messageRate)
   }
 
   /** Devolve o custo medido. Consumo desconhecido ocupa o limite pelo pior caso. */
-  settle(usage: AiTurnUsage | undefined): number {
-    const measured = usage === undefined ? 0 : calculateAiCostUsdMicros(usage, this.price)
+  charge(usage: AiTurnUsage | undefined, rate: UsageRate): number {
+    const measured = usage === undefined ? 0 : calculateAiCostUsdMicros(usage, rate.price)
     this.committedUsdMicros += measured
-    if (usage?.isComplete !== true) this.committedUsdMicros += this.worstPerMessageUsdMicros
+    if (usage?.isComplete !== true) this.committedUsdMicros += rate.worstUsdMicros
     return measured
   }
 }

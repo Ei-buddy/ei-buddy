@@ -34,7 +34,7 @@ export function resolveMonthPeriod(month: string | undefined, today: string): Mo
 }
 
 /** 0 = segunda-feira, 6 = domingo. */
-const weekdayFromMonday = (day: string): number =>
+export const weekdayFromMonday = (day: string): number =>
   (new Date(`${day}T00:00:00.000Z`).getUTCDay() + 6) % DAYS_IN_WEEK
 
 /**

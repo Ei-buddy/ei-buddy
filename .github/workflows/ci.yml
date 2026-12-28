@@ -93,6 +93,17 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # A transformacao do React Native nos testes de tela do app (NR-433): o
+      # Jest confere o conteudo de cada arquivo, entao cache velho so custa
+      # transformar de novo o que mudou.
+      - name: Cache do Jest do app
+        uses: actions/cache@v6
+        continue-on-error: true
+        with:
+          path: apps/mobile/node_modules/.cache/jest
+          key: jest-mobile-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: jest-mobile-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
       - name: Testes
         # O piso de cobertura (RNF-068) vive no vitest.config.ts de cada
         # pacote, entao `pnpm test` ja reprova aqui e na maquina de quem

@@ -13,6 +13,7 @@ import {
   type QuoteDeps,
   updateQuote,
 } from '@na-regua/core'
+import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance } from 'fastify'
 import { requireContext } from '../plugins/execution-context.js'
 import { LIMITE_DE_ESCRITA } from '../plugins/rate-limit.js'
@@ -21,9 +22,9 @@ import { validate } from '../plugins/validate.js'
 /**
  * Orcamento — NR-159.
  *
- * Nao baixa estoque nem gera financeiro. A conversao NAO cria a venda: a venda
- * nasce no PDV, pelo caminho de sempre, e esta rota so registra de qual
- * orcamento ela veio.
+ * Nao baixa estoque nem gera financeiro. Vira venda pelo `quoteId` de
+ * `POST /sales`, que fecha o orcamento junto com ela — TRI-023. A rota
+ * `/converter` fica para o aplicativo antigo, que vende e marca depois.
  */
 export type OrcamentosDeps = QuoteDeps
 
@@ -74,7 +75,7 @@ export function registerOrcamentosRoutes(app: FastifyInstance, deps: OrcamentosD
     async (request, reply) => {
       const ctx = requireContext(request)
       const input = validate(convertQuoteInputSchema, request.body)
-      return reply.code(200).send(await convertQuote(deps, ctx, request.params.id, input))
+      return reply.code(200).send(await traced(convertQuote)(deps, ctx, request.params.id, input))
     },
   )
 }

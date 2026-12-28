@@ -10,7 +10,11 @@ export type EtapaRoteirizada = (
   | { readonly texto: string }
   /** O provedor cai nesta etapa e não volta: as novas tentativas também falham. */
   | { readonly erro: string }
-) & { readonly usage?: ConsumoRoteirizado }
+) & {
+  readonly usage?: ConsumoRoteirizado
+  /** O modelo lento: a etapa só responde quando esta promessa resolve. */
+  readonly aguarda?: Promise<void>
+}
 
 /** `undefined` no lugar do número = o provedor não informou. */
 export type ConsumoRoteirizado = {
@@ -40,18 +44,31 @@ export function roteiroDoModelo(
   etapas: readonly EtapaRoteirizada[],
   modelId = 'openai/modelo-de-teste',
 ): ModeloRoteirizado {
+  return modelThatAnswers((_chamada, indice) => etapas[indice] ?? { texto: '' }, modelId)
+}
+
+/** O mesmo dublê, com a etapa decidida na hora a partir do que o Agent mandou. */
+export function modelThatAnswers(
+  nextStep: (
+    chamada: ChamadaRecebida,
+    indice: number,
+  ) => EtapaRoteirizada | Promise<EtapaRoteirizada>,
+  modelId: string,
+): ModeloRoteirizado {
   const chamadas: ChamadaRecebida[] = []
   let indice = 0
 
   const modelo = new MastraLanguageModelV2Mock({
     modelId,
     doGenerate: async (opcoes) => {
-      chamadas.push({
+      const chamada = {
         prompt: opcoes.prompt,
         toolChoice: opcoes.toolChoice,
         tools: (opcoes.tools ?? []).map((t) => ({ name: t.name })),
-      })
-      const etapa = etapas[indice] ?? { texto: '' }
+      }
+      chamadas.push(chamada)
+      const etapa = await nextStep(chamada, indice)
+      if (etapa.aguarda !== undefined) await etapa.aguarda
       if ('erro' in etapa) throw new Error(etapa.erro)
       const id = `etapa-${indice}`
       indice += 1

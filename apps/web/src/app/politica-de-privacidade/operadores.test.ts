@@ -26,6 +26,7 @@ type Operador = {
 const OPERADORES: readonly Operador[] = [
   { nome: 'Sentry', hosts: /(^|\.)sentry\.io$/, dependencias: /^@sentry\// },
   { nome: 'PostHog', hosts: /(^|\.)posthog\.com$/, dependencias: /^(posthog(-|$)|@posthog\/)/ },
+  { nome: 'Discord', hosts: /(^|\.)discord(app)?\.com$/, dependencias: /^(discord|@discordjs\/)/ },
   { nome: 'Asaas', hosts: /(^|\.)asaas\.com$/ },
   {
     nome: 'OpenAI',
@@ -64,6 +65,16 @@ const PENDENTES_NA_DEC_016 = [
   'Nominatim',
   'envio de e-mail',
 ]
+
+/**
+ * Canal interno do time, e nao fornecedor que trata dado da lojista: recebe
+ * alerta tecnico com id interno de loja e de usuario, sem nome, contato nem valor
+ * (`alert-message.ts`, com teste que varre a mensagem) — NR-405.
+ *
+ * Id interno ainda aponta para alguem dentro da EiBuddy, entao a duvida fica
+ * escrita na DEC-016 para o juridico.
+ */
+const CANAIS_INTERNOS = ['Discord']
 
 /** Enderecos que nao recebem dado nosso: os proprios, os ficticios e links que a pessoa abre. */
 const NAO_SAO_OPERADORES =
@@ -130,7 +141,12 @@ function operadoresUsados(nomes: readonly string[], enderecos: readonly string[]
 }
 
 function operadoresNaoCitados(usados: readonly string[], politica: string): string[] {
-  return usados.filter((nome) => !PENDENTES_NA_DEC_016.includes(nome) && !politica.includes(nome))
+  return usados.filter(
+    (nome) =>
+      !PENDENTES_NA_DEC_016.includes(nome) &&
+      !CANAIS_INTERNOS.includes(nome) &&
+      !politica.includes(nome),
+  )
 }
 
 const hostsSemClassificacao = (enderecos: readonly string[]): string[] => [
@@ -147,7 +163,7 @@ const usados = operadoresUsados(dependencias, hosts)
 describe('a varredura enxerga o codigo', () => {
   it('acha dependencias e enderecos de outros pacotes', () => {
     expect(dependencias).toContain('fastify')
-    expect(usados).toEqual(expect.arrayContaining(['Asaas', 'Meta', 'BrasilAPI']))
+    expect(usados).toEqual(expect.arrayContaining(['Asaas', 'Meta', 'BrasilAPI', 'Discord']))
   })
 
   it('le endereco em texto e ignora o de comentario', () => {
@@ -173,11 +189,12 @@ describe('todo operador usado pelo codigo esta na politica — RNF-036', () => {
     expect(hostsSemClassificacao(hosts)).toEqual([])
   })
 
-  it('cada lacuna conhecida esta escrita na DEC-016', () => {
+  it('cada lacuna e cada canal interno esta escrito na DEC-016', () => {
     const decisoes = readFileSync(join(RAIZ, 'docs/decisoes/README.md'), 'utf8')
     const dec016 = decisoes.split('### DEC-016')[1]?.split('\n### ')[0] ?? ''
 
-    expect(PENDENTES_NA_DEC_016.filter((nome) => !dec016.includes(nome))).toEqual([])
+    const citados = [...PENDENTES_NA_DEC_016, ...CANAIS_INTERNOS]
+    expect(citados.filter((nome) => !dec016.includes(nome))).toEqual([])
   })
 })
 

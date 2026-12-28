@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { errorSettings, relayClientEvent } from '@/lib/error-report-server'
+import { addressOf, parseJson, readUpTo } from '@/lib/public-request'
 import { createRequestLimit } from '@/lib/request-limit'
 import { SESSION_COOKIE } from '@/lib/session'
 
@@ -20,38 +21,6 @@ const MAX_BYTES = 64 * 1024
 const isWithinLimit = createRequestLimit({ perAddress: 20, total: 120 })
 
 const refuse = (status: number): NextResponse => new NextResponse(null, { status })
-
-/** O Caddy escreve o endereco de quem se conectou a ele por ultimo na lista. */
-const addressOf = (request: NextRequest): string =>
-  request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? 'unknown'
-
-/** Para de ler no teto: `content-length` pode faltar ou mentir. */
-async function readUpTo(request: NextRequest, maxBytes: number): Promise<string | undefined> {
-  if (Number(request.headers.get('content-length') ?? 0) > maxBytes) return undefined
-  const reader = request.body?.getReader()
-  if (reader === undefined) return ''
-
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) return Buffer.concat(chunks).toString('utf8')
-    size += value.byteLength
-    if (size > maxBytes) {
-      await reader.cancel()
-      return undefined
-    }
-    chunks.push(value)
-  }
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
 
 /** Se o envio esta ligado, e qual versao esta no ar. */
 export function GET(): NextResponse {
