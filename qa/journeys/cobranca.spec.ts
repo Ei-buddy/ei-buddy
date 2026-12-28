@@ -55,7 +55,6 @@ const REPAIR = 'Conserto do portao'
 const MAY_BE_RECORDED = 'A baixa pode já ter sido registrada.'
 
 /* Os erros ja registrados, cada um com o trecho da mensagem que o teste da. */
-const LATE_NOTICE: KnownError = { triage: 'TRI-036', error: 'aviso atrasado:' }
 const CHARGED_AFTER_REFUSAL: KnownError = {
   triage: 'TRI-037',
   error: 'conversa aberta para quem pediu para não receber',
@@ -359,7 +358,7 @@ test(
 
 test(
   'o aviso do pagamento chega atrasado, depois de uma baixa à mão',
-  cell({ journey: 'cobranca', condition: 'provedor-fora', known: [LATE_NOTICE] }),
+  cell({ journey: 'cobranca', condition: 'provedor-fora' }),
   async ({ page }) => {
     const store = await debtor(page, [
       [DEBT, 5000],
@@ -378,17 +377,19 @@ test(
 
     const late = await notifyPayment(page, { reference, amountCents: 8000 })
 
-    expect.soft(late.status, 'aviso atrasado: foi recusado pelo sistema').toBe(200)
-    expect
-      .soft(
-        (await titlesOf(store.cnpj)).map((title) => title.status),
-        'aviso atrasado: o outro título pago pelo link continuou em aberto',
-      )
-      .toEqual(['settled', 'settled'])
+    expect(late.status, 'o provedor repetiria um aviso recusado').toBe(200)
+    expect(
+      (await titlesOf(store.cnpj)).map((title) => title.status),
+      'o outro título pago pelo link não pode continuar em aberto',
+    ).toEqual(['settled', 'settled'])
     expect(
       (await settlementsOf(store.cnpj)).filter((s) => s.description === DEBT),
       'o título baixado à mão não pode entrar de novo',
     ).toHaveLength(1)
+
+    /* A lojista descobre que aquele titulo tambem foi pago pelo link. */
+    await page.goto('/app/auditoria')
+    await expect(page.getByText(/O cliente pagou R\$\s50,00 deste título pelo link/u)).toBeVisible()
   },
 )
 

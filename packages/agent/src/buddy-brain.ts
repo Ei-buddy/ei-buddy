@@ -59,6 +59,8 @@ export type ConversarInput = {
   readonly avisos?: readonly string[]
   /** AAAA-MM-DD no fuso da loja. */
   readonly hoje: string
+  /** Fuso da loja, para as horas que as tools devolvem. */
+  readonly timeZone: string
   readonly userName?: string
   readonly companyName?: string
 }
@@ -230,6 +232,7 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
         coletor,
         conversationKey: input.conversationKey,
         ttlMs: opcoes.ttlMs,
+        timeZone: input.timeZone,
       }
 
       const mensagens = [

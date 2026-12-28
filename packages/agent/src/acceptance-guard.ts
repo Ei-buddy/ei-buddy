@@ -29,6 +29,14 @@ function palavras(texto: string): string[] {
   return texto.split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p))
 }
 
+/** Só letras e números: "(pacote" vira " pacote ", com um espaço em cada ponta. */
+function semSinais(texto: string): string {
+  return ` ${texto
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(' ')} `
+}
+
 export function ehConcordanciaPura(texto: string, resumo: ResumoDeEntidades): boolean {
   const t = normalizar(texto)
   if (t === '') return false
@@ -37,11 +45,17 @@ export function ehConcordanciaPura(texto: string, resumo: ResumoDeEntidades): bo
   if (VALOR.test(t) || PAGAMENTO.test(t) || RESSALVA.test(t)) return false
   if (palavras(t).length > MAXIMO_DE_PALAVRAS) return false
 
+  /* O nome cadastrado pode ter qualquer sinal, e nunca vira expressão regular. */
+  const dito = semSinais(t)
+  const escritas = palavras(t)
   for (const e of resumo.entidades) {
     const rotulo = normalizar(e.rotulo)
     if (rotulo.length >= 2 && t.includes(rotulo)) return false
     for (const parte of palavras(rotulo)) {
-      if (parte.length >= 3 && new RegExp(`\\b${parte}\\b`).test(t)) return false
+      const palavra = semSinais(parte)
+      if (palavra.trim().length >= 3 && dito.includes(palavra)) return false
+      /* "c++" sem os sinais é só "c": aqui os sinais são parte do nome. */
+      if (parte.length >= 3 && escritas.includes(parte)) return false
     }
   }
   return true

@@ -41,6 +41,8 @@ export type EstadoDoTurno = {
   readonly coletor: ColetorDoTurno
   readonly conversationKey: string
   readonly ttlMs: number
+  /** Fuso da loja: nenhuma hora sai das tools em UTC. */
+  readonly timeZone: string
 }
 
 /** Acumula o que o turno tocou, para o snapshot e para a resposta. */

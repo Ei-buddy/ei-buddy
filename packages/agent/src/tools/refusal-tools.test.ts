@@ -33,6 +33,7 @@ describe('refuse_* — a regra vem do sistema, as palavras do modelo (US6)', () 
           coletor: new ColetorDoTurno(),
           conversationKey: 'wa:emp-A:1',
           ttlMs: 300_000,
+          timeZone: 'America/Sao_Paulo',
         }),
       },
     )

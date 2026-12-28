@@ -142,8 +142,6 @@ describe.skipIf(!DATABASE_URL)('cobranca a distancia ate a baixa — NR-049', ()
       customerId: cliente,
       externalReference: referencia,
       amountCents: 8_000,
-      providerLinkId: 'link_e2e',
-      checkoutUrl: 'https://fake.payments.local/pay/link_e2e',
       titulos: [
         { receivableId: tituloUm, amountCents: 5_000 },
         { receivableId: tituloDois, amountCents: 3_000 },

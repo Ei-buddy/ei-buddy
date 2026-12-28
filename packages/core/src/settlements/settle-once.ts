@@ -8,22 +8,38 @@ import type { SettlementTransaction, SettlementUnitOfWork } from '../ports/settl
 /** `replayed`: a baixa ja existia, e nada foi gravado agora. */
 export type SettleResult = SettlementOutput & { readonly replayed: boolean }
 
+type Attempt = { readonly key: string; readonly content: Readonly<Record<string, unknown>> }
+
 /**
  * Uma baixa por tentativa — TRI-035, RNF-043.
  *
  * Repetir a chave com o mesmo conteudo devolve a baixa que ja entrou; com outro
  * conteudo, recusa e diz o que entrou. A chave e conferida ANTES do titulo: a
  * repeticao da baixa que quitou nao pode ouvir "este titulo ja esta quitado".
+ *
+ * `settle` pode decidir que nao ha o que baixar, devolvendo `undefined`. A chave e
+ * gasta do mesmo jeito, para dois avisos ao mesmo tempo decidirem uma vez so.
  */
 export function settleOnce(
   uow: SettlementUnitOfWork,
   ctx: ExecutionContext,
-  attempt:
-    { readonly key: string; readonly content: Readonly<Record<string, unknown>> } | undefined,
+  attempt: Attempt | undefined,
   settle: (tx: SettlementTransaction) => Promise<SettlementOutput>,
-): Promise<SettleResult> {
+): Promise<SettleResult>
+export function settleOnce(
+  uow: SettlementUnitOfWork,
+  ctx: ExecutionContext,
+  attempt: Attempt,
+  settle: (tx: SettlementTransaction) => Promise<SettlementOutput | undefined>,
+): Promise<SettleResult | undefined>
+export function settleOnce(
+  uow: SettlementUnitOfWork,
+  ctx: ExecutionContext,
+  attempt: Attempt | undefined,
+  settle: (tx: SettlementTransaction) => Promise<SettlementOutput | undefined>,
+): Promise<SettleResult | undefined> {
   return uow.transaction(ctx.companyId, async (tx) => {
-    if (attempt === undefined) return { ...(await settle(tx)), replayed: false }
+    if (attempt === undefined) return withoutReplay(await settle(tx))
 
     const contentHash = hashOf(attempt.content)
     const previous = await tx.findAttempt(ctx.companyId, attempt.key)
@@ -32,11 +48,12 @@ export function settleOnce(
       await tx.saveAttempt(ctx.companyId, {
         key: attempt.key,
         contentHash,
-        settlementId: settlement.id,
+        settlementId: settlement?.id ?? null,
       })
-      return { ...settlement, replayed: false }
+      return withoutReplay(settlement)
     }
 
+    if (previous.settlementId === null) return undefined
     const registered = await tx.findSettlement(ctx.companyId, previous.settlementId)
     if (registered === undefined) {
       throw new Error(`A baixa ${previous.settlementId} da tentativa nao existe.`)
@@ -45,6 +62,9 @@ export function settleOnce(
     return { ...registered, replayed: true }
   })
 }
+
+const withoutReplay = (settlement: SettlementOutput | undefined): SettleResult | undefined =>
+  settlement === undefined ? undefined : { ...settlement, replayed: false }
 
 /* So o resumo e guardado: a observacao da baixa pode ter dado pessoal. */
 const hashOf = (content: Readonly<Record<string, unknown>>): string =>

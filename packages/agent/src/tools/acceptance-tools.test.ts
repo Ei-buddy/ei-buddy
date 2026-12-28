@@ -36,6 +36,7 @@ function montar(
     coletor: new ColetorDoTurno(),
     conversationKey: CHAVE,
     ttlMs: 300_000,
+    timeZone: 'America/Sao_Paulo',
     hasSeenPending: true,
     ...sobrescreve,
   })
@@ -192,6 +193,7 @@ describe('accept_proposal — cadastro no meio do pedido (US5)', () => {
       resumo: RESUMO_VAZIO,
       conversationKey: CHAVE,
       ttlMs: 300_000,
+      timeZone: 'America/Sao_Paulo',
       hasSeenPending: true,
     }
     await proposta.create_customer!.execute(
@@ -234,6 +236,7 @@ describe('accept_proposal — cadastro no meio do pedido (US5)', () => {
       execucao: ctxDaEmpresa('A'),
       conversationKey: CHAVE,
       ttlMs: 300_000,
+      timeZone: 'America/Sao_Paulo',
       hasSeenPending: true,
     }
     await proposta.create_customer!.execute(

@@ -27,6 +27,7 @@ function entrada(sobrescreve: Partial<ConversarInput> = {}): ConversarInput {
     janela: [],
     resumo: RESUMO_VAZIO,
     hoje: '2026-10-06',
+    timeZone: 'America/Sao_Paulo',
     ...sobrescreve,
   }
 }

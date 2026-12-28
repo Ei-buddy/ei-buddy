@@ -28,6 +28,7 @@ import { z } from 'zod'
 import type { AgentUseCases } from '../catalog.js'
 import { novaConfirmacao } from '../confirmations.js'
 import type { EntidadeDaConversa, IntencaoEmAndamento } from '../conversation-context.js'
+import { diaEHora } from '../format.js'
 import { pagamento, reais, type Recusado } from '../views.js'
 import { emErroHumano, semNulos, turnoDe, type EstadoDoTurno } from './shared.js'
 
@@ -99,6 +100,14 @@ type NaoPronto =
 
 type Preparo = Pronto | (NaoPronto & { readonly intencao?: IntencaoEmAndamento })
 
+/**
+ * Dito antes e depois do aceite: enquanto o envio não existe, ela não pode ficar
+ * esperando um pagamento que ninguém pediu — NR-436.
+ */
+const WHO_SENDS_THE_CHARGE = 'a mensagem ao cliente quem manda é você, pelo botão Cobrar'
+const HOW_TO_CHARGE =
+  'para cobrar, abra Contas a receber no app ou no site e toque em Cobrar: o WhatsApp da loja abre com a mensagem pronta'
+
 export type DefinicaoDeProposta = {
   readonly id: string
   readonly descricao: string
@@ -108,6 +117,8 @@ export type DefinicaoDeProposta = {
     casos: AgentUseCases,
     ctx: ExecutionContext,
     guardado: ArgsGuardados,
+    /** Fuso da loja, para o que a confirmação diz. */
+    timeZone: string,
   ) => Promise<ResultadoDaExecucao>
 }
 
@@ -892,17 +903,20 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
           guardado: { entrada, rotulos: {} },
           fatos: [
             `marcar "${c.title}"`,
-            `início: ${c.startsAt}`,
+            `início: ${diaEHora(c.startsAt, turno.timeZone)}`,
             ...(c.location === undefined ? [] : [`local: ${c.location}`]),
             ...(rotulo === undefined ? [] : [`com ${rotulo}`]),
           ],
         }
       },
-      executar: async (casos, ctx, g) => {
+      executar: async (casos, ctx, g, timeZone) => {
         const out = await casos.createAppointment(ctx, g.entrada as never)
         return {
           status: 'gravado',
-          fatos: [`compromisso "${out.title}" marcado`, `início ${out.startsAt}`],
+          fatos: [
+            `compromisso "${out.title}" marcado`,
+            `início ${diaEHora(out.startsAt, timeZone)}`,
+          ],
           entidades: [{ tipo: 'compromisso', ref: out.id, rotulo: out.title }],
         }
       },
@@ -910,7 +924,9 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
     {
       id: 'send_charge',
       descricao:
-        'Propõe enviar cobrança por mensagem a um cliente com dívida em aberto (customerId: nome ou ref).',
+        'Propõe preparar a cobrança de um cliente com dívida em aberto (customerId: nome ou ref), com o ' +
+        'link de pagamento quando a loja tem conta de recebimento. Não manda mensagem ao cliente: ' +
+        'quem manda é a loja, pelo botão Cobrar.',
       entrada: sendChargeInputSchema,
       preparar: async (input, turno, casos) => {
         const c = input as z.infer<typeof sendChargeInputSchema>
@@ -918,7 +934,7 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
           return {
             status: 'pronto',
             guardado: { entrada: c, rotulos: {} },
-            fatos: [`enviar cobrança para o telefone ${c.phone ?? ''}`],
+            fatos: [`preparar a cobrança do telefone ${c.phone ?? ''}`, WHO_SENDS_THE_CHARGE],
           }
         }
         const r = await resolverCliente(casos, turno, c.customerId)
@@ -926,7 +942,7 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
         return {
           status: 'pronto',
           guardado: { entrada: { ...c, customerId: r.id }, rotulos: { cliente: r.rotulo } },
-          fatos: [`enviar cobrança para ${r.rotulo}`],
+          fatos: [`preparar a cobrança de ${r.rotulo}`, WHO_SENDS_THE_CHARGE],
           entidades: [{ tipo: 'cliente', ref: r.id, rotulo: r.rotulo }],
         }
       },
@@ -946,9 +962,30 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
             fatos: [`não deu para enviar a cobrança para ${out.customerName}`],
           }
         }
+        const missingLink =
+          out.hasLinkFailed === true
+            ? ['ficou sem link de pagamento: não consegui criar o link agora']
+            : []
+        if (out.status === 'not_delivered') {
+          const link = out.paymentLinkUrl
+          const charge = `${reais(out.amountCents)} para ${out.customerName}`
+          return {
+            status: 'gravado',
+            ...(link === undefined ? { hasNoEffect: true } : {}),
+            fatos: [
+              ...(link === undefined ? [] : [`link de pagamento de ${charge} criado: ${link}`]),
+              `a cobrança de ${charge} não foi enviada: eu ainda não mando mensagem a cliente`,
+              ...missingLink,
+              HOW_TO_CHARGE,
+            ],
+          }
+        }
         return {
           status: 'gravado',
-          fatos: [`cobrança de ${reais(out.amountCents)} enviada para ${out.customerName}`],
+          fatos: [
+            `cobrança de ${reais(out.amountCents)} enviada para ${out.customerName}`,
+            ...missingLink,
+          ],
         }
       },
     },

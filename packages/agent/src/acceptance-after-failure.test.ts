@@ -165,19 +165,19 @@ const RECORDED: Readonly<Record<string, RecordedCase>> = {
   adjust_stock: { entrada: { productId: 'p-cafe', countedQuantity: 12 }, says: /12/ },
   create_appointment: {
     entrada: { title: 'Contador', startsAt: '2026-11-05T17:00:00.000Z' },
-    says: /"Contador" marcado; início 05\/11\/2026 às 14:00/,
+    says: /"Contador" marcado; início quinta-feira, 5 de novembro de 2026 às 14:00/,
   },
   send_charge: {
     entrada: { customerId: 'cli-maria' },
     useCases: {
       sendCustomerCharge: async () => ({
-        status: 'sent',
+        status: 'not_delivered',
         customerName: 'Maria',
         amountCents: 7_000,
-        to: '5541900000000',
+        paymentLinkUrl: 'https://www.asaas.com/c/link_1',
       }),
     },
-    says: /cobrança de R\$ 70,00 enviada para Maria/,
+    says: /link de pagamento de R\$ 70,00 para Maria criado: https:\/\/www\.asaas\.com\/c\/link_1; a cobrança de R\$ 70,00 para Maria não foi enviada/,
   },
 }
 

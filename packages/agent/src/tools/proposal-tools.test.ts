@@ -29,6 +29,7 @@ function montar(loja: LojaDeTeste = criarLojaDeTeste(), resumo: ResumoDeEntidade
     coletor: new ColetorDoTurno(),
     conversationKey: 'wa:emp-A:5511999990000',
     ttlMs: TTL,
+    timeZone: 'America/Sao_Paulo',
   }
   const chamar = (id: string, input: unknown) =>
     tools[id]!.execute(input, { requestContext: contextoDoTurno(turno) })
@@ -403,6 +404,26 @@ describe('demais tools de proposta (US2)', () => {
       expect(loja.gravacoes).toEqual([])
     },
   )
+
+  it('send_charge nao promete envio: quem manda a mensagem e a loja — NR-436', async () => {
+    const { chamar } = montar()
+    const saida = (await chamar('send_charge', { customerId: 'Maria' })) as { fatos: string[] }
+    expect(saida.fatos).toEqual([
+      'preparar a cobrança de Maria',
+      'a mensagem ao cliente quem manda é você, pelo botão Cobrar',
+    ])
+  })
+
+  it('create_appointment mostra a hora da loja e guarda o instante certo — NR-438', async () => {
+    const { chamar, put } = montar()
+    const startsAt = '2026-10-08T02:30:00.000Z'
+    const saida = (await chamar('create_appointment', { title: 'Fechamento', startsAt })) as {
+      fatos: string[]
+    }
+    expect(saida.fatos).toContain('início: quarta-feira, 7 de outubro de 2026 às 23:30')
+    expect(saida.fatos.join(' ')).not.toContain('T02:30')
+    expect(put.mock.calls[0]?.[0]?.args).toMatchObject({ entrada: { startsAt } })
+  })
 
   it('update_product fala em preco de venda em reais', async () => {
     const { chamar } = montar()

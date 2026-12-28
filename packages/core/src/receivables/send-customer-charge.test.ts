@@ -2,6 +2,7 @@ import type { Role, SendMediaRequest, SendResult, SendTextRequest } from '@na-re
 import { describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
+import type { CustomerChargeRepository } from '../ports/customer-charge-repository.js'
 import type { MessageSender } from '../ports/message-sender.js'
 import { InMemoryCustomerRepository } from '../registration/fakes.js'
 import { PREFIXO_RECEBIVEL_DE_CARTAO } from '@na-regua/contracts'
@@ -339,6 +340,8 @@ describe('sendCustomerCharge — US-052 / RF-107', () => {
   })
 })
 
+type Gateway = NonNullable<SendCustomerChargeDeps['gateway']>
+
 describe('link de pagamento na cobranca — RF-068', () => {
   const gatewayQueResponde = (url = 'https://www.asaas.com/c/link_1') =>
     ({
@@ -393,10 +396,103 @@ describe('link de pagamento na cobranca — RF-068', () => {
       customerId: d.cliente.id,
     })
 
-    expect(r.status).toBe('sent')
+    expect(r).toMatchObject({ status: 'sent', hasLinkFailed: true })
     if (r.status !== 'sent') return
     expect(r.paymentLinkUrl).toBeUndefined()
     expect(d.messages.enviadas).toHaveLength(1)
+    expect(d.messages.enviadas[0]?.body).not.toMatch(/pagar por aqui/)
+  })
+
+  it('a falha chega ao time com a loja e o pedido, sem nada do cliente — NR-439', async () => {
+    const d = await cenario()
+    const cause = new Error('Asaas fora do ar')
+    const gateway = { createPaymentLink: () => Promise.reject(cause) } as unknown as Gateway
+    const failures: unknown[][] = []
+
+    await sendCustomerCharge(
+      { ...d, gateway, onPaymentLinkFailure: (...failure) => failures.push(failure) },
+      contexto(),
+      { customerId: d.cliente.id },
+    )
+
+    const externalReference = 'emp-1:req-cobranca-1'
+    expect(failures).toEqual([
+      [{ companyId: 'emp-1', requestId: 'req-cobranca-1', externalReference }, cause],
+    ])
+    expect(JSON.stringify(failures)).not.toMatch(/Joao|11988887777/)
+  })
+
+  /** Guarda o que foi escrito e em que ordem, como o banco guardaria. */
+  function chargesInMemory(steps: string[]) {
+    const saved = new Map<string, { titles: string[]; url: string | null }>()
+    const charges: CustomerChargeRepository = {
+      registrar: async ({ externalReference, titulos }) => {
+        steps.push('registrar')
+        saved.set(externalReference, { titles: titulos.map((t) => t.receivableId), url: null })
+      },
+      saveLink: async ({ externalReference, checkoutUrl }) => {
+        steps.push('saveLink')
+        const charge = saved.get(externalReference)
+        if (charge !== undefined) charge.url = checkoutUrl
+      },
+      porReferencia: async () => undefined,
+      marcarPaga: async () => undefined,
+    }
+    return { charges, saved }
+  }
+
+  it('grava a cobranca antes de pedir o link, e o link depois — NR-439', async () => {
+    const d = await cenario()
+    const steps: string[] = []
+    const { charges, saved } = chargesInMemory(steps)
+    const real = gatewayQueResponde()
+    const gateway = {
+      createPaymentLink: (r: never) => {
+        steps.push('createPaymentLink')
+        return real.createPaymentLink(r)
+      },
+    } as unknown as Gateway
+
+    await sendCustomerCharge({ ...d, gateway, charges }, contexto(), { customerId: d.cliente.id })
+
+    expect(steps).toEqual(['registrar', 'createPaymentLink', 'saveLink'])
+    const [titulo] = await d.receivables.list('emp-1', { status: ['open'] })
+    expect([...saved.values()]).toEqual([
+      { titles: [titulo?.id], url: 'https://www.asaas.com/c/link_1' },
+    ])
+  })
+
+  it('o provedor cria o link e a resposta se perde: a cobranca ja existe — NR-439', async () => {
+    const d = await cenario()
+    const { charges, saved } = chargesInMemory([])
+    const gateway = {
+      createPaymentLink: () => Promise.reject(new Error('fetch failed')),
+    } as unknown as Gateway
+    const cobrar = (requestId: string) =>
+      sendCustomerCharge({ ...d, gateway, charges }, contexto({ requestId }), {
+        customerId: d.cliente.id,
+      })
+
+    await cobrar('req-1')
+    await cobrar('req-2')
+
+    /* Os dois links que podem existir la fora levam ao titulo. */
+    expect([...saved.keys()]).toEqual(['emp-1:req-1', 'emp-1:req-2'])
+    expect([...saved.values()].every(({ titles }) => titles.length === 1)).toBe(true)
+  })
+
+  it('sem conseguir gravar a cobranca, nao pede link nem envia', async () => {
+    const d = await cenario()
+    const steps: string[] = []
+    const { charges } = chargesInMemory(steps)
+    const semBanco = { ...charges, registrar: () => Promise.reject(new Error('banco fora')) }
+
+    await expect(
+      sendCustomerCharge({ ...d, gateway: gatewayQueResponde(), charges: semBanco }, contexto(), {
+        customerId: d.cliente.id,
+      }),
+    ).rejects.toThrow('banco fora')
+    expect(d.messages.enviadas).toHaveLength(0)
   })
 
   it('o vencimento do link e o titulo mais proximo, nao o mais distante', async () => {
@@ -426,5 +522,64 @@ describe('link de pagamento na cobranca — RF-068', () => {
     await sendCustomerCharge({ ...d, gateway: espiao }, contexto(), { customerId: d.cliente.id })
 
     expect(pedidos[0]?.dueDate).toBe('2026-09-01')
+  })
+})
+
+describe('sem quem mande a mensagem — NR-436, TRI-030', () => {
+  const gateway = {
+    createPaymentLink: async () => ({ linkId: 'link_1', url: 'https://www.asaas.com/c/link_1' }),
+  } as unknown as Gateway
+
+  it('diz que nao foi enviada, e devolve o link para a loja mandar', async () => {
+    const { messages: _, ...d } = await cenario()
+
+    const r = await sendCustomerCharge({ ...d, gateway }, contexto(), { customerId: d.cliente.id })
+
+    expect(r).toEqual({
+      status: 'not_delivered',
+      customerName: 'Joao',
+      amountCents: 5_000,
+      paymentLinkUrl: 'https://www.asaas.com/c/link_1',
+    })
+  })
+
+  it('nao conta como cobranca enviada nem marca o titulo como cobrado', async () => {
+    const { messages: _, ...d } = await cenario()
+    const usage = new InMemoryUsage()
+
+    await sendCustomerCharge({ ...d, gateway, usage, chargeLog: d.receivables }, contexto(), {
+      customerId: d.cliente.id,
+    })
+
+    expect(await usage.names()).toEqual([])
+    const [titulo] = await d.receivables.list('emp-1', { status: ['open'] })
+    expect(titulo).toMatchObject({ lastChargedAt: null, lastChargeChannel: null })
+  })
+
+  it('avisa quando tambem ficou sem link, e nada promete sem conta de recebimento', async () => {
+    const { messages: _, ...d } = await cenario()
+    const quebrado = { createPaymentLink: () => Promise.reject(new Error('fora')) }
+    const cobrar = (deps: Partial<SendCustomerChargeDeps>) =>
+      sendCustomerCharge({ ...d, ...deps }, contexto(), { customerId: d.cliente.id })
+
+    const semLink = { status: 'not_delivered', customerName: 'Joao', amountCents: 5_000 }
+    expect(await cobrar({ gateway: quebrado as unknown as Gateway })).toEqual({
+      ...semLink,
+      hasLinkFailed: true,
+    })
+    expect(await cobrar({})).toEqual(semLink)
+  })
+
+  it('as recusas continuam valendo: sem divida e sem autorizacao', async () => {
+    const { messages: _, ...semDivida } = await cenario({ comDivida: false })
+    const r = await sendCustomerCharge(semDivida, contexto(), {
+      customerId: semDivida.cliente.id,
+    })
+    expect(r.status).toBe('nothing_to_charge')
+
+    const { messages: __, ...semAceite } = await cenario({ comConsentimento: false })
+    await expect(
+      sendCustomerCharge(semAceite, contexto(), { customerId: semAceite.cliente.id }),
+    ).rejects.toThrow(/autorizou mensagens/i)
   })
 })

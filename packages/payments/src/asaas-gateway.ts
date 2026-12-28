@@ -76,8 +76,22 @@ const URLS: Record<AmbienteAsaas, string> = {
 
 const TIMEOUT_PADRAO_MS = 15_000
 
-/** Sem conta no Asaas a loja nao cobra — e isso e resposta, nao excecao de rede. */
-const SEM_CONTA = 'Esta loja ainda não tem conta de recebimento configurada.'
+/**
+ * Sem conta no Asaas a loja nao cobra — e isso e configuracao, nao queda.
+ *
+ * Tipo proprio para quem registra a falha: loja sem conta e esperado, e nao e
+ * alerta para o time.
+ */
+export class ReceivingAccountMissingError extends Error {
+  constructor() {
+    super('Esta loja ainda não tem conta de recebimento configurada.')
+    this.name = 'ReceivingAccountMissingError'
+  }
+}
+
+/** `AAAA-MM-DD` do instante no fuso da loja — ver `hojeDaLoja`, em `core`. */
+const diaEmBrasilia = (instante: string): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(instante))
 
 export function criarGatewayAsaas(opcoes: AsaasOptions) {
   const buscar = opcoes.fetch ?? globalThis.fetch
@@ -90,7 +104,7 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
     init: { method: string; body?: unknown } = { method: 'GET' },
   ): Promise<{ ok: boolean; status: number; corpo: Record<string, unknown> }> {
     const apiKey = await opcoes.credenciais.apiKeyDaEmpresa(companyId)
-    if (apiKey === undefined) throw new Error(SEM_CONTA)
+    if (apiKey === undefined) throw new ReceivingAccountMissingError()
 
     /* `AbortSignal.timeout` e nao um setTimeout solto: o segundo deixa a
        requisicao correndo depois de a promessa rejeitar, e em volume isso
@@ -387,7 +401,11 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
     },
 
     createPaymentLink: async (request: PaymentLinkRequest): Promise<PaymentLink> => {
-      const { corpo } = await chamar(request.companyId, '/paymentLinks', {
+      /* `endDate` encerra o link. Divida vencida, que e o que mais se cobra,
+         nasceria com o link ja encerrado — NR-439. */
+      const isStillDue =
+        request.dueDate !== undefined && request.dueDate >= diaEmBrasilia(request.requestedAt)
+      const { ok, status, corpo } = await chamar(request.companyId, '/paymentLinks', {
         method: 'POST',
         body: {
           name: request.description,
@@ -395,18 +413,31 @@ export function criarGatewayAsaas(opcoes: AsaasOptions) {
           chargeType: 'DETACHED',
           value: centavosParaDecimal(request.amountCents),
           externalReference: request.externalReference,
-          ...(request.dueDate === undefined
-            ? {}
-            : { dueDateLimitDays: 1, endDate: request.dueDate }),
+          /* Obrigatorio em link que aceita boleto, e este aceita. */
+          dueDateLimitDays: 1,
+          ...(isStillDue ? { endDate: request.dueDate } : {}),
         },
       })
 
+      const linkId = String(corpo.id ?? '')
+      const url = String(corpo.url ?? '')
+      /* Recusa sem lancar viraria uma cobranca com o endereco vazio, e quem
+         cobra acharia que mandou o link. */
+      if (!ok || linkId === '' || url === '') {
+        throw new ErroDeIntegracao('O Asaas não criou o link de pagamento.', {
+          provedor: 'asaas',
+          operacao: 'criar link de pagamento',
+          status,
+          resposta: corpo,
+        })
+      }
+
       return {
-        linkId: String(corpo.id ?? ''),
+        linkId,
         externalReference: request.externalReference,
         status: 'pending',
         amountCents: request.amountCents,
-        url: String(corpo.url ?? ''),
+        url,
         dueDate: request.dueDate ?? null,
       }
     },

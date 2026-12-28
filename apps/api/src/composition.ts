@@ -47,7 +47,7 @@ import {
   noopUsageEventSink,
 } from '@na-regua/core'
 import { processMessage, type PeerDirectory as AgentPeerDirectory } from '@na-regua/agent'
-import { createFakeMessageSender, criarRemetenteMeta } from '@na-regua/whatsapp'
+import { criarRemetenteMeta } from '@na-regua/whatsapp'
 import {
   createAgentRuntime,
   FixturePeerDirectory,
@@ -77,7 +77,7 @@ import type {
 } from '@na-regua/core'
 import type { AuthRouteDeps } from './routes/auth.js'
 import type { LegalRouteDeps } from './routes/legal.js'
-import { agentFailureReporter } from './plugins/error-reporting.js'
+import { agentFailureReporter, paymentLinkFailureLog } from './plugins/error-reporting.js'
 import { buscarRotulosDoOperador, type RotulosDoOperador } from './rotulos-do-operador.js'
 import type { PrivacidadeDeps } from './routes/privacidade.js'
 import { criarPacoteDeExportacao } from './pacote-de-exportacao.js'
@@ -2026,7 +2026,8 @@ function montarCobrancaDasLojas(): WebhookRouteDeps['cobranca'] {
  * Webhook do WhatsApp — NR-046.
  *
  * O remetente Meta e o `PeerDirectory` do agente vivem SOMENTE aqui: o harness
- * (`buildAgentUseCases`) e o worker continuam no `createFakeMessageSender`.
+ * (`buildAgentUseCases`) nao manda mensagem a cliente, e o worker continua no
+ * `createFakeMessageSender`.
  * O diretorio chama `abrirCanal` com o repositorio real; nao vai para o Studio.
  */
 export function buildWhatsAppWebhookDeps(
@@ -2117,7 +2118,9 @@ export function buildWebhookDeps(): WebhookRouteDeps {
   }
 }
 
-export function buildAgentUseCases(): AgentUseCases {
+export function buildAgentUseCases({
+  errorReporter,
+}: { readonly errorReporter?: ErrorReporter | undefined } = {}): AgentUseCases {
   const sales = buildSaleDeps()
   const cadastro = buildCadastroDeps()
   const contas = buildContasDeps()
@@ -2126,7 +2129,6 @@ export function buildAgentUseCases(): AgentUseCases {
   const agenda = buildAgendaDeps()
   const relatorios = buildRelatoriosDeps()
   const contabilidade = buildContabilidadeDeps()
-  const messages = createFakeMessageSender()
 
   return {
     listSales: (ctx, input) => listSales(sales, ctx, input),
@@ -2183,10 +2185,13 @@ export function buildAgentUseCases(): AgentUseCases {
         {
           receivables: contas.receivables,
           customers: cadastro.customers,
-          messages,
+          /* Sem `messages`: falar com o cliente da loja espera um modelo aprovado
+             pela Meta. O falso que ficava aqui fazia o Buddy dizer "enviada", em
+             producao, para uma mensagem que nao existia — NR-436. */
           /* Com conta de recebimento configurada, a cobranca leva link
              (RF-068). Sem ela, sai so com valor e vencimento. */
           gateway: montarGatewayDePagamento(),
+          onPaymentLinkFailure: paymentLinkFailureLog(errorReporter),
           /* O caminho de volta do link: sem isto, o cliente paga e nenhum
              titulo baixa — silenciosamente. */
           charges: createCustomerChargeRepository(getClient(env.DATABASE_URL)),
@@ -2240,7 +2245,7 @@ export async function buildAgentDeps({
 } = {}): Promise<AgentComposition | null> {
   if (model === undefined && motivoDoAgenteIndisponivel() !== undefined) return null
 
-  const useCases = tracedAll(buildAgentUseCases())
+  const useCases = tracedAll(buildAgentUseCases({ errorReporter }))
   /* Presets de fixture so quando o Studio pode subir: em producao sem
      harness eles nao tem uso, e o aviso de "presets ausentes" seria ruido. */
   const studioDirectory =
