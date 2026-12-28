@@ -389,6 +389,9 @@ test(
 
     /* A lojista descobre que aquele titulo tambem foi pago pelo link. */
     await page.goto('/app/auditoria')
+    await page.getByRole('link', { name: /^Sistema EiBuddy/u }).click()
+    await expect(page.getByRole('heading', { name: 'Sistema EiBuddy' })).toBeVisible()
+    for (const fields of await page.locator('details > summary').all()) await fields.click()
     await expect(page.getByText(/O cliente pagou R\$\s50,00 deste título pelo link/u)).toBeVisible()
   },
 )

@@ -2,6 +2,7 @@ import type { AuditQueryInput, PlatformAuditLogEntry } from '@na-regua/contracts
 import { describe, expect, it } from 'vitest'
 import type { UserId } from '../context.js'
 import type { PlatformAuditQueries } from '../ports/audit-trail.js'
+import { ATOR_DO_SISTEMA } from '../system-actor.js'
 import { listPlatformAuditActors, listPlatformAuditTrail } from './platform-audit.js'
 
 const SUPER = 'a0000000-0000-4000-8000-000000000001' as UserId
@@ -67,6 +68,23 @@ describe('auditoria da plataforma — NR-251, DEC-033', () => {
 
     expect(r).toEqual({ entries: [REGISTRO], total: 11, page: 2, pageSize: 10 })
     expect(c.pedidos).toEqual([{ quem: SUPER, filtro: FILTRO }])
+  })
+
+  it('o que o sistema fez tem nome, na lista e na trilha', async () => {
+    const { deps } = cenario()
+    const bySystem = { actorId: ATOR_DO_SISTEMA, actorName: null }
+    const queries: PlatformAuditQueries = {
+      listActors: async () => [
+        { ...bySystem, entries: 1, companies: 1, lastActionAt: REGISTRO.occurredAt },
+      ],
+      list: async () => ({ entries: [{ ...REGISTRO, ...bySystem }], total: 1 }),
+    }
+    const { actors } = await listPlatformAuditActors({ ...deps, queries }, SUPER)
+    const { entries } = await listPlatformAuditTrail({ ...deps, queries }, SUPER, FILTRO)
+    expect([actors[0]?.actorName, entries[0]?.actorName]).toEqual([
+      'Sistema EiBuddy',
+      'Sistema EiBuddy',
+    ])
   })
 
   it('quem nao e Super Admin recebe 403 e o banco nem e consultado', async () => {

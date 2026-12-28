@@ -265,7 +265,8 @@ Android, e **nunca roda em PR, em push nem agendada**. Rode antes de promover `d
 **No GitHub:** _Actions → Campanha de QA → Run workflow_, com a jornada e a tela. A matriz
 sai no resumo da rodada; gravações e capturas ficam no artefato por 7 dias.
 
-**Na sua máquina**, com a infra no ar, o `.env` pronto e o banco migrado:
+**Na sua máquina**, com a infra no ar, o `.env` pronto (com `SECRETS_KEY`, ou o aviso de pagamento
+responde "não configurada") e o banco migrado:
 
 ```bash
 pnpm qa                                          # tudo

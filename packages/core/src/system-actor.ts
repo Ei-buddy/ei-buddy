@@ -39,3 +39,12 @@ export const ATOR_DO_SISTEMA = '00000000-0000-4000-8000-000000000000'
 export function usuarioReal(ctx: ExecutionContext): string | null {
   return ctx.userId === ATOR_DO_SISTEMA ? null : ctx.userId
 }
+
+/** O nome dele na tela. Sem isto a Auditoria dizia "Usuário removido" (NR-440). */
+export const SYSTEM_ACTOR_NAME = 'Sistema EiBuddy'
+
+export function withActorName<
+  Row extends { readonly actorId: string; readonly actorName: string | null },
+>(row: Row): Row {
+  return row.actorId === ATOR_DO_SISTEMA ? { ...row, actorName: SYSTEM_ACTOR_NAME } : row
+}
