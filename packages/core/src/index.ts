@@ -178,6 +178,7 @@ export { getSubscription } from './subscriptions/get-subscription.js'
 export type { GetSubscriptionDeps, SubscriptionView } from './subscriptions/get-subscription.js'
 export type { CouponRedemption, CouponRepository } from './ports/coupon-repository.js'
 export type { WebhookInbox, WebhookInboxSituacao } from './ports/webhook-inbox.js'
+export type { PendingReply, PendingReplyStore } from './ports/pending-reply.js'
 export type { PeerDirectory, VinculoDoCanal } from './ports/peer-directory.js'
 export type {
   Candidato,

@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     325 |  553 |
-| ✅ Concluídas                 |     316 |  531 |
+| ✅ Concluídas                 |     317 |  533 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |       7 |   14 |
+| ⬜ A fazer, pode começar hoje |       6 |   12 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -603,7 +603,7 @@ pelas que não dependem de ninguém.
 | NR-439 | Cobrança sem link de pagamento avisa a lojista ([detalhe](../../specs/015-qa-evals/tickets/NR-439.md))                                                 |   🔵   | `core` `agent`                        |   1 | —                                              | —    | RF-068, RNF-010                             |   ✅   |
 | NR-440 | Aviso de pagamento é aceito mesmo com um título já baixado à mão ([detalhe](../../specs/015-qa-evals/tickets/NR-440.md))                               |   🔵   | `core` `db`                           |   1 | —                                              | —    | RF-066, RNF-043                             |   ✅   |
 | NR-441 | Cancelamento de nota com resposta perdida se resolve sozinho ([detalhe](../../specs/015-qa-evals/tickets/NR-441.md))                                   |   🟠   | `fiscal` `core`                       |   2 | —                                              | —    | RF-050, RF-054                              |   ✅   |
-| NR-442 | Resposta do Buddy sobrevive ao reinício da api durante uma queda da Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-442.md))                       |   🟠   | `api` `db`                            |   2 | —                                              | —    | RNF-010                                     |   ⬜   |
+| NR-442 | Resposta do Buddy sobrevive ao reinício da api durante uma queda da Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-442.md))                       |   🟠   | `api` `db`                            |   2 | —                                              | —    | RNF-010                                     |   ✅   |
 
 ---
 
