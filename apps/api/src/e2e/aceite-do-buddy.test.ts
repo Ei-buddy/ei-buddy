@@ -73,6 +73,14 @@ describe.skipIf(!DATABASE_URL)('aceite do Buddy quando algo falha — NR-427', (
   let app: FastifyInstance
 
   const sql = () => getClient(DATABASE_URL!)
+  /** A hora gravada: a do teste pode ja ser a do segundo seguinte. */
+  const proposalDeliveredAt = async (companyId: string) => {
+    const [row] = await sql()<{ delivered_at: string }[]>`
+      SELECT payload->>'deliveredAt' AS delivered_at FROM confirmations
+      WHERE company_id = ${companyId}
+    `
+    return new Date(row!.delivered_at)
+  }
   /** As quantidades vendidas, na ordem: uma linha por venda gravada. */
   const soldQuantities = async (companyId: string) => {
     const rows = await sql()<{ quantity: string }[]>`
@@ -334,7 +342,7 @@ describe.skipIf(!DATABASE_URL)('aceite do Buddy quando algo falha — NR-427', (
       const { owner, companyId } = await newShop()
       modelAnswers(proposeSale(2), { texto: 'Dois cafés no pix. Posso?' })
       await fake.sendText({ from: owner, text: 'vende 2 cafés no pix' })
-      const deliveredAt = new Date()
+      const deliveredAt = await proposalDeliveredAt(companyId)
 
       modelAnswers(acceptProposal, { texto: 'Pronto, venda registrada.' })
       await nextSecond()
