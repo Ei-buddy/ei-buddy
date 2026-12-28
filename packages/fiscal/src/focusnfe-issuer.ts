@@ -96,6 +96,9 @@ type RespostaDeNota = {
   erros?: { codigo?: string; mensagem?: string }[]
   codigo?: string
   mensagem?: string
+  /* So na nota cancelada: o protocolo e o XML do evento de cancelamento. */
+  numero_protocolo?: string
+  caminho_xml_cancelamento?: string
 }
 
 type RespostaDeCancelamento = {
@@ -414,7 +417,13 @@ export function criarEmissorFocusNfe(opcoes: FocusNfeOptions): {
      * reconhecidas. Nem `undefined`, que diria "nunca foi enviada" e autorizaria
      * um segundo envio com a referencia ja gasta (TRI-038).
      */
-    if (resposta.status === 'cancelado') return { status: 'cancelled' }
+    if (resposta.status === 'cancelado') {
+      return {
+        status: 'cancelled',
+        ...(resposta.numero_protocolo ? { protocol: resposta.numero_protocolo } : {}),
+        ...(resposta.caminho_xml_cancelamento ? { xml: resposta.caminho_xml_cancelamento } : {}),
+      }
+    }
 
     return paraResultado(status, resposta, {
       saleId,

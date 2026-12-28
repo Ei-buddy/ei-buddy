@@ -40,7 +40,7 @@ export type EmissaoDeps = RequestInvoiceDeps &
     /** O XML guardado das notas — RNF-037, NR-267. */
     readonly xml: GetInvoiceXmlDeps
     /** A nota ja emitida desta venda, para a tela mostrar o estado — RF-054. */
-    readonly store: {
+    readonly store: Pick<CancelInvoiceDeps['store'], 'markCancelled'> & {
       findBySale(
         companyId: string,
         saleId: string,

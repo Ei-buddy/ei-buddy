@@ -45,6 +45,39 @@ describe('emissor falso com guarda — NR-265', () => {
     })
   })
 
+  it('cancelamento sem resposta: a guarda nao sabe, e a consulta conta — NR-441', async () => {
+    const store = new InMemoryInvoiceStore()
+    let isLost = true
+    const issuer = criarEmissorFalsoComGuarda(store, {
+      issue: (_request, answer) => answer(),
+      consult: (_request, answer) => answer(),
+      cancel: async (_request, answer) => {
+        const answered = await answer()
+        if (isLost) throw new Error('a resposta se perdeu')
+        return answered
+      },
+    })
+    const issued = await issuer.issue(pedidoValido())
+    if (issued.status !== 'authorized') throw new Error('esperava nota autorizada')
+    const cancel = () =>
+      issuer.cancel({
+        companyId: 'empresa-1',
+        accessKey: issued.accessKey,
+        reason: 'Venda registrada com o valor errado',
+        requestedAt: '2026-09-02T13:10:00.000Z',
+      })
+
+    await expect(cancel()).rejects.toThrow('a resposta se perdeu')
+    expect(await store.findBySale('empresa-1', 'venda-1')).toBeDefined()
+
+    isLost = false
+    expect(await cancel()).toMatchObject({ status: 'rejected', rejection: { code: '573' } })
+    expect(await issuer.consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toMatchObject({
+      status: 'cancelled',
+      protocol: expect.stringMatching(/^FAKE/u),
+    })
+  })
+
   it('avisa o desfecho uma vez, e nao a cada vez que o job roda — NR-413', async () => {
     const store = new InMemoryInvoiceStore()
     const desfechos: string[] = []

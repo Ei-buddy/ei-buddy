@@ -56,6 +56,7 @@ async function montar(
       markAuthorized: naoUsado,
       situationOf: async () => situacao,
       open: naoUsado,
+      markCancelled: naoUsado,
     },
     invoices: { issue: naoUsado, consult: naoUsado, cancel: naoUsado },
     audit: { record: naoUsado },

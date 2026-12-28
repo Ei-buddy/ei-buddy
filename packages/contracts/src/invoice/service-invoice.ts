@@ -168,6 +168,8 @@ export const serviceInvoiceResultSchema = z.discriminatedUnion('status', [
       status: z.literal('cancelled'),
       number: z.string().min(1).optional(),
       accessKey: serviceAccessKeySchema.optional(),
+      /** O XML do evento, quando o provedor ja o tem — NR-441. */
+      cancellationXmlPath: z.string().min(1).optional(),
     })
     .strict(),
 ])

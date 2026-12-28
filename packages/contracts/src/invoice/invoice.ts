@@ -384,7 +384,15 @@ export type InvoiceIssueResult = z.infer<typeof invoiceIssueResultSchema>
  * andando ou cancelada por la nao pode se confundir com isso — TRI-038.
  */
 export type InvoiceConsultation =
-  InvoiceIssueResult | { readonly status: 'processing' } | { readonly status: 'cancelled' }
+  InvoiceIssueResult | { readonly status: 'processing' } | CancelledAtProvider
+
+/** O que o provedor guarda do cancelamento. Falta o que ele ainda nao tem para mostrar. */
+export type CancelledAtProvider = {
+  readonly status: 'cancelled'
+  /** A prova perante a SEFAZ. */
+  readonly protocol?: string | undefined
+  readonly xml?: string | undefined
+}
 
 /**
  * Cancelamento — RF-050.

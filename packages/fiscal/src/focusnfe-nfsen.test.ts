@@ -361,6 +361,16 @@ describe('emissor NFS-e nacional — NR-240', () => {
     ).toMatchObject({ status: 'rejected', rejection: { code: LOCAL_REJECTION_CODES.notFound } })
   })
 
+  it('a consulta de uma nota cancelada traz o XML do evento — NR-441', async () => {
+    const { f } = fetchEmFila([
+      { status: 200, corpo: { status: 'cancelado', caminho_xml_cancelamento: '/arquivos/ev.xml' } },
+    ])
+    expect(await emissor(f).consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toEqual({
+      status: 'cancelled',
+      cancellationXmlPath: '/arquivos/ev.xml',
+    })
+  })
+
   it('justificativa curta e recusada sem ir a rede', async () => {
     const { f, pedidos } = fetchEmFila([])
     const r = await emissor(f).cancel({ companyId: 'e', saleId: 'v', reason: 'curta' })

@@ -65,6 +65,9 @@ export function criarEmissorFalsoComGuarda(
   onIssued?: OnInvoiceIssued,
 ) {
   const falso = createFakeInvoiceIssuer()
+  /* O que a "SEFAZ" ja cancelou, mesmo que a resposta nunca chegue aqui — NR-441. */
+  const cancelled = new Map<string, Extract<InvoiceCancellation, { status: 'cancelled' }>>()
+  const keyOf = (r: { readonly companyId: string }, saleId: string) => `${r.companyId}:${saleId}`
 
   return {
     async issue(request: IssueInvoiceRequest): Promise<InvoiceIssueResult> {
@@ -93,12 +96,17 @@ export function criarEmissorFalsoComGuarda(
     }): Promise<InvoiceConsultation | undefined> {
       /* A memoria do falso e a da "SEFAZ": e ela que sabe da nota cuja resposta se
          perdeu antes de chegar a guarda. */
-      return passage.consult(
-        request,
-        async () =>
+      return passage.consult(request, async () => {
+        const cancellation = cancelled.get(keyOf(request, request.saleId))
+        if (cancellation !== undefined) {
+          const { protocol, xml } = cancellation
+          return { status: 'cancelled', protocol, xml }
+        }
+        return (
           (await store.findBySale(request.companyId, request.saleId))?.resultado ??
-          (await falso.consult(request)),
-      )
+          (await falso.consult(request))
+        )
+      })
     },
 
     async cancel(request: CancelInvoiceRequest): Promise<InvoiceCancellation> {
@@ -124,13 +132,24 @@ export function criarEmissorFalsoComGuarda(
         }
       }
 
-      const resposta = await passage.cancel(request, async () => ({
-        status: 'cancelled',
-        accessKey: request.accessKey,
-        protocol: `FAKE${request.accessKey.slice(-12)}`,
-        xml: `<evento tpEvento="110111"><chNFe>${request.accessKey}</chNFe></evento>`,
-        cancelledAt: request.requestedAt,
-      }))
+      const resposta = await passage.cancel(request, async (): Promise<InvoiceCancellation> => {
+        const key = keyOf(request, guardada.saleId)
+        if (cancelled.has(key)) {
+          return {
+            status: 'rejected',
+            rejection: { code: '573', message: 'Rejeição: Duplicidade de Evento' },
+          }
+        }
+        const done = {
+          status: 'cancelled' as const,
+          accessKey: request.accessKey,
+          protocol: `FAKE${request.accessKey.slice(-12)}`,
+          xml: `<evento tpEvento="110111"><chNFe>${request.accessKey}</chNFe></evento>`,
+          cancelledAt: request.requestedAt,
+        }
+        cancelled.set(key, done)
+        return done
+      })
       if (resposta.status === 'cancelled') {
         const { protocol, xml, cancelledAt } = resposta
         await store.markCancelled(request.companyId, request.accessKey, {
