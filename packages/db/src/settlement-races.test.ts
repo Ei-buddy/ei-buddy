@@ -132,8 +132,6 @@ describe.skipIf(!DATABASE_URL)('o mesmo pagamento entra uma vez so', () => {
       customerId,
       externalReference: reference,
       amountCents: titles.reduce((total, t) => total + t.amountCents, 0),
-      providerLinkId: `link_${randomUUID()}`,
-      checkoutUrl: 'https://fake.payments.local/pay',
       titulos: titles,
       createdAt: new Date(),
     })
@@ -220,9 +218,14 @@ describe.skipIf(!DATABASE_URL)('o mesmo pagamento entra uma vez so', () => {
   const reverse = (settlementId: string) =>
     reverseSettlement(uow(), context(), { settlementId, reason: 'baixa errada' })
 
-  const notify = (externalReference: string, amountCents: number, eventId: string) =>
+  const notify = (
+    externalReference: string,
+    amountCents: number,
+    eventId: string,
+    settlements = uow(),
+  ) =>
     settleCustomerCharge(
-      { ...uow(), charges: createCustomerChargeRepository(sql) },
+      { ...settlements, charges: createCustomerChargeRepository(sql) },
       {
         eventId,
         type: 'payment.authorized',
@@ -319,6 +322,9 @@ describe.skipIf(!DATABASE_URL)('o mesmo pagamento entra uma vez so', () => {
   }
 
   /* ------------------------------ o gravado ------------------------------ */
+
+  const chargeStatus = async (reference: string) =>
+    (await createCustomerChargeRepository(sql).porReferencia(companyId, reference))?.status
 
   const amounts = async (titleId: string): Promise<number[]> => {
     const rows = await inTenant(
@@ -511,14 +517,57 @@ describe.skipIf(!DATABASE_URL)('o mesmo pagamento entra uma vez so', () => {
       const title = await debt(5000)
       const reference = await paymentLink([{ receivableId: title, amountCents: 5000 }])
 
-      const { done, refused } = await meetAt('receivables', title, [
-        () => notify(reference, 5000, 'evt_1'),
+      let notice: Promise<unknown> | undefined
+      const { refused } = await meetAt('receivables', title, [
+        () => (notice = notify(reference, 5000, 'evt_1')),
         () => receive(title, 5000),
       ])
 
-      expect(done).toBe(1)
-      expectRefusals(refused, 1)
+      /* Quem chega depois encontra o titulo quitado. A lojista ouve isso; o provedor
+         nao, porque repetiria o aviso para sempre — NR-440. */
+      await expect(notice).resolves.toMatchObject({ status: 'settled' })
+      expectRefusals(refused, refused.length)
       expect(await amounts(title)).toEqual([5000])
+      expect(await chargeStatus(reference)).toBe('paid')
+      await expectBooksToMatch()
+    })
+
+    it('aviso atrasado, repetido junto: baixa so o que falta e explica uma vez — NR-440', async () => {
+      const [paid, partly, open] = [await debt(5000), await debt(4000), await debt(3000)]
+      await receive(paid, 5000)
+      await receive(partly, 1500)
+      const reference = await paymentLink([
+        { receivableId: paid, amountCents: 5000 },
+        { receivableId: partly, amountCents: 4000 },
+        { receivableId: open, amountCents: 3000 },
+      ])
+
+      const { refused } = await meetAt(
+        'receivables',
+        paid,
+        times(PARALLEL, () => notify(reference, 12_000, 'evt_1')),
+      )
+
+      expect(refused).toEqual([])
+      expect(await amounts(paid)).toEqual([5000])
+      expect((await amounts(partly)).toSorted()).toEqual([1500, 2500])
+      expect(await amounts(open)).toEqual([3000])
+      expect(await chargeStatus(reference)).toBe('paid')
+      expect(await walletOf()).toBe(0)
+
+      const explained = await inTenant(
+        (tx) => tx<{ entity_id: string }[]>`
+          SELECT entity_id FROM audit_logs
+           WHERE after ? 'paymentLink' AND channel = 'job'
+        `,
+      )
+      expect(explained.map((entry) => entry.entity_id).toSorted()).toEqual(
+        [paid, partly].toSorted(),
+      )
+      await expectBooksToMatch()
+
+      /* O provedor insiste com outro aviso, dias depois. */
+      expect(await notify(reference, 12_000, 'evt_2')).toMatchObject({ status: 'ignored' })
       await expectBooksToMatch()
     })
 
@@ -824,15 +873,18 @@ describe.skipIf(!DATABASE_URL)('o mesmo pagamento entra uma vez so', () => {
       const reference = await paymentLink(
         titles.map((receivableId) => ({ receivableId, amountCents: 1000 })),
       )
-      /* A ordem dos titulos e a da cobranca gravada: o ultimo dela e o que falha. */
-      const charge = await createCustomerChargeRepository(sql).porReferencia(companyId, reference)
-      const last = charge!.titulos[1]!.receivableId
-      const setStatus = (status: string) =>
-        inTenant((tx) => tx`UPDATE receivables SET status = ${status} WHERE id = ${last}`)
+      /* O banco cai entre um titulo e o outro. */
+      const { uow: real } = uow()
+      let transactions = 0
+      const failing: typeof real = {
+        transaction: (company, work) =>
+          (transactions += 1) === 2
+            ? Promise.reject(new Error('banco fora'))
+            : real.transaction(company, work),
+      }
 
-      await setStatus('cancelled')
-      await expect(notify(reference, 2000, 'evt_1')).rejects.toMatchObject({ code: 'CONFLICT' })
-      await setStatus('open')
+      await expect(notify(reference, 2000, 'evt_1', { uow: failing })).rejects.toThrow('banco fora')
+      expect(await chargeStatus(reference)).toBe('pending')
 
       expect(await notify(reference, 2000, 'evt_1')).toMatchObject({
         status: 'settled',

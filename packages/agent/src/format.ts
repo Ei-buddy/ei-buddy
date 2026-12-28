@@ -45,6 +45,20 @@ export function diaIso(now: Date, timeZone: string): string {
   }).format(now)
 }
 
+/**
+ * Dia e hora como a dona fala: "quinta-feira, 5 de novembro de 2026 às 14:00".
+ *
+ * É o que vai ao modelo e à proposta no lugar do instante em UTC. Sem isto, o
+ * compromisso das 14h chega como `17:00Z`, e ele responde 17h — NR-438.
+ */
+export function diaEHora(instante: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone,
+    dateStyle: 'full',
+    timeStyle: 'short',
+  }).format(new Date(instante))
+}
+
 export function mesDoDia(isoDate: string): { from: string; to: string } {
   const [ano, mes] = isoDate.split('-')
   if (ano === undefined || mes === undefined) {

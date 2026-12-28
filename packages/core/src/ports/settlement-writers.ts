@@ -61,7 +61,8 @@ export type SettlementAttempt = {
   readonly key: string
   /** Resumo do que foi pedido. Diferente com a mesma chave = outra baixa. */
   readonly contentHash: string
-  readonly settlementId: string
+  /** Nulo quando nao havia o que baixar: quem repete recebe a mesma resposta — NR-440. */
+  readonly settlementId: string | null
 }
 
 /*

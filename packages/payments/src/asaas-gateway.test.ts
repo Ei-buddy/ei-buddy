@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { criarGatewayAsaas, type CredenciaisAsaas } from './asaas-gateway.js'
+import {
+  criarGatewayAsaas,
+  type CredenciaisAsaas,
+  ReceivingAccountMissingError,
+} from './asaas-gateway.js'
 import {
   pedidoDeBoleto,
   pedidoDeCartao,
@@ -233,6 +237,52 @@ describe('adapter Asaas — o que e proprio dele', () => {
     const link = await gateway().createPaymentLink(pedidoDeLink())
     expect(link.url).toMatch(/^https:\/\//)
     expect(link.dueDate).toBe('2026-09-10')
+  })
+
+  describe('link de pagamento — NR-439', () => {
+    const linkBody = async (dueDate: string, requestedAt: string) => {
+      let body: Record<string, unknown> = {}
+      const g = gateway({
+        fetchFalso: async (_url, init) => {
+          body = JSON.parse(String(init?.body)) as Record<string, unknown>
+          return Response.json({ id: 'link_1', url: 'https://www.asaas.com/c/link_1' })
+        },
+      })
+      await g.createPaymentLink(pedidoDeLink({ dueDate, requestedAt }))
+      return body
+    }
+
+    it('divida a vencer encerra o link no vencimento; vencida nao nasce encerrada', async () => {
+      const agora = '2026-09-10T15:00:00.000Z'
+      expect(await linkBody('2026-09-12', agora)).toMatchObject({ endDate: '2026-09-12' })
+      expect(await linkBody('2026-09-10', agora)).toMatchObject({ endDate: '2026-09-10' })
+      expect(await linkBody('2026-09-09', agora)).not.toHaveProperty('endDate')
+      /* 22h do dia 10 em Brasilia: em UTC ja e dia 11, e o titulo ainda vence hoje. */
+      expect(await linkBody('2026-09-10', '2026-09-11T01:00:00.000Z')).toHaveProperty('endDate')
+      expect(await linkBody('2026-09-09', agora)).toMatchObject({ dueDateLimitDays: 1 })
+    })
+
+    it.each([
+      ['recusa', () => Response.json({ errors: [{ code: 'invalid_value' }] }, { status: 400 })],
+      ['chave recusada', () => new Response('', { status: 401 })],
+      ['sucesso sem endereco', () => Response.json({ id: 'link_1' })],
+      ['sucesso sem id', () => Response.json({ url: 'https://www.asaas.com/c/x' })],
+    ])('%s vira falha, e nao um link com endereco vazio', async (_nome, resposta) => {
+      const g = gateway({ fetchFalso: async () => resposta() })
+      await expect(g.createPaymentLink(pedidoDeLink())).rejects.toThrow(
+        'O Asaas não criou o link de pagamento.',
+      )
+    })
+
+    it('loja sem conta de recebimento tem erro proprio', async () => {
+      const g = criarGatewayAsaas({
+        ambiente: 'sandbox',
+        credenciais: { apiKeyDaEmpresa: async () => undefined },
+      })
+      await expect(g.createPaymentLink(pedidoDeLink())).rejects.toBeInstanceOf(
+        ReceivingAccountMissingError,
+      )
+    })
   })
 })
 

@@ -1,17 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { createAgentRuntime, FRASE_DE_FALHA, InterruptedTurnError } from '@na-regua/agent'
 import { AppError } from '@na-regua/core'
+import { ErroDeIntegracao } from '@na-regua/contracts'
 import { createErrorReporter } from '@na-regua/observability/node'
 import {
   createBrokenTransport,
   createCapturingTransport,
   FAKE_DSN,
 } from '@na-regua/observability/test-support'
+import { ReceivingAccountMissingError } from '@na-regua/payments'
 import Fastify, { type FastifyInstance } from 'fastify'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerErrorHandler } from './error-handler.js'
 import { registerAgentRoutes } from '../routes/agent.js'
-import { agentFailureReporter, registerErrorReporting } from './error-reporting.js'
+import {
+  agentFailureReporter,
+  paymentLinkFailureLog,
+  registerErrorReporting,
+} from './error-reporting.js'
 import {
   buildLoggerOptions,
   generateRequestId,
@@ -310,5 +316,54 @@ describe('Sentry fora do ar', () => {
       requestId: response.headers[REQUEST_ID_HEADER],
     })
     expect(logLines.join('')).toContain('erro nao tratado')
+  })
+})
+
+describe('cobranca sem link de pagamento — NR-439', () => {
+  const failed = { companyId: COMPANY_ID, requestId: 'req-1', externalReference: `${COMPANY_ID}:1` }
+
+  async function failWith(cause: unknown) {
+    const sentry = createCapturingTransport()
+    const { reporter } = await createErrorReporter({
+      service: 'api',
+      dsn: FAKE_DSN,
+      environment: 'staging',
+      release: '0d7df384',
+      transport: sentry.transport,
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    paymentLinkFailureLog(reporter)(failed, cause)
+    await reporter.flush(1_000)
+    const lines = log.mock.calls.map((call) => String(call[0]))
+    log.mockRestore()
+    return { lines, events: sentry.events() }
+  }
+
+  it('o provedor fora vai ao log e ao time, com a loja e o pedido', async () => {
+    const { lines, events } = await failWith(
+      new ErroDeIntegracao('O Asaas não criou o link de pagamento.', {
+        provedor: 'asaas',
+        operacao: 'criar link de pagamento',
+        status: 503,
+      }),
+    )
+    expect(lines).toEqual([
+      `Cobranca sem link de pagamento companyId=${COMPANY_ID} requestId=req-1: O Asaas não criou o link de pagamento.`,
+    ])
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ tags: { tool: 'send_charge' } })
+  })
+
+  it('loja sem conta de recebimento fica no log, e nao vira alerta', async () => {
+    const { lines, events } = await failWith(new ReceivingAccountMissingError())
+    expect(lines).toHaveLength(1)
+    expect(events).toEqual([])
+  })
+
+  it('sem destino configurado, o log continua', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    paymentLinkFailureLog(undefined)(failed, 'nem erro e')
+    expect(log.mock.calls[0]?.[0]).toContain('causa desconhecida')
+    log.mockRestore()
   })
 })

@@ -60,18 +60,6 @@ const TAP_IGNORED: KnownError = {
   triage: 'TRI-054',
   error: 'o toque no botão deveria valer como resposta',
 }
-const PARENTHESIS: KnownError = {
-  triage: 'TRI-020',
-  error: 'nome com parêntese deveria ser vendido',
-}
-const NEVER_SENT: KnownError = {
-  triage: 'TRI-030',
-  error: 'a cobrança deveria chegar ao cliente',
-}
-const LINK_MISSING: KnownError = {
-  triage: 'TRI-009',
-  error: 'cobrança sem link deveria avisar a lojista',
-}
 
 const totalIsTheProposed = (reply: string) =>
   expect(reply, 'o total confirmado é o proposto').toContain('R$ 50,00')
@@ -166,23 +154,33 @@ test(
   },
 )
 
+const chargeMarksOf = ({ cnpj }: Store) =>
+  query<{ at: Date | null; channel: string | null }>(
+    `select r.last_charged_at as at, r.last_charge_channel as channel
+       from receivables r join companies c on c.id = r.company_id
+      where c.cnpj = $1`,
+    [cnpj],
+  )
+
 test(
-  'site: cobrança aceita chega ao cliente',
-  cell({ journey: 'buddy', condition: 'caminho-feliz', known: [NEVER_SENT] }),
+  'site: cobrança aceita cria o link e diz que quem manda a mensagem é a loja',
+  cell({ journey: 'buddy', condition: 'caminho-feliz' }),
   async ({ page, whatsApp }) => {
     const store = await storeWithDebtor(page)
     await openAssistant(page)
-    await ask(page, `cobra ${DEBTOR}`)
+    expect(await ask(page, `cobra ${DEBTOR}`)).toContain('quem manda é você')
     expect(await paymentLinksOf(store)).toEqual([])
 
-    expect(await confirm(page)).toContain('R$ 50,00')
-    expect(await paymentLinksOf(store)).toEqual([{ url: expect.any(String) }])
-    expect
-      .soft(
-        whatsApp.sent.filter(({ to }) => to.endsWith(DEBTOR_PHONE)),
-        NEVER_SENT.error,
-      )
-      .toHaveLength(1)
+    const reply = await confirm(page)
+    const [link] = await paymentLinksOf(store)
+    expect(link).toEqual({ url: expect.any(String) })
+    expect(reply).toContain(link!.url)
+    expect(reply).toMatch(/cobrança de R\$ 50,00 .* não foi enviada/u)
+    expect(reply).toMatch(/Contas a receber.*toque em Cobrar/u)
+
+    /* Nada saiu, e a loja nao ve o titulo como cobrado. */
+    expect(whatsApp.sent.filter(({ to }) => to.endsWith(DEBTOR_PHONE))).toEqual([])
+    expect(await chargeMarksOf(store)).toEqual([{ at: null, channel: null }])
   },
 )
 
@@ -211,16 +209,16 @@ test(
 
 test(
   'site: produto com parêntese no nome é vendido',
-  cell({ journey: 'buddy', condition: 'dado-invalido', known: [PARENTHESIS] }),
+  cell({ journey: 'buddy', condition: 'dado-invalido' }),
   async ({ page }) => {
     const name = 'Cafe (pacote 500g)'
     const { cnpj } = await storeWithCoffee(page, name)
     await openAssistant(page)
     await proposeSale(page, 2, name)
     await confirm(page)
-    expect
-      .soft(await soldBy(cnpj), PARENTHESIS.error)
-      .toEqual([{ product: name, quantity: 2, gross: 5000 }])
+    expect(await soldBy(cnpj), 'nome com parêntese deveria ser vendido').toEqual([
+      { product: name, quantity: 2, gross: 5000 },
+    ])
   },
 )
 
@@ -312,7 +310,7 @@ test.describe('cobrança com o pagamento fora', () => {
 
   test(
     'site: a cobrança sem link avisa a lojista',
-    cell({ journey: 'buddy', condition: 'provedor-fora', known: [LINK_MISSING] }),
+    cell({ journey: 'buddy', condition: 'provedor-fora' }),
     async ({ page }) => {
       const store = await storeWithDebtor(page)
       providers = await connectProviderFaults()
@@ -322,7 +320,8 @@ test.describe('cobrança com o pagamento fora', () => {
       const reply = await confirm(page)
       expect(await providers.hits('payments', store.companyId)).toBeGreaterThan(0)
       expect((await paymentLinksOf(store)).filter(({ url }) => url !== null)).toEqual([])
-      expect.soft(reply, LINK_MISSING.error).toMatch(/sem (o )?link/iu)
+      expect(reply).toMatch(/sem link de pagamento/iu)
+      expect(reply).toMatch(/não foi enviada/u)
     },
   )
 })

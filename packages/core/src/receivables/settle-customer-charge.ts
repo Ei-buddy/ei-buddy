@@ -1,6 +1,8 @@
-import type { PaymentEvent } from '@na-regua/contracts'
+import type { PaymentEvent, SettlementOutput } from '@na-regua/contracts'
+import { Money } from '@na-regua/money'
 import type { ExecutionContext } from '../context.js'
 import type { CustomerChargeRepository } from '../ports/customer-charge-repository.js'
+import type { SettlementTransaction } from '../ports/settlement-writers.js'
 import { lancarBaixa, type SettleDeps } from '../settlements/settle.js'
 import { settleOnce } from '../settlements/settle-once.js'
 import { ATOR_DO_SISTEMA } from '../system-actor.js'
@@ -49,6 +51,14 @@ export type ResultadoDaBaixa = {
  * primeiras estao baixadas e a cobranca NAO e marcada como paga — reexecutar
  * retoma de onde parou, porque a trava 3 reconhece as que ja entraram. Uma
  * transacao so para todos ainda prenderia varios titulos juntos.
+ *
+ * ## O que ja foi baixado a mao — NR-440, TRI-036
+ *
+ * O aviso pode chegar depois de a lojista baixar um dos titulos. Parar ali, como
+ * antes, deixava os outros em aberto para quem ja pagou, e o provedor repetia o
+ * aviso para sempre. Agora cada titulo recebe no maximo o que FALTA. O que sobrou
+ * do pagamento nao vira baixa, e fica escrito onde a lojista ve: pode ser dinheiro
+ * que entrou duas vezes.
  *
  * ## Sem usuario, com autoria declarada
  *
@@ -102,22 +112,10 @@ export async function settleCustomerCharge(
       amountCents: titulo.amountCents,
     }
     const key = `customer-charge:${cobranca.id}:${titulo.receivableId}`
-    const { replayed } = await settleOnce(deps.uow, ctx, { key, content }, (tx) =>
-      lancarBaixa(tx, ctx, {
-        kind: 'receivable',
-        tituloId: titulo.receivableId,
-        amountCents: titulo.amountCents,
-        /* O meio e `pix` porque e o que o link entrega no fim — o provedor
-           aceita boleto e cartao pelo mesmo link, e distinguir exigiria um campo
-           que o aviso de pagamento nao traz hoje. Anotado na observacao para o
-           lojista nao ficar sem saber de onde veio. */
-        method: 'pix',
-        bankAccount: null,
-        settledOn: dia,
-        notes: `Pagamento do link enviado ao cliente (${evento.eventId}).`,
-      }),
+    const baixa = await settleOnce(deps.uow, ctx, { key, content }, (tx) =>
+      settleWhatIsOpen(tx, ctx, { ...titulo, settledOn: dia, eventId: evento.eventId }),
     )
-    if (!replayed) titulosBaixados++
+    if (baixa?.replayed === false) titulosBaixados++
   }
 
   await deps.charges.marcarPaga({
@@ -132,4 +130,57 @@ export async function settleCustomerCharge(
     motivo: 'Títulos baixados pelo pagamento do link.',
     titulosBaixados,
   }
+}
+
+/** `undefined`: o titulo nao tinha mais o que receber. */
+async function settleWhatIsOpen(
+  tx: SettlementTransaction,
+  ctx: ExecutionContext,
+  paid: {
+    readonly receivableId: string
+    readonly amountCents: number
+    readonly settledOn: string
+    readonly eventId: string
+  },
+): Promise<SettlementOutput | undefined> {
+  const title = await tx.findReceivable(ctx.companyId, paid.receivableId)
+  const open =
+    title === undefined || title.status === 'cancelled'
+      ? 0
+      : title.amountCents - title.settledAmountCents
+  const amountCents = Math.max(0, Math.min(paid.amountCents, open))
+  const reais = (cents: number) => Money.fromCents(cents).format()
+  const excess =
+    `O cliente pagou ${reais(paid.amountCents)} deste título pelo link, mas só faltava receber ` +
+    `${reais(amountCents)}. Confira se o mesmo valor não entrou duas vezes.`
+
+  if (amountCents < paid.amountCents) {
+    await tx.record({
+      companyId: ctx.companyId,
+      entity: 'Receivable',
+      entityId: paid.receivableId,
+      action: 'updated',
+      actorId: ctx.userId,
+      channel: ctx.channel,
+      occurredAt: ctx.now,
+      before: null,
+      after: { paymentLink: excess },
+    })
+  }
+  if (amountCents === 0) return undefined
+
+  const notes = `Pagamento do link enviado ao cliente (${paid.eventId}).`
+  return lancarBaixa(tx, ctx, {
+    kind: 'receivable',
+    tituloId: paid.receivableId,
+    amountCents,
+    /* O meio e `pix` porque e o que o link entrega no fim — o provedor aceita
+       boleto e cartao pelo mesmo link, e distinguir exigiria um campo que o aviso
+       de pagamento nao traz hoje. Anotado na observacao para o lojista nao ficar
+       sem saber de onde veio. */
+    method: 'pix',
+    bankAccount: null,
+    settledOn: paid.settledOn,
+    notes: amountCents < paid.amountCents ? `${notes} ${excess}` : notes,
+  })
 }

@@ -1,5 +1,7 @@
 import type { ReportAgentFailure } from '@na-regua/agent'
+import type { SendCustomerChargeDeps } from '@na-regua/core'
 import type { ErrorContext, ErrorReporter } from '@na-regua/observability'
+import { ReceivingAccountMissingError } from '@na-regua/payments'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
 /**
@@ -46,6 +48,26 @@ export function agentFailureReporter(reporter: ErrorReporter): ReportAgentFailur
     if (tool !== undefined) return reporter.report(error, { tool, ...who })
     const route = ctx?.channel === 'whatsapp' ? '/webhooks/whatsapp' : '/agent/messages'
     return reporter.report(error, { route, method: 'POST', ...who })
+  }
+}
+
+/**
+ * O link da cobranca que nao saiu — NR-439.
+ *
+ * A cobranca segue sem ele, entao nada sobe como erro. O log leva a loja e o
+ * pedido, e nunca o cliente. Loja sem conta de recebimento e configuracao: fica no
+ * log, e nao vira alerta para o time.
+ */
+export function paymentLinkFailureLog(
+  reporter: ErrorReporter | undefined,
+): NonNullable<SendCustomerChargeDeps['onPaymentLinkFailure']> {
+  return ({ companyId, requestId }, cause) => {
+    const reason = cause instanceof Error ? cause.message : 'causa desconhecida'
+    console.error(
+      `Cobranca sem link de pagamento companyId=${companyId} requestId=${requestId}: ${reason}`,
+    )
+    if (cause instanceof ReceivingAccountMissingError) return
+    reporter?.report(cause, { tool: 'send_charge', companyId, requestId })
   }
 }
 

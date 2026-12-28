@@ -405,11 +405,13 @@ describe('a agenda de um intervalo — o calendario do mes', () => {
   it('o dia final entra inteiro, e nao ate a meia-noite dele', async () => {
     const c = await buildApp()
     app = c.app
-    await marcar(app, { title: 'Ultima hora', startsAt: '2026-12-31T23:00:00.000Z' })
+    /* 23h do dia 31 na loja: em UTC ja e 1o de janeiro — NR-438. */
+    await marcar(app, { title: 'Ultima hora', startsAt: '2027-01-01T02:00:00.000Z' })
+    await marcar(app, { title: 'Ja e janeiro', startsAt: '2027-01-01T03:00:00.000Z' })
 
     const r = await app.inject({ method: 'GET', url: '/agenda?de=2026-12-01&ate=2026-12-31' })
 
-    expect(r.json().appointments).toHaveLength(1)
+    expect(r.json().appointments.map((a: AppointmentOutput) => a.title)).toEqual(['Ultima hora'])
   })
 
   it('o que esta fora do intervalo fica de fora', async () => {

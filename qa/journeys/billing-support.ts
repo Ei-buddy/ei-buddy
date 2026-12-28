@@ -146,15 +146,21 @@ export async function seedPaymentLink(
   const reference = referenciaDaCobranca(store.companyId, `qa-${randomUUID()}`)
   const sql = openDatabase() as unknown as Parameters<typeof createCustomerChargeRepository>[0]
   try {
-    await createCustomerChargeRepository(sql).registrar({
+    const charges = createCustomerChargeRepository(sql)
+    await charges.registrar({
       companyId: store.companyId,
       customerId,
       externalReference: reference,
       amountCents: titles.reduce((total, title) => total + title.amountCents, 0),
-      providerLinkId: `link_${randomUUID()}`,
-      checkoutUrl: 'https://fake.payments.local/pay/qa',
       titulos: titles,
       createdAt: new Date(),
+    })
+    await charges.saveLink({
+      companyId: store.companyId,
+      externalReference: reference,
+      providerLinkId: `link_${randomUUID()}`,
+      checkoutUrl: 'https://fake.payments.local/pay/qa',
+      savedAt: new Date(),
     })
   } finally {
     await sql.end()

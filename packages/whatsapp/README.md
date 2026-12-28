@@ -100,8 +100,8 @@ de verificação, `POST` com corpo bruto e HMAC, `readInbound` e envio via
 `core` + `agent`; este pacote só traduz Graph e webhook.
 
 **Fora desta fatia da NR-046:** cobrança ao cliente final (`sendCustomerCharge`,
-fila `whatsapp-send`) e envio de modelo aprovado — continuam no remetente falso
-até tarefa própria. A recusa `outside_service_window` não ganha retentativa com
+fila `whatsapp-send`) e envio de modelo aprovado. Até tarefa própria, o Buddy só
+prepara a cobrança e o link, e diz que quem manda é a loja (NR-436). A recusa `outside_service_window` não ganha retentativa com
 template aqui.
 
 Detalhe de arquitetura: [`meta-cloud-api.md`](../../docs/arquitetura/integracoes/meta-cloud-api.md).

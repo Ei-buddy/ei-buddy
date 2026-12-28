@@ -12,6 +12,7 @@ function estado(sobrescreve: Partial<EstadoDoTurno> = {}): EstadoDoTurno {
     coletor: new ColetorDoTurno(),
     conversationKey: 'wa:emp-A:5511999990000',
     ttlMs: 300_000,
+    timeZone: 'America/Sao_Paulo',
     ...sobrescreve,
   }
 }
@@ -67,6 +68,36 @@ describe('tools de leitura', () => {
     expect(saida).toMatchObject({ status: expect.any(String) })
     expect(chavesEmCentavos(saida)).toEqual([])
     expect(loja.gravacoes).toEqual([])
+  })
+
+  it('day_agenda entrega a hora da loja, e nunca o instante em UTC — NR-438', async () => {
+    const loja = criarLojaDeTeste()
+    const compromisso = (id: string, title: string, startsAt: string) =>
+      ({ id, title, startsAt, location: null }) as never
+    const useCases = {
+      ...loja.useCases,
+      listDayAppointments: async () => ({
+        day: '2026-10-06',
+        appointments: [
+          compromisso('ag-1', 'Entrega', '2026-10-06T17:00:00.000Z'),
+          compromisso('ag-2', 'Fechamento', '2026-10-07T02:30:00.000Z'),
+        ],
+        isEmpty: false,
+      }),
+    }
+    const saida = await chamar(
+      ferramentasDeLeitura(useCases),
+      'day_agenda',
+      { day: '2026-10-06' },
+      estado(),
+    )
+    expect(saida).toMatchObject({
+      compromissos: [
+        { titulo: 'Entrega', inicio: 'terça-feira, 6 de outubro de 2026 às 14:00' },
+        { titulo: 'Fechamento', inicio: 'terça-feira, 6 de outubro de 2026 às 23:30' },
+      ],
+    })
+    expect(JSON.stringify(saida)).not.toMatch(/\dT\d|17:00/)
   })
 
   it('usa o ExecutionContext do turno, nunca um argumento do modelo', async () => {

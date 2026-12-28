@@ -13,6 +13,7 @@ import {
 } from '@na-regua/contracts'
 import { z } from 'zod'
 import type { AgentUseCases } from '../catalog.js'
+import { diaEHora } from '../format.js'
 import { reais, semVazios } from '../views.js'
 import { emErroHumano, semNulos, turnoDe } from './shared.js'
 
@@ -347,11 +348,14 @@ export function ferramentasDeLeitura(casos: AgentUseCases) {
             status: 'ok',
             dia: out.day,
             livre: out.isEmpty ? 'sim' : 'não',
-            compromissos: out.appointments
-              .slice(0, 10)
-              .map((a) =>
-                semVazios({ ref: a.id, titulo: a.title, inicio: a.startsAt, local: a.location }),
-              ),
+            compromissos: out.appointments.slice(0, 10).map((a) =>
+              semVazios({
+                ref: a.id,
+                titulo: a.title,
+                inicio: diaEHora(a.startsAt, turno.timeZone),
+                local: a.location,
+              }),
+            ),
           }
         })
       },

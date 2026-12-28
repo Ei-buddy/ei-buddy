@@ -1,5 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { getClient, migrate } from '@na-regua/db'
+import { referenciaDaCobranca, settleCustomerCharge } from '@na-regua/core'
+import {
+  createCustomerChargeRepository,
+  createSettlementUnitOfWork,
+  getClient,
+  migrate,
+  withTenant,
+} from '@na-regua/db'
 import {
   connectProviderFaults,
   type ProviderFaultsControl,
@@ -165,5 +172,75 @@ describe.skipIf(!DATABASE_URL || !REDIS_URL)('provedores falsos com falha — NR
     await control.comeBack('payments', companyId)
     const link = await createLink()
     expect((await createLink()).linkId).toBe(link.linkId)
+  })
+
+  it('cobranca: a resposta do link se perde, e pagar aquele link ainda baixa o titulo', async () => {
+    const shop = await newShop()
+    const sql = getClient(DATABASE_URL!)
+    const [customerId, receivableId] = [randomUUID(), randomUUID()]
+    await withTenant(sql, shop.companyId, async (tx) => {
+      await tx`
+        INSERT INTO customers (id, company_id, name, phone, whatsapp_consent_at)
+        VALUES (${customerId}, ${shop.companyId}, 'Dona Marta', '41988887777', now())
+      `
+      await tx`
+        INSERT INTO receivables
+          (id, company_id, customer_id, origin, description, amount_cents, net_amount_cents, due_date)
+        VALUES (${receivableId}, ${shop.companyId}, ${customerId}, 'manual', 'Fiado', 5000, 5000,
+                '2026-12-01')
+      `
+    })
+    const requestId = `req-${randomUUID()}`
+    const ctx = {
+      companyId: shop.companyId,
+      userId: randomUUID(),
+      role: 'owner' as const,
+      channel: 'app' as const,
+      requestId,
+      now: new Date('2026-12-23T13:00:00.000Z'),
+    }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    /* O provedor cria o link, e a resposta nao chega. */
+    await control.goDown('payments', shop.companyId, { afterProcessing: true })
+    const charge = await composition.buildAgentUseCases().sendCustomerCharge(ctx, { customerId })
+
+    expect(charge).toEqual({
+      status: 'not_delivered',
+      customerName: 'Dona Marta',
+      amountCents: 5000,
+      hasLinkFailed: true,
+    })
+    const line = log.mock.calls.map((call) => String(call[0])).join('\n')
+    log.mockRestore()
+    expect(line).toContain(`companyId=${shop.companyId} requestId=${requestId}`)
+    expect(line).not.toMatch(/Marta|988887777/)
+
+    /* Nada foi enviado: o titulo nao ganha data nem canal de cobranca. */
+    const titleNow = () =>
+      withTenant(
+        sql,
+        shop.companyId,
+        (tx) => tx<{ status: string; last_charged_at: Date | null }[]>`
+          SELECT status, last_charged_at FROM receivables WHERE id = ${receivableId}
+        `,
+      )
+    expect((await titleNow())[0]).toEqual({ status: 'open', last_charged_at: null })
+
+    const settled = await settleCustomerCharge(
+      { uow: createSettlementUnitOfWork(sql), charges: createCustomerChargeRepository(sql) },
+      {
+        eventId: `evt_${randomUUID()}`,
+        type: 'payment.authorized',
+        chargeId: 'pay_1',
+        externalReference: referenciaDaCobranca(shop.companyId, requestId),
+        amountCents: 5000,
+        occurredAt: ctx.now.toISOString(),
+      },
+      shop.companyId,
+      ctx.now,
+    )
+    expect(settled).toMatchObject({ status: 'settled', titulosBaixados: 1 })
+    expect((await titleNow())[0]?.status).toBe('settled')
   })
 })

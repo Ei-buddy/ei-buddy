@@ -1,5 +1,6 @@
 import type { AppointmentOutput, ListAppointmentRangeInput } from '@na-regua/contracts'
 import type { ExecutionContext } from '../context.js'
+import { intervaloDeDias } from '../dia-no-fuso.js'
 import type { AppointmentRepository } from '../ports/appointment-repository.js'
 
 export type ListAppointmentRangeDeps = {
@@ -37,12 +38,10 @@ export async function listAppointmentRange(
    * O intervalo fecha nos DOIS extremos, e `to` cobre o dia inteiro.
    *
    * Cortar em `T00:00` do dia final esconderia tudo o que esta marcado nele —
-   * e quem pede "de 1 a 31" espera o dia 31 dentro. O mesmo cuidado de
-   * `listDayAppointments`: quando o fuso da empresa entrar no contexto, e aqui
-   * que ele se aplica; ate la o recorte e em UTC.
+   * e quem pede "de 1 a 31" espera o dia 31 dentro. Os dias sao os da loja, como
+   * em `listDayAppointments`.
    */
-  const from = new Date(`${input.from}T00:00:00.000Z`)
-  const to = new Date(`${input.to}T23:59:59.999Z`)
+  const { from, to } = intervaloDeDias(input.from, input.to)
 
   const appointments = await deps.appointments.listBetween(ctx.companyId, from, to)
 

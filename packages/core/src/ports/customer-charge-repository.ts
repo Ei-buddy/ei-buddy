@@ -14,30 +14,36 @@
  */
 export type CustomerChargeRepository = {
   /**
-   * Registra a cobranca enviada.
+   * Registra a cobranca, ANTES de pedir o link ao provedor — NR-439.
+   *
+   * O provedor pode criar o link e a resposta se perder. Sem a cobranca ja gravada,
+   * o cliente pagaria um link que nao leva a titulo nenhum.
    *
    * **Idempotente por `externalReference`**, pela mesma razao que o link e:
    * reenviar o mesmo pedido reaproveita o link em vez de criar um segundo para
    * a mesma divida, e o registro tem de acompanhar essa decisao — dois
    * registros para um link fariam a baixa acontecer duas vezes.
-   *
-   * Gravar e um efeito colateral do envio, e nao o envio. Se falhar, quem
-   * chama decide: a cobranca ja foi para o cliente, e o lojista nao pode ser
-   * punido por um problema nosso de escrita.
    */
   registrar(entrada: {
     readonly companyId: string
     readonly customerId: string
     readonly externalReference: string
     readonly amountCents: number
-    readonly providerLinkId: string
-    readonly checkoutUrl: string
     /** Os titulos cobertos, com quanto desta cobranca cabe a cada um. */
     readonly titulos: readonly {
       readonly receivableId: string
       readonly amountCents: number
     }[]
     readonly createdAt: Date
+  }): Promise<void>
+
+  /** O link que o provedor devolveu para uma cobranca ja registrada. */
+  saveLink(entrada: {
+    readonly companyId: string
+    readonly externalReference: string
+    readonly providerLinkId: string
+    readonly checkoutUrl: string
+    readonly savedAt: Date
   }): Promise<void>
 
   /**

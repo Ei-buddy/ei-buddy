@@ -291,6 +291,7 @@ export { prepareManualCharge, recordManualCharge } from './receivables/manual-ch
 export type { ManualChargeDeps } from './receivables/manual-charge.js'
 export { sendCustomerCharge } from './receivables/send-customer-charge.js'
 export type {
+  FailedPaymentLink,
   SendCustomerChargeDeps,
   SendCustomerChargeResult,
 } from './receivables/send-customer-charge.js'

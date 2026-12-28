@@ -92,6 +92,7 @@ export async function processMessage(
     janela: janela.map((m) => ({ role: m.role, body: m.body })),
     resumo,
     hoje: diaIso(ctx.now, runtime.timeZone),
+    timeZone: runtime.timeZone,
     ...(pendente === undefined
       ? {}
       : { pendente, hasSeenPending: hasSeenProposal(pendente, input) }),

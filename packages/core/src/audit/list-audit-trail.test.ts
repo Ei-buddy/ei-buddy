@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isAppError } from '../app-error.js'
 import type { Role } from '@na-regua/contracts'
 import type { ExecutionContext } from '../context.js'
+import { ATOR_DO_SISTEMA } from '../system-actor.js'
 import { InMemoryAuditQueries } from './fakes.js'
 import { listAuditActors, listAuditTrail } from './list-audit-trail.js'
 
@@ -153,6 +154,18 @@ describe('quem agiu na loja', () => {
 
     expect(r.actors).toHaveLength(2)
     expect(r.actors.find((a) => a.actorId === 'func-1')?.entries).toBe(2)
+  })
+
+  it('o que o sistema fez tem nome, e quem saiu continua sem', async () => {
+    const c = cenario()
+    c.auditQueries.adicionar(entrada({ actorId: ATOR_DO_SISTEMA, actorName: null }))
+    c.auditQueries.adicionar(entrada({ actorId: 'saiu', actorName: null }))
+    const names = (rows: readonly { actorId: string; actorName: string | null }[]) =>
+      Object.fromEntries(rows.map((r) => [r.actorId, r.actorName]))
+    const expected = { [ATOR_DO_SISTEMA]: 'Sistema EiBuddy', saiu: null }
+
+    expect(names((await listAuditActors(c.deps, ctx('owner'))).actors)).toEqual(expected)
+    expect(names((await listAuditTrail(c.deps, ctx('owner'), FILTRO)).entries)).toEqual(expected)
   })
 
   it('quem mexeu por ultimo aparece primeiro', async () => {

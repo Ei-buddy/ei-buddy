@@ -690,10 +690,16 @@ describe('buildAgentUseCases — casos de uso de core com o contexto autenticado
     )
   })
 
-  it('sendCustomerCharge chama core com o ctx', async () => {
+  /* O remetente falso ficava aqui, e o Buddy dizia "enviada" para uma mensagem que
+     nao existia — NR-436. */
+  it('sendCustomerCharge chama core com o ctx, e sem remetente de mensagem', async () => {
     coreConsultas.sendCustomerCharge.mockResolvedValue({ status: 'nothing_to_charge' })
     const { buildAgentUseCases } = await carregar()
     await buildAgentUseCases().sendCustomerCharge(ctx, { customerId: 'cli-1' })
+    expect(coreConsultas.sendCustomerCharge.mock.calls[0]?.[0]).toMatchObject({
+      onPaymentLinkFailure: expect.any(Function),
+    })
+    expect(coreConsultas.sendCustomerCharge.mock.calls[0]?.[0]).not.toHaveProperty('messages')
     expect(coreConsultas.sendCustomerCharge.mock.calls[0]?.[1]).toEqual(ctx)
     expect(coreConsultas.sendCustomerCharge.mock.calls[0]?.[2]).toEqual({ customerId: 'cli-1' })
   })

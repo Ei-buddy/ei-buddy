@@ -112,7 +112,7 @@ a API recusa. **Não escreva definição de tool à mão.**
 | Cria valor        |    ✅     | lançar venda, lançar conta |
 | Altera valor      |    ✅     | mudar preço                |
 | Exclui ou estorna |    ✅     | cancelar venda             |
-| Envia a terceiro  |    ✅     | enviar cobrança ao cliente |
+| Envia a terceiro  |    ✅     | preparar cobrança e link   |
 
 Confirmação pendente **expira**. O modelo interpreta a resposta, mas dado novo
 ou ressalva **nunca** grava (trava `ehConcordanciaPura`): vira correção e nova

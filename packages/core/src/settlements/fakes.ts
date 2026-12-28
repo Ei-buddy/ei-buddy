@@ -67,6 +67,10 @@ export class InMemorySettlements implements SettlementUnitOfWork {
     return this.titulos.find((t) => t.id === id)
   }
 
+  baixasDe(tituloId: string): readonly SettlementOutput[] {
+    return this.baixas.filter((b) => b.receivableId === tituloId || b.payableId === tituloId)
+  }
+
   get totalDeBaixas(): number {
     return this.baixas.length
   }

@@ -51,10 +51,10 @@ consome. A porta é declarada pelo núcleo; a seta aponta para dentro
 |                               | Tarefas | Dias |
 | ----------------------------- | ------: | ---: |
 | Total                         |     325 |  553 |
-| ✅ Concluídas                 |     310 |  523 |
+| ✅ Concluídas                 |     315 |  529 |
 | 🚧 Bloqueadas por decisão     |       1 |    4 |
 | 🚧 Bloqueadas por dependência |       0 |    0 |
-| ⬜ A fazer, pode começar hoje |      13 |   22 |
+| ⬜ A fazer, pode começar hoje |       8 |   16 |
 
 > **Números conferidos contra a `main` em 2026-09-12**, não estimados: cada
 > ✅ tem commit mesclado com `Refs: NR-xxx` no histórico. O NR-012 é a
@@ -597,11 +597,11 @@ pelas que não dependem de ninguém.
 | NR-433 | Testes de tela no app: cobrança, nota e Buddy ([detalhe](../../specs/015-qa-evals/tickets/NR-433.md))                                                  |   🟢   | `mobile`                              |   2 | NR-432                                         | —    | RNF-054, RNF-056                            |   ✅   |
 | NR-434 | CodeRabbit comentando os PRs, sem bloquear ([detalhe](../../specs/015-qa-evals/tickets/NR-434.md))                                                     |   —    | `repo`                                |   1 | —                                              | —    | RNF-065                                     |   ⬜   |
 | NR-435 | Fechar a campanha: gravidade revisada e todo S2 com tarefa ([detalhe](../../specs/015-qa-evals/tickets/NR-435.md))                                     |   —    | `docs`                                |   1 | NR-423, NR-424, NR-425, NR-426, NR-427, NR-428 | —    | RNF-054                                     |   ⬜   |
-| NR-436 | Buddy só diz que enviou a cobrança quando ela saiu ([detalhe](../../specs/015-qa-evals/tickets/NR-436.md))                                             |   🟠   | `agent` `api` `core`                  |   2 | —                                              | —    | RF-107, RF-069                              |   ⬜   |
-| NR-437 | Buddy grava venda de produto ou cliente com sinal no nome ([detalhe](../../specs/015-qa-evals/tickets/NR-437.md))                                      |   🟠   | `agent`                               |   1 | —                                              | —    | RF-101, RF-103                              |   ⬜   |
-| NR-438 | Buddy fala a hora dos compromissos no relógio da loja ([detalhe](../../specs/015-qa-evals/tickets/NR-438.md))                                          |   🟠   | `agent`                               |   1 | —                                              | —    | RF-093                                      |   ⬜   |
-| NR-439 | Cobrança sem link de pagamento avisa a lojista ([detalhe](../../specs/015-qa-evals/tickets/NR-439.md))                                                 |   🔵   | `core` `agent`                        |   1 | —                                              | —    | RF-068, RNF-010                             |   ⬜   |
-| NR-440 | Aviso de pagamento é aceito mesmo com um título já baixado à mão ([detalhe](../../specs/015-qa-evals/tickets/NR-440.md))                               |   🔵   | `core` `db`                           |   1 | —                                              | —    | RF-066, RNF-043                             |   ⬜   |
+| NR-436 | Buddy só diz que enviou a cobrança quando ela saiu ([detalhe](../../specs/015-qa-evals/tickets/NR-436.md))                                             |   🟠   | `agent` `api` `core`                  |   2 | —                                              | —    | RF-107, RF-069                              |   ✅   |
+| NR-437 | Buddy grava venda de produto ou cliente com sinal no nome ([detalhe](../../specs/015-qa-evals/tickets/NR-437.md))                                      |   🟠   | `agent`                               |   1 | —                                              | —    | RF-101, RF-103                              |   ✅   |
+| NR-438 | Buddy fala a hora dos compromissos no relógio da loja ([detalhe](../../specs/015-qa-evals/tickets/NR-438.md))                                          |   🟠   | `agent`                               |   1 | —                                              | —    | RF-093                                      |   ✅   |
+| NR-439 | Cobrança sem link de pagamento avisa a lojista ([detalhe](../../specs/015-qa-evals/tickets/NR-439.md))                                                 |   🔵   | `core` `agent`                        |   1 | —                                              | —    | RF-068, RNF-010                             |   ✅   |
+| NR-440 | Aviso de pagamento é aceito mesmo com um título já baixado à mão ([detalhe](../../specs/015-qa-evals/tickets/NR-440.md))                               |   🔵   | `core` `db`                           |   1 | —                                              | —    | RF-066, RNF-043                             |   ✅   |
 | NR-441 | Cancelamento de nota com resposta perdida se resolve sozinho ([detalhe](../../specs/015-qa-evals/tickets/NR-441.md))                                   |   🟠   | `fiscal` `core`                       |   2 | —                                              | —    | RF-050, RF-054                              |   ⬜   |
 | NR-442 | Resposta do Buddy sobrevive ao reinício da api durante uma queda da Meta ([detalhe](../../specs/015-qa-evals/tickets/NR-442.md))                       |   🟠   | `api` `db`                            |   2 | —                                              | —    | RNF-010                                     |   ⬜   |
 

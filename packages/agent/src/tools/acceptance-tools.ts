@@ -114,6 +114,7 @@ export function ferramentasDeAceite(
             casos,
             { ...ctx, idempotencyKey: `confirmation:${pendente.id}` },
             pendente.args as ArgsGuardados,
+            turno.timeZone,
           )
           turno.coletor.registrar(...(resultado.entidades ?? []))
           outcome = outcomeOf(resultado, hasNoEffect)

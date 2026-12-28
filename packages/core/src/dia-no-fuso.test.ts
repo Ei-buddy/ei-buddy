@@ -2,7 +2,7 @@ import type { Role } from '@na-regua/contracts'
 import { describe, expect, it } from 'vitest'
 import { InMemoryAuditTrail } from './audit/fakes.js'
 import type { ExecutionContext } from './context.js'
-import { hojeDaLoja } from './dia-no-fuso.js'
+import { hojeDaLoja, inicioDoDia, intervaloDeDias } from './dia-no-fuso.js'
 import { listPayables } from './payables/list-payables.js'
 import { InMemoryReceivables } from './receivables/fakes.js'
 import { listReceivables } from './receivables/list-receivables.js'
@@ -94,5 +94,38 @@ describe('o dia da loja, as 22h30 da vespera — NR-276', () => {
       reason: 'lancado na conta errada',
     })
     expect(estorno.settledOn).toBe(HOJE)
+  })
+})
+
+describe('o dia da loja como intervalo — NR-438', () => {
+  it('vai da meia-noite de Brasilia ao ultimo instante do dia', () => {
+    expect(intervaloDeDias('2026-12-10', '2026-12-10')).toEqual({
+      from: new Date('2026-12-10T03:00:00.000Z'),
+      to: new Date('2026-12-11T02:59:59.999Z'),
+    })
+  })
+
+  it('o ultimo dia do intervalo entra inteiro, na virada do ano tambem', () => {
+    expect(intervaloDeDias('2026-12-01', '2026-12-31')).toEqual({
+      from: new Date('2026-12-01T03:00:00.000Z'),
+      to: new Date('2027-01-01T02:59:59.999Z'),
+    })
+  })
+
+  it('acerta o dia em que o horario de verao muda', () => {
+    /* Em Nova York, 01/11/2026 tem 25 horas e 08/03/2026 tem 23. */
+    expect(intervaloDeDias('2026-11-01', '2026-11-01', 'America/New_York')).toEqual({
+      from: new Date('2026-11-01T04:00:00.000Z'),
+      to: new Date('2026-11-02T04:59:59.999Z'),
+    })
+    expect(intervaloDeDias('2026-03-08', '2026-03-08', 'America/New_York')).toEqual({
+      from: new Date('2026-03-08T05:00:00.000Z'),
+      to: new Date('2026-03-09T03:59:59.999Z'),
+    })
+  })
+
+  it('vale para fuso a leste do UTC', () => {
+    expect(inicioDoDia('2026-12-10', 'Asia/Tokyo')).toEqual(new Date('2026-12-09T15:00:00.000Z'))
+    expect(inicioDoDia('2026-12-10', 'UTC')).toEqual(new Date('2026-12-10T00:00:00.000Z'))
   })
 })
