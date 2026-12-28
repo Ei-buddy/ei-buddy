@@ -2,6 +2,7 @@ import {
   confirmDelivery,
   FRASE_PEDIDO_DE_TEXTO,
   processMessage,
+  whatsappConversationKey,
   type AgentRuntime,
   type IncomingMessage,
   type PeerDirectory,
@@ -13,7 +14,7 @@ import {
   type SendResult,
   type SendTextRequest,
 } from '@na-regua/contracts'
-import type { WebhookInbox } from '@na-regua/core'
+import type { PendingReplyStore, WebhookInbox } from '@na-regua/core'
 import { traced } from '@na-regua/observability/node'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
@@ -42,6 +43,8 @@ export type WhatsAppWebhookRouteDeps = {
         readonly remetente: ReturnType<typeof criarRemetenteMeta>
         readonly peers: PeerDirectory
         readonly inbox: WebhookInbox
+        /** Para a resposta que nao saiu sobreviver ao reinicio. Ausente: so em memoria. */
+        readonly pendingReplies?: PendingReplyStore
         /** Ausente quando o assistente nao montou; texto vazio ainda recebe frase fixa. */
         readonly runtime?: AgentRuntime
         /**
@@ -148,6 +151,8 @@ type Resposta = {
   readonly inboundAt: string
   readonly requestId: string
   readonly prontaEm: number
+  /** A hora do turno que a escreveu. Ausente: frase fixa, que nao esta na conversa. */
+  readonly turnAt?: Date | undefined
   /** A proposta que o texto mostra: o "pode" dela so vale depois da entrega. */
   readonly confirmationId?: string | undefined
   /** A conversa seguiu antes de a proposta chegar: este texto nao vale mais. */
@@ -195,8 +200,8 @@ export function registerWhatsAppWebhookRoutes(
    * Por id de mensagem, a resposta que nao saiu porque a Meta caiu — NR-419.
    *
    * O turno ja aconteceu e pode ter gravado. Refaze-lo na reentrega leria o
-   * "pode" outra vez, e ele aceitaria a proposta que estiver aberta agora. Vive
-   * neste processo: reiniciar a api na queda perde a resposta, nao o gravado.
+   * "pode" outra vez, e ele aceitaria a proposta que estiver aberta agora. Se a api
+   * reiniciar no meio, `recuperar` a traz de volta pelo banco (NR-442).
    *
    * Entregue, ela continua aqui ate vencer: outra mensagem da mesma rajada pode
    * ter lido a caixa como pendente um instante antes, e refaria o turno.
@@ -352,7 +357,11 @@ export function registerWhatsAppWebhookRoutes(
     if (situacao === 'processado') return CONCLUIDO
 
     /* Antes do limite de atraso: ela mandou na hora, quem demorou fomos nos. */
-    const guardada = respostasGuardadas.get(inbound.providerMessageId)
+    const guardada =
+      respostasGuardadas.get(inbound.providerMessageId) ??
+      (situacao === 'pendente'
+        ? await recuperar(meta, vinculo.companyId, inbound, requestId)
+        : undefined)
     if (guardada !== undefined) {
       await responder(meta, guardada)
       return CONCLUIDO
@@ -381,7 +390,7 @@ export function registerWhatsAppWebhookRoutes(
       await responder(
         meta,
         criarResposta({
-          conversa: chaveDaConversa(vinculo.companyId, inbound.from),
+          conversa: whatsappConversationKey(vinculo.companyId, inbound.from),
           ids: [inbound.providerMessageId],
           companyId: vinculo.companyId,
           to: inbound.from,
@@ -423,7 +432,7 @@ export function registerWhatsAppWebhookRoutes(
   }
 
   function entrarNaSequencia(fragmento: Fragmento): Sequencia {
-    const chave = chaveDaConversa(fragmento.companyId, fragmento.from)
+    const chave = whatsappConversationKey(fragmento.companyId, fragmento.from)
     const estado = estadoDa(chave)
     if (estado.espera === null) {
       estado.espera = criarSequencia()
@@ -506,7 +515,10 @@ export function registerWhatsAppWebhookRoutes(
     const turno = meta.executarTurno ?? traced(processMessage)
     const texto = fragmentos.map((fragmento) => fragmento.texto).join('\n')
     const sentAt = primeiraHoraDeEnvio(fragmentos)
-    const montar = (partes: readonly string[], confirmationId?: string) =>
+    const montar = (
+      partes: readonly string[],
+      doTurno: Pick<Resposta, 'confirmationId' | 'turnAt'> = {},
+    ) =>
       criarResposta({
         conversa: chave,
         ids: [primeiro.id, ...fragmentos.slice(1).map((fragmento) => fragmento.id)],
@@ -515,7 +527,7 @@ export function registerWhatsAppWebhookRoutes(
         inboundAt: primeiro.receivedAt,
         requestId: primeiro.requestId,
         partes,
-        confirmationId,
+        ...doTurno,
       })
     let resposta = montar([])
     let respondida: AgentReply['kind'] = 'ignored'
@@ -538,8 +550,7 @@ export function registerWhatsAppWebhookRoutes(
           }),
         )
         if (RESPOSTAS_VISIVEIS.has(kind) && text.trim() !== '') {
-          const partes = dividirRespostaWhatsapp(formatarTextoWhatsApp(text))
-          resposta = montar(partes, confirmationId)
+          resposta = montar(emBaloes(text), { confirmationId, turnAt: primeiro.now })
           silenciarReapresentada(resposta)
           respondida = kind
         }
@@ -581,11 +592,15 @@ export function registerWhatsAppWebhookRoutes(
   function aposentarPropostas(conversa: string): void {
     for (const resposta of respostasGuardadas.values()) {
       if (resposta.conversa !== conversa || resposta.confirmationId === undefined) continue
-      if (resposta.isAposentada) continue
-      resposta.isAposentada = true
-      if (resposta.enviadas === resposta.partes.length) continue
-      resposta.partes = [...resposta.partes.slice(0, resposta.enviadas), FRASE_DE_PEDIDO_PERDIDO]
+      aposentar(resposta)
     }
+  }
+
+  function aposentar(resposta: Resposta): void {
+    if (resposta.isAposentada) return
+    resposta.isAposentada = true
+    if (resposta.enviadas === resposta.partes.length) return
+    resposta.partes = [...resposta.partes.slice(0, resposta.enviadas), FRASE_DE_PEDIDO_PERDIDO]
   }
 
   /** A mesma proposta foi mostrada de novo: "mande de novo" criaria outra igual. */
@@ -612,8 +627,72 @@ export function registerWhatsAppWebhookRoutes(
       await marcarProcessado(meta, resposta.companyId, resposta.ids)
     } catch (erro) {
       guardar(resposta)
+      await guardarNoBanco(meta, resposta)
       throw erro
     }
+  }
+
+  /** Uma falha aqui so tira a protecao contra o reinicio: a memoria ja a guardou. */
+  async function guardarNoBanco(meta: MetaPronta, resposta: Resposta): Promise<void> {
+    const { companyId, requestId, turnAt } = resposta
+    if (meta.pendingReplies === undefined || turnAt === undefined) return
+    try {
+      await meta.pendingReplies.save(companyId, {
+        messageIds: resposta.ids,
+        conversationKey: resposta.conversa,
+        turnAt,
+        confirmationId: resposta.confirmationId,
+        sentParts: resposta.enviadas,
+      })
+    } catch (erro) {
+      const tipo = erro instanceof Error ? erro.constructor.name : typeof erro
+      app.log.error({ requestId, companyId, tipo }, 'resposta pendente so ficou na memoria')
+    }
+  }
+
+  /**
+   * A resposta que nao saiu antes de a api reiniciar — NR-442, TRI-006.
+   *
+   * O que aconteceu com ela enquanto isso vem do banco: a proposta de uma conversa que
+   * seguiu nao e mais oferecida, e a que ja foi mostrada de novo nao se repete.
+   */
+  async function recuperar(
+    meta: MetaPronta,
+    companyId: string,
+    inbound: InboundMessage,
+    requestId: string,
+  ): Promise<Resposta | undefined> {
+    const encontrada = await meta.pendingReplies?.find(companyId, inbound.providerMessageId)
+    if (encontrada === undefined) return undefined
+    const { confirmationId, turnAt } = encontrada
+    const [primeiro = inbound.providerMessageId, ...demais] = encontrada.messageIds
+    const conversa = whatsappConversationKey(companyId, inbound.from)
+
+    /* Daqui ate guardar nao ha espera: as mensagens da mesma rajada voltam juntas,
+       e a segunda precisa encontrar a resposta da primeira. */
+    for (const id of encontrada.messageIds) {
+      const outra = respostasGuardadas.get(id)
+      if (outra !== undefined) return outra
+    }
+    const resposta = criarResposta({
+      conversa,
+      ids: [primeiro, ...demais],
+      companyId,
+      to: inbound.from,
+      inboundAt: inbound.receivedAt,
+      requestId,
+      partes: emBaloes(encontrada.text),
+      confirmationId,
+      turnAt,
+    })
+    resposta.enviadas = Math.min(encontrada.sentParts, resposta.partes.length)
+    const isConversaEmCurso = (porChave.get(conversa)?.curso ?? null) !== null
+    if (confirmationId !== undefined && (encontrada.isSuperseded || isConversaEmCurso)) {
+      if (encontrada.wasProposalShown) resposta.partes = resposta.partes.slice(0, resposta.enviadas)
+      aposentar(resposta)
+    }
+    guardar(resposta)
+    return resposta
   }
 
   /** Antes do turno seguinte, que so aceita proposta entregue. */
@@ -786,9 +865,7 @@ function criarSequencia(): Sequencia {
   }
 }
 
-function chaveDaConversa(companyId: string, from: string): string {
-  return `${companyId}\0${from}`
-}
+const emBaloes = (texto: string) => dividirRespostaWhatsapp(formatarTextoWhatsApp(texto))
 
 async function chamarPresenca(acao: () => Promise<void>): Promise<void> {
   try {

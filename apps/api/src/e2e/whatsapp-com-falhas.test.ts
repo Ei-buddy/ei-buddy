@@ -74,7 +74,7 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
 
   let fake: FakeMeta
   let composition: typeof import('../composition.js')
-  let app: FastifyInstance
+  let app: FastifyInstance | undefined
   let pauseFactor = SHORT_PAUSE_FACTOR
   let clockOffsetMs = 0
 
@@ -106,7 +106,7 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
   async function newShop() {
     const cnpj = validCnpj(`${String(Date.now()).slice(-8)}${randomInt(1_000, 9_999)}`)
     const phone = newPhone()
-    const signup = await app.inject({
+    const signup = await app!.inject({
       method: 'POST',
       url: '/auth/signup',
       payload: {
@@ -142,6 +142,12 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
     composition = await import('../composition.js')
     await migrate(MIGRATION_URL!)
 
+    await startApi()
+  }, 90_000)
+
+  /** Sobe a api. Chamada de novo, e um reinicio: so o banco sobrevive. */
+  async function startApi() {
+    await app?.close()
     app = Fastify({
       genReqId: generateRequestId,
       logger: { level: 'info', stream: { write: (line: string) => void logs.push(line) } },
@@ -160,12 +166,12 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
     })
     await app.listen({ port: 0, host: '127.0.0.1' })
 
-    const { port } = app.server.address() as AddressInfo
+    const { port } = app!.server.address() as AddressInfo
     await fake.connectWebhook(
       `http://127.0.0.1:${port}/webhooks/whatsapp`,
       WHATSAPP.WHATSAPP_VERIFY_TOKEN,
     )
-  }, 90_000)
+  }
 
   beforeEach(() => {
     pauseFactor = SHORT_PAUSE_FACTOR
@@ -371,7 +377,7 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
 
       await fake.goDown()
       const failed = await fake.sendText({ from: owner, text: 'quanto tenho de café?' })
-      const health = await app.inject({ method: 'GET', url: '/webhooks/whatsapp' })
+      const health = await app!.inject({ method: 'GET', url: '/webhooks/whatsapp' })
       const stillDown = await fake.redeliver(failed.messageId)
       await fake.comeBack()
 
@@ -469,6 +475,176 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
       expect(await isProcessed([messageId])).toEqual([true])
       expect(logs.join('')).toContain('outside_service_window')
       expect(logs.join('')).toContain(companyId)
+    })
+  })
+
+  describe('a api reinicia com a Meta fora — NR-442, TRI-006', () => {
+    /** Escreve com a Meta fora, reinicia a api, e a Meta volta. */
+    async function writeAndRestart(owner: string, ...texts: [string, ...string[]]) {
+      await fake.goDown()
+      const lost = await fake.sendBatch(texts.map((text) => ({ from: owner, text })))
+      expect(lost.status).toBe(500)
+      await startApi()
+      await fake.comeBack()
+      return lost.messageIds
+    }
+    const redeliverAll = (messageIds: readonly string[]) =>
+      Promise.all(messageIds.map((id) => fake.redeliver(id))).then((all) =>
+        all.map(({ status }) => status),
+      )
+    const payloadOf = async (messageId: string) => {
+      const [row] = await sql()<{ payload: unknown }[]>`
+        SELECT payload FROM webhook_events WHERE provider = 'meta' AND event_id = ${messageId}
+      `
+      return JSON.stringify(row?.payload)
+    }
+
+    it('o "pode" ja gravou: chega so a resposta, uma vez, e outra proposta nao e aceita', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
+      await fake.sendText({ from: owner, text: 'cadastra caneca, custo 20, vende a 49,90' })
+      await nextSecond()
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, caneca cadastrada.' })
+      const [accepted = ''] = await writeAndRestart(owner, 'pode')
+      expect(await productsOf(companyId)).toEqual(['caneca'])
+
+      modelAnswers(proposeProduct('boné'), { texto: 'Vou cadastrar o boné. Posso?' })
+      await fake.sendText({ from: owner, text: 'cadastra boné, custo 20, vende a 49,90' })
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, boné cadastrado.' })
+      const callsBefore = model.chamadas.length
+      clockOffsetMs = 30 * MINUTE_MS
+      expect(await redeliverAll([accepted, accepted])).toEqual([200, 200])
+      expect(await redeliverAll([accepted])).toEqual([200])
+
+      expect(model.chamadas).toHaveLength(callsBefore)
+      expect(await productsOf(companyId)).toEqual(['caneca'])
+      expect(received(owner)).toEqual([
+        'Vou cadastrar a caneca. Posso?',
+        'Vou cadastrar o boné. Posso?',
+        'Pronto, caneca cadastrada.',
+      ])
+      expect(await isProcessed([accepted])).toEqual([true])
+    })
+
+    it('guarda onde o texto esta, e nunca o texto nem o telefone', async () => {
+      const { owner } = await newShop()
+      modelAnswers({ texto: 'Você tem 7 cafés.' })
+      const [messageId = ''] = await writeAndRestart(owner, 'quanto tenho de café?')
+
+      const payload = await payloadOf(messageId)
+      expect(payload).toContain('textId')
+      expect(payload).not.toMatch(/caf/iu)
+      expect(payload).not.toContain(owner)
+      expect(logs.join('')).not.toMatch(/7 caf/iu)
+    })
+
+    it('rajada: as mensagens voltam juntas, e a resposta sai uma vez', async () => {
+      const { owner } = await newShop()
+      modelAnswers({ texto: 'Você tem 7 cafés.' })
+      const messageIds = await writeAndRestart(owner, 'quanto tenho', 'de café?')
+
+      expect(await redeliverAll(messageIds)).toEqual([200, 200])
+      expect(received(owner)).toEqual(['Você tem 7 cafés.'])
+      expect(await isProcessed(messageIds)).toEqual([true, true])
+    })
+
+    it('a Meta cai de novo depois do reinicio: continua valendo no reinicio seguinte', async () => {
+      const { owner } = await newShop()
+      modelAnswers({ texto: 'Você tem 7 cafés.' })
+      const [messageId = ''] = await writeAndRestart(owner, 'quanto tenho de café?')
+      await fake.goDown()
+      expect(await redeliverAll([messageId])).toEqual([500])
+      await startApi()
+      await fake.comeBack()
+
+      expect(await redeliverAll([messageId])).toEqual([200])
+      expect(received(owner)).toEqual(['Você tem 7 cafés.'])
+    })
+
+    it('proposta que ela nao leu: chega na volta, e o "pode" escrito depois vale', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
+      const lost = await writeAndRestart(owner, 'cadastra caneca, custo 20, a 49,90')
+      expect(await redeliverAll(lost)).toEqual([200])
+      await nextSecond()
+
+      modelAnswers(acceptProposal, { texto: 'Pronto, caneca cadastrada.' })
+      await fake.sendText({ from: owner, text: 'pode' })
+      expect(await productsOf(companyId)).toEqual(['caneca'])
+      expect(received(owner)).toEqual([
+        'Vou cadastrar a caneca. Posso?',
+        'Pronto, caneca cadastrada.',
+      ])
+    })
+
+    it('proposta que ja foi trocada nao e mais oferecida', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
+      const lost = await writeAndRestart(owner, 'cadastra caneca, custo 20, a 49,90')
+
+      modelAnswers(proposeProduct('boné'), { texto: 'Vou cadastrar o boné. Posso?' })
+      await fake.sendText({ from: owner, text: 'cadastra boné, custo 20, vende a 49,90' })
+      expect(await redeliverAll(lost)).toEqual([200])
+
+      expect(received(owner)).toEqual(['Vou cadastrar o boné. Posso?', FRASE_DE_PEDIDO_PERDIDO])
+      expect(await productsOf(companyId)).toEqual([])
+    })
+
+    it('ela perguntou outra coisa e nunca leu a proposta: fica sabendo que o pedido se perdeu', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
+      const lost = await writeAndRestart(owner, 'cadastra caneca, custo 20, a 49,90')
+
+      modelAnswers({ texto: 'Você tem 7 cafés.' })
+      await fake.sendText({ from: owner, text: 'quanto tenho de café?' })
+      expect(await redeliverAll(lost)).toEqual([200])
+
+      expect(received(owner)).toEqual(['Você tem 7 cafés.', FRASE_DE_PEDIDO_PERDIDO])
+      expect(await productsOf(companyId)).toEqual([])
+    })
+
+    it.each([
+      ['ainda aberta', false],
+      ['ja aceita', true],
+    ])(
+      'proposta mostrada de novo e %s: a velha nao pede para mandar outra vez',
+      async (_, isAccepted) => {
+        const { owner, companyId } = await newShop()
+        modelAnswers(proposeProduct('caneca'), { texto: 'Vou cadastrar a caneca. Posso?' })
+        const lost = await writeAndRestart(owner, 'cadastra caneca, custo 20, a 49,90')
+        await nextSecond()
+
+        modelAnswers(acceptProposal, { texto: 'Pronto, caneca cadastrada.' })
+        await fake.sendText({ from: owner, text: 'ok' })
+        expect(await productsOf(companyId)).toEqual([])
+        expect(received(owner)).toEqual([expect.stringMatching(/caneca.*\?/iu)])
+
+        if (isAccepted) {
+          await nextSecond()
+          modelAnswers(acceptProposal, { texto: 'Pronto, caneca cadastrada.' })
+          await fake.sendText({ from: owner, text: 'pode' })
+          expect(await productsOf(companyId)).toEqual(['caneca'])
+        }
+
+        const before = received(owner)
+        expect(await redeliverAll(lost)).toEqual([200])
+        expect(received(owner)).toEqual(before)
+        expect(await isProcessed(lost)).toEqual([true])
+      },
+    )
+
+    it('conversa ja apagada: nao ha o que mandar, e a mensagem velha nao vira outra vez', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers({ texto: 'Você tem 7 cafés.' }, { texto: 'OUTRA RESPOSTA' })
+      const lost = await writeAndRestart(owner, 'quanto tenho de café?')
+      await sql()`DELETE FROM messages WHERE company_id = ${companyId}`
+
+      clockOffsetMs = 30 * MINUTE_MS
+      expect(await redeliverAll(lost)).toEqual([200])
+      expect(received(owner)).toEqual([])
+      expect(await isProcessed(lost)).toEqual([true])
     })
   })
 })

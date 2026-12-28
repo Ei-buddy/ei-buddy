@@ -71,6 +71,9 @@ export function mesDoDia(isoDate: string): { from: string; to: string } {
   }
 }
 
+export const whatsappConversationKey = (companyId: string, peer: string) =>
+  `wa:${companyId}:${peer}`
+
 export function chaveDaConversa(input: {
   readonly channel: string
   readonly companyId: string
@@ -78,7 +81,7 @@ export function chaveDaConversa(input: {
   readonly peer?: string
 }): string {
   if (input.channel === 'whatsapp') {
-    return `wa:${input.companyId}:${input.peer ?? ''}`
+    return whatsappConversationKey(input.companyId, input.peer ?? '')
   }
   return `app:${input.companyId}:${input.userId}`
 }
