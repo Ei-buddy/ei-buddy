@@ -560,6 +560,11 @@ desse workflow é o registro** que a [RNF-014](../docs/produto/requisitos-nao-fu
 pede. Era isso ou uma planilha que alguém lembra de preencher — a execução que
 falha aparece sozinha.
 
+O ensaio lê do próprio backup os limites do servidor de origem (`max_connections`
+e outros quatro) e sobe o Postgres descartável com eles: com um limite menor, a
+recuperação aborta (NR-317). Ele só passa depois de aplicar todo o WAL arquivado,
+e escreve no log a hora da última gravação recuperada — é o RPO real daquele dia.
+
 > **Backup no mesmo disco não é backup.** Por padrão ele fica só em
 > `BACKUP_DIR` (`/var/backups/na-regua`), e o incidente que leva a VM leva os
 > dois. Defina `BACKUP_REMOTO` com um destino de [rclone](https://rclone.org)

@@ -2,3 +2,5 @@
 # varredura le o historico inteiro, entao a excecao e destas duas linhas, neste commit.
 aef2fd1a71cfd4fa8b25d772104dce18e9fd76dd:packages/agent/eval/cli.test.ts:generic-api-key:82
 aef2fd1a71cfd4fa8b25d772104dce18e9fd76dd:packages/agent/eval/cli.test.ts:generic-api-key:83
+# Falso positivo: a senha de mentira da pessoa inventada no teste de criar conta (NR-432).
+5bb1ba85d8c86925d25f72810d0902098441c886:apps/mobile/test/screens/criar-conta.test.tsx:generic-api-key:60
