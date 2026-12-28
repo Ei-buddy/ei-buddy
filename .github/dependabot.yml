@@ -83,6 +83,11 @@ updates:
         update-types: [version-update:semver-minor, version-update:semver-major]
       - dependency-name: '@types/react'
         update-types: [version-update:semver-minor, version-update:semver-major]
+      # Os dois de teste do app acompanham quem eles testam: o renderizador de teste
+      # segue o React, e o preset do Jest segue o React Native (foi o #660, NR-443).
+      - dependency-name: react-test-renderer
+        update-types: [version-update:semver-minor, version-update:semver-major]
+      - dependency-name: '@react-native/*'
       # O driver do banco fica na linha 3, que segue recebendo correcao. Na 4 quem
       # decide o tipo do parametro e o SERVIDOR, e isso muda como uma `Date` e
       # gravada em coluna `date` fora de UTC: vencimento e baixa um dia para o
