@@ -87,6 +87,11 @@ overrides:
   # ESM; o `simple-plist` (CommonJS) a carrega por `require()` no Node >=22.12,
   # e `parse`/`build` respondem igual. Teto na fronteira do major.
   'plist@<5.0.1': '>=5.0.1 <6'
+  # GHSA-9qhm-wq3j-j774 e GHSA-q5xr-2c22-5qfr (altas, publicadas em 29/12): o
+  # `node-forge` <1.5.0 nao confere os nomes do certificado e aceita um alterado.
+  # Chega so pela linha de comando do Expo (`@expo/cli` e as ferramentas de
+  # assinatura dela), que pede `^1`; nada nosso em producao o carrega.
+  'node-forge@<1.5.0': '>=1.5.0 <2'
   # GHSA-42h4-gpjh-8xhf e GHSA-67qx-9g9r-35qr (altas, publicadas em 22/12): o
   # `domutils` <4.1.0 gasta CPU demais com documento muito aninhado. Chega por
   # `react-native-svg` > `css-select` 5, e SO por `react-native-svg/css` (SVG
