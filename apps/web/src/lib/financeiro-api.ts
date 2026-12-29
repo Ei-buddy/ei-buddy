@@ -13,6 +13,7 @@
  */
 
 import { SETTLEMENT_WITHOUT_ANSWER } from '@na-regua/contracts/settlement-notice'
+import { bffFetch } from './bff-fetch'
 import { pedir, type Resultado } from './http'
 import type { UltimaCobranca } from './cobranca-api'
 import type { StatusTitulo } from './types'
@@ -58,7 +59,7 @@ export async function exportar(
   let resposta: Response
 
   try {
-    resposta = await fetch(`/api/contas-a-${tipo}/exportar?formato=${formato}`, {
+    resposta = await bffFetch(`/api/contas-a-${tipo}/exportar?formato=${formato}`, {
       credentials: 'same-origin',
     })
   } catch {

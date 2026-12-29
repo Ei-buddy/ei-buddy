@@ -78,12 +78,19 @@ export default function AvisoDeCookies() {
    * Fixo no rodape, ele cobria o botao 'Salvar cliente' e o 'Finalizar' do PDV
    * ate a pessoa clicar em Entendi (achado do QA): sem o espaco, nao havia
    * como rolar o botao para cima do aviso.
+   *
+   * `--rodape-ocupado` e para o que tambem e fixo no rodape (a mensagem passageira
+   * e a barra do carrinho) subir junto, em vez de cobrir o "Entendi" (TRI-092).
    */
   useEffect(() => {
     const el = aviso.current
     if (dispensado || el === null) return
     const reservar = () => {
       document.body.style.paddingBottom = `${el.offsetHeight + 32}px`
+      document.documentElement.style.setProperty(
+        '--rodape-ocupado',
+        `${window.innerHeight - el.getBoundingClientRect().top}px`,
+      )
     }
     reservar()
     const observador = new ResizeObserver(reservar)
@@ -91,6 +98,7 @@ export default function AvisoDeCookies() {
     return () => {
       observador.disconnect()
       document.body.style.paddingBottom = ''
+      document.documentElement.style.removeProperty('--rodape-ocupado')
     }
   }, [dispensado])
 

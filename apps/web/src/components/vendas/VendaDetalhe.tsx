@@ -13,7 +13,8 @@ import {
   FORMAS,
   type VendaDoHistorico,
 } from '@/lib/vendas-api'
-import { formatDateTime, formatMoney } from '@/lib/format'
+import { formatMoney } from '@/lib/format'
+import { useLocalDateTime } from '@/lib/use-local-date-time'
 import { Badge, Card, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
@@ -26,6 +27,7 @@ import { quantos } from '@/lib/plural'
 
 export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
   const router = useRouter()
+  const soldAt = useLocalDateTime(venda.data)
   const [status, setStatus] = useState(venda.status)
   const [estornando, setEstornando] = useState(false)
   const [processando, setProcessando] = useState(false)
@@ -189,7 +191,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     <>
       <PageHeader
         title={`Venda #${venda.numero}`}
-        subtitle={`${venda.clienteNome ?? 'Venda de balcão'} · ${formatDateTime(venda.data)}`}
+        subtitle={`${venda.clienteNome ?? 'Venda de balcão'} · ${soldAt}`}
         actions={
           <>
             <ButtonLink href="/app/vendas" variant="secondary">

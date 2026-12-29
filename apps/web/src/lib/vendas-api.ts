@@ -26,6 +26,7 @@ import type { AmbienteFiscal, SaleConflict } from '@na-regua/contracts'
 import { SALE_WITHOUT_ANSWER } from '@na-regua/contracts/sale-conflict-notice'
 import { isSaleRefusal } from '@na-regua/contracts/sale-usage'
 import { stockWarningNotice, type StockWarning } from '@na-regua/contracts/stock-warning-notice'
+import { bffFetch } from './bff-fetch'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { baixarArquivo } from './exportar-api'
 import { formatDateTime } from './format'
@@ -347,7 +348,7 @@ export async function criarVenda(
 
   let resposta: Response
   try {
-    resposta = await fetch('/api/vendas', {
+    resposta = await bffFetch('/api/vendas', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'idempotency-key': chaveDeIdempotencia },
       credentials: 'same-origin',
@@ -442,7 +443,7 @@ export async function prontidaoFiscal(): Promise<ProntidaoFiscal> {
   const semResposta: ProntidaoFiscal = { certificado: 'ausente', ambiente: null }
   let resposta: Response
   try {
-    resposta = await fetch('/api/empresa/credenciais-fiscais', {
+    resposta = await bffFetch('/api/empresa/credenciais-fiscais', {
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
     })
@@ -672,7 +673,7 @@ export async function carregarHistorico(
 
   let resposta: Response
   try {
-    resposta = await fetch(`/api/vendas/historico?${query.toString()}`, {
+    resposta = await bffFetch(`/api/vendas/historico?${query.toString()}`, {
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
     })
@@ -842,7 +843,7 @@ export async function carregarCatalogo(
 
   let resposta: Response
   try {
-    resposta = await fetch(
+    resposta = await bffFetch(
       busca === '' ? '/api/produtos' : `/api/produtos?q=${encodeURIComponent(busca)}`,
       {
         headers: { 'content-type': 'application/json' },
@@ -922,7 +923,7 @@ export async function pedirNota(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   let resposta: Response
   try {
-    resposta = await fetch(`/api/vendas/${vendaId}/nota`, {
+    resposta = await bffFetch(`/api/vendas/${vendaId}/nota`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
@@ -940,7 +941,7 @@ export async function pedirNota(
 /** O estado fiscal da venda — RF-054. */
 export async function estadoDaNota(vendaId: string): Promise<EstadoDaNota | null> {
   try {
-    const r = await fetch(`/api/vendas/${vendaId}/nota`, {
+    const r = await bffFetch(`/api/vendas/${vendaId}/nota`, {
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',
     })
@@ -1093,7 +1094,7 @@ export const paraNfceEmitida = (
  * `estadoDaNota`.
  */
 export async function reconciliarContingencia(): Promise<void> {
-  await fetch('/api/vendas/notas/reconciliar', {
+  await bffFetch('/api/vendas/notas/reconciliar', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     credentials: 'same-origin',

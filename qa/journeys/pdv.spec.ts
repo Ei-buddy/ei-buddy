@@ -19,8 +19,6 @@ import { checkAccessibility } from '../accessibility'
 import { cell, expect, test } from '../campaign'
 import { query } from '../database'
 import {
-  HIDDEN_MENU,
-  HIDDEN_PANELS,
   NOTHING_SOLD,
   checkout,
   closeButton,
@@ -29,7 +27,8 @@ import {
   expireSession,
   holdPosts,
   itemsOf,
-  logInAnotherTab,
+  logInOverScreen,
+  sessionExpiredDialog,
   loseNextResponse,
   money,
   openCart,
@@ -120,7 +119,7 @@ const customersOf = (cnpj: string) =>
 
 test(
   'bipa o mesmo produto duas vezes e recebe em dinheiro com troco',
-  cell({ journey: 'pdv', condition: 'caminho-feliz', known: HIDDEN_PANELS }),
+  cell({ journey: 'pdv', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const ean = eanNovo()
     const { cnpj } = await store(page, { barcode: ean })
@@ -153,7 +152,7 @@ test(
 
 test(
   'desconto percentual e credito em 3x gravam os centavos certos',
-  cell({ journey: 'pdv', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { price: 3333 })
     await openCounter(page)
@@ -186,7 +185,7 @@ test(
 
 test(
   'cliente cadastrado no balcao paga parte no Pix e parte no debito',
-  cell({ journey: 'pdv', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { price: 2500 })
     await page.goto('/app/vendas/nova')
@@ -222,7 +221,7 @@ test(
 
 test(
   'venda no fiado deixa o titulo em aberto e soma no saldo do cliente',
-  cell({ journey: 'pdv', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { price: 2500 })
     await customerWithLimit(page.request, 'Joana Fiado', 10_000)
@@ -248,7 +247,7 @@ test(
 
 test(
   'codigo fora do catalogo e desconto maior que a venda sao recusados com clareza',
-  cell({ journey: 'pdv', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'dado-invalido' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page)
     await openCounter(page)
@@ -298,7 +297,7 @@ test(
 
 test(
   'fiado acima do limite e recusado sem gravar nada pela metade',
-  cell({ journey: 'pdv', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'dado-invalido' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { price: 2500 })
     await customerWithLimit(page.request, 'Joana Fiado', 2000)
@@ -325,7 +324,7 @@ test(
 
 test(
   'cadastro rapido com CPF errado diz o campo e nao apaga o que foi digitado',
-  cell({ journey: 'pdv', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'dado-invalido' }),
   async ({ page }) => {
     const { cnpj } = await store(page)
     await page.goto('/app/vendas/nova')
@@ -379,7 +378,6 @@ test(
   cell({
     journey: 'pdv',
     condition: 'dado-invalido',
-    known: [HIDDEN_MENU],
   }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { stock: 1 })
@@ -424,7 +422,6 @@ test(
   cell({
     journey: 'pdv',
     condition: 'provedor-fora',
-    known: [HIDDEN_MENU],
   }),
   async ({ page, isMobile }) => {
     const { cnpj } = await lojaNova(page.request)
@@ -541,7 +538,7 @@ test(
 
 test(
   'item acrescentado depois de uma resposta perdida vira uma venda so dele',
-  cell({ journey: 'pdv', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'internet-lenta' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page)
     await addProduct(page.request, { description: BEANS, price: 700 })
@@ -608,7 +605,7 @@ test(
 
 test(
   'catalogo e cadastro de cliente lentos mostram que estao trabalhando',
-  cell({ journey: 'pdv', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'internet-lenta' }),
   async ({ page }) => {
     const { cnpj } = await store(page)
     await page.goto('/app/vendas/nova')
@@ -793,7 +790,7 @@ test(
 
 test(
   'dividir em duas formas pelo teclado diz quanto falta e nao perde o foco',
-  cell({ journey: 'pdv', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { price: 2500 })
     await reachPayment(page, isMobile, COFFEE, 2500)
@@ -916,6 +913,8 @@ test(
     await expireSession(page)
     await scan(page, ean)
     await expect(page.getByText(/não entrou no carrinho\. Entre na sua conta/u)).toBeVisible()
+    /* Fechar a janela sem entrar devolve a tela como estava. */
+    await sessionExpiredDialog(page).getByRole('button', { name: 'Fechar' }).click()
     await openCart(page, isMobile)
     await expect(quantityOf(page, COFFEE)).toHaveValue('1')
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
@@ -927,7 +926,6 @@ test(
   cell({
     journey: 'pdv',
     condition: 'sessao-vencida',
-    known: [{ triage: 'TRI-014', error: 'sessão vencida deveria levar ao login' }],
   }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { price: 3000 })
@@ -943,13 +941,10 @@ test(
 
     await expireSession(page)
     await closeButton(page).click()
-    await expect(page.getByText('Entre na sua conta para continuar.')).toBeVisible()
+    await expect(sessionExpiredDialog(page)).toBeVisible()
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
-    await expect
-      .soft(page, 'sessão vencida deveria levar ao login com aviso')
-      .toHaveURL(/\/login/u, { timeout: 5_000 })
 
-    await logInAnotherTab(page, `e2e-${cnpj}@teste.local`)
+    await logInOverScreen(page, `e2e-${cnpj}@teste.local`)
     await closeSale(page)
     expect(await salesOf(cnpj)).toEqual([{ number: 1, gross: 3000, discount: 300, change: 0 }])
     expect(await paymentsOf(cnpj)).toEqual([
@@ -989,7 +984,6 @@ test(
   cell({
     journey: 'pdv',
     condition: 'duas-abas',
-    known: [HIDDEN_MENU, { triage: 'TRI-091', error: 'foco · button "Entendi"' }],
   }),
   async ({ page, context, isMobile }) => {
     const { cnpj, id } = await store(page)
@@ -1040,7 +1034,7 @@ test(
 
 test(
   'fiado do mesmo cliente em duas abas respeita o limite',
-  cell({ journey: 'pdv', condition: 'duas-abas', known: [HIDDEN_MENU] }),
+  cell({ journey: 'pdv', condition: 'duas-abas' }),
   async ({ page, context, isMobile }) => {
     const { cnpj } = await store(page, { price: 2500 })
     await customerWithLimit(page.request, 'Joana Fiado', 3000)

@@ -21,6 +21,7 @@ import { PERFIL_ALTERADO } from '@/lib/minha-conta-api'
 import { sairDoModoAdmin } from '@/lib/admin-api'
 import { sair as encerrarSessao } from '@/lib/session-client'
 import BuscaSpotlight, { type TelaBuscavel } from './BuscaSpotlight'
+import SessionExpiredDialog from './SessionExpiredDialog'
 import PaymentOverdueBanner from '../billing/PaymentOverdueBanner'
 import PaymentRequiredModal from '../billing/PaymentRequiredModal'
 import { useSubscription } from '../billing/SubscriptionProvider'
@@ -169,6 +170,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [navOpen, setNavOpen] = useState(false)
+  const menu = useRef<HTMLElement>(null)
+  const botaoDoMenu = useRef<HTMLButtonElement>(null)
   /* Recolhida so vale no desktop; no celular a barra ja e um painel que
      sobrepoe e some ao navegar. Ver `lib/sidebar-colapsada.ts`. */
   const recolhida = useSyncExternalStore(
@@ -228,8 +231,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!navOpen) return
 
+    /* So quem abriu pelo botao: o tutorial tambem abre o menu, e o foco e dele. */
+    const botao = botaoDoMenu.current
+    if (document.activeElement === botao) menu.current?.focus({ preventScroll: true })
+
     function aoTeclar(e: KeyboardEvent) {
-      if (e.key === 'Escape') setNavOpen(false)
+      if (e.key !== 'Escape') return
+      setNavOpen(false)
+      if (menu.current?.contains(document.activeElement)) botao?.focus({ preventScroll: true })
     }
 
     window.addEventListener('keydown', aoTeclar)
@@ -414,6 +423,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <aside
+        ref={menu}
+        tabIndex={-1}
         className={`${styles.sidebar} ${navOpen ? styles.sidebarOpen : ''} ${
           recolhida ? styles.sidebarRecolhida : ''
         }`}
@@ -627,6 +638,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
         <header className={styles.topbar}>
           <button
+            ref={botaoDoMenu}
             type="button"
             className={styles.menuButton}
             onClick={() => setNavOpen((v) => !v)}
@@ -754,6 +766,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <PaymentRequiredModal />
+
+      <SessionExpiredDialog before={perfil} />
 
       <Tutorial
         navAberto={navOpen}

@@ -27,20 +27,12 @@ import { validate } from '../plugins/validate.js'
  * O aceite e da PESSOA, nao da loja. Quem tem sessao mas ainda nao escolheu
  * empresa (ou e Super Admin, que nao tem empresa ativa) precisa poder aceitar
  * os termos igual — exigir contexto de empresa aqui deixaria essas contas sem
- * caminho nenhum para regularizar a pendencia. Por isso a rota le
- * `request.principal` direto, como `/admin/*` faz.
+ * caminho nenhum para regularizar a pendencia. Por isso a rota le a SESSAO
+ * (`sessionClaims`), e nao o `principal`, que so existe depois da escolha — TRI-071.
  */
 
 export type LegalRouteDeps = LegalConsentDeps & PolicyChangeNoticeDeps
 
-/** O `userId` da sessao, sem exigir empresa ativa. */
-function usuarioOuFalha(request: FastifyRequest): string {
-  const principal = request.principal
-  if (principal === undefined) throw AppError.unauthorized()
-  return principal.userId
-}
-
-/** Pela sessao, e nao pelo `principal`: quem ainda nao escolheu loja tambem e avisado. */
 function viewerOrFail(request: FastifyRequest): PolicyChangeViewer {
   const claims = request.sessionClaims
   if (claims === undefined) throw AppError.unauthorized()
@@ -60,7 +52,7 @@ export function registerLegalRoutes(app: FastifyInstance, deps: LegalRouteDeps):
 
   /** O que esta pessoa ainda precisa aceitar. Lista vazia = em dia. */
   app.get('/legal/pendencias', async (request, reply) => {
-    const userId = usuarioOuFalha(request)
+    const { userId } = viewerOrFail(request)
 
     const pendencias: PendenciasLegais = await pendingLegalAcceptance(deps, userId)
 
@@ -77,7 +69,7 @@ export function registerLegalRoutes(app: FastifyInstance, deps: LegalRouteDeps):
     '/legal/aceites',
     { config: { rateLimit: LIMITE_DE_ESCRITA } },
     async (request, reply) => {
-      const userId = usuarioOuFalha(request)
+      const { userId } = viewerOrFail(request)
       validate(aceiteLegalInputSchema, request.body ?? {})
 
       await recordLegalAcceptance(deps, userId, {

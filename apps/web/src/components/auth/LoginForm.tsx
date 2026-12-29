@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useState, useSyncExternalStore, type FormEvent } from 'react'
 import type { SessionUser } from '@/lib/session'
 import { entrar, escolherEmpresa } from '@/lib/session-client'
 import { validateCredential, validateLoginPassword, type FieldError } from '@/lib/validation'
@@ -27,8 +27,19 @@ const PAPEL: Record<string, string> = {
   platform_admin: 'Administrador',
 }
 
+const nuncaMuda = () => () => undefined
+
+/**
+ * Quem foi mandado para ca ao abrir uma tela do painel — TRI-014.
+ *
+ * O cookie vencido some do navegador, entao daqui nao da para saber se a sessao venceu
+ * ou se a pessoa nunca entrou neste aparelho. A frase vale para os dois casos.
+ */
+const veioDeUmaTela = () => new URLSearchParams(window.location.search).has('proximo')
+
 export default function LoginForm() {
   const router = useRouter()
+  const mandadoParaCa = useSyncExternalStore(nuncaMuda, veioDeUmaTela, () => false)
 
   const [credential, setCredential] = useState('')
   const [password, setPassword] = useState('')
@@ -268,6 +279,12 @@ export default function LoginForm() {
       <FormHeader title="Entrar" subtitle="Acesse o painel do seu negócio." />
 
       {formError ? <Alert tone="error">{formError}</Alert> : null}
+
+      {mandadoParaCa && formError === null && naoAbriu === null ? (
+        <Alert tone="warning">
+          Sua sessão venceu ou você ainda não entrou. Entre para voltar à tela que tentou abrir.
+        </Alert>
+      ) : null}
 
       {avisoDePainelQueNaoAbriu}
 

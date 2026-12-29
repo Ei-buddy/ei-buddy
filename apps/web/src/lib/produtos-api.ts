@@ -25,6 +25,7 @@
  * titulo (NR-074).
  */
 
+import { bffFetch } from './bff-fetch'
 import { pedir, type Resultado } from './http'
 import { centavosDoTexto } from './valor'
 
@@ -119,7 +120,7 @@ export async function salvarProduto(
   const editando = dados.id !== undefined
   let resposta: Response
   try {
-    resposta = await fetch(
+    resposta = await bffFetch(
       editando ? `/api/produtos/${encodeURIComponent(dados.id!)}` : '/api/produtos',
       {
         method: editando ? 'PATCH' : 'POST',
@@ -230,7 +231,7 @@ export async function atualizarProduto(
 
   let resposta: Response
   try {
-    resposta = await fetch(`/api/produtos/${encodeURIComponent(id)}`, {
+    resposta = await bffFetch(`/api/produtos/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',

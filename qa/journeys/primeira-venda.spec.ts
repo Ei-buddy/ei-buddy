@@ -8,8 +8,6 @@ import { checkAccessibility } from '../accessibility'
 import { cell, expect, test } from '../campaign'
 import { query } from '../database'
 import {
-  HIDDEN_MENU,
-  HIDDEN_PANELS,
   NOTHING_SOLD,
   SECRET,
   accountCreated,
@@ -24,6 +22,8 @@ import {
   formAlert,
   holdPosts,
   logInAnotherTab,
+  logInOverScreen,
+  sessionExpiredDialog,
   loseNextResponse,
   newOwner,
   openCart,
@@ -79,7 +79,7 @@ const oneCashSale = async (cnpj: string): Promise<void> => {
 
 test(
   'cadastra a loja e fecha a primeira venda',
-  cell({ journey: 'primeira-venda', condition: 'caminho-feliz', known: HIDDEN_PANELS }),
+  cell({ journey: 'primeira-venda', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const owner = newOwner()
     const startedAt = Date.now()
@@ -264,7 +264,7 @@ test.afterEach(async () => {
 
 test(
   'com o e-mail fora, o Parceiro ainda cria a conta e vende',
-  cell({ journey: 'primeira-venda', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
+  cell({ journey: 'primeira-venda', condition: 'provedor-fora' }),
   async ({ page, isMobile }) => {
     const owner = newOwner()
     providers = await connectProviderFaults()
@@ -307,7 +307,7 @@ test(
 
 test(
   'com a internet lenta, a tela mostra que esta trabalhando e nao manda duas vezes',
-  cell({ journey: 'primeira-venda', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  cell({ journey: 'primeira-venda', condition: 'internet-lenta' }),
   async ({ page, isMobile }) => {
     const owner = newOwner()
     await openTerms(page, owner)
@@ -381,7 +381,7 @@ test(
 
 test(
   'resposta da primeira venda perdida: repetir nao vende duas vezes',
-  cell({ journey: 'primeira-venda', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  cell({ journey: 'primeira-venda', condition: 'internet-lenta' }),
   async ({ page, isMobile }) => {
     const cnpj = await storeWithProduct(page)
     await reachPayment(page, isMobile, PRODUCT, PRICE_CENTS)
@@ -439,7 +439,6 @@ test(
   cell({
     journey: 'primeira-venda',
     condition: 'sessao-vencida',
-    known: [HIDDEN_MENU, { triage: 'TRI-014', error: 'sessão vencida deveria levar ao login' }],
   }),
   async ({ page, isMobile }) => {
     const cnpj = await storeWithProduct(page)
@@ -448,15 +447,11 @@ test(
 
     await expireSession(page)
     await closeButton(page).click()
-    await expect(page.getByText('Entre na sua conta para continuar.')).toBeVisible()
+    await expect(sessionExpiredDialog(page)).toBeVisible()
     await checkAccessibility(page, 'nova venda, sessao vencida')
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
-    await expect
-      .soft(page, 'sessão vencida deveria levar ao login com aviso')
-      .toHaveURL(/\/login/u, { timeout: 5_000 })
 
-    /* Entrando em outra aba, o carrinho desta continua valendo. */
-    await logInAnotherTab(page, `e2e-${cnpj}@teste.local`)
+    await logInOverScreen(page, `e2e-${cnpj}@teste.local`)
     await closeSale(page)
     await oneCashSale(cnpj)
   },
@@ -467,7 +462,6 @@ test(
   cell({
     journey: 'primeira-venda',
     condition: 'sessao-vencida',
-    known: [{ triage: 'TRI-014', error: 'login deveria avisar que a sessão venceu' }],
   }),
   async ({ page }) => {
     const cnpj = await storeWithProduct(page)
@@ -477,12 +471,7 @@ test(
     await aceitarCookies(page)
     await expect(page).toHaveURL(/\/login\?proximo=%2Fapp%2Fvendas%2Fnova/u)
     await checkAccessibility(page, 'login depois de sessao vencida')
-    await expect
-      .soft(
-        page.getByText(/sess(ão|ao) (venceu|expirou|encerr)/iu),
-        'login deveria avisar que a sessão venceu',
-      )
-      .toBeVisible({ timeout: 2_000 })
+    await expect(page.getByText(/Sua sessão venceu/u)).toBeVisible()
 
     await page.getByLabel('E-mail ou telefone').fill(`e2e-${cnpj}@teste.local`)
     await page.getByLabel('Senha', { exact: true }).fill(SECRET)

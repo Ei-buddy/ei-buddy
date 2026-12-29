@@ -97,6 +97,17 @@
   letter-spacing: 0.04em;
 }
 
+/* O apagado padrao do painel nao chega a 4,5:1 sobre o fundo rebaixado do campo (TRI-010). */
+:global(:root[data-theme='light']) .gatilho,
+:global(:root[data-theme='light']) .tecla {
+  color: var(--text-secondary);
+}
+
+:global(:root[data-theme='light']) .gatilho:hover,
+:global(:root[data-theme='light']) .gatilho:focus-visible {
+  color: var(--app-text);
+}
+
 /* --- O overlay --- */
 
 .fundo {

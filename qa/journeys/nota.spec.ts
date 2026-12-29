@@ -39,12 +39,11 @@ import {
   updateCompany,
 } from './invoice-support'
 import {
-  HIDDEN_MENU,
   closeSale,
   countPosts,
   expireSession,
   holdPosts,
-  logInAnotherTab,
+  logInOverScreen,
   loseNextResponse,
   pay,
   reachPayment,
@@ -117,7 +116,7 @@ const onlySaleOf = async (companyId: string): Promise<string> => {
 
 test(
   'emite a NFC-e no fim da venda, e ela fica na venda com o XML',
-  cell({ journey: 'nota', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const store = await sellAtCounter(page, isMobile)
     await nfceTile(page).click()
@@ -141,7 +140,7 @@ test(
 
 test(
   'venda com mercadoria e serviço: cada nota leva só a sua parte',
-  cell({ journey: 'nota', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'caminho-feliz' }),
   async ({ page }) => {
     const { saleId } = await mixedSale(page)
     await openSale(page, saleId)
@@ -166,7 +165,6 @@ test(
   cell({
     journey: 'nota',
     condition: 'caminho-feliz',
-    known: [HIDDEN_MENU],
   }),
   async ({ page }) => {
     const { saleId } = await mixedSale(page)
@@ -235,7 +233,7 @@ test(
 
 test(
   'NFC-e recusada: o motivo fica à vista, corrige o produto e emite',
-  cell({ journey: 'nota', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'dado-invalido' }),
   async ({ page }) => {
     const { saleId, item } = await commoditySale(page, { cfop: '6102' })
     await openSale(page, saleId)
@@ -281,7 +279,7 @@ test(
 
 test(
   'NFS-e recusada pelo emissor: mostra o motivo e deixa pedir de novo',
-  cell({ journey: 'nota', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'dado-invalido' }),
   async ({ page }) => {
     /* O emissor falso recusa o servico que tem esta palavra no nome. */
     const { saleId } = await serviceSale(page, 'Corte REJEITAR')
@@ -317,7 +315,7 @@ test(
 
 test(
   'cancelamento com justificativa curta ou fora do prazo é recusado, e a nota continua',
-  cell({ journey: 'nota', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'dado-invalido' }),
   async ({ page }) => {
     const store = await commoditySale(page)
     await seedNfce(store, store.saleId, {
@@ -351,7 +349,6 @@ test(
   cell({
     journey: 'nota',
     condition: 'provedor-fora',
-    known: [HIDDEN_MENU],
   }),
   async ({ page, isMobile }) => {
     const store = await newIssuer(page)
@@ -424,7 +421,6 @@ test(
   cell({
     journey: 'nota',
     condition: 'provedor-fora',
-    known: [HIDDEN_MENU],
   }),
   async ({ page }) => {
     const store = await serviceSale(page)
@@ -499,7 +495,7 @@ test(
 
 test(
   'o cancelamento sai na SEFAZ e a resposta se perde: tentar de novo resolve',
-  cell({ journey: 'nota', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'provedor-fora' }),
   async ({ page }) => {
     const store = await commoditySale(page)
     await issueNfce(page, store.saleId)
@@ -527,7 +523,7 @@ test(
 /* TRI-038: o estorno nao via a nota pedida, e ela saia de uma venda estornada. */
 test(
   'estorna a venda com a nota ainda na fila: nenhuma nota sai de venda estornada',
-  cell({ journey: 'nota', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'provedor-fora' }),
   async ({ page }) => {
     const store = await commoditySale(page)
     providers = await connectProviderFaults()
@@ -586,7 +582,7 @@ test(
 
 test(
   'nota em contingência: a tela diz que está, e não deixa cancelar nem estornar',
-  cell({ journey: 'nota', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
+  cell({ journey: 'nota', condition: 'provedor-fora' }),
   async ({ page }) => {
     const store = await commoditySale(page)
     await seedNfce(store, store.saleId, { status: 'contingency', issuedAt: new Date() })
@@ -745,7 +741,7 @@ test(
     await expect(page.getByRole('alert').filter({ hasText: SIGN_IN })).toBeVisible()
     expect(await nfceOf(store.saleId)).toEqual([])
 
-    await logInAnotherTab(page, store.email)
+    await logInOverScreen(page, store.email)
     await page.getByRole('button', { name: 'Tentar de novo' }).click()
     await expect(invoiceNumbers(page)).toBeVisible()
     expect(await statusesOf(store.saleId)).toEqual(['authorized'])
@@ -767,7 +763,7 @@ test(
     await expect(page.getByText(SIGN_IN)).toBeVisible()
     expect(await statusesOf(store.saleId)).toEqual(['authorized'])
 
-    await logInAnotherTab(page, store.email)
+    await logInOverScreen(page, store.email)
     await page.getByRole('button', { name: 'Cancelar nota', exact: true }).click()
     await expect(reasonField(page, 'NFC-e')).toHaveValue(reason)
     await confirmCancelButton(page, 'NFC-e').click()

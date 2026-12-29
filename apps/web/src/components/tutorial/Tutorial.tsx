@@ -1,8 +1,16 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { usePathname } from 'next/navigation'
 import { BRAND } from '@/content/site'
+import { useDialogo } from '@/components/app/useDialogo'
 import { Button } from '@/components/ui/Button'
 import { IconArrowRight, IconClose } from '@/components/Icons'
 import {
@@ -255,13 +263,14 @@ export default function Tutorial({
         <div className={styles.pano} />
       )}
 
-      <div
-        className={`${styles.cartao} ${styles[`lado_${pos.lado}`]}`}
+      <Cartao
+        lado={pos.lado}
         style={
           pos.lado === 'centro'
             ? undefined
             : { top: pos.top, left: pos.left, width: LARGURA_CARTAO }
         }
+        aoPular={pular}
       >
         <button type="button" className={styles.fechar} onClick={pular} aria-label="Pular tutorial">
           <IconClose size={16} />
@@ -282,7 +291,35 @@ export default function Tutorial({
             {ultimo ? null : <IconArrowRight size={15} />}
           </Button>
         </div>
-      </div>
+      </Cartao>
+    </div>
+  )
+}
+
+/** So existe com o tutorial aberto: e o que liga e desliga o teclado preso nele. */
+function Cartao({
+  lado,
+  style,
+  aoPular,
+  children,
+}: {
+  lado: Posicao['lado']
+  style: CSSProperties | undefined
+  aoPular: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useDialogo(ref, aoPular)
+
+  return (
+    <div
+      ref={ref}
+      className={`${styles.cartao} ${styles[`lado_${lado}`]}`}
+      style={style}
+      tabIndex={-1}
+    >
+      {children}
     </div>
   )
 }

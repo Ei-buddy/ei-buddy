@@ -156,3 +156,16 @@ for (const { nome, largura, tema } of [
     expect(problemas).toEqual([])
   })
 }
+
+/* O campo de busca com o atalho so existe no computador: os dois casos acima nunca o
+   viam no tema claro — TRI-010. */
+test('o topo do painel passa na WCAG AA no computador, tema claro', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    localStorage.setItem('nr:tema-painel', 'light')
+    localStorage.setItem('nr:tutorial-visto', '1')
+  })
+  await lojaNova(page.request)
+  expect(await problemasDe(page, '/app')).toEqual([])
+})
