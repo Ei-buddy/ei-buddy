@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { clienteNovo, lojaNova, produtoNovo } from '../../e2e/apoio'
 import type { Page } from '@playwright/test'
-import { expect, type KnownError } from '../campaign'
+import { expect } from '../campaign'
 import { openDatabase } from '../database'
-import { visitorOf } from '../routes'
-import { HIDDEN_MENU } from './sales-support'
+import {} from '../routes'
 
 /**
  * Como chegar a cada tela fora das jornadas — NR-428. Tela sem parametro no
@@ -183,19 +182,4 @@ export function recipeFor(route: string): Recipe | undefined {
   const recipe = RECIPES[route]
   if (recipe !== undefined) return recipe
   return route.includes('[') ? undefined : {}
-}
-
-/* -------------------------------------------------------------------------- */
-/* Erros ja registrados                                                       */
-/* -------------------------------------------------------------------------- */
-
-const UNMARKED_SEARCH: KnownError = {
-  triage: 'TRI-072',
-  error: 'input "Buscar fornecedor" · não mostra que está com o foco',
-}
-
-/** O que ja esta na triagem, por tela. O menu fechado do celular e de todo o painel. */
-export function knownErrorsOf(route: string): KnownError[] {
-  if (visitorOf(route) === 'visitor') return []
-  return route === '/app/cadastros/fornecedores' ? [HIDDEN_MENU, UNMARKED_SEARCH] : [HIDDEN_MENU]
 }

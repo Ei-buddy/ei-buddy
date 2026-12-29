@@ -71,6 +71,18 @@ export function formatDateTime(value: string): string {
   return time ? `${formatDate(date!)} ${time.slice(0, 5)}` : formatDate(value)
 }
 
+const brasilia = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Sao_Paulo',
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+
+/** O mesmo texto em qualquer maquina, para o que o servidor desenha antes do navegador. */
+export function formatDateTimeInBrasilia(value: string): string {
+  const d = momento(value)
+  return formatDateTime(d === null ? value : brasilia.format(d).replace(' ', 'T'))
+}
+
 /**
  * `AAAA-MM-DD` no fuso de quem esta olhando, sem passar por UTC.
  *

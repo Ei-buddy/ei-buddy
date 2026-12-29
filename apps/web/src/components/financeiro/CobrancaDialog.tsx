@@ -75,7 +75,9 @@ export default function CobrancaDialog({
     const atual = await prepararCobranca(clienteId, tituloId)
     if (!atual.ok) {
       setAbrindo(false)
-      if (atual.status !== undefined && atual.status < 500) setRascunho(null)
+      /* A sessao vencida nao recusa a cobranca: ela entra e toca de novo. */
+      const recusada = atual.status !== undefined && atual.status < 500 && atual.status !== 401
+      if (recusada) setRascunho(null)
       setErro(atual.erro)
       return
     }

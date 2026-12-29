@@ -1,8 +1,7 @@
-import type { Page, Request } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import { aceitarCookies, cnpjNovo, esperaDoLimite } from '../../e2e/apoio'
 import { expect } from '../campaign'
 import { query } from '../database'
-import type { KnownError } from '../campaign'
 
 /**
  * O que as jornadas de venda usam em comum: o cadastro e o balcao pela tela, a
@@ -10,19 +9,6 @@ import type { KnownError } from '../campaign'
  * rodar como teste.
  */
 export const SECRET = 'Senha-e2e-forte-123'
-
-/* No celular, o menu e o carrinho fechados recebem o foco em toda tela do painel. */
-export const HIDDEN_MENU: KnownError = {
-  triage: 'TRI-012',
-  error: 'aside "EiBuddyTela principal',
-  screens: ['celular'],
-}
-
-/** Menu e gaveta do carrinho, nas telas em que os dois existem. */
-export const HIDDEN_PANELS: KnownError[] = [
-  HIDDEN_MENU,
-  { triage: 'TRI-012', error: 'aside "Carrinho', screens: ['celular'] },
-]
 
 export const money = (cents: number): RegExp =>
   new RegExp(
@@ -231,7 +217,7 @@ export function countPosts(page: Page, path: string): () => number {
 export const expireSession = (page: Page): Promise<void> =>
   page.context().clearCookies({ name: 'nr_session' })
 
-/** Entra de novo em outra aba, sem tocar na que esta com a venda. */
+/** Entra em outra aba, sem tocar na que esta aberta. */
 export async function logInAnotherTab(page: Page, email: string): Promise<void> {
   const tab = await page.context().newPage()
   await tab.goto('/login')
@@ -240,6 +226,20 @@ export async function logInAnotherTab(page: Page, email: string): Promise<void> 
   await tab.getByRole('button', { name: 'Entrar' }).click()
   await tab.waitForURL('**/app', { timeout: 30_000 })
   await tab.close()
+}
+
+/** A janela que abre por cima da tela quando a sessao vence. */
+export const sessionExpiredDialog = (page: Page): Locator =>
+  page.getByRole('dialog', { name: 'Sua sessão venceu' })
+
+/** Entra de novo por essa janela, sem sair da tela. */
+export async function logInOverScreen(page: Page, email: string): Promise<void> {
+  const dialog = sessionExpiredDialog(page)
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('E-mail ou telefone').fill(email)
+  await dialog.getByLabel('Senha').fill(SECRET)
+  await dialog.getByRole('button', { name: 'Entrar' }).click()
+  await expect(dialog).toBeHidden()
 }
 
 /* -------------------------------------------------------------------------- */

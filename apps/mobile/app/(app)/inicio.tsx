@@ -21,6 +21,7 @@ import {
 } from '@/lib/inicio-api'
 import AvisoDaMensalidade from '@/components/AvisoDaMensalidade'
 import Cabecalho from '@/components/Cabecalho'
+import LegalAcceptanceNotice from '@/components/LegalAcceptanceNotice'
 import PolicyChangeNotice from '@/components/PolicyChangeNotice'
 import { carregarAssinatura, type SituacaoDaAssinatura } from '@/lib/assinatura-api'
 import Sanfona from '@/components/ui/Sanfona'
@@ -175,6 +176,7 @@ export default function Inicio() {
         }
       >
         <AvisoDaMensalidade situacao={estado.assinatura} />
+        <LegalAcceptanceNotice />
         <PolicyChangeNotice />
 
         {/* Numeros do dia: sempre visiveis, os mesmos quatro do painel do web. */}

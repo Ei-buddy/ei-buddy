@@ -36,6 +36,7 @@ async function open() {
     'GET /contas-a-receber': offline,
     'GET /produtos': offline,
     'GET /assinatura': offline,
+    'GET /legal/pendencias': reply({ pendentes: [] }),
   })
   return renderScreen('inicio', Inicio, { destinations: ['pdv'] })
 }

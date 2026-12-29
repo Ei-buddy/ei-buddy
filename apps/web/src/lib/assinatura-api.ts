@@ -1,3 +1,4 @@
+import { bffFetch } from './bff-fetch'
 import { ErroDaCobranca } from './cobranca-pix'
 import { diaLocal, formatDate } from './format'
 
@@ -65,7 +66,7 @@ export async function lerAssinaturaDoServidor(): Promise<
 > {
   let resposta: Response
   try {
-    resposta = await fetch('/api/assinatura', { credentials: 'same-origin' })
+    resposta = await bffFetch('/api/assinatura', { credentials: 'same-origin' })
   } catch {
     return null
   }
@@ -424,7 +425,7 @@ async function lerOuFalhar<T>(resposta: Response): Promise<T> {
 }
 
 export async function listarPlanos(): Promise<PaginaDePlanos> {
-  return lerOuFalhar(await fetch('/api/assinatura/planos', { credentials: 'same-origin' }))
+  return lerOuFalhar(await bffFetch('/api/assinatura/planos', { credentials: 'same-origin' }))
 }
 
 /** Escolhe (ou troca) o plano. Assinar NAO ativa: quem ativa e o pagamento. */
@@ -433,7 +434,7 @@ export async function assinarPlano(
   couponCode?: string,
 ): Promise<Assinatura> {
   const r = await lerOuFalhar<{ subscription: Assinatura }>(
-    await fetch('/api/assinatura', {
+    await bffFetch('/api/assinatura', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
@@ -450,21 +451,21 @@ export async function assinarPlano(
 /** Cancela a mensalidade. Devolve a assinatura como ficou, com ate quando funciona. */
 export async function cancelarAssinatura(): Promise<Assinatura> {
   const r = await lerOuFalhar<{ subscription: Assinatura }>(
-    await fetch('/api/assinatura', { method: 'DELETE', credentials: 'same-origin' }),
+    await bffFetch('/api/assinatura', { method: 'DELETE', credentials: 'same-origin' }),
   )
   return r.subscription
 }
 
 export async function faturaEmAberto(): Promise<Fatura | null> {
   const r = await lerOuFalhar<{ invoice: Fatura | null }>(
-    await fetch('/api/assinatura/fatura', { credentials: 'same-origin' }),
+    await bffFetch('/api/assinatura/fatura', { credentials: 'same-origin' }),
   )
   return r.invoice
 }
 
 export async function situacaoDaFatura(invoiceId: string): Promise<SituacaoDaFatura> {
   const r = await lerOuFalhar<{ status: SituacaoDaFatura }>(
-    await fetch(`/api/assinatura/fatura/${encodeURIComponent(invoiceId)}`, {
+    await bffFetch(`/api/assinatura/fatura/${encodeURIComponent(invoiceId)}`, {
       credentials: 'same-origin',
     }),
   )
@@ -473,7 +474,7 @@ export async function situacaoDaFatura(invoiceId: string): Promise<SituacaoDaFat
 
 export async function previaDoCupom(codigo: string, plano: CodigoDoPlano): Promise<PreviaDoCupom> {
   return lerOuFalhar(
-    await fetch(
+    await bffFetch(
       `/api/assinatura/cupom/${encodeURIComponent(codigo.trim())}?plano=${encodeURIComponent(plano)}`,
       { credentials: 'same-origin' },
     ),

@@ -16,6 +16,7 @@
  * como "consulta indisponivel" e o cadastro segue manual.
  */
 
+import { bffFetch } from './bff-fetch'
 import { descreverUltimaCobranca, type UltimaCobranca } from './cobranca-api'
 import { diaDe } from './format'
 import { pedir, type Resultado } from './http'
@@ -156,7 +157,7 @@ export async function salvarCliente(
 
   let resposta: Response
   try {
-    resposta = await fetch(`/api/clientes${permitirDuplicado}`, {
+    resposta = await bffFetch(`/api/clientes${permitirDuplicado}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',

@@ -8,6 +8,12 @@
   padding: 16px;
 }
 
+/* A sessao pode vencer com outra janela aberta: esta fica por cima dela, e abaixo so da
+   mensagem passageira. */
+.rootOnTop {
+  z-index: 290;
+}
+
 .backdrop {
   position: absolute;
   inset: 0;
@@ -84,4 +90,9 @@
   justify-content: flex-end;
   gap: 10px;
   padding-top: 2px;
+}
+
+.erro {
+  font-size: 13px;
+  color: var(--danger-text);
 }

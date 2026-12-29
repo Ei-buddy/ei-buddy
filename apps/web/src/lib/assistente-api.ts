@@ -26,6 +26,7 @@
  * resposta leva para a tela que faz.
  */
 
+import { bffFetch } from './bff-fetch'
 import {
   carregarFaturamento,
   carregarRankingDeClientes,
@@ -1153,7 +1154,7 @@ export type EnviarAoAgente = (texto: string, proposta: PropostaDaMensagem) => Pr
 export const ENVIAR_AO_AGENTE: EnviarAoAgente = async (texto, proposta) => {
   let resposta: Response
   try {
-    resposta = await fetch('/api/assistente/mensagens', {
+    resposta = await bffFetch('/api/assistente/mensagens', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',

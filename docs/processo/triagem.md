@@ -38,15 +38,5 @@ Em ordem de data.
 
 Revisado em 2026-12-23 (NR-435). O que mais atrapalha a loja vem primeiro. Quem corrige tira a linha.
 
-| #   | Registro                      | O que atrapalha                                                |
-| --- | ----------------------------- | -------------------------------------------------------------- |
-| 1   | [TRI-014](triagem/TRI-014.md) | sessão vencida não leva ao login nem avisa                     |
-| 2   | [TRI-012](triagem/TRI-012.md) | no celular, o teclado passa pelo menu fechado                  |
-| 3   | [TRI-091](triagem/TRI-091.md) | com uma janela aberta, o teclado vai para a página de trás     |
-| 4   | [TRI-072](triagem/TRI-072.md) | busca de fornecedores não mostra o foco                        |
-| 5   | [TRI-010](triagem/TRI-010.md) | texto da busca do topo com pouco contraste                     |
-| 6   | [TRI-100](triagem/TRI-100.md) | no celular, a mensagem passageira cobre o botão de confirmar   |
-| 7   | [TRI-070](triagem/TRI-070.md) | no app, o aceite da política nova fica escondido               |
-| 8   | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies          |
-| 9   | [TRI-099](triagem/TRI-099.md) | S4: no celular, o rótulo "Pagamento" passa por cima do passo 4 |
-| 10  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente     |
+| #   | Registro | O que atrapalha |
+| --- | -------- | --------------- |

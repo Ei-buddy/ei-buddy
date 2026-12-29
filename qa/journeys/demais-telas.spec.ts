@@ -6,7 +6,6 @@ import { checkConsole, watchConsole } from '../console'
 import { APP_FOLDER, routesOf, visitorOf } from '../routes'
 import {
   grantSuperAdmin,
-  knownErrorsOf,
   openStore,
   recipeFor,
   revokeSuperAdmin,
@@ -78,7 +77,7 @@ async function verifyScreen(page: Page, route: string, recipe: Recipe): Promise<
 for (const route of routesOf(APP_FOLDER)) {
   const recipe = recipeFor(route)
   if (recipe === undefined) continue
-  test(`${route} abre sem erro`, screenCheck(route, knownErrorsOf(route)), async ({ page }) => {
+  test(`${route} abre sem erro`, screenCheck(route), async ({ page }) => {
     await verifyScreen(page, route, recipe)
   })
 }

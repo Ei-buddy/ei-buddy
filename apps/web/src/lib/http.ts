@@ -1,3 +1,4 @@
+import { bffFetch } from './bff-fetch'
 import { noteFailedRequest } from './error-capture'
 
 /**
@@ -18,7 +19,7 @@ export async function pedir<T>(caminho: string, init?: RequestInit): Promise<Res
   let resposta: Response
 
   try {
-    resposta = await fetch(caminho, {
+    resposta = await bffFetch(caminho, {
       ...init,
       headers: { 'content-type': 'application/json', ...init?.headers },
       /* O token esta num cookie `httpOnly`: sem isto ele nao acompanha o

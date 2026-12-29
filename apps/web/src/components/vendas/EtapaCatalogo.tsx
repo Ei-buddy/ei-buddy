@@ -60,6 +60,19 @@ export default function EtapaCatalogo({
   /** Codigos lidos que a rede ainda nao respondeu. Com algum, a venda nao sai daqui. */
   const [leiturasPendentes, setLeiturasPendentes] = useState(0)
   const [carrinhoAberto, setCarrinhoAberto] = useState(false)
+  const gaveta = useRef<HTMLElement>(null)
+  const barraDoCarrinho = useRef<HTMLButtonElement>(null)
+
+  /* Quem usa teclado segue o carrinho: a barra que o abre fica atras dele. */
+  useEffect(() => {
+    if (!carrinhoAberto) return
+    const barra = barraDoCarrinho.current
+    const carrinho = gaveta.current
+    if (document.activeElement === barra) carrinho?.focus({ preventScroll: true })
+    return () => {
+      if (carrinho?.contains(document.activeElement)) barra?.focus({ preventScroll: true })
+    }
+  }, [carrinhoAberto])
   const [dandoDesconto, setDandoDesconto] = useState(false)
   const [cancelando, setCancelando] = useState(false)
   const [confirmandoEstoque, setConfirmandoEstoque] = useState(false)
@@ -333,7 +346,11 @@ export default function EtapaCatalogo({
         </Card>
 
         {/* ============ Carrinho ============ */}
-        <aside className={`${styles.carrinho} ${carrinhoAberto ? styles.carrinhoAberto : ''}`}>
+        <aside
+          ref={gaveta}
+          className={`${styles.carrinho} ${carrinhoAberto ? styles.carrinhoAberto : ''}`}
+          tabIndex={-1}
+        >
           <header className={styles.carrinhoCabecalho}>
             <h2 className={styles.carrinhoTitulo}>
               Carrinho
@@ -471,6 +488,7 @@ export default function EtapaCatalogo({
 
       {/* Barra fixa no mobile para abrir o carrinho */}
       <button
+        ref={barraDoCarrinho}
         type="button"
         className={styles.carrinhoBarra}
         onClick={() => setCarrinhoAberto(true)}

@@ -29,13 +29,12 @@ import {
   walletBalanceOf,
 } from './billing-support'
 import {
-  HIDDEN_MENU,
   checkout,
   closeSale,
   countPosts,
   expireSession,
   holdPosts,
-  logInAnotherTab,
+  logInOverScreen,
   loseNextResponse,
   money,
   openCart,
@@ -89,7 +88,7 @@ async function sendCharge(page: Page, cnpj: string, opened: URL[]): Promise<void
 
 test(
   'vende no fiado, cobra pelo WhatsApp com o valor certo e dá baixa',
-  cell({ journey: 'cobranca', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'cobranca', condition: 'caminho-feliz' }),
   async ({ page, isMobile }) => {
     const opened = await fakeWhatsApp(page)
     const store = await newStore(page)
@@ -198,7 +197,7 @@ test(
 
 test(
   'quem não autorizou e quem pediu para não receber nunca recebem mensagem',
-  cell({ journey: 'cobranca', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'cobranca', condition: 'dado-invalido' }),
   async ({ page }) => {
     const opened = await fakeWhatsApp(page)
     const store = await newStore(page)
@@ -272,7 +271,7 @@ test(
 
 test(
   'valor zero no lançamento e acima do saldo na baixa são recusados sem perder o digitado',
-  cell({ journey: 'cobranca', condition: 'dado-invalido', known: [HIDDEN_MENU] }),
+  cell({ journey: 'cobranca', condition: 'dado-invalido' }),
   async ({ page }) => {
     const store = await debtor(page)
 
@@ -433,7 +432,7 @@ test(
 
 test(
   'a resposta da baixa parcial se perde e a pessoa tenta de novo',
-  cell({ journey: 'cobranca', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  cell({ journey: 'cobranca', condition: 'internet-lenta' }),
   async ({ page }) => {
     const store = await debtor(page)
     await loseNextResponse(page, settlePath(store.titleIds[0]!))
@@ -458,7 +457,7 @@ test(
 
 test(
   'a resposta se perde e a pessoa muda o valor: a tela diz o que já entrou',
-  cell({ journey: 'cobranca', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  cell({ journey: 'cobranca', condition: 'internet-lenta' }),
   async ({ page }) => {
     const store = await debtor(page)
     await loseNextResponse(page, settlePath(store.titleIds[0]!))
@@ -590,7 +589,7 @@ test(
     )
     expect(await settlementsOf(store.cnpj)).toEqual([])
 
-    await logInAnotherTab(page, store.email)
+    await logInOverScreen(page, store.email)
     await expect(settleDialog(page).getByLabel('Valor recebido agora')).toHaveValue(/20/u)
     await confirmSettle(page).click()
     await expect(settleDialog(page)).toHaveCount(0)
@@ -615,8 +614,10 @@ test(
     expect(opened).toEqual([])
     expect(await chargedBy(store.cnpj)).toEqual([null])
 
-    await page.goto('/app/financeiro/contas-a-receber')
-    await expect(page).toHaveURL(/\/login/u)
+    await logInOverScreen(page, store.email)
+    await openWhatsAppButton(page, CUSTOMER).click()
+    await expect.poll(() => opened.length).toBe(1)
+    await expect.poll(() => chargedBy(store.cnpj)).not.toEqual([null])
   },
 )
 

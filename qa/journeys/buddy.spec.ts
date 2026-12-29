@@ -35,11 +35,10 @@ import {
   writeOnWhatsApp,
 } from './buddy-support'
 import {
-  HIDDEN_MENU,
   countPosts,
   expireSession,
   holdPosts,
-  logInAnotherTab,
+  logInOverScreen,
   loseNextResponse,
 } from './sales-support'
 
@@ -86,7 +85,7 @@ const paymentLinksOf = ({ companyId }: Store) =>
 
 test(
   'site: pergunta, propõe e só vende depois do aceite',
-  cell({ journey: 'buddy', condition: 'caminho-feliz', known: [HIDDEN_MENU] }),
+  cell({ journey: 'buddy', condition: 'caminho-feliz' }),
   async ({ page }) => {
     const store = await storeWithCoffee(page)
     await openAssistant(page)
@@ -224,7 +223,7 @@ test(
 
 test(
   'site: com o modelo fora, avisa, não grava, e volta a atender',
-  cell({ journey: 'buddy', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
+  cell({ journey: 'buddy', condition: 'provedor-fora' }),
   async ({ page, model }) => {
     const store = await storeWithCoffee(page)
     await openAssistant(page)
@@ -328,7 +327,7 @@ test.describe('cobrança com o pagamento fora', () => {
 
 test(
   'site: na internet lenta, mostra que está pensando e manda uma vez',
-  cell({ journey: 'buddy', condition: 'internet-lenta', known: [HIDDEN_MENU] }),
+  cell({ journey: 'buddy', condition: 'internet-lenta' }),
   async ({ page }) => {
     const store = await storeWithCoffee(page)
     await openAssistant(page)
@@ -500,7 +499,6 @@ test(
   cell({
     journey: 'buddy',
     condition: 'sessao-vencida',
-    known: [HIDDEN_MENU, { triage: 'TRI-014', error: 'sessão vencida deveria levar ao login' }],
   }),
   async ({ page }) => {
     const store = await storeWithCoffee(page)
@@ -511,11 +509,7 @@ test(
     expect(await confirm(page)).toContain('Entre na sua conta para continuar.')
     await checkAccessibility(page, 'assistente, sessao vencida')
     await nothingSold(store)
-    await expect
-      .soft(page, 'sessão vencida deveria levar ao login com aviso')
-      .toHaveURL(/\/login/u, { timeout: 5_000 })
-
-    await logInAnotherTab(page, store.email)
+    await logInOverScreen(page, store.email)
     await confirm(page)
     await soldOnce(store)
   },

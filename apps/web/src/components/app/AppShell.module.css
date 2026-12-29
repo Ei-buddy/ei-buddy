@@ -40,7 +40,12 @@
   /* Painel solido, na cor que a barra ja tinha: o vidro e dos BOTOES. */
   background: var(--app-bg);
   transform: translateX(-100%);
-  transition: transform 260ms var(--ease);
+  /* Fora da tela nao basta: sem `hidden`, o Tab e o leitor de tela passavam pelos itens
+     do menu fechado (TRI-012). Ao fechar, some so depois de deslizar. */
+  visibility: hidden;
+  transition:
+    transform 260ms var(--ease),
+    visibility 0s linear 260ms;
   overflow-y: auto;
 }
 
@@ -120,8 +125,14 @@
   --menu-sub-hover: rgba(15, 42, 58, 0.06);
 }
 
+.sidebar:focus {
+  outline: none;
+}
+
 .sidebarOpen {
   transform: translateX(0);
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .brand {
@@ -686,6 +697,7 @@
     height: auto;
     max-height: calc(100vh - var(--barra-respiro) * 2);
     transform: translateY(-50%);
+    visibility: visible;
     border: 1px solid var(--menu-borda-painel);
     border-radius: 22px;
     /* Sombra funda: e ela que diz que o painel esta SOBRE a pagina. */

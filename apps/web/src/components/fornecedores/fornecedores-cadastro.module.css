@@ -19,6 +19,12 @@
   color: var(--app-muted);
 }
 
+/* O campo de dentro nao tem moldura propria: quem mostra o foco e esta (TRI-072). */
+.busca:focus-within {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 30%, transparent);
+}
+
 .busca input {
   flex: 1;
   min-width: 0;
