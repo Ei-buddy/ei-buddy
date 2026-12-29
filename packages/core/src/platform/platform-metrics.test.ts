@@ -345,6 +345,18 @@ describe('lojas de teste e custo de IA', () => {
     expect(teste.aiUsage.total.turns).toBe(50)
   })
 
+  it('no mes antigo contam so as lojas que ja existiam; o funil e sempre o de agora — TRI-011', async () => {
+    const novata = company('Novata', '2026-12-10')
+    const deTeste = { ...company('Teste novo', '2026-12-11'), isTest: true }
+    const antiga = company('Antiga', '2026-10-05')
+    const stores = [novata, deTeste, antiga]
+
+    const passado = await read(stores, { month: '2026-11' })
+    expect(passado.storeCounts).toEqual({ real: 1, test: 0 })
+    expect(passado.funnel).toHaveLength(2)
+    expect((await read(stores)).storeCounts).toEqual({ real: 2, test: 1 })
+  })
+
   it('o custo por loja mostra a conta inteira, e separa a parte do suporte', async () => {
     const { aiUsage } = await read(everyone)
     expect(aiUsage.byCompany.map((c) => c.companyName)).toEqual(['Padaria', 'Mercado'])

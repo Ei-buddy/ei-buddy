@@ -57,7 +57,9 @@ export async function readPlatformMetrics(
     stores: query.stores,
   })
 
-  const testCount = everyCompany.filter((c) => c.isTest).length
+  /* No mes antigo contam so as lojas que ja existiam nele, como na M3 — TRI-011. */
+  const inPeriod = everyCompany.filter((c) => diaNoFuso(c.createdAt, timeZone) <= period.to)
+  const testCount = inPeriod.filter((c) => c.isTest).length
   const companies = everyCompany.filter((c) => c.isTest === (query.stores === 'test'))
   const ctx: MetricsContext = { period, timeZone, brlMicrosPerUsd }
   const turns = companies.flatMap((c) => c.aiTurns)
@@ -70,7 +72,7 @@ export async function readPlatformMetrics(
       isPartial: period.isPartial,
     },
     stores: query.stores,
-    storeCounts: { real: everyCompany.length - testCount, test: testCount },
+    storeCounts: { real: inPeriod.length - testCount, test: testCount },
     metrics: [...calculateMetrics(companies, ctx)],
     funnel: companies.map((c) => companyFunnel(c, today, timeZone)).toSorted(byLongestStalled),
     aiUsage: {

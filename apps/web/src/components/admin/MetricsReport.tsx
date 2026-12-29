@@ -141,7 +141,13 @@ const funnelColumns = (
     key: 'company',
     header: 'Loja',
     stackOnMobile: true,
-    render: ({ companyName }) => <strong className={styles.strong}>{companyName}</strong>,
+    /* O resumo do Discord cita a loja so pelo ID, para nao levar o nome para fora — TRI-028. */
+    render: ({ companyId, companyName }) => (
+      <span>
+        <strong className={styles.strong}>{companyName}</strong>
+        <Detail>ID {companyId}</Detail>
+      </span>
+    ),
   },
   {
     key: 'status',
