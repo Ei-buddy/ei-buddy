@@ -193,6 +193,12 @@ test(
     await expect(page.getByText('NFC-e cancelada.')).toBeVisible()
     await expect(emitNfce(page)).toHaveCount(0)
 
+    /* As canceladas continuam sendo documento: o contador pede as duas. */
+    const files = page.getByRole('button', { name: 'Baixar XML' })
+    await expect(files).toHaveCount(2)
+    const [file] = await Promise.all([page.waitForEvent('download'), files.first().click()])
+    expect(file.suggestedFilename()).toMatch(/^nfce-\d{44}\.xml$/u)
+
     expect(await statusesOf(saleId)).toEqual(['cancelled'])
     expect(await serviceStatusesOf(saleId)).toEqual(['cancelled'])
     expect(await cancellationsOf(saleId)).toEqual([{ kind: 'NFC-e' }, { kind: 'NFS-e' }])
@@ -254,11 +260,7 @@ test(
 
 test(
   'NFS-e sem o código de tributação: a tela diz onde preencher, e depois emite',
-  cell({
-    journey: 'nota',
-    condition: 'dado-invalido',
-    known: [{ triage: 'TRI-044', error: 'não diz onde preencher o código de tributação' }],
-  }),
+  cell({ journey: 'nota', condition: 'dado-invalido' }),
   async ({ page }) => {
     const store = await newIssuer(page, { serviceCode: null })
     const saleId = await newSale(page, [await newService(page)])
@@ -266,10 +268,7 @@ test(
 
     await emitNfse(page).click()
     const refusal = page.getByRole('alert').filter({ hasText: 'Tributação' })
-    await expect(refusal).toBeVisible()
-    await expect
-      .soft(refusal, 'a tela não diz onde preencher o código de tributação')
-      .toContainText('em Empresa', { timeout: 1_000 })
+    await expect(refusal).toContainText('em Empresa, nos dados fiscais')
     expect(await nfseOf(saleId)).toEqual([])
     expect(await salesCountOf(store.companyId)).toBe(1)
 
@@ -587,14 +586,7 @@ test(
 
 test(
   'nota em contingência: a tela diz que está, e não deixa cancelar nem estornar',
-  cell({
-    journey: 'nota',
-    condition: 'provedor-fora',
-    known: [
-      HIDDEN_MENU,
-      { triage: 'TRI-043', error: 'a tela não diz que a nota está em contingência' },
-    ],
-  }),
+  cell({ journey: 'nota', condition: 'provedor-fora', known: [HIDDEN_MENU] }),
   async ({ page }) => {
     const store = await commoditySale(page)
     await seedNfce(store, store.saleId, { status: 'contingency', issuedAt: new Date() })
@@ -602,9 +594,7 @@ test(
 
     await expect(invoiceNumbers(page)).toBeVisible()
     await checkAccessibility(page, 'nota em contingência')
-    await expect
-      .soft(page.getByText(/contingência/iu), 'a tela não diz que a nota está em contingência')
-      .toBeVisible({ timeout: 2_000 })
+    await expect(page.getByRole('note').filter({ hasText: 'Em contingência.' })).toBeVisible()
 
     await startCancel(page, 'NFC-e')
     await confirmCancelButton(page, 'NFC-e').click()
@@ -671,12 +661,8 @@ test(
 )
 
 test(
-  'a resposta do cancelamento se perde, e a lojista tenta de novo',
-  cell({
-    journey: 'nota',
-    condition: 'internet-lenta',
-    known: [{ triage: 'TRI-042', error: 'a tela continua mostrando a nota cancelada como válida' }],
-  }),
+  'a resposta do cancelamento se perde, e a tela mostra a nota cancelada',
+  cell({ journey: 'nota', condition: 'internet-lenta' }),
   async ({ page }) => {
     const { saleId } = await commoditySale(page)
     await issueNfce(page, saleId)
@@ -685,19 +671,13 @@ test(
     await loseNextResponse(page, `${nfcePath(saleId)}/cancelamento`)
     await startCancel(page, 'NFC-e')
     await confirmCancelButton(page, 'NFC-e').click()
-    await expect(page.getByText('Sem conexão. Verifique sua internet.')).toBeVisible()
-    await startCancel(page, 'NFC-e')
-    await confirmCancelButton(page, 'NFC-e').click()
+    await expect(page.getByText(/^Esta nota já está cancelada na SEFAZ\./u)).toBeVisible()
+    await expect(page.getByText('NFC-e cancelada.', { exact: true })).toBeVisible()
     await expect(confirmDialog(page)).toHaveCount(0)
+    await expect(invoiceNumbers(page)).toHaveCount(0)
 
     expect(await statusesOf(saleId)).toEqual(['cancelled'])
     expect(await cancellationsOf(saleId)).toHaveLength(1)
-    await expect
-      .soft(
-        page.getByText('NFC-e cancelada.', { exact: true }),
-        'a tela continua mostrando a nota cancelada como válida',
-      )
-      .toBeVisible({ timeout: 5_000 })
   },
 )
 
@@ -826,11 +806,7 @@ test(
 
 test(
   'uma aba cancela a nota, e a outra tenta cancelar de novo',
-  cell({
-    journey: 'nota',
-    condition: 'duas-abas',
-    known: [{ triage: 'TRI-042', error: 'a tela continua mostrando a nota cancelada como válida' }],
-  }),
+  cell({ journey: 'nota', condition: 'duas-abas' }),
   async ({ page }) => {
     const { saleId } = await commoditySale(page)
     await issueNfce(page, saleId)
@@ -842,16 +818,11 @@ test(
     await expect(page.getByText('NFC-e cancelada.', { exact: true })).toBeVisible()
     await startCancel(other, 'NFC-e')
     await confirmCancelButton(other, 'NFC-e').click()
-    await expect(other.getByText('não tem nota fiscal válida para cancelar')).toBeVisible()
+    await expect(other.getByText(/^Esta nota já está cancelada na SEFAZ\./u)).toBeVisible()
+    await expect(other.getByText('NFC-e cancelada.', { exact: true })).toBeVisible()
 
     expect(await statusesOf(saleId)).toEqual(['cancelled'])
     expect(await cancellationsOf(saleId)).toHaveLength(1)
-    await expect
-      .soft(
-        other.getByText('NFC-e cancelada.', { exact: true }),
-        'a tela continua mostrando a nota cancelada como válida',
-      )
-      .toBeVisible({ timeout: 5_000 })
   },
 )
 

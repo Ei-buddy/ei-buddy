@@ -108,6 +108,12 @@ export default function NfseDaVenda({
     if (atual?.status === 'processing') void acompanhar()
   }
 
+  /** O XML e o que o contador pede, tambem o da nota cancelada — NR-267, TRI-041. */
+  async function baixarXml() {
+    const r = await compartilharXmlDaNota(vendaId, 'nfse')
+    setErro(r.ok ? null : r.erro)
+  }
+
   async function confirmarCancelamento() {
     setProcessandoCancelamento(true)
     const r = await cancelarNfse(vendaId, justificativa)
@@ -183,14 +189,7 @@ export default function NfseDaVenda({
               Ver no portal
             </Botao>
           ) : null}
-          {/* O XML e o que o contador pede — NR-267. */}
-          <Botao
-            variante="fantasma"
-            onPress={() =>
-              void compartilharXmlDaNota(vendaId, 'nfse').then((r) => setErro(r.ok ? null : r.erro))
-            }
-            largura
-          >
+          <Botao variante="fantasma" onPress={() => void baixarXml()} largura>
             Compartilhar XML
           </Botao>
           {podeCancelar && !cancelando ? (
@@ -228,7 +227,12 @@ export default function NfseDaVenda({
           </Botao>
         </>
       ) : (
-        <Text style={estilos.apoio}>NFS-e {nfse.number ?? ''} cancelada.</Text>
+        <>
+          <Text style={estilos.apoio}>NFS-e {nfse.number ?? ''} cancelada.</Text>
+          <Botao variante="fantasma" onPress={() => void baixarXml()} largura>
+            Compartilhar XML
+          </Botao>
+        </>
       )}
 
       {erro !== null ? <Text style={estilos.erro}>{erro}</Text> : null}

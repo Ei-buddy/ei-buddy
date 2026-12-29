@@ -555,6 +555,8 @@ export type VendaDoHistorico = {
   notaChave: string | null
   /** Onde a nota saiu — NR-264. `null` sem nota. */
   notaAmbiente: AmbienteFiscal | null
+  /** Saiu, e falta a SEFAZ autorizar — TRI-043. */
+  isNotaInContingency: boolean
 }
 
 export type ResumoDoHistorico = {
@@ -605,6 +607,7 @@ type VendaDaApi = {
   invoiceNumber: number | null
   invoiceAccessKey: string | null
   invoiceEnvironment?: AmbienteFiscal | null
+  isInvoiceInContingency?: boolean
 }
 
 const reais = (centavos: number) => centavos / 100
@@ -642,6 +645,7 @@ const vendaParaTela = (v: VendaDaApi): VendaDoHistorico => ({
   notaNumero: v.invoiceNumber,
   notaChave: v.invoiceAccessKey,
   notaAmbiente: v.invoiceEnvironment ?? null,
+  isNotaInContingency: v.isInvoiceInContingency ?? false,
 })
 
 export type FiltroDoHistorico = {
@@ -953,6 +957,8 @@ export type NfceView = {
   readonly text: string
   /** O rotulo do botao de pedir a nota. `null`: esta venda nao pede. */
   readonly action: string | null
+  /** A nota existiu, e o XML dela continua sendo documento para o contador — TRI-041. */
+  readonly hasXml?: true
 }
 
 /**
@@ -995,7 +1001,9 @@ export function describeNfce(
     }
   }
 
-  if (state.status === 'cancelled') return { badge: null, text: 'NFC-e cancelada.', action: null }
+  if (state.status === 'cancelled') {
+    return { badge: null, text: 'NFC-e cancelada.', action: null, hasXml: true }
+  }
 
   if (state.status === 'rejected' && !isSaleReversed) {
     return {
@@ -1019,6 +1027,7 @@ export type NfceEmitida = {
   /** Vazio em contingencia: o PDF so existe depois da SEFAZ. */
   url: string
   ambiente: AmbienteFiscal | null
+  isInContingency: boolean
 }
 
 const TENTATIVAS_DA_NOTA = 12
@@ -1073,6 +1082,7 @@ export const paraNfceEmitida = (
   chave: e.accessKey,
   url: e.status === 'authorized' ? e.danfeUrl : '',
   ambiente: e.environment ?? null,
+  isInContingency: e.status === 'contingency',
 })
 
 /**

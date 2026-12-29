@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
-import { cancelarNota, JUSTIFICATIVA_MINIMA } from '@/lib/vendas-api'
+import { cancelarNota, estadoDaNota, JUSTIFICATIVA_MINIMA } from '@/lib/vendas-api'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
@@ -31,9 +31,12 @@ export default function CancelarNotaModal({
     setProcessando(true)
     setErro(null)
     const r = await cancelarNota(venda.id, justificativa)
+    /* Recusada, ou sem resposta: a nota pode ja estar cancelada, por outra tela ou
+       por um pedido cuja resposta se perdeu — TRI-042. */
+    const isCancelled = r.ok || (await estadoDaNota(venda.id))?.status === 'cancelled'
     setProcessando(false)
 
-    if (!r.ok) {
+    if (!r.ok && !isCancelled) {
       setErro(r.erro)
       return
     }

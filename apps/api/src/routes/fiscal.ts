@@ -355,9 +355,14 @@ export function registerEmissaoRoutes(app: FastifyInstance, deps: EmissaoDeps): 
     const ctx = requireContext(request)
     const { id } = request.params as { id: string }
 
-    const nota = await deps.store.findBySale(ctx.companyId, id)
+    let nota = await deps.store.findBySale(ctx.companyId, id)
     const semDesfecho =
       nota === undefined ? await deps.store.situationOf(ctx.companyId, id) : undefined
+    /* A SEFAZ respondeu entre as duas leituras: a situacao nao traz o numero nem a
+       chave, e a tela mostraria uma nota pela metade. */
+    if (semDesfecho?.status === 'authorized' || semDesfecho?.status === 'contingency') {
+      nota = await deps.store.findBySale(ctx.companyId, id)
+    }
 
     return reply.code(200).send({
       ...(nota?.resultado ?? semDesfecho ?? { status: 'pending' }),

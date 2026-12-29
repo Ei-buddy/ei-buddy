@@ -31,10 +31,13 @@ export default function EmitirNfce({
   vendaId,
   isSaleReversed,
   onEmitida,
+  onBaixarXml,
 }: {
   vendaId: string
   isSaleReversed: boolean
   onEmitida: (nota: NfceEmitida) => void
+  /** O XML da nota cancelada, para o contador — TRI-041. */
+  onBaixarXml: () => void
 }) {
   const [view, setView] = useState<NfceView | null>(null)
   const [podeEmitir, setPodeEmitir] = useState(false)
@@ -100,6 +103,11 @@ export default function EmitirNfce({
       {podeEmitir && view.action !== null ? (
         <Button size="sm" onClick={() => void emitir()} disabled={emitindo}>
           {emitindo ? 'Emitindo...' : erro !== null ? 'Tentar de novo' : view.action}
+        </Button>
+      ) : null}
+      {view.hasXml === true ? (
+        <Button variant="ghost" size="sm" onClick={onBaixarXml}>
+          Baixar XML
         </Button>
       ) : null}
       {erro !== null ? (

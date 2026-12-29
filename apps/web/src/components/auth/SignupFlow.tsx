@@ -103,6 +103,11 @@ export default function SignupFlow() {
     atuais.current = { email, cnpj, telefone }
   }, [email, cnpj, telefone])
 
+  /* O valor que o servidor disse que ja tem conta, por campo. Enquanto ele nao muda, o
+     aviso fica na tela: some-lo ate a resposta chegar de novo empurrava o conteudo, e o
+     campo focado saia da vista — TRI-015. */
+  const jaEmUso = useRef<{ email?: string; cnpj?: string; telefone?: string }>({})
+
   const handleCupomValido = useCallback((code: string | null) => {
     setCupomValido(code)
   }, [])
@@ -130,19 +135,24 @@ export default function SignupFlow() {
       ...(campos.telefone === undefined ? {} : { phone: campos.telefone }),
     })
     if (conflitos === null) return false
-    if (campos.email !== undefined && atuais.current.email === campos.email && conflitos.email) {
-      setEmailError(conflitos.email)
+    const mostrar = (
+      campo: keyof typeof campos,
+      conflito: string | null | undefined,
+      setError: (erro: FieldError) => void,
+    ) => {
+      const valor = campos[campo]
+      if (valor === undefined || atuais.current[campo] !== valor) return
+      if (conflito) {
+        jaEmUso.current[campo] = valor
+        setError(conflito)
+      } else if (jaEmUso.current[campo] === valor) {
+        delete jaEmUso.current[campo]
+        setError(null)
+      }
     }
-    if (campos.cnpj !== undefined && atuais.current.cnpj === campos.cnpj && conflitos.cnpj) {
-      setCnpjError(conflitos.cnpj)
-    }
-    if (
-      campos.telefone !== undefined &&
-      atuais.current.telefone === campos.telefone &&
-      conflitos.phone
-    ) {
-      setTelefoneError(conflitos.phone)
-    }
+    mostrar('email', conflitos.email, setEmailError)
+    mostrar('cnpj', conflitos.cnpj, setCnpjError)
+    mostrar('telefone', conflitos.phone, setTelefoneError)
     return Boolean(conflitos.email || conflitos.cnpj || conflitos.phone)
   }
 
@@ -173,12 +183,12 @@ export default function SignupFlow() {
     }
 
     setNomeError(erros.nome)
-    setEmailError(erros.email)
-    setTelefoneError(erros.telefone)
+    if (jaEmUso.current.email !== email) setEmailError(erros.email)
+    if (jaEmUso.current.telefone !== telefone) setTelefoneError(erros.telefone)
     setSenhaError(erros.senha)
     setConfirmacaoError(erros.confirmacao)
     setRazaoSocialError(erros.razaoSocial)
-    setCnpjError(erros.cnpj)
+    if (jaEmUso.current.cnpj !== cnpj) setCnpjError(erros.cnpj)
     setPixKeyError(erros.pixKey)
     setCouponNameError(erros.couponName)
     setPartnerMessageError(erros.partnerMessage)
@@ -264,7 +274,7 @@ export default function SignupFlow() {
               }}
               onBlur={() => {
                 const erro = validateEmail(email)
-                setEmailError(erro)
+                if (jaEmUso.current.email !== email) setEmailError(erro)
                 if (erro === null) void conferirUnicos({ email })
               }}
               error={emailError}
@@ -297,7 +307,7 @@ export default function SignupFlow() {
               }}
               onBlur={() => {
                 const erro = validateCNPJ(cnpj)
-                setCnpjError(erro)
+                if (jaEmUso.current.cnpj !== cnpj) setCnpjError(erro)
                 if (erro === null) void conferirUnicos({ cnpj })
               }}
               error={cnpjError}
@@ -374,7 +384,7 @@ export default function SignupFlow() {
               }}
               onBlur={() => {
                 const erro = validatePhone(telefone)
-                setTelefoneError(erro)
+                if (jaEmUso.current.telefone !== telefone) setTelefoneError(erro)
                 if (erro === null) void conferirUnicos({ telefone })
               }}
               error={telefoneError}
@@ -509,6 +519,10 @@ export default function SignupFlow() {
               </SubmitButton>
             </div>
           </form>
+
+          <FormFooter>
+            Já tem conta? <Link href="/login">Entrar</Link>
+          </FormFooter>
         </>
       ) : null}
 

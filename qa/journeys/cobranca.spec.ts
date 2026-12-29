@@ -1,7 +1,7 @@
 import { aceitarCookies, produtoNovo } from '../../e2e/apoio'
 import type { Page } from '@playwright/test'
 import { checkAccessibility } from '../accessibility'
-import { cell, expect, test, type KnownError } from '../campaign'
+import { cell, expect, test } from '../campaign'
 import {
   chargeDialog,
   chargePath,
@@ -53,12 +53,6 @@ const DEBT = 'Fiado de dezembro'
 const REPAIR = 'Conserto do portao'
 
 const MAY_BE_RECORDED = 'A baixa pode já ter sido registrada.'
-
-/* Os erros ja registrados, cada um com o trecho da mensagem que o teste da. */
-const CHARGED_AFTER_REFUSAL: KnownError = {
-  triage: 'TRI-037',
-  error: 'conversa aberta para quem pediu para não receber',
-}
 
 /** A loja com quem ja autorizou mensagens e deve os titulos pedidos. */
 async function debtor(page: Page, debts: [string, number][] = [[DEBT, 5000]]) {
@@ -605,39 +599,22 @@ test(
 )
 
 test(
-  'a sessão vence com a cobrança aberta: nada fica registrado sem a pessoa saber',
+  'a sessão vence com a cobrança aberta: a conversa não abre e nada fica registrado',
   cell({ journey: 'cobranca', condition: 'sessao-vencida' }),
-  async ({ page, isMobile }) => {
+  async ({ page }) => {
     const opened = await fakeWhatsApp(page)
     const store = await debtor(page)
     await startCharge(page, DEBT)
     await expect(openWhatsAppButton(page, CUSTOMER)).toBeVisible()
     await expireSession(page)
 
-    /* A resposta e lida aqui porque, no celular, a tela sai antes de ela chegar. */
-    let answeredWith = 0
-    await page.route(
-      (url) => url.pathname === chargePath(store.customerId),
-      async (route) => {
-        const answer = await route.fetch()
-        answeredWith = answer.status()
-        await route.fulfill({ response: answer }).catch(() => {})
-      },
-    )
-
     await openWhatsAppButton(page, CUSTOMER).click()
-    await expect.poll(() => opened.length).toBe(1)
-    await expect.poll(() => answeredWith).toBe(401)
-
-    /* No celular a conversa toma o lugar da tela, e o aviso nao tem onde aparecer. */
-    if (!isMobile) {
-      await expect(chargeDialog(page, CUSTOMER).getByRole('alert')).toContainText(
-        'a cobrança não ficou registrada',
-      )
-    }
+    await expect(chargeDialog(page, CUSTOMER).getByRole('alert')).toContainText(
+      'Entre na sua conta para continuar.',
+    )
+    expect(opened).toEqual([])
     expect(await chargedBy(store.cnpj)).toEqual([null])
 
-    await closeConversations(page)
     await page.goto('/app/financeiro/contas-a-receber')
     await expect(page).toHaveURL(/\/login/u)
   },
@@ -699,11 +676,7 @@ test(
 
 test(
   'o cliente pede para não receber numa aba, com a cobrança aberta na outra',
-  cell({
-    journey: 'cobranca',
-    condition: 'duas-abas',
-    known: [CHARGED_AFTER_REFUSAL],
-  }),
+  cell({ journey: 'cobranca', condition: 'duas-abas' }),
   async ({ page }) => {
     const opened = await fakeWhatsApp(page)
     const store = await debtor(page)
@@ -717,16 +690,12 @@ test(
     await other.close()
 
     await openWhatsAppButton(page, CUSTOMER).click()
-    await expect
-      .poll(
-        async () => opened.length + (await chargeDialog(page, CUSTOMER).getByRole('alert').count()),
-      )
-      .toBeGreaterThan(0)
+    await expect(chargeDialog(page, CUSTOMER).getByRole('alert')).toContainText(
+      'Este cliente pediu para não receber mensagens.',
+    )
+    await expect(openWhatsAppButton(page, CUSTOMER)).toHaveCount(0)
 
-    expect.soft(opened.length, 'conversa aberta para quem pediu para não receber').toBe(0)
-    expect(
-      await chargedBy(store.cnpj),
-      'conversa aberta para quem pediu para não receber: ficou registrada como cobrada',
-    ).toEqual([null])
+    expect(opened).toHaveLength(0)
+    expect(await chargedBy(store.cnpj)).toEqual([null])
   },
 )

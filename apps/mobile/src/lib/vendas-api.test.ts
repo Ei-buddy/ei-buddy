@@ -312,6 +312,7 @@ describe('listarHistoricoDeVendas — RF-036, US-021', () => {
       tipo: 'nfce',
       numero: '4187',
       ambiente: null,
+      isInContingency: false,
     })
   })
 

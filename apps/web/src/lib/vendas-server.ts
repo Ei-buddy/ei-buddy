@@ -48,6 +48,7 @@ type VendaDaApi = {
   invoiceNumber: number | null
   invoiceAccessKey: string | null
   invoiceEnvironment?: AmbienteFiscal | null
+  isInvoiceInContingency?: boolean
 }
 
 const reais = (centavos: number) => centavos / 100
@@ -121,5 +122,6 @@ export async function buscarVenda(id: string): Promise<VendaDoHistorico | null> 
     notaNumero: v.invoiceNumber,
     notaChave: v.invoiceAccessKey,
     notaAmbiente: v.invoiceEnvironment ?? null,
+    isNotaInContingency: v.isInvoiceInContingency ?? false,
   }
 }

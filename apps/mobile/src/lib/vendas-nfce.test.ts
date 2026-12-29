@@ -94,6 +94,7 @@ describe('describeNfce — TRI-024', () => {
 
   it('a cancelada nao oferece uma segunda nota', () => {
     expect(describeNfce({ status: 'cancelled' }, false)).toMatchObject({
+      hasXml: true,
       text: 'NFC-e cancelada.',
       action: null,
     })

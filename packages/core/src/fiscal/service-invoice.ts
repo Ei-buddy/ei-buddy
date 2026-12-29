@@ -204,10 +204,11 @@ export async function requestServiceInvoice(
   if (empresa === undefined) throw AppError.notFound('Empresa não encontrada.')
 
   if (empresa.nationalServiceCode === null) {
-    throw AppError.validation(
-      'Para emitir a NFS-e, informe o Código de Tributação Nacional em Empresa, nos dados fiscais.',
-      [{ path: 'nationalServiceCode', message: 'Código de Tributação Nacional não informado.' }],
-    )
+    /* A mesma frase no campo: e a do campo que a tela mostra, e aqui o campo
+       fica em outra pagina — TRI-044. */
+    const message =
+      'Para emitir a NFS-e, informe o Código de Tributação Nacional em Empresa, nos dados fiscais.'
+    throw AppError.validation(message, [{ path: 'nationalServiceCode', message }])
   }
 
   const falta = await deps.readiness?.blockedBecause(ctx.companyId)

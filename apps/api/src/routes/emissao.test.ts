@@ -41,6 +41,7 @@ async function montar(
   nota?: InvoiceIssueResult,
   situacao?: SituacaoDaNfce,
   findBySale: InvoiceXmlArchive['findBySale'] = async () => undefined,
+  readInvoice: () => InvoiceIssueResult | undefined = () => nota,
 ) {
   const naoUsado = async () => {
     throw new Error('nao usado neste teste')
@@ -51,7 +52,10 @@ async function montar(
     sales: { forInvoice: naoUsado },
     queue: { enqueue: naoUsado },
     store: {
-      findBySale: async () => (nota === undefined ? undefined : { resultado: nota }),
+      findBySale: async () => {
+        const resultado = readInvoice()
+        return resultado === undefined ? undefined : { resultado }
+      },
       listContingency: async () => [],
       markAuthorized: naoUsado,
       situationOf: async () => situacao,
@@ -104,6 +108,17 @@ describe('GET /vendas/:id/nota — NR-264', () => {
       expect(r.json()).toMatchObject({ status: 'authorized', number: 12, environment: ambiente })
     },
   )
+
+  it('a SEFAZ responde entre as duas leituras: a nota vai inteira, com numero e chave', async () => {
+    const reads = [undefined, AUTORIZADA]
+    await montar('producao', undefined, { status: 'authorized' }, undefined, () => reads.shift())
+    const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota' })
+    expect(r.json()).toMatchObject({
+      status: 'authorized',
+      number: 12,
+      accessKey: AUTORIZADA.accessKey,
+    })
+  })
 
   it('cancelada diz que foi cancelada: a venda nao tem segunda nota — NR-265', async () => {
     await montar('producao', undefined, { status: 'cancelled' })

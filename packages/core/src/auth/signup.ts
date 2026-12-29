@@ -19,6 +19,7 @@ import {
   donoDoCelular,
   MSG_CELULAR_EM_USO,
   MSG_CNPJ_EM_USO,
+  MSG_CONTA_JA_EXISTE,
   MSG_EMAIL_EM_USO,
 } from './phone-variants.js'
 
@@ -90,9 +91,19 @@ export async function signup(
   /*
    * RF-002: CNPJ repetido e recusado "sem revelar dados da empresa existente".
    * A mensagem fala do que fazer, e nao de quem ja tem o cadastro.
+   *
+   * Com o e-mail tambem repetido, o caso comum e a resposta do cadastro perdida
+   * no caminho: a pessoa tenta de novo, e "peça acesso a quem administra" manda
+   * ela falar consigo mesma (TRI-013). Nao diz que um e do outro: cada recusa ja
+   * sairia sozinha.
    */
-  if (await deps.companies.cnpjTaken(input.cnpj)) {
-    throw AppError.conflict(MSG_CNPJ_EM_USO, [{ path: 'cnpj', message: MSG_CNPJ_EM_USO }])
+  const [isCnpjTaken, emailOwner] = await Promise.all([
+    deps.companies.cnpjTaken(input.cnpj),
+    deps.users.findByEmail(input.email),
+  ])
+  if (isCnpjTaken) {
+    const message = emailOwner === undefined ? MSG_CNPJ_EM_USO : MSG_CONTA_JA_EXISTE
+    throw AppError.conflict(message, [{ path: 'cnpj', message }])
   }
 
   /*
@@ -101,7 +112,7 @@ export async function signup(
    * CNPJ e o celular passarem; conferir aqui da a mesma resposta na mesma
    * ordem que a tela ve ao sair do campo.
    */
-  if ((await deps.users.findByEmail(input.email)) !== undefined) {
+  if (emailOwner !== undefined) {
     throw AppError.conflict(MSG_EMAIL_EM_USO, [{ path: 'email', message: MSG_EMAIL_EM_USO }])
   }
 

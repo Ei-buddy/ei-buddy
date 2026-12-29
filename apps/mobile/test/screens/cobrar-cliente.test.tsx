@@ -46,6 +46,7 @@ const OFFLINE_MESSAGE = 'Sem conexão com o servidor. Verifique a internet e ten
 let openUrl: jest.SpyInstance
 beforeEach(() => {
   openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(true)
+  openUrl.mockClear()
 })
 
 async function open(accounts = list([receivable()])) {
@@ -131,6 +132,40 @@ describe('Cobrar cliente (contas a receber)', () => {
     expect(view.screen.queryByRole('button', { name: 'Abrir WhatsApp' })).toBeNull()
     await view.user.press(view.screen.getByRole('button', { name: 'Ver cliente' }))
     expect(view.screen.getByText('Destino: cliente')).toBeOnTheScreen()
+  })
+
+  it('o cliente pede para nao receber com a janela aberta: recusa sem abrir a conversa', async () => {
+    const view = await open()
+    await openCharge(view)
+    const button = await view.screen.findByRole('button', { name: 'Abrir WhatsApp' })
+    const reason = 'Este cliente pediu para não receber mensagens. Nada foi enviado.'
+    fakeApi.on(CHARGE, refusal(reason, 403))
+
+    await view.user.press(button)
+
+    expect(await view.screen.findByText(reason)).toBeOnTheScreen()
+    expect(view.screen.queryByRole('button', { name: 'Abrir WhatsApp' })).toBeNull()
+    expect(openUrl).not.toHaveBeenCalled()
+    expect(fakeApi.callsTo(REGISTER)).toHaveLength(0)
+  })
+
+  it('parte da divida foi paga com a janela aberta: mostra a mensagem nova antes de abrir', async () => {
+    const view = await open()
+    await openCharge(view)
+    const button = await view.screen.findByRole('button', { name: 'Abrir WhatsApp' })
+    const text = 'Olá, Cliente Teste. Há R$ 20,00 em aberto na Mercearia Teste.'
+    fakeApi.on(CHARGE, reply({ ...DRAFT, text, totalCents: 2_000 }))
+
+    await view.user.press(button)
+
+    expect(await view.screen.findByText(text)).toBeOnTheScreen()
+    expect(view.screen.getByText(/A cobrança mudou/)).toBeOnTheScreen()
+    expect(openUrl).not.toHaveBeenCalled()
+
+    fakeApi.on(REGISTER, reply({ lastChargedAt: null, lastChargeChannel: null }))
+    await view.user.press(view.screen.getByRole('button', { name: 'Abrir WhatsApp' }))
+    expect(await view.screen.findByText('Cobrança de Cliente Teste registrada.')).toBeOnTheScreen()
+    expect(openUrl).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(text)))
   })
 
   it('sem WhatsApp no aparelho, avisa e nao registra cobranca', async () => {

@@ -270,6 +270,8 @@ export type NfceView = {
   readonly text: string
   /** O rotulo do botao de pedir a nota. `null`: esta venda nao pede. */
   readonly action: string | null
+  /** A nota existiu, e o XML dela continua sendo documento para o contador — TRI-041. */
+  readonly hasXml?: true
 }
 
 /**
@@ -312,7 +314,9 @@ export function describeNfce(
     }
   }
 
-  if (state.status === 'cancelled') return { badge: null, text: 'NFC-e cancelada.', action: null }
+  if (state.status === 'cancelled') {
+    return { badge: null, text: 'NFC-e cancelada.', action: null, hasXml: true }
+  }
 
   if (state.status === 'rejected' && !isSaleReversed) {
     return {
@@ -419,7 +423,13 @@ export type VendaHistorico = {
   pagamentos: { forma: FormaPagamento; valor: number }[]
   valorLiquido: number
   imposto: number
-  nota: { tipo: TipoNotaFiscal; numero: string; ambiente: AmbienteFiscal | null } | null
+  nota: {
+    tipo: TipoNotaFiscal
+    numero: string
+    ambiente: AmbienteFiscal | null
+    /** Saiu, e falta a SEFAZ autorizar — TRI-043. */
+    isInContingency: boolean
+  } | null
   status: 'concluida' | 'estornada'
   /** Quanto ja foi devolvido em devolucoes parciais, em reais. */
   devolvidoValor: number
@@ -459,6 +469,7 @@ type VendaDaApi = {
   invoiceNumber: number | null
   invoiceAccessKey: string | null
   invoiceEnvironment?: AmbienteFiscal | null
+  isInvoiceInContingency?: boolean
 }
 
 export type FiltroDoHistorico = {
@@ -572,6 +583,7 @@ export async function listarHistoricoDeVendas(
               tipo: 'nfce',
               numero: String(v.invoiceNumber),
               ambiente: v.invoiceEnvironment ?? null,
+              isInContingency: v.isInvoiceInContingency ?? false,
             },
       /* Devolvida por inteiro conta como estornada: nada dela ficou vendido. */
       status: v.status === 'returned' || v.status === 'cancelled' ? 'estornada' : 'concluida',

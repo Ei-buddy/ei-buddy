@@ -212,6 +212,19 @@ describe('cadastro de conta', () => {
     expect((erro as Error).message).not.toContain('Mercearia da Ana')
   })
 
+  it('CNPJ e e-mail repetidos mandam entrar, e nao pedir acesso a si mesma — TRI-013', async () => {
+    const c = cenario()
+    await signup(c.deps, entrada, AGORA)
+
+    const erro = await pegaErro(() => signup(c.deps, entrada, AGORA))
+
+    expect(isAppError(erro) && erro.code).toBe('CONFLICT')
+    expect((erro as Error).message).toMatch(/^Já existe uma conta com este CNPJ e este e-mail/)
+    expect((erro as Error).message).not.toMatch(/quem administra/)
+    /* A tela mostra a do campo. */
+    expect(isAppError(erro) && erro.fields[0]?.message).toBe((erro as Error).message)
+  })
+
   it('CNPJ repetido nao deixa credencial orfa no provedor', async () => {
     const c = cenario()
     await signup(c.deps, entrada, AGORA)

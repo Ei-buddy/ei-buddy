@@ -134,6 +134,24 @@ describe.skipIf(!DATABASE_URL)('ambiente da nota — NR-264', () => {
     return l.filter((x) => x.accountName === 'impostos').reduce((s, x) => s + x.amountCents, 0)
   }
 
+  it('o historico diz qual nota ainda espera a SEFAZ — TRI-043', async () => {
+    const waiting = await venda('2027-08', [
+      { tipo: 'nfce', ambiente: 'homologacao', status: 'contingency' },
+    ])
+    const authorized = await venda('2027-08', [
+      { tipo: 'nfce', ambiente: 'homologacao', status: 'authorized' },
+    ])
+    const none = await venda('2027-08', [])
+
+    const isWaiting = async (id: string) =>
+      (await historico('homologacao', id)).isInvoiceInContingency
+    expect([await isWaiting(waiting), await isWaiting(authorized), await isWaiting(none)]).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+
   it('a nota de teste some do historico, do relatorio e do DRE quando o ambiente vira', async () => {
     const id = await venda('2027-02', [
       { tipo: 'nfce', ambiente: 'homologacao', status: 'authorized' },

@@ -59,6 +59,7 @@ type LinhaVenda = {
   invoice_number: number | null
   invoice_access_key: string | null
   invoice_environment: AmbienteFiscal | null
+  invoice_status: string | null
 }
 
 type LinhaResumo = {
@@ -106,6 +107,7 @@ const paraVenda = (l: LinhaVenda): VendaDoHistorico => ({
   invoiceAccessKey: l.invoice_access_key,
   /* So com nota: a rejeitada tem linha e nao tem numero, e nao e nota. */
   invoiceEnvironment: l.invoice_number === null ? null : l.invoice_environment,
+  isInvoiceInContingency: l.invoice_status === 'contingency',
 })
 
 /**
@@ -129,7 +131,7 @@ export function createSaleHistoryRepository(
     s.returned_amount_cents, s.change_cents,
     i.itens, p.pagamentos,
     nf.number AS invoice_number, nf.access_key AS invoice_access_key,
-    nf.environment AS invoice_environment
+    nf.environment AS invoice_environment, nf.status AS invoice_status
   `
 
   /*

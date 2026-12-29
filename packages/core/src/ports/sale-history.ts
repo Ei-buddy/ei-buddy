@@ -59,6 +59,8 @@ export type VendaDoHistorico = {
   readonly invoiceAccessKey: string | null
   /** Onde a nota saiu — NR-264. Nulo sem nota. */
   readonly invoiceEnvironment: AmbienteFiscal | null
+  /** A nota saiu em contingencia, e a SEFAZ ainda nao autorizou — TRI-043. */
+  readonly isInvoiceInContingency: boolean
 }
 
 export type FiltroDoHistorico = {

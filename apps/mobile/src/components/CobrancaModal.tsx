@@ -72,6 +72,23 @@ export default function CobrancaModal({
 
     setAbrindo(true)
     setErro(null)
+
+    /* A janela pode estar aberta ha tempo: outra tela registrou que o cliente nao
+       quer mensagem, ou recebeu parte da divida — TRI-037. */
+    const atual = await prepararCobranca(clienteId, tituloId)
+    if (!atual.ok) {
+      setAbrindo(false)
+      if (atual.status >= 400 && atual.status < 500) setRascunho(null)
+      setErro(atual.message)
+      return
+    }
+    if (atual.dados.text !== rascunho.text || atual.dados.phone !== rascunho.phone) {
+      setAbrindo(false)
+      setRascunho(atual.dados)
+      setErro('A cobrança mudou desde que você abriu esta janela. Confira e abra o WhatsApp.')
+      return
+    }
+
     try {
       await Linking.openURL(conversa)
     } catch {

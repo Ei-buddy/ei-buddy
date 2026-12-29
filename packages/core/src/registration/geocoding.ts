@@ -17,8 +17,31 @@ import type { CompanyCoordinates } from '../ports/registration-repositories.js'
  * mudado. A empresa fica sem coordenada nova ate a proxima edicao bem
  * sucedida; nao aparecer na busca por proximidade e um custo bem menor que
  * travar o cadastro por causa de um servico de terceiro fora do ar.
+ *
+ * Servico lento e a mesma coisa que fora (TRI-102): o mapa e o CEP podiam somar
+ * doze segundos, o site desiste em dez, e a pessoa lia "nao conseguimos falar com
+ * o servidor" de uma empresa que tinha sido gravada.
  */
 export async function resolveCoordinates(
+  cepLookup: CepLookup,
+  address: Address | undefined,
+  geocoder?: AddressGeocoder,
+): Promise<CompanyCoordinates | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const tooLate = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), COORDINATES_DEADLINE_MS)
+  })
+  try {
+    return await Promise.race([findCoordinates(cepLookup, address, geocoder), tooLate])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Quanto o cadastro espera pela posicao no mapa, somando os dois servicos. */
+export const COORDINATES_DEADLINE_MS = 5_000
+
+async function findCoordinates(
   cepLookup: CepLookup,
   address: Address | undefined,
   /**
