@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@na-regua/contracts": "workspace:*",
-    "nodemailer": "^10.6.8"
+    "nodemailer": "^11.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
