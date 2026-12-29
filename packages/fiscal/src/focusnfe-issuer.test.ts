@@ -180,6 +180,14 @@ function focusDeMentira(
       })
     }
 
+    /* https://doc.focusnfe.com.br/reference/cancelar_nfce, "Nota fiscal já cancelada". */
+    if (cancelled.has(ref)) {
+      return responder(422, {
+        codigo: 'already_processed',
+        mensagem: 'A nota fiscal foi cancelada',
+      })
+    }
+
     cancelled.add(ref)
     if (configurar.perderRespostaDoCancelamento === true) throw new TypeError('fetch failed')
 
@@ -478,15 +486,20 @@ describe('os cinco status que a SEFAZ devolve — RF-047', () => {
     const { emissor: issuer } = emissor({ perderRespostaDoCancelamento: true })
     const issued = await issuer.issue(pedidoValido())
     if (issued.status !== 'authorized') throw new Error('esperava nota autorizada')
-
-    await expect(
+    const cancel = () =>
       issuer.cancel({
         companyId: 'empresa-1',
         accessKey: issued.accessKey,
         reason: 'Cliente desistiu da compra no balcao',
         requestedAt: '2026-09-02T13:10:00.000Z',
-      }),
-    ).rejects.toBeInstanceOf(ErroDeIntegracao)
+      })
+
+    await expect(cancel()).rejects.toBeInstanceOf(ErroDeIntegracao)
+    /* O segundo pedido e recusado, e nao diz o protocolo: so a consulta diz. */
+    expect(await cancel()).toEqual({
+      status: 'rejected',
+      rejection: { code: 'already_processed', message: 'A nota fiscal foi cancelada' },
+    })
 
     expect(await issuer.consult({ companyId: 'empresa-1', saleId: pedidoValido().saleId })).toEqual(
       {
