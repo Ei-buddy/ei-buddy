@@ -138,19 +138,7 @@ test(
 
 test(
   'cadastro com dados errados diz qual campo e nao apaga o resto',
-  cell({
-    journey: 'primeira-venda',
-    condition: 'dado-invalido',
-    /* O foco fora da tela depende do tempo de resposta, e so acontece no celular. */
-    known: [
-      { triage: 'TRI-015', error: 'o aviso não pode sumir ao sair do campo' },
-      {
-        triage: 'TRI-015',
-        error: 'div "Criar conta como usuárioCadastrar como P',
-        screens: ['celular'],
-      },
-    ],
-  }),
+  cell({ journey: 'primeira-venda', condition: 'dado-invalido' }),
   async ({ page, request }) => {
     /* A outra loja, em um contexto proprio: o navegador do teste fica sem sessao. */
     const taken = await lojaNova(request)
@@ -217,9 +205,7 @@ test(
     await page.getByLabel('CNPJ').focus()
     await page.keyboard.press('Tab')
     await expect.poll(check.sent).toBeGreaterThan(0)
-    await expect
-      .soft(page.getByText(/Este CNPJ já tem cadastro/u), 'o aviso não pode sumir ao sair do campo')
-      .toBeVisible({ timeout: 2_000 })
+    await expect(page.getByText(/Este CNPJ já tem cadastro/u)).toBeVisible()
     check.release()
     await expect(page.getByText(/Este CNPJ já tem cadastro/u)).toBeVisible()
 
@@ -361,11 +347,7 @@ test(
 
 test(
   'resposta do cadastro perdida: a pessoa fica sabendo que a conta ja existe',
-  cell({
-    journey: 'primeira-venda',
-    condition: 'internet-lenta',
-    known: [{ triage: 'TRI-013', error: 'cadastro repetido deveria mandar entrar' }],
-  }),
+  cell({ journey: 'primeira-venda', condition: 'internet-lenta' }),
   async ({ page, request }) => {
     const owner = newOwner()
     await openTerms(page, owner)
@@ -388,9 +370,8 @@ test(
 
     await page.unroute('**/api/auth/signup')
     await submitAccount(page)
-    await expect
-      .soft(formAlert(page), 'cadastro repetido deveria mandar entrar na conta criada')
-      .toContainText(/Já existe uma conta|entr(e|ar) (com|na) /iu, { timeout: 5_000 })
+    await expect(formAlert(page)).toContainText('Já existe uma conta com este CNPJ e este e-mail.')
+    await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible()
     expect(await accountsOf(owner)).toEqual([{ companies: 1, users: 1 }])
 
     /* A saida que existe: entrar com o que acabou de digitar. */

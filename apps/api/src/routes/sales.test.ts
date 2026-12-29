@@ -385,6 +385,7 @@ describe('historico de vendas — NR-027, US-021', () => {
     invoiceNumber: null,
     invoiceAccessKey: null,
     invoiceEnvironment: null,
+    isInvoiceInContingency: false,
     ...over,
   })
 

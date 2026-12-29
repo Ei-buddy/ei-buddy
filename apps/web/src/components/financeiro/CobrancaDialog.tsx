@@ -68,6 +68,24 @@ export default function CobrancaDialog({
   async function cobrar() {
     if (rascunho === null) return
     setAbrindo(true)
+    setErro(null)
+
+    /* A janela pode estar aberta ha tempo: outra aba registrou que o cliente nao
+       quer mensagem, ou recebeu parte da divida — TRI-037. */
+    const atual = await prepararCobranca(clienteId, tituloId)
+    if (!atual.ok) {
+      setAbrindo(false)
+      if (atual.status !== undefined && atual.status < 500) setRascunho(null)
+      setErro(atual.erro)
+      return
+    }
+    if (atual.dados.text !== rascunho.text || atual.dados.phone !== rascunho.phone) {
+      setAbrindo(false)
+      setRascunho(atual.dados)
+      setErro('A cobrança mudou desde que você abriu esta janela. Confira e abra o WhatsApp.')
+      return
+    }
+
     /* Os dois no mesmo clique: abrir aba fora do gesto e barrado como pop-up,
        e no celular a pagina some assim que o WhatsApp abre. */
     const registro = registrarCobranca(clienteId, rascunho.receivableIds)

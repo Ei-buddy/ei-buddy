@@ -221,4 +221,32 @@ describe('Emitir nota (vendas)', () => {
     ).toBeOnTheScreen()
     expect(view.screen.getByLabelText('Justificativa').props.value).toBe('Valor digitado errado')
   })
+
+  it('nota ja cancelada em outro lugar: a tela passa a dizer isso, com o XML a mao — TRI-041, TRI-042', async () => {
+    const view = await open({ sales: [sale({ invoiceNumber: 7 })] })
+    await openSale(view)
+    await view.user.press(view.screen.getByRole('button', { name: 'Cancelar nota' }))
+    await view.user.type(view.screen.getByLabelText('Justificativa'), 'Valor digitado errado')
+    fakeApi.serve({
+      'POST /vendas/sale-1/nota/cancelamento': refusal(
+        'Esta venda não tem nota fiscal válida para cancelar.',
+        404,
+      ),
+      [NOTE]: reply({ status: 'cancelled' }),
+      'GET /sales': history([sale()]),
+    })
+
+    await view.user.press(view.screen.getAllByRole('button', { name: 'Cancelar nota' }).at(-1)!)
+
+    expect(await view.screen.findByText('NFC-e cancelada.')).toBeOnTheScreen()
+    expect(view.screen.getByRole('button', { name: 'XML da nota' })).toBeOnTheScreen()
+    expect(view.screen.queryByRole('button', { name: 'Emitir NFC-e' })).toBeNull()
+  })
+
+  it('nota em contingencia diz que ainda falta a SEFAZ autorizar — TRI-043', async () => {
+    const view = await open({ sales: [sale({ invoiceNumber: 7, isInvoiceInContingency: true })] })
+    await openSale(view)
+
+    expect(view.screen.getByText(/^Em contingência\. /)).toBeOnTheScreen()
+  })
 })

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { InMemoryCepLookup } from './fakes.js'
-import { resolveCoordinates } from './geocoding.js'
+import { COORDINATES_DEADLINE_MS, resolveCoordinates } from './geocoding.js'
 
 const ENDERECO_SEM_CEP = { city: 'Curitiba', state: 'PR' as const }
 const ENDERECO_COM_CEP = { zipCode: '80010000', city: 'Curitiba', state: 'PR' as const }
@@ -115,5 +115,37 @@ describe('coordenada pela rua e numero — achado do QA', () => {
     }
 
     expect(await resolveCoordinates(comCentro(), ENDERECO, geocoder)).toEqual(CENTRO)
+  })
+})
+
+describe('servico lento — TRI-102', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('mapa e CEP que nao respondem nao seguram o cadastro alem do prazo', async () => {
+    vi.useFakeTimers()
+    const never = () => new Promise<never>(() => undefined)
+    const slow = { lookup: never }
+    let settled = false
+    const answer = resolveCoordinates(
+      slow,
+      { ...ENDERECO_COM_CEP, street: 'Rua XV de Novembro' },
+      { geocode: never },
+    ).finally(() => (settled = true))
+
+    await vi.advanceTimersByTimeAsync(COORDINATES_DEADLINE_MS - 1)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await answer).toBeUndefined()
+    /* O site desiste em dez segundos, e ainda falta gravar. */
+    expect(COORDINATES_DEADLINE_MS).toBeLessThanOrEqual(5_000)
+  })
+
+  it('resposta no prazo vale, e nao deixa relogio pendurado', async () => {
+    vi.useFakeTimers()
+    const cepLookup = new InMemoryCepLookup()
+
+    await resolveCoordinates(cepLookup, ENDERECO_COM_CEP)
+
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

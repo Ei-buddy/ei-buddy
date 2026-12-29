@@ -229,7 +229,12 @@ export default function NfseDaVenda({
           </Button>
         </div>
       ) : (
-        <p className={styles.semNota}>NFS-e {nfse.number ?? ''} cancelada.</p>
+        <div className={styles.notaDetalhe}>
+          <span className={styles.semNota}>NFS-e {nfse.number ?? ''} cancelada.</span>
+          <Button size="sm" variant="ghost" onClick={() => void baixarXml()}>
+            Baixar XML
+          </Button>
+        </div>
       )}
 
       {avisarHomologacao && nfse?.status === 'authorized' ? (

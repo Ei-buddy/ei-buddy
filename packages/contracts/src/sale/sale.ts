@@ -187,6 +187,8 @@ export const saleHistoryEntrySchema = z.object({
   invoiceAccessKey: z.string().nullable(),
   /** Onde a nota saiu — NR-264. `homologacao` nao tem valor fiscal. */
   invoiceEnvironment: ambienteFiscalSchema.nullable(),
+  /** A nota saiu, e a SEFAZ ainda nao autorizou — TRI-043. */
+  isInvoiceInContingency: z.boolean(),
 })
 
 export type SaleHistoryEntry = z.infer<typeof saleHistoryEntrySchema>

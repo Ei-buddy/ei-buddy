@@ -41,6 +41,7 @@ describe('emitirNfce', () => {
         chave: AUTORIZADA.accessKey,
         url: AUTORIZADA.danfeUrl,
         ambiente: 'producao',
+        isInContingency: false,
       },
     })
     expect(metodos).toEqual(['POST', 'GET', 'GET', 'GET'])
@@ -49,7 +50,12 @@ describe('emitirNfce', () => {
   it('contingencia tambem e nota, sem PDF ainda', async () => {
     servidor([{ status: 'contingency', accessKey: 'c', number: 3, reason: 'SEFAZ fora' }])
     const r = await emitirNfce('v1', 0)
-    expect(r.ok && r.nota).toMatchObject({ numero: 3, url: '', ambiente: null })
+    expect(r.ok && r.nota).toMatchObject({
+      numero: 3,
+      url: '',
+      ambiente: null,
+      isInContingency: true,
+    })
   })
 
   it('recusa da SEFAZ devolve o motivo dela', async () => {
@@ -107,6 +113,7 @@ describe('describeNfce — TRI-024', () => {
 
   it('a cancelada nao oferece uma segunda nota', () => {
     expect(describeNfce({ status: 'cancelled' }, false)).toMatchObject({
+      hasXml: true,
       text: 'NFC-e cancelada.',
       action: null,
     })

@@ -338,6 +338,8 @@ describe('pedir a NFS-e — NR-241', () => {
       }),
     )
     expect(isAppError(erro) && erro.message).toMatch(/Código de Tributação Nacional em Empresa/)
+    /* A tela mostra a frase do campo: e ela que tem de dizer onde — TRI-044. */
+    expect(isAppError(erro) && erro.fields[0]?.message).toMatch(/em Empresa, nos dados fiscais/)
   })
 
   it('cidade que o IBGE nao conhece pede para conferir o endereco', async () => {
