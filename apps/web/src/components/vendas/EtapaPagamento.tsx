@@ -63,8 +63,9 @@ export default function EtapaPagamento({
     .filter((p) => p.status === 'confirmado')
     .reduce((acc, p) => acc + p.valor, 0)
 
-  const restante = Math.max(0, total - confirmado)
-  const quitado = restante <= 0.01
+  /* Em centavos: a folga de "um centavo" liberava a venda que o servidor recusa — TRI-019. */
+  const restante = Math.max(0, Math.round((total - confirmado) * 100) / 100)
+  const quitado = restante === 0
   /* Sem nada recebido nao ha "resto": remover tudo volta ao comeco. */
   const isAwaitingMethod = mustPickMethod && confirmado > 0 && !quitado
   /* So dinheiro vira troco (RF-035): o cliente da R$ 50 numa compra de R$ 30.
@@ -96,14 +97,15 @@ export default function EtapaPagamento({
       setToast({ msg: 'Informe um valor maior que zero.', tone: 'error' })
       return
     }
-    if (valor > restante + 0.01 && forma !== 'dinheiro') {
+    if (valor > restante && forma !== 'dinheiro') {
       setToast({
         msg: 'O valor é maior que o restante a pagar. Só pagamento em dinheiro pode ter troco.',
         tone: 'error',
       })
       return
     }
-    const trocoDeste = forma === 'dinheiro' ? Math.max(0, valor - restante) : 0
+    const trocoDeste =
+      forma === 'dinheiro' ? Math.max(0, Math.round((valor - restante) * 100) / 100) : 0
 
     const novo: Pagamento = {
       id: novoId(),
@@ -123,7 +125,7 @@ export default function EtapaPagamento({
 
     setToast({
       msg:
-        trocoDeste > 0.009
+        trocoDeste > 0
           ? `Dinheiro: ${formatMoney(valor)} recebido. Troco: ${formatMoney(trocoDeste)}.`
           : forma === 'carteira'
             ? `Fiado: ${formatMoney(valor)} fica em aberto no contas a receber.`

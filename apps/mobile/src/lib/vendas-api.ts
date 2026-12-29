@@ -30,6 +30,7 @@ import {
   type SaleConflict,
 } from '@na-regua/contracts'
 import { isSaleRefusal } from '@na-regua/contracts/sale-usage'
+import { stockWarningNotice, type StockWarning } from '@na-regua/contracts/stock-warning-notice'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { chamarApi } from './api'
 import { formatDateTime } from './format'
@@ -698,6 +699,8 @@ export type VendaRegistrada = {
   readonly trocoCentavos: number
   /** `true` quando o servidor devolveu uma venda que JA existia — RNF-043. */
   readonly reenvio: boolean
+  /** Vendeu sem saldo, e as vezes so o servidor sabia — RF-028. */
+  readonly avisoDeEstoque: string | null
 }
 
 /**
@@ -782,6 +785,7 @@ export async function fecharVenda(
       changeCents: number
     }
     replayed: boolean
+    stockWarnings?: StockWarning[]
   }>('/sales', {
     method: 'POST',
     idempotencyKey: chaveDeIdempotencia,
@@ -834,6 +838,7 @@ export async function fecharVenda(
       liquidoCentavos: r.dados.sale.netAmountCents,
       trocoCentavos: r.dados.sale.changeCents,
       reenvio: r.dados.replayed,
+      avisoDeEstoque: stockWarningNotice(r.dados.stockWarnings ?? []),
     },
   }
 }

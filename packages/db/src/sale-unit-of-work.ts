@@ -1,4 +1,5 @@
 import { gravarTrilha } from './audit-repository.js'
+import { inLockOrder } from '@na-regua/core'
 import type {
   NewSale,
   QuoteToSell,
@@ -392,7 +393,7 @@ async function baixarEstoque(
   itens: readonly { productId: string; quantity: number }[],
   origem: StockMovementOrigin,
 ): Promise<void> {
-  for (const item of itens) {
+  for (const item of inLockOrder(itens)) {
     const [produto] = await tx<{ stock: number }[]>`
       UPDATE products
          SET stock = stock - ${item.quantity},

@@ -1,6 +1,7 @@
 import type { AmbienteFiscal } from '@na-regua/contracts'
 import {
   ESPERA_MAXIMA_DO_PROVEDOR_MS,
+  inLockOrder,
   NOT_SENT,
   type PendingInvoice,
   type RecebivelDaVenda,
@@ -242,7 +243,7 @@ async function devolverEstoque(
   origem: { readonly saleId: string; readonly createdBy: string; readonly createdAt: Date },
   kind: 'sale_cancelled' | 'sale_returned',
 ): Promise<void> {
-  for (const item of itens) {
+  for (const item of inLockOrder(itens)) {
     const [produto] = await tx<{ stock: number }[]>`
           UPDATE products
              SET stock = stock + ${item.quantity},

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { criarVenda, itensQueFaltaram, juntarItens, type ItemCarrinho } from './vendas-api'
+import {
+  buscarPorEan,
+  criarVenda,
+  itensQueFaltaram,
+  juntarItens,
+  type ItemCarrinho,
+} from './vendas-api'
 
 /** O carrinho e o fechamento quando a resposta demora ou se perde — TRI-016, TRI-017, TRI-023. */
 
@@ -51,7 +57,54 @@ it('itensQueFaltaram deixa so o que ficou fora da venda, na quantidade que falto
   ).toEqual([item('cafe', 1)])
 })
 
+describe('buscarPorEan — TRI-022', () => {
+  it('acha o produto da loja', async () => {
+    responder(200, JSON.stringify({ id: 'p1', description: 'Café', stock: 3, salePriceCents: 990 }))
+
+    expect(await buscarPorEan('789')).toMatchObject({
+      situacao: 'encontrado',
+      produto: { id: 'p1', descricao: 'Café', precoVenda: 9.9, estoque: 3 },
+    })
+  })
+
+  it('so o 404 quer dizer que o codigo nao esta no catalogo', async () => {
+    responder(404, JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Não achei.' } }))
+    expect(await buscarPorEan('789')).toEqual({ situacao: 'fora-do-catalogo' })
+  })
+
+  it('sessao vencida e servidor fora dizem o motivo', async () => {
+    responder(401, JSON.stringify({ error: { message: 'Entre na sua conta para continuar.' } }))
+    expect(await buscarPorEan('789')).toEqual({
+      situacao: 'falhou',
+      erro: 'Entre na sua conta para continuar.',
+    })
+
+    responder(503, 'gateway fora')
+    expect(await buscarPorEan('789')).toMatchObject({ situacao: 'falhou' })
+  })
+
+  it('sem rede fala da conexao', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
+    expect(await buscarPorEan('789')).toEqual({
+      situacao: 'falhou',
+      erro: 'Sem conexão. Verifique sua internet.',
+    })
+  })
+})
+
 describe('criarVenda', () => {
+  it('vendeu sem saldo: o aviso sai em portugues, e nao "[object Object]"', async () => {
+    const stockWarnings = [
+      { productId: 'p1', description: 'Café 500g', requested: 2, available: 1 },
+    ]
+    responder(201, JSON.stringify({ sale: { id: 'v1', number: 1 }, stockWarnings }))
+
+    expect(await criarVenda(dados, 'chave')).toMatchObject({
+      ok: true,
+      avisoDeEstoque: expect.stringContaining('Café 500g (vendeu 2, havia 1)'),
+    })
+  })
+
   it('manda o orcamento junto com a venda', async () => {
     const pedido = responder(201, JSON.stringify({ sale: { id: 'v1', number: 1 } }))
 

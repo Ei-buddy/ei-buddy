@@ -1,7 +1,7 @@
 import type { AmbienteFiscal, CustomerRank, ProductRank } from '@na-regua/contracts'
 import type { MesFaturado, Ranking, ReportRepository } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
-import { semDevolucao, vendasDoPeriodo } from './imposto-da-venda.js'
+import { descontoDoQueFicou, semDevolucao, vendasDoPeriodo } from './imposto-da-venda.js'
 import { withTenant } from './tenant.js'
 
 /**
@@ -94,7 +94,7 @@ export function createReportRepository(
           WITH ${vendasDoPeriodo(tx, ambiente, timeZone, from, to)}
           SELECT to_char(v.created_at AT TIME ZONE ${timeZone}, 'YYYY-MM') AS month,
                  SUM(v.gross_amount_cents - v.returned_amount_cents) AS gross_cents,
-                 SUM(v.discount_cents)     AS discounts_cents,
+                 SUM(${descontoDoQueFicou(tx)}) AS discounts_cents,
                  SUM(${liquido(tx)}) AS net_cents,
                  COUNT(*)                  AS sales_count
           FROM vendas v

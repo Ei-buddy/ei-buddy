@@ -1078,6 +1078,12 @@ function ResumoDaVenda({ venda, onFechar }: { venda: VendaRegistrada; onFechar: 
         <Text style={estilos.resumoAviso}>Esta venda já tinha entrado. Nada foi duplicado.</Text>
       ) : null}
 
+      {venda.avisoDeEstoque !== null ? (
+        <Text style={estilos.itemSemEstoque} accessibilityRole="alert">
+          {venda.avisoDeEstoque}
+        </Text>
+      ) : null}
+
       <LinhaResumo rotulo="Bruto" centavos={venda.brutoCentavos} />
       <LinhaResumo rotulo="Custo" centavos={venda.custoCentavos} />
       {/* O imposto da venda so nasce com a nota: aqui e a previsao, e o

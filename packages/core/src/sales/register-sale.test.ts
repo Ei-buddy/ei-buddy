@@ -316,6 +316,23 @@ describe('pagamento — RF-034, RF-037', () => {
     expect(unitOfWork.vendas[0]!.dados.payments[0]!.amountCents).toBe(1990)
   })
 
+  it('o troco sai do ultimo dinheiro, e a nota devolvida inteira nao vira pagamento', async () => {
+    const pagar = async (...amounts: number[]) => {
+      const { sale } = await registerSale(
+        deps(),
+        contexto(),
+        venda({ payments: amounts.map((amountCents) => ({ method: 'cash', amountCents })) }),
+      )
+      const { payments, receivables } = unitOfWork.vendas.at(-1)!.dados
+      expect(receivables.map((r) => r.amountCents)).toEqual(payments.map((p) => p.amountCents))
+      return { change: sale.changeCents, paid: payments.map((p) => p.amountCents) }
+    }
+
+    /* R$ 10 e depois R$ 50 numa venda de R$ 19,90 — TRI-033. */
+    expect(await pagar(1000, 5000)).toEqual({ change: 4010, paid: [1000, 990] })
+    expect(await pagar(2000, 5000)).toEqual({ change: 5010, paid: [1990] })
+  })
+
   it('nao da troco em pix', async () => {
     /* Pix nao "paga a mais e devolve em especie"; tratar assim esconderia erro
        de digitacao virando saida de caixa. */
@@ -534,6 +551,21 @@ describe('a mesma chave com outro conteudo — TRI-017', () => {
         notes: '',
         items: [{ ...cafe, discountCents: 0 }],
         payments: [{ method: 'credit', amountCents: 1990, installments: 1 }],
+      }),
+    ],
+    [
+      'dinheiro em duas partes, com uma devolvida inteira',
+      venda({
+        payments: [
+          { method: 'cash', amountCents: 1000 },
+          { method: 'cash', amountCents: 5000 },
+        ],
+      }),
+      venda({
+        payments: [
+          { method: 'cash', amountCents: 5000 },
+          { method: 'cash', amountCents: 1000 },
+        ],
       }),
     ],
     [
