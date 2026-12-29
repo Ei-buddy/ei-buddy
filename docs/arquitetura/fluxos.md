@@ -260,8 +260,8 @@ pagamento e conciliação.
    saldo que sobrou. Estorno, cancelamento e devolução travam o mesmo título.
 2. **A ordem das travas é uma só**, senão duas operações se travam uma à outra:
    chave da tentativa → venda ou compra → nota → linha do extrato → títulos, por `id` →
-   clientes, por `id` → produtos. Quem mexe em vários títulos trava todos antes de
-   gravar. O aviso de pagamento não entra nessa regra: baixa cada título numa
+   clientes, por `id` → produtos, por `id`. Quem mexe em vários títulos trava todos
+   antes de gravar. O aviso de pagamento não entra nessa regra: baixa cada título numa
    transação própria.
 3. **A baixa aceita `idempotency-key`**, como a venda. Repetida com o mesmo
    conteúdo, devolve a baixa já gravada (200, e não 201); com outro, responde 409 e

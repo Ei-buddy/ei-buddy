@@ -282,27 +282,15 @@ test(
 
 test(
   'pagamento com um centavo a menos nao pode aparecer como completo',
-  cell({
-    journey: 'pdv',
-    condition: 'dado-invalido',
-    known: [{ triage: 'TRI-019', error: 'um centavo a menos não deveria liberar o fechamento' }],
-  }),
+  cell({ journey: 'pdv', condition: 'dado-invalido' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page)
     await reachPayment(page, isMobile, COFFEE, 1000)
 
     await pay(page, 'Dinheiro', '9,99')
     await expect(page.getByText('Dinheiro: R$ 9,99 recebido.')).toBeVisible()
-    await expect
-      .soft(closeButton(page), 'um centavo a menos não deveria liberar o fechamento')
-      .toBeDisabled({ timeout: 3_000 })
-
-    /* O servidor recusa; o pagamento lancado continua na tela. */
-    if (await closeButton(page).isEnabled()) {
-      await closeButton(page).click()
-      await expect(page.getByText(/Faltam? .*0,01/u)).toBeVisible()
-      await expect(page.getByRole('button', { name: /^Corrigir Dinheiro/u })).toBeVisible()
-    }
+    await expect(page.getByText(/^Falta R\$\s0,01\./u)).toBeVisible()
+    await expect(closeButton(page)).toBeDisabled()
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
     expect(await stockOf(cnpj, COFFEE)).toBe(10)
   },
@@ -364,11 +352,7 @@ test(
 
 test(
   'apagar a quantidade para digitar outra nao tira o produto do carrinho',
-  cell({
-    journey: 'pdv',
-    condition: 'dado-invalido',
-    known: [{ triage: 'TRI-025', error: 'apagar a quantidade não deveria tirar o produto' }],
-  }),
+  cell({ journey: 'pdv', condition: 'dado-invalido' }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page)
     await openCounter(page)
@@ -378,9 +362,14 @@ test(
     await quantityOf(page, COFFEE).click()
     await quantityOf(page, COFFEE).press('End')
     await quantityOf(page, COFFEE).press('Backspace')
-    await expect
-      .soft(quantityOf(page, COFFEE), 'apagar a quantidade não deveria tirar o produto')
-      .toBeVisible({ timeout: 3_000 })
+    await expect(quantityOf(page, COFFEE)).toHaveValue('')
+    await quantityOf(page, COFFEE).press('3')
+    await expect(checkout(page, 3000)).toBeEnabled()
+
+    /* Vazio ao sair do campo: volta a quantidade que valia. */
+    await quantityOf(page, COFFEE).press('Backspace')
+    await quantityOf(page, COFFEE).blur()
+    await expect(quantityOf(page, COFFEE)).toHaveValue('3')
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
   },
 )
@@ -390,7 +379,7 @@ test(
   cell({
     journey: 'pdv',
     condition: 'dado-invalido',
-    known: [HIDDEN_MENU, { triage: 'TRI-018', error: 'aviso de estoque ilegível' }],
+    known: [HIDDEN_MENU],
   }),
   async ({ page, isMobile }) => {
     const { cnpj } = await store(page, { stock: 1 })
@@ -406,9 +395,7 @@ test(
     await page.getByRole('button', { name: 'Vender mesmo assim' }).click()
     await pay(page, 'Dinheiro')
     await closeSale(page)
-    await expect
-      .soft(page.getByRole('status').filter({ hasText: /estoque/iu }), 'aviso de estoque ilegível')
-      .toBeVisible({ timeout: 2_000 })
+    await expect(page.getByText(`${COFFEE} (vendeu 2, havia 1)`)).toBeVisible()
 
     expect(await salesOf(cnpj)).toHaveLength(1)
     expect(await stockOf(cnpj, COFFEE)).toBe(-1)
@@ -600,11 +587,7 @@ test(
 
 test(
   'sem conexao no leitor, a mensagem nao culpa o codigo',
-  cell({
-    journey: 'pdv',
-    condition: 'internet-lenta',
-    known: [{ triage: 'TRI-022', error: 'sem conexão não é código fora do catálogo' }],
-  }),
+  cell({ journey: 'pdv', condition: 'internet-lenta' }),
   async ({ page, isMobile }) => {
     const ean = eanNovo()
     const { cnpj } = await store(page, { barcode: ean })
@@ -616,9 +599,7 @@ test(
       (route) => route.abort('connectionfailed'),
     )
     await scan(page, ean)
-    await expect
-      .soft(page.getByText(/sem conex|sua internet/iu), 'sem conexão não é código fora do catálogo')
-      .toBeVisible({ timeout: 3_000 })
+    await expect(page.getByText(/não entrou no carrinho\. Sem conexão/u)).toBeVisible()
     await openCart(page, isMobile)
     await expect(quantityOf(page, COFFEE)).toHaveValue('1')
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
@@ -925,11 +906,7 @@ test(
 
 test(
   'sessao vencida no leitor: a mensagem fala da sessao',
-  cell({
-    journey: 'pdv',
-    condition: 'sessao-vencida',
-    known: [{ triage: 'TRI-022', error: 'sessão vencida não é código fora do catálogo' }],
-  }),
+  cell({ journey: 'pdv', condition: 'sessao-vencida' }),
   async ({ page, isMobile }) => {
     const ean = eanNovo()
     const { cnpj } = await store(page, { barcode: ean })
@@ -938,12 +915,7 @@ test(
 
     await expireSession(page)
     await scan(page, ean)
-    await expect
-      .soft(
-        page.getByText(/entre na sua conta|sess(ão|ao)/iu).first(),
-        'sessão vencida não é código fora do catálogo',
-      )
-      .toBeVisible({ timeout: 3_000 })
+    await expect(page.getByText(/não entrou no carrinho\. Entre na sua conta/u)).toBeVisible()
     await openCart(page, isMobile)
     await expect(quantityOf(page, COFFEE)).toHaveValue('1')
     expect(await writtenBySales(cnpj)).toEqual(NOTHING_SOLD)
@@ -994,11 +966,7 @@ test(
 
 test(
   'a ultima unidade vendida em duas abas deixa o estoque certo e avisa a segunda',
-  cell({
-    journey: 'pdv',
-    condition: 'duas-abas',
-    known: [{ triage: 'TRI-018', error: 'aviso de estoque ilegível' }],
-  }),
+  cell({ journey: 'pdv', condition: 'duas-abas' }),
   async ({ page, context, isMobile }) => {
     const { cnpj } = await store(page, { stock: 1 })
     await reachPayment(page, isMobile, COFFEE, 1000)
@@ -1010,12 +978,7 @@ test(
     await closeSale(second)
 
     /* A segunda aba ainda mostrava 1 em estoque: so o servidor podia avisar. */
-    await expect
-      .soft(
-        second.getByRole('status').filter({ hasText: /estoque/iu }),
-        'aviso de estoque ilegível',
-      )
-      .toBeVisible({ timeout: 2_000 })
+    await expect(second.getByText(`${COFFEE} (vendeu 1, havia 0)`)).toBeVisible()
     expect((await salesOf(cnpj)).map((s) => s.number)).toEqual([1, 2])
     expect(await stockOf(cnpj, COFFEE)).toBe(-1)
   },

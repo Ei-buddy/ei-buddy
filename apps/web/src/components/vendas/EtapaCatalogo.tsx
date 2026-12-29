@@ -168,12 +168,17 @@ export default function EtapaCatalogo({
 
   async function lerCodigo(codigo: string) {
     setLeiturasPendentes((n) => n + 1)
-    const produto = await buscarPorEan(codigo)
+    const leitura = await buscarPorEan(codigo)
     setLeiturasPendentes((n) => n - 1)
-    if (produto === null) {
+    if (leitura.situacao === 'falhou') {
+      setToast({ msg: `Código ${codigo} não entrou no carrinho. ${leitura.erro}`, tone: 'error' })
+      return
+    }
+    if (leitura.situacao === 'fora-do-catalogo') {
       setToast({ msg: `Código ${codigo} não está no catálogo.`, tone: 'error' })
       return
     }
+    const { produto } = leitura
 
     /*
      * Entra no carrinho direto, sem depender de o produto estar na lista
@@ -375,17 +380,10 @@ export default function EtapaCatalogo({
                     >
                       −
                     </button>
-                    <input
-                      className={styles.qtdInput}
-                      value={i.quantidade}
-                      onChange={(e) =>
-                        alterarQuantidade(
-                          i.produtoId,
-                          Number(e.target.value.replace(/\D/g, '')) || 0,
-                        )
-                      }
-                      inputMode="numeric"
-                      aria-label={`Quantidade de ${i.descricao}`}
+                    <CampoDeQuantidade
+                      quantidade={i.quantidade}
+                      onQuantidade={(quantidade) => alterarQuantidade(i.produtoId, quantidade)}
+                      rotulo={`Quantidade de ${i.descricao}`}
                     />
                     <button
                       type="button"
@@ -725,5 +723,38 @@ function DialogoDesconto({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * A quantidade enquanto a pessoa digita — TRI-025.
+ *
+ * Vazio ou zero e o meio da digitacao, e nao "tire do carrinho": quem tira e a lixeira ou o
+ * menos. Ao sair do campo sem numero, volta a quantidade que valia.
+ */
+function CampoDeQuantidade({
+  quantidade,
+  onQuantidade,
+  rotulo,
+}: {
+  quantidade: number
+  onQuantidade: (quantidade: number) => void
+  rotulo: string
+}) {
+  const [rascunho, setRascunho] = useState<string | null>(null)
+
+  return (
+    <input
+      className={styles.qtdInput}
+      value={rascunho ?? quantidade}
+      onChange={(e) => {
+        const texto = e.target.value.replace(/\D/g, '')
+        setRascunho(texto)
+        if (Number(texto) > 0) onQuantidade(Number(texto))
+      }}
+      onBlur={() => setRascunho(null)}
+      inputMode="numeric"
+      aria-label={rotulo}
+    />
   )
 }

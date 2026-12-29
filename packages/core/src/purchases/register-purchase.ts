@@ -3,6 +3,7 @@ import { ocorrenciasDaRecorrencia } from '@na-regua/domain'
 import { AppError } from '../app-error.js'
 import { assertCanWrite } from '../authorization.js'
 import type { ExecutionContext } from '../context.js'
+import { inLockOrder } from '../inventory/lock-order.js'
 import type { IdGenerator, NewPayable } from '../ports/payable-repository.js'
 import type {
   PurchaseProductSnapshot,
@@ -95,8 +96,8 @@ export async function registerPurchase(
       if (fornecedor === undefined) throw AppError.notFound('Fornecedor não encontrado.')
     }
 
-    const produtos: PurchaseProductSnapshot[] = []
-    for (const item of input.items) {
+    const produtos = new Map<string, PurchaseProductSnapshot>()
+    for (const item of inLockOrder(input.items)) {
       const produto = await tx.findProduct(ctx.companyId, item.productId)
       if (produto === undefined) throw AppError.notFound('Produto não encontrado.')
       if (!produto.isActive) {
@@ -104,7 +105,7 @@ export async function registerPurchase(
           `O produto "${produto.description}" está inativo. Reative-o antes de dar entrada.`,
         )
       }
-      produtos.push(produto)
+      produtos.set(item.productId, produto)
     }
 
     const compra = await tx.insertPurchase({
@@ -116,9 +117,9 @@ export async function registerPurchase(
       totalCents,
       installments: quantasParcelas,
       payablesGroup: grupo,
-      items: input.items.map((item, i) => ({
+      items: input.items.map((item) => ({
         productId: item.productId,
-        description: produtos[i]!.description,
+        description: produtos.get(item.productId)!.description,
         quantity: item.quantity,
         unitCostCents: item.unitCostCents,
       })),
@@ -126,8 +127,8 @@ export async function registerPurchase(
       createdAt: ctx.now,
     })
 
-    for (const [i, item] of input.items.entries()) {
-      const produto = produtos[i]!
+    for (const item of input.items) {
+      const produto = produtos.get(item.productId)!
       const saldo = produto.stockQuantity === null ? null : produto.stockQuantity + item.quantity
       const custo = custoMedio(
         produto.stockQuantity,
@@ -229,7 +230,7 @@ export async function cancelPurchase(
       )
     }
 
-    for (const item of compra.items) {
+    for (const item of inLockOrder(compra.items)) {
       const produto = await tx.findProduct(ctx.companyId, item.productId)
       /* Produto excluido depois da compra: nao ha saldo onde devolver. */
       if (produto === undefined || produto.stockQuantity === null) continue

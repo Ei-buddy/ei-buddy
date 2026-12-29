@@ -217,9 +217,9 @@ export default function PdvWizard({ orcamentoId = null }: { orcamentoId?: string
     }
     usage.completed()
 
-    if (r.avisosDeEstoque.length > 0) {
+    if (r.avisoDeEstoque !== null) {
       /* RF-028: vender sem saldo nao e recusado, mas o operador precisa saber. */
-      setToast({ msg: r.avisosDeEstoque.join(' '), tone: 'error' })
+      setToast({ msg: r.avisoDeEstoque, tone: 'error' })
     } else if (r.reenvio) {
       setToast({ msg: `Esta venda já tinha sido fechada (nº ${r.numero}).`, tone: 'success' })
     }

@@ -42,6 +42,7 @@ export { camposAlterados } from './audit/changed-fields.js'
 export type { Alteracao } from './audit/changed-fields.js'
 export type { AuditTrail, NewAuditEntry, TransactionalAuditTrail } from './ports/audit-trail.js'
 export { adjustStock } from './inventory/adjust-stock.js'
+export { inLockOrder } from './inventory/lock-order.js'
 export type { AdjustStockDeps } from './inventory/adjust-stock.js'
 export { checkStock, checkStockByQuery, estaAbaixoDoMinimo } from './inventory/check-stock.js'
 export {

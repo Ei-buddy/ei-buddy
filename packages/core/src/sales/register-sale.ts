@@ -357,17 +357,24 @@ function mensagemDeLimite(limiteCents: number, saldoCents: number, novaCents: nu
  * que a pessoa entregou: numa venda de R$ 30 paga com R$ 50, o pagamento e de
  * R$ 30 e o troco de R$ 20 e devolvido. Registrar R$ 50 inflaria o faturamento
  * do dia em R$ 20 — e o caixa fecharia errado justamente onde alguem confere.
+ *
+ * Do ultimo dinheiro para o primeiro, porque foi ele que passou do total. A nota que
+ * voltou inteira nao e pagamento, e sai da venda: valor zero o banco recusa — TRI-033.
  */
 function descontarTroco(pagamentos: readonly PaymentInput[], troco: Money): PaymentInput[] {
   let restante = troco
 
-  return pagamentos.map((pagamento) => {
-    if (pagamento.method !== 'cash' || restante.isZero()) return pagamento
+  return pagamentos
+    .toReversed()
+    .map((pagamento) => {
+      if (pagamento.method !== 'cash' || restante.isZero()) return pagamento
 
-    const abater = restante.compare(pagamento.amount) === 1 ? pagamento.amount : restante
-    restante = restante.subtract(abater)
-    return { ...pagamento, amount: pagamento.amount.subtract(abater) }
-  })
+      const abater = restante.compare(pagamento.amount) === 1 ? pagamento.amount : restante
+      restante = restante.subtract(abater)
+      return { ...pagamento, amount: pagamento.amount.subtract(abater) }
+    })
+    .filter((pagamento) => !pagamento.amount.isZero())
+    .toReversed()
 }
 
 /**

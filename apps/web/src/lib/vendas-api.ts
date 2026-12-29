@@ -25,6 +25,7 @@
 import type { AmbienteFiscal, SaleConflict } from '@na-regua/contracts'
 import { SALE_WITHOUT_ANSWER } from '@na-regua/contracts/sale-conflict-notice'
 import { isSaleRefusal } from '@na-regua/contracts/sale-usage'
+import { stockWarningNotice, type StockWarning } from '@na-regua/contracts/stock-warning-notice'
 import { taxaDaForma, type TabelaDeTaxas } from './taxas-api'
 import { baixarArquivo } from './exportar-api'
 import { formatDateTime } from './format'
@@ -139,31 +140,19 @@ export function itensQueFaltaram(
 /** O fechamento espera a leitura pendente: sem limite, a rede morta o travaria. */
 const ESPERA_DA_LEITURA_MS = 15_000
 
-/**
- * Busca pelo EAN lido na camera — RF-018, agora contra a api.
- *
- * `null` significa "a loja nao tem esse cadastro", e nao "erro": o balcao
- * distingue os dois, porque o primeiro tem conserto imediato (cadastrar) e o
- * segundo nao.
- */
-export async function buscarPorEan(ean: string): Promise<ProdutoDoCatalogo | null> {
+export type LeituraDeCodigo =
+  | { situacao: 'encontrado'; produto: ProdutoDoCatalogo }
+  /** A loja nao tem esse cadastro: o conserto e cadastrar. */
+  | { situacao: 'fora-do-catalogo' }
+  /** Sem rede, sem sessao ou servidor fora: nada se sabe do codigo — TRI-022. */
+  | { situacao: 'falhou'; erro: string }
+
+/** Busca pelo EAN lido na camera — RF-018, agora contra a api. */
+export async function buscarPorEan(ean: string): Promise<LeituraDeCodigo> {
   const limpo = ean.replace(/\D/g, '')
-  if (limpo === '') return null
+  if (limpo === '') return { situacao: 'fora-do-catalogo' }
 
-  let resposta: Response
-  try {
-    resposta = await fetch(`/api/produtos?ean=${encodeURIComponent(limpo)}`, {
-      signal: AbortSignal.timeout(ESPERA_DA_LEITURA_MS),
-      headers: { 'content-type': 'application/json' },
-      credentials: 'same-origin',
-    })
-  } catch {
-    return null
-  }
-
-  if (!resposta.ok) return null
-
-  const p = (await resposta.json().catch(() => null)) as {
+  const r = await pedir<{
     id: string
     description: string
     barcode: string | null
@@ -172,19 +161,29 @@ export async function buscarPorEan(ean: string): Promise<ProdutoDoCatalogo | nul
     costPriceCents: number
     stock: number
     photoId: string | null
-  } | null
+  }>(`/api/produtos?ean=${encodeURIComponent(limpo)}`, {
+    signal: AbortSignal.timeout(ESPERA_DA_LEITURA_MS),
+  })
 
-  if (p === null) return null
+  if (!r.ok) {
+    return r.status === 404
+      ? { situacao: 'fora-do-catalogo' }
+      : { situacao: 'falhou', erro: r.erro }
+  }
 
+  const p = r.dados
   return {
-    id: p.id,
-    codigo: p.internalCode,
-    descricao: p.description,
-    ean: p.barcode,
-    precoVenda: p.salePriceCents / 100,
-    precoCusto: p.costPriceCents / 100,
-    estoque: p.stock,
-    fotoId: p.photoId,
+    situacao: 'encontrado',
+    produto: {
+      id: p.id,
+      codigo: p.internalCode,
+      descricao: p.description,
+      ean: p.barcode,
+      precoVenda: p.salePriceCents / 100,
+      precoCusto: p.costPriceCents / 100,
+      estoque: p.stock,
+      fotoId: p.photoId,
+    },
   }
 }
 
@@ -288,8 +287,8 @@ export type ResultadoDaVenda =
        * operador achar que fechou duas.
        */
       reenvio: boolean
-      /** Item vendido sem saldo — AVISO, nao erro (RF-028). */
-      avisosDeEstoque: string[]
+      /** Item vendido sem saldo — AVISO, nao erro (RF-028). Nulo = tudo com saldo. */
+      avisoDeEstoque: string | null
     }
   | {
       ok: false
@@ -365,7 +364,7 @@ export async function criarVenda(
 
   const json = (await resposta.json().catch(() => ({}))) as {
     sale?: { id: string; number: number }
-    stockWarnings?: string[]
+    stockWarnings?: StockWarning[]
     replayed?: boolean
     error?: { code?: string; message?: string; details?: SaleConflict }
   }
@@ -398,7 +397,7 @@ export async function criarVenda(
     numero: String(json.sale.number),
     /* 200 e reenvio, 201 e venda nova — a api distingue os dois de proposito. */
     reenvio: resposta.status === 200 || json.replayed === true,
-    avisosDeEstoque: json.stockWarnings ?? [],
+    avisoDeEstoque: stockWarningNotice(json.stockWarnings ?? []),
   }
 }
 

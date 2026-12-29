@@ -97,25 +97,31 @@ describe('PDV', () => {
     expect(await view.screen.findByText(/Sem conexão com o servidor/)).toBeOnTheScreen()
   })
 
-  /*
-   * FALHA CONHECIDA (TRI-029): `EstadoDaBusca` (src/components/SeletoresDoPdv.tsx) so
-   * aparece com a lista vazia. Falhando uma busca depois de outra que achou, a
-   * lista antiga continua na tela e nada avisa. Corrigido, troque `it.failing`
-   * por `it`.
-   */
-  it.failing(
-    'quando a segunda busca falha, avisa em vez de so mostrar a lista antiga',
-    async () => {
-      const view = await open()
-      await view.user.press(view.screen.getByRole('button', { name: 'Buscar' }))
-      await view.screen.findByText('Arroz 5kg')
-      fakeApi.on('GET /produtos/catalogo', offline)
+  it('quando a segunda busca falha, avisa em vez de mostrar a lista antiga', async () => {
+    const view = await open()
+    await view.user.press(view.screen.getByRole('button', { name: 'Buscar' }))
+    await view.screen.findByText('Arroz 5kg')
+    fakeApi.on('GET /produtos/catalogo', offline)
 
-      await view.user.type(view.screen.getByLabelText('Nome ou código do produto'), 'feijao')
+    await view.user.type(view.screen.getByLabelText('Nome ou código do produto'), 'feijao')
 
-      expect(await view.screen.findByText(/Sem conexão com o servidor/)).toBeOnTheScreen()
-    },
-  )
+    expect(await view.screen.findByText(/Sem conexão com o servidor/)).toBeOnTheScreen()
+    expect(view.screen.queryByText('Arroz 5kg')).not.toBeOnTheScreen()
+  })
+
+  it('a ultima unidade ja saiu em outro caixa: o resumo diz o que ficou sem estoque', async () => {
+    const stockWarnings = [
+      { productId: 'product-1', description: 'Arroz 5kg', requested: 1, available: 0 },
+    ]
+    fakeApi.on('POST /sales', reply({ ...SALE, stockWarnings }, 201))
+    const view = await open()
+
+    await addByName(view)
+    await closeSale(view)
+
+    expect(await view.screen.findByText('Venda 1')).toBeOnTheScreen()
+    expect(view.screen.getByText(/Arroz 5kg \(vendeu 1, havia 0\)/)).toBeOnTheScreen()
+  })
 
   it('fecha a primeira venda em dinheiro e mostra o resumo', async () => {
     fakeApi.on('POST /sales', reply(SALE, 201))
