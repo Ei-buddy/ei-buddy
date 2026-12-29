@@ -1,6 +1,7 @@
 import type { TipoDeDocumentoLegal } from '@na-regua/contracts'
 import type { UserId } from '../context.js'
 import type { LegalConsentRepository } from '../ports/legal-consent-repository.js'
+import type { PolicyNoticeViews } from '../ports/policy-notice-views.js'
 
 type Registro = {
   userId: UserId
@@ -51,5 +52,18 @@ export class InMemoryLegalConsentRepository implements LegalConsentRepository {
       version: r.version,
       acceptedAt: r.acceptedAt,
     }))
+  }
+}
+
+/** Falso de `PolicyNoticeViews`: guarda a primeira vez de cada pessoa em cada versao. */
+export class InMemoryPolicyNoticeViews implements PolicyNoticeViews {
+  readonly seen: { userId: UserId; version: string }[] = []
+
+  async hasSeen(userId: UserId, version: string): Promise<boolean> {
+    return this.seen.some((s) => s.userId === userId && s.version === version)
+  }
+
+  async record(userId: UserId, version: string): Promise<void> {
+    if (!(await this.hasSeen(userId, version))) this.seen.push({ userId, version })
   }
 }

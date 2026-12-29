@@ -2,11 +2,14 @@ import {
   auditQueryInputSchema,
   enterCompanyInputSchema,
   grantPlatformAdminInputSchema,
+  platformMetricsQuerySchema,
   platformUserQuerySchema,
   resolveFailedJobsInputSchema,
   supportInboxQuerySchema,
   supportReplyInputSchema,
+  testCompanyInputSchema,
   testEmailInputSchema,
+  usageMeasurementSchema,
 } from '@na-regua/contracts'
 import {
   AppError,
@@ -25,17 +28,24 @@ import {
   listPlatformAuditActors,
   listPlatformAuditTrail,
   listFailedJobs,
+  markTestCompany,
+  readPlatformMetrics,
+  readUsageMeasurement,
   resolveFailedJobs,
   sendTestEmail,
+  setUsageMeasurement,
   type FileStorage,
   type EmailTester,
   type IdentityRegistrar,
+  type MetricsSettings,
   type PlatformAdminAccess,
   type PlatformAuditQueries,
+  type PlatformMetrics,
   type PlatformQueues,
   type SessionClaims,
   type SessionIssuer,
   type SupportInbox,
+  type UsageMeasurementSwitch,
   type UserDirectory,
 } from '@na-regua/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -67,9 +77,14 @@ export type AdminRouteDeps = {
   readonly platformAudit: PlatformAuditQueries
   /** As filas do worker e o que falhou nelas — RNF-062, NR-275. */
   readonly queues: PlatformQueues
+  /** M1 a M7, funil e marca de loja de teste — NR-410. */
+  readonly platformMetrics: PlatformMetrics
+  readonly metricsSettings: MetricsSettings
+  /** O pedido da loja para nao ser medida — NR-412. */
+  readonly usageMeasurementSwitch: UsageMeasurementSwitch
 }
 
-function sessaoOuFalha(request: FastifyRequest): SessionClaims {
+export function sessaoOuFalha(request: FastifyRequest): SessionClaims {
   const claims = request.sessionClaims
   if (claims === undefined) {
     throw AppError.unauthorized('Entre na sua conta para continuar.')
@@ -277,5 +292,37 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     const sessao = sessaoOuFalha(request)
     const input = validate(auditQueryInputSchema, request.query ?? {})
     return reply.code(200).send(await listPlatformAuditTrail(auditoriaDeps, sessao.userId, input))
+  })
+
+  /** M1 a M7, o funil por loja e o custo de IA — NR-410, FR-021 a FR-025. */
+  app.get('/admin/metricas', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const query = validate(platformMetricsQuerySchema, request.query ?? {})
+    return reply.code(200).send(await readPlatformMetrics(deps, sessao.userId, query, new Date()))
+  })
+
+  /** Marca (`isTest: true`) ou desmarca a loja do time. Fica na trilha dela. */
+  app.put('/admin/empresas/:id/teste', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    const { isTest } = validate(testCompanyInputSchema, request.body)
+    await markTestCompany(deps, sessao.userId, id, isTest)
+    return reply.code(204).send()
+  })
+
+  /** Se o uso das telas desta loja e medido — NR-412, FR-032. */
+  app.get('/admin/empresas/:id/medicao', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    return reply.code(200).send(await readUsageMeasurement(deps, sessao.userId, id))
+  })
+
+  /** Atende o pedido para nao ser medida (`isMeasured: false`), ou o desfaz. */
+  app.put('/admin/empresas/:id/medicao', async (request, reply) => {
+    const sessao = sessaoOuFalha(request)
+    const { id } = request.params as { id: string }
+    const { isMeasured } = validate(usageMeasurementSchema, request.body)
+    await setUsageMeasurement(deps, sessao.userId, id, isMeasured)
+    return reply.code(204).send()
   })
 }

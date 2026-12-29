@@ -88,7 +88,7 @@ contracts (Zod)  ──→  createTool (Mastra)  → consulta executa core; grav
 O processo que serve só monta o brain quando `OPENAI_API_KEY` existe; a chave vai na configuração do modelo
 (`{ id: AGENT_MODEL, apiKey }`), não em `process.env`. A CI não chama a
 OpenAI: os testes usam o `MastraLanguageModelV2Mock` do próprio Mastra no
-`Agent` real. A avaliação com o modelo real é `pnpm --filter @na-regua/agent eval`.
+`Agent` real. A avaliação com o modelo real é `pnpm --filter @na-regua/agent eval --run`.
 
 | Ambiente     | Chave    | `AGENT_HARNESS` | Runtime (web e WhatsApp) | Studio  |
 | ------------ | -------- | --------------- | ------------------------ | ------- |
@@ -118,13 +118,31 @@ Contrato: [`buddy-runtime.md`](../../../specs/013-buddy-conversa-natural/contrac
 `POST /agent/messages` é o canal `app`: a tela **Assistente** da web chama a
 rota pelo BFF (`POST /api/assistente/mensagens`) com a sessão do lojista
 (NR-254). `companyId`, papel e situação da assinatura vêm da sessão, nunca do
-body. Sem chave a rota responde 503, e a tela cai nas perguntas prontas por
-palavra-chave. O Studio (NR-121) segue harness de engenharia: em produção só
+body. O botão de uma proposta manda também `confirmationId`, e o servidor recusa
+o de uma que não está mais aberta
+([contrato](../../../specs/002-agent-mastra-runtime/contracts/agent-messages.md)).
+Sem chave a rota responde 503 com o código `AGENT_NOT_CONFIGURED`, e só com ele a
+tela cai nas perguntas prontas por palavra-chave. Qualquer outra falta de resposta
+vira "não sei se chegou", porque o turno pode continuar no servidor (TRI-056). O Studio (NR-121) segue harness de engenharia: em produção só
 monta com `AGENT_HARNESS=1` (`motivoDoStudioIndisponivel`). Teto de IA:
-`AGENT_MONTHLY_BUDGET_CENTS` (degradação avisada; não executa tool que muta
+`AGENT_MONTHLY_BUDGET_USD_CENTS` (degradação avisada; não executa tool que muta
 valor). A CI prova o laço com o modelo dublê do Mastra, sem OpenAI:
 [quickstart](../../../specs/010-assistente-sempre-openai/quickstart.md).
 Studio: [quickstart NR-121](../../../specs/003-studio-harness/quickstart.md).
+
+## Aceite e falha no meio do turno (NR-427)
+
+- **O aceite só vale para proposta que chegou antes dele.** No WhatsApp, a Meta
+  precisa ter aceitado todos os balões antes da hora da mensagem da dona. O carimbo
+  da Meta vem em segundos: no mesmo segundo, com o relógio adiantado ou sem entrega
+  conhecida, nada é gravado e a proposta é mostrada de novo. No site e no app, quem
+  diz é a tela: `visibleConfirmationId` é a proposta que ela mostra, e `null` depois
+  de recarregar ou de perder a resposta (TRI-093).
+- **Depois de gravar, a resposta diz o que foi gravado**, com texto do código se o
+  modelo cair (`packages/agent/src/turn-closing.ts`). O Mastra repete sozinho a
+  chamada que cai por rede; as ferramentas que já rodaram não rodam de novo.
+- **O desfecho fica em `confirmations.payload.outcome`.** É ele que responde ao
+  "pode" repetido, e ao botão tocado de novo.
 
 ## Primitivos Mastra: o que entra e o que não
 
@@ -168,13 +186,13 @@ processor Mastra.
 
 ## Modelo
 
-| Variável                     | Valor inicial                        | Notas                                                              |
-| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| `AGENT_MODEL`                | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe  |
-| `AGENT_HARNESS`              | ausente                              | `1` libera o Studio em produção (staging). Não toca web/WhatsApp   |
-| `AGENT_STUDIO_PRESETS`       | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default     |
-| `AGENT_MONTHLY_BUDGET_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês (RNF-073)                               |
-| `OPENAI_API_KEY`             | vazia no parse                       | Opcional para a API subir; obrigatória só para o assistente montar |
+| Variável                         | Valor inicial                        | Notas                                                              |
+| -------------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `AGENT_MODEL`                    | `openai/gpt-5.4-mini`                | Formato Mastra `provedor/modelo`. Só é lida quando a chave existe  |
+| `AGENT_HARNESS`                  | ausente                              | `1` libera o Studio em produção (staging). Não toca web/WhatsApp   |
+| `AGENT_STUDIO_PRESETS`           | `packages/agent/studio/presets.json` | Path do JSON de presets (NR-121). Ausente/vazio = esse default     |
+| `AGENT_MONTHLY_BUDGET_USD_CENTS` | vazio = sem teto                     | Teto de IA por empresa/mês, em centavos de dólar (RNF-073)         |
+| `OPENAI_API_KEY`                 | vazia no parse                       | Opcional para a API subir; obrigatória só para o assistente montar |
 
 Trocar o modelo (tamanho ou provedor que o Mastra roteie) é configuração. Trocar
 o framework reabre a [ADR-0010](../../decisoes/adr/0010-mastra-e-gpt-4o-mini.md).
@@ -311,5 +329,5 @@ recusa o load (adapter não monta; API segue). Contrato:
 [studio-harness.md](../../../specs/003-studio-harness/contracts/studio-harness.md),
 [presets.md](../../../specs/003-studio-harness/contracts/presets.md).
 
-`POST /agent/messages` permanece estrito (`text` só, `channel: 'app'`).
+`POST /agent/messages` permanece estrito (`text`, `image`, `confirmationId`, `visibleConfirmationId`; `channel: 'app'`).
 Studio não altera esse schema.

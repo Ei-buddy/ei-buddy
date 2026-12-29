@@ -1,7 +1,13 @@
 import { z } from 'zod'
 import { baseEnvSchema, opcionalNaoVazia } from './base.js'
 import { diasOuZeroOpcional, emailEnvShape, numeroPositivoOpcional, webUrlSchema } from './email.js'
+import { observabilityEnvShape, usageEventsEnvShape } from './observability.js'
 import { parseEnv } from './parse.js'
+import {
+  PROVIDER_FAULTS_REFUSAL,
+  providerFaultsAllowed,
+  providerFaultsEnvShape,
+} from './provider-faults.js'
 
 /**
  * Variaveis que `apps/worker` precisa para subir.
@@ -14,7 +20,7 @@ import { parseEnv } from './parse.js'
 /** Dias inteiros e positivos, ou ausente. Vazio conta como ausente. */
 const diasOpcionais = numeroPositivoOpcional
 
-export const workerEnvSchema = baseEnvSchema.extend({
+const workerEnvFields = baseEnvSchema.extend({
   REDIS_URL: z
     .string()
     .min(1, 'REDIS_URL e obrigatoria. Copie .env.example para .env ou rode `pnpm setup`.')
@@ -81,7 +87,16 @@ export const workerEnvSchema = baseEnvSchema.extend({
   /* O aviso da mensalidade sai por e-mail daqui — RF-111, RF-116. */
   WEB_URL: webUrlSchema,
   ...emailEnvShape,
+
+  ...observabilityEnvShape,
+  ...usageEventsEnvShape,
+  ...providerFaultsEnvShape,
 })
+
+export const workerEnvSchema = workerEnvFields.refine(
+  providerFaultsAllowed,
+  PROVIDER_FAULTS_REFUSAL,
+)
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>
 

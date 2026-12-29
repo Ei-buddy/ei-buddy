@@ -369,10 +369,12 @@ describe.skipIf(!DATABASE_URL)('plano de contas e DRE — NR-077', () => {
 
       const totais = await repo.totalsBetween(empresaB, '2027-04-01', '2027-04-30')
 
-      /* 570 da venda inteira e 427,50 (arredondado) dos tres quartos da outra. */
+      /* 570 da venda inteira e 427,50 (arredondado) dos tres quartos da outra. A devolucao
+         vale um quarto dos 95,00 pagos: o desconto ja esta inteiro na linha dele (TRI-096). */
       expect(porConta(totais)).toMatchObject({
         vendas: ['revenue', 20000],
-        devolucoes: ['deduction', 2500],
+        descontos: ['deduction', 1000],
+        devolucoes: ['deduction', 2375],
         impostos: ['deduction', 998],
         cmv: ['cost', 10500],
       })

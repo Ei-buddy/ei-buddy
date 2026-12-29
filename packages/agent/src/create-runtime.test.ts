@@ -34,7 +34,7 @@ describe('createAgentRuntime', () => {
     const confirmations = new InMemoryConfirmations()
     const runtime = createAgentRuntime({
       brain: {
-        conversar: async () => ({ texto: '', etapas: 0, snapshot: { v: 2, entidades: [] } }),
+        conversar: () => Promise.reject(new Error('não é chamado')),
       },
       confirmations,
     })

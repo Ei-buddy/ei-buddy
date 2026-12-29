@@ -12,12 +12,14 @@ import type {
   PartnerApplicationRepository,
 } from '../ports/partner-application-repository.js'
 import type { CompanyRepository } from '../ports/registration-repositories.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 import { checkCoupon } from '../subscriptions/preview-coupon.js'
 import { startTrial, type StartTrialDeps } from '../subscriptions/start-trial.js'
 import {
   donoDoCelular,
   MSG_CELULAR_EM_USO,
   MSG_CNPJ_EM_USO,
+  MSG_CONTA_JA_EXISTE,
   MSG_EMAIL_EM_USO,
 } from './phone-variants.js'
 
@@ -69,6 +71,8 @@ export type SignupDeps = {
   readonly coupons: CouponRepository
   /** Periodo de teste — RF-110. Sem os prazos (QST-002) configurados, nao vem. */
   readonly assinatura?: StartTrialDeps
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /** Quanto tempo a sessao do cadastro vale. Igual a do login. */
@@ -87,9 +91,19 @@ export async function signup(
   /*
    * RF-002: CNPJ repetido e recusado "sem revelar dados da empresa existente".
    * A mensagem fala do que fazer, e nao de quem ja tem o cadastro.
+   *
+   * Com o e-mail tambem repetido, o caso comum e a resposta do cadastro perdida
+   * no caminho: a pessoa tenta de novo, e "peça acesso a quem administra" manda
+   * ela falar consigo mesma (TRI-013). Nao diz que um e do outro: cada recusa ja
+   * sairia sozinha.
    */
-  if (await deps.companies.cnpjTaken(input.cnpj)) {
-    throw AppError.conflict(MSG_CNPJ_EM_USO, [{ path: 'cnpj', message: MSG_CNPJ_EM_USO }])
+  const [isCnpjTaken, emailOwner] = await Promise.all([
+    deps.companies.cnpjTaken(input.cnpj),
+    deps.users.findByEmail(input.email),
+  ])
+  if (isCnpjTaken) {
+    const message = emailOwner === undefined ? MSG_CNPJ_EM_USO : MSG_CONTA_JA_EXISTE
+    throw AppError.conflict(message, [{ path: 'cnpj', message }])
   }
 
   /*
@@ -98,7 +112,7 @@ export async function signup(
    * CNPJ e o celular passarem; conferir aqui da a mesma resposta na mesma
    * ordem que a tela ve ao sair do campo.
    */
-  if ((await deps.users.findByEmail(input.email)) !== undefined) {
+  if (emailOwner !== undefined) {
     throw AppError.conflict(MSG_EMAIL_EM_USO, [{ path: 'email', message: MSG_EMAIL_EM_USO }])
   }
 
@@ -262,6 +276,8 @@ export async function signup(
     { userId: usuario.id, companyId: empresa.id, role: 'owner' },
     expiraEm,
   )
+
+  deps.usage?.record({ companyId: empresa.id, userId: usuario.id, now: agora }, 'signup_completed')
 
   /*
    * Devolve a sessao ABERTA, e nao "cadastrado com sucesso".

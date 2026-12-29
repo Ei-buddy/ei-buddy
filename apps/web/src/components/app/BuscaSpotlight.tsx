@@ -12,6 +12,7 @@ import {
 } from '@/lib/busca-api'
 import { IconSearch } from '@/components/Icons'
 import { marcarSaida } from '@/lib/saida-de-pagina'
+import { prenderFoco } from './useDialogo'
 import styles from './BuscaSpotlight.module.css'
 
 /**
@@ -217,6 +218,8 @@ export default function BuscaSpotlight({ telas }: { telas: readonly TelaBuscavel
       fechar()
       return
     }
+
+    if (e.key === 'Tab') return prenderFoco(e.currentTarget, e)
 
     if (itens.length === 0) return
 

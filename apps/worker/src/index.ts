@@ -1,13 +1,20 @@
 import { motivoDoErro } from '@na-regua/contracts'
 import { loadWorkerEnv } from '@na-regua/env'
+import { FLUSH_TIMEOUT_MS, reportCrashes, withTeamAlerts } from '@na-regua/observability/node'
 import { Queue, Worker } from 'bullmq'
 import { Redis } from 'ioredis'
-import { AGENDA, registrarAgenda } from './agenda.js'
-import { montarDeps } from './composition.js'
+import { AGENDA, enqueueOverdueDigest, registrarAgenda } from './agenda.js'
+import {
+  buildErrorReporting,
+  buildPerformanceMonitor,
+  buildTeamAlerts,
+  buildUsageRecording,
+  montarDeps,
+} from './composition.js'
 import { consumidorDe, filasSemConsumidor } from './consumers/index.js'
-import { camposDaFalha, log, safeUrl } from './logging.js'
+import { onJobFailed } from './failed-job.js'
+import { log, safeUrl } from './logging.js'
 import { DEFAULT_JOB_OPTIONS, QUEUES, type QueueName } from './queues.js'
-import { ehPermanente, nivelDaFalha } from './retry.js'
 
 /**
  * Validado no topo do processo, antes de qualquer conexao — NR-006. Antes
@@ -15,7 +22,45 @@ import { ehPermanente, nivelDaFalha } from './retry.js'
  * avisar: inofensivo em dev, perigoso se a mesma falta acontecer fora dele.
  */
 const env = loadWorkerEnv()
+
+/* Spec 014. Antes das filas, para nenhum job falhar sem ter a quem relatar. */
+const sentry = await buildErrorReporting()
 const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null })
+const teamAlerts = buildTeamAlerts(sentry, connection)
+const errorReporting = withTeamAlerts(sentry, teamAlerts)
+reportCrashes(errorReporting, (erro) =>
+  log('error', 'o worker caiu', {
+    motivo: motivoDoErro(erro),
+    stack: erro instanceof Error ? erro.stack : undefined,
+  }),
+)
+if (sentry.offReason !== undefined) {
+  /* Sem chave e o esperado fora do servidor; chave que nao liga e aviso. */
+  log(env.SENTRY_DSN === undefined ? 'info' : 'warn', 'envio de erros desligado', {
+    motivo: sentry.offReason,
+  })
+}
+if (teamAlerts.offReason !== undefined) {
+  log(
+    env.DISCORD_ALERTS_WEBHOOK_URL === undefined ? 'info' : 'warn',
+    'alertas no Discord desligados',
+    { motivo: teamAlerts.offReason },
+  )
+}
+
+const performanceMonitor = await buildPerformanceMonitor(connection)
+if (performanceMonitor.tracesOffReason !== undefined) {
+  log(env.SENTRY_DSN === undefined ? 'info' : 'warn', 'tracos desligados', {
+    motivo: performanceMonitor.tracesOffReason,
+  })
+}
+
+const usageRecording = await buildUsageRecording()
+if (usageRecording.offReason !== undefined) {
+  log(env.USAGE_EVENTS_ENABLED ? 'warn' : 'info', 'eventos de uso desligados', {
+    motivo: usageRecording.offReason,
+  })
+}
 
 const queues = new Map<QueueName, Queue>()
 const workers: Worker[] = []
@@ -25,7 +70,7 @@ for (const name of Object.values(QUEUES)) {
 }
 
 /* Depois de as filas existirem: o enfileirador da varredura precisa delas. */
-const deps = montarDeps(queues)
+const deps = montarDeps(queues, connection, usageRecording.recorder)
 
 for (const name of Object.values(QUEUES)) {
   const worker = new Worker(
@@ -40,7 +85,10 @@ for (const name of Object.values(QUEUES)) {
         return { outcome: 'sem-consumidor' }
       }
 
-      const r = await consumir(deps, job.data)
+      const r = await performanceMonitor.runJob(
+        { queue: name, attempt: job.attemptsMade + 1, parent: job.opts.telemetry?.metadata },
+        () => consumir(deps, job.data),
+      )
 
       /* O desfecho vai para o log SEMPRE, inclusive quando e 'rejected': job
          concluido sem dizer o que aconteceu faz uma nota autorizada e uma
@@ -57,27 +105,7 @@ for (const name of Object.values(QUEUES)) {
     { connection, concurrency: 5 },
   )
 
-  /*
-   * Falha de job precisa aparecer identificada — RNF-062 exige que ela fique
-   * visivel, e "algo falhou" sem fila nem tentativa nao e visibilidade.
-   * `attemptsMade` distingue uma falha que se repete de falhas diferentes.
-   */
-  worker.on('failed', (job, erro) => {
-    const tentativa = (job?.attemptsMade ?? 0) + 1
-    const info = { tentativa, maxTentativas: DEFAULT_JOB_OPTIONS.attempts }
-    const permanente = ehPermanente(erro)
-
-    log(nivelDaFalha(info, erro), permanente ? 'job descartado sem retentar' : 'job falhou', {
-      queue: name,
-      jobId: job?.id,
-      attempt: tentativa,
-      maxAttempts: DEFAULT_JOB_OPTIONS.attempts,
-      /* O descarte precisa ser encontravel no log agregado — RNF-062. */
-      descartado: permanente || tentativa >= DEFAULT_JOB_OPTIONS.attempts,
-      permanente,
-      ...camposDaFalha(erro, job?.data),
-    })
-  })
+  worker.on('failed', onJobFailed(name, errorReporting.reporter))
 
   workers.push(worker)
 }
@@ -98,9 +126,11 @@ log('info', 'worker iniciado', {
    que nao e avisada — e foi em silencio que ela ficou sem agenda ate a NR-262. */
 registrarAgenda(queues)
   .then(() => log('info', 'agenda registrada', { jobs: AGENDA }))
-  .catch((erro: unknown) =>
-    log('error', 'agenda nao registrada', { motivo: motivoDoErro(erro), jobs: AGENDA }),
-  )
+  .then(() => enqueueOverdueDigest(queues.get(QUEUES.weeklyDigest), new Date()))
+  .catch((erro: unknown) => {
+    log('error', 'agenda nao registrada', { motivo: motivoDoErro(erro), jobs: AGENDA })
+    errorReporting.reporter.report(erro)
+  })
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
@@ -108,7 +138,13 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       log('info', `${signal} recebido, encerrando`)
       await Promise.allSettled(workers.map((w) => w.close()))
       await Promise.allSettled([...queues.values()].map((q) => q.close()))
+      /* Antes de fechar o Redis, onde o tempo e gravado. */
+      await Promise.all([
+        performanceMonitor.close(FLUSH_TIMEOUT_MS),
+        usageRecording.close(FLUSH_TIMEOUT_MS),
+      ])
       await connection.quit()
+      await errorReporting.reporter.flush(FLUSH_TIMEOUT_MS)
       process.exit(0)
     })()
   })

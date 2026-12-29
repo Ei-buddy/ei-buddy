@@ -37,6 +37,9 @@ import {
   type MyAccountDeps,
   type TestEmailDeps,
   type PlatformAuditQueries,
+  type MetricsSettings,
+  type UsageMeasurementSwitch,
+  type PlatformMetrics,
   type PlatformQueues,
   type SupportInbox,
   type FileStorage,
@@ -98,6 +101,10 @@ export type AuthRouteDeps = AuthDeps &
     readonly platformAudit: PlatformAuditQueries
     /* O que falhou nas filas do worker (`/admin/filas`) — NR-275, idem. */
     readonly queues: PlatformQueues
+    /* Metricas do produto (`/admin/metricas`) — NR-410, idem. */
+    readonly platformMetrics: PlatformMetrics
+    readonly metricsSettings: MetricsSettings
+    readonly usageMeasurementSwitch: UsageMeasurementSwitch
   }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {

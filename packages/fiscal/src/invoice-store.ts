@@ -1,4 +1,4 @@
-import type { InvoiceIssueResult } from '@na-regua/contracts'
+import type { InvoiceIssueResult, IssueInvoiceRequest } from '@na-regua/contracts'
 
 /**
  * A guarda de notas — NR-042.
@@ -33,8 +33,20 @@ export type NotaGuardada = {
   readonly resultado: InvoiceIssueResult
 }
 
+/** O que `save` devolve. `isNew` e falso quando a venda ja tinha nota, e e ela que volta. */
+export type SavedInvoice = NotaGuardada & { readonly isNew: boolean }
+
+/**
+ * Avisado quando a venda GANHA um desfecho, e nao quando um job repetido encontra o
+ * que ja estava guardado — NR-413.
+ */
+export type OnInvoiceIssued = (request: IssueInvoiceRequest, result: InvoiceIssueResult) => void
+
 export type InvoiceStore = {
-  /** A nota desta venda, se ja existir. Base da idempotencia. */
+  /**
+   * A nota desta venda, se ja tiver DESFECHO. Base da idempotencia. O pedido que
+   * ainda espera resposta nao conta: devolve-lo impediria o envio (TRI-038).
+   */
   findBySale(companyId: string, saleId: string): Promise<NotaGuardada | undefined>
 
   /**
@@ -53,8 +65,11 @@ export type InvoiceStore = {
    * execucao gravou a mesma venda no meio do caminho, o indice unico decide e o
    * vencedor volta. Quem chama entao devolve a nota do vencedor, e nao a sua —
    * e assim duas emissoes simultaneas da mesma venda dao uma nota so.
+   *
+   * A excecao e a recusa: documento autorizado que chega depois dela vence,
+   * porque ele existe na SEFAZ e perde-lo aqui nao o desfaz.
    */
-  save(nota: NotaGuardada): Promise<NotaGuardada>
+  save(nota: NotaGuardada): Promise<SavedInvoice>
 
   /**
    * As notas em contingencia desta empresa, DA MAIS ANTIGA para a mais nova —
@@ -71,14 +86,10 @@ export type InvoiceStore = {
    *
    * A chave e o numero NAO mudam: a nota e a mesma, o que mudou e a SEFAZ ter
    * confirmado. Por isso e uma atualizacao e nao uma nota nova.
+   *
+   * `false` quando ela ja nao estava em contingencia.
    */
-  markAuthorized(companyId: string, saleId: string, resultado: InvoiceIssueResult): Promise<void>
-
-  /**
-   * Tira a nota REJEITADA do caminho, para a venda ser pedida de novo — NR-265.
-   * So mexe em rejeitada: autorizada e contingencia sao documento.
-   */
-  discardRejected(companyId: string, saleId: string): Promise<void>
+  markAuthorized(companyId: string, saleId: string, resultado: InvoiceIssueResult): Promise<boolean>
 
   /** Marca a nota como cancelada, guardando o XML do evento — RF-050. */
   markCancelled(
@@ -112,10 +123,12 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     return this.porChave.get(`${companyId}:${accessKey}`)
   }
 
-  async save(nota: NotaGuardada): Promise<NotaGuardada> {
+  async save(nota: NotaGuardada): Promise<SavedInvoice> {
     const chave = InMemoryInvoiceStore.chaveDaVenda(nota.companyId, nota.saleId)
     const existente = this.porVenda.get(chave)
-    if (existente !== undefined) return existente
+    const isLateDocument =
+      existente?.resultado.status === 'rejected' && nota.resultado.status !== 'rejected'
+    if (existente !== undefined && !isLateDocument) return { ...existente, isNew: false }
 
     this.porVenda.set(chave, nota)
 
@@ -123,12 +136,7 @@ export class InMemoryInvoiceStore implements InvoiceStore {
       this.porChave.set(`${nota.companyId}:${nota.resultado.accessKey}`, nota)
     }
 
-    return nota
-  }
-
-  async discardRejected(companyId: string, saleId: string): Promise<void> {
-    const chave = InMemoryInvoiceStore.chaveDaVenda(companyId, saleId)
-    if (this.porVenda.get(chave)?.resultado.status === 'rejected') this.porVenda.delete(chave)
+    return { ...nota, isNew: true }
   }
 
   async listContingency(companyId: string): Promise<readonly NotaGuardada[]> {
@@ -141,16 +149,17 @@ export class InMemoryInvoiceStore implements InvoiceStore {
     companyId: string,
     saleId: string,
     resultado: InvoiceIssueResult,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const chave = InMemoryInvoiceStore.chaveDaVenda(companyId, saleId)
     const atual = this.porVenda.get(chave)
-    if (atual === undefined) return
+    if (atual?.resultado.status !== 'contingency') return false
 
     const nova = { ...atual, resultado }
     this.porVenda.set(chave, nova)
     if (resultado.status !== 'rejected') {
       this.porChave.set(`${companyId}:${resultado.accessKey}`, nova)
     }
+    return true
   }
 
   async markCancelled(

@@ -29,18 +29,22 @@ Não há linha em que o dublê seja o runtime servido.
 
 ## `POST /agent/messages` sem runtime
 
-HTTP 503, corpo já usado pela rota:
+HTTP 503, com um código que só este caso usa (NR-427, TRI-056):
 
 ```json
 {
   "error": {
-    "code": "UNAVAILABLE",
+    "code": "AGENT_NOT_CONFIGURED",
     "message": "<motivo devolvido por motivoDoAgenteIndisponivel>"
   }
 }
 ```
 
 O motivo cita a chave ausente ou o harness desligado em produção. Não cita um modo `fake` como alternativa de servidor.
+
+Site e app respondem por palavra-chave só quando leem este código. O status não
+basta: o prazo esgotado no site e um proxy no caminho também dão 503, e o servidor
+pode estar gravando.
 
 Rotas que não são do assistente não passam a responder 503 por causa da chave.
 

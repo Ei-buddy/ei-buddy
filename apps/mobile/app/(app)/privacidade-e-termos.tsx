@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Cabecalho from '@/components/Cabecalho'
 import ConfirmarModal from '@/components/ConfirmarModal'
+import LegalAcceptanceNotice from '@/components/LegalAcceptanceNotice'
 import Botao from '@/components/ui/Botao'
 import {
-  aceitarDocumentosLegais,
-  buscarPendenciasLegais,
   buscarVersoesLegais,
   CAMINHO_DO_DOCUMENTO,
   DOCUMENTOS,
@@ -15,6 +14,7 @@ import {
   type TipoDeDocumento,
 } from '@/lib/legal-api'
 import { listarChamados, pedidoDeEncerramento, pedirEncerramento } from '@/lib/suporte-api'
+import { WEB_URL } from '@/lib/web-url'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
 
@@ -30,68 +30,39 @@ import { criarEstilos } from '@/theme/estilos'
  * aceite aponta para a versao certa.
  */
 
-/** Base do site. O mesmo motivo de `EXPO_PUBLIC_` em `api.ts`. */
-const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3100'
-
 export default function PrivacidadeETermos() {
   const [versoes, setVersoes] = useState<Record<string, string>>({})
-  const [pendentes, setPendentes] = useState<PendenciaLegal[]>([])
-  const [carregando, setCarregando] = useState(true)
-  const [enviando, setEnviando] = useState(false)
-  const [erro, setErro] = useState<string | null>(null)
-
-  const carregar = useCallback(async () => {
-    const [v, p] = await Promise.all([buscarVersoesLegais(), buscarPendenciasLegais()])
-    if (v.ok) setVersoes(v.dados.versoes)
-    if (p.ok) setPendentes(p.dados.pendentes)
-    setCarregando(false)
-  }, [])
+  /* Nulo enquanto o servidor nao respondeu: sem resposta, nao da para dizer "Aceito". */
+  const [pendentes, setPendentes] = useState<PendenciaLegal[] | null>(null)
 
   useEffect(() => {
-    void carregar()
-  }, [carregar])
-
-  async function aceitar() {
-    setEnviando(true)
-    setErro(null)
-
-    const r = await aceitarDocumentosLegais()
-
-    setEnviando(false)
-    if (!r.ok) {
-      setErro(r.message)
-      return
-    }
-    setPendentes(r.dados.pendentes)
-  }
+    void (async () => {
+      const r = await buscarVersoesLegais()
+      if (r.ok) setVersoes(r.dados.versoes)
+    })()
+  }, [])
 
   const abrir = (tipo: TipoDeDocumento) =>
     void Linking.openURL(`${WEB_URL}${CAMINHO_DO_DOCUMENTO[tipo]}`)
 
-  const estaPendente = (tipo: TipoDeDocumento) => pendentes.some((p) => p.type === tipo)
+  const situacaoDe = (tipo: TipoDeDocumento): string =>
+    [
+      versoes[tipo] === undefined ? null : `Versão ${versoes[tipo]}`,
+      pendentes === null
+        ? null
+        : pendentes.some((p) => p.type === tipo)
+          ? 'Aceite pendente'
+          : 'Aceito',
+    ]
+      .filter((parte) => parte !== null)
+      .join(' · ') || ' '
 
   return (
     <SafeAreaView style={estilos.tela} edges={['top']}>
       <Cabecalho titulo="Privacidade e Termos" subtitulo="Documentos em vigor e seus direitos" />
 
       <ScrollView contentContainerStyle={estilos.conteudo}>
-        {pendentes.length === 0 ? null : (
-          <View style={estilos.aviso}>
-            <Text style={estilos.avisoTitulo}>
-              {pendentes.some((p) => p.versaoAceitaAntes !== undefined)
-                ? 'Atualizamos nossos documentos'
-                : 'Falta aceitar nossos documentos'}
-            </Text>
-            <Text style={estilos.avisoTexto}>
-              Leia {pendentes.map((p) => ROTULO_DO_DOCUMENTO[p.type]).join(' e ')} e confirme
-              abaixo.
-            </Text>
-            {erro === null ? null : <Text style={estilos.erro}>{erro}</Text>}
-            <Botao onPress={() => void aceitar()} carregando={enviando} largura>
-              Li e aceito
-            </Botao>
-          </View>
-        )}
+        <LegalAcceptanceNotice onPending={setPendentes} />
 
         <View style={estilos.cartao}>
           <Text style={estilos.secao}>Documentos em vigor</Text>
@@ -99,13 +70,7 @@ export default function PrivacidadeETermos() {
           {DOCUMENTOS.map((tipo) => (
             <Pressable key={tipo} style={estilos.item} onPress={() => abrir(tipo)}>
               <Text style={estilos.documento}>{ROTULO_DO_DOCUMENTO[tipo]}</Text>
-              <Text style={estilos.meta}>
-                {carregando
-                  ? ' '
-                  : `${versoes[tipo] === undefined ? '' : `Versão ${versoes[tipo]} · `}${
-                      estaPendente(tipo) ? 'Aceite pendente' : 'Aceito'
-                    }`}
-              </Text>
+              <Text style={estilos.meta}>{situacaoDe(tipo)}</Text>
             </Pressable>
           ))}
 
@@ -212,15 +177,6 @@ const estilos = criarEstilos(() => ({
   tela: { flex: 1, backgroundColor: cores.fundo },
   conteudo: { padding: espaco.lg, gap: espaco.md, paddingBottom: espaco.xxl },
 
-  aviso: {
-    ...vidro.peca,
-    gap: espaco.sm,
-    padding: espaco.lg,
-    borderRadius: raio.lg,
-    borderColor: cores.atencao,
-  },
-  avisoTitulo: { fontSize: fonte.medio, fontWeight: peso.forte, color: cores.texto },
-  avisoTexto: { fontSize: fonte.corpo, color: cores.textoFraco, lineHeight: 20 },
   erro: { fontSize: fonte.corpo, color: cores.erro },
 
   cartao: {

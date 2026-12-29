@@ -7,6 +7,7 @@ import { InMemoryLegalConsentRepository } from '../legal/fakes.js'
 import { InMemoryPartnerApplicationRepository } from '../partners/fakes.js'
 import { InMemoryCompanyRepository } from '../registration/fakes.js'
 import { InMemorySubscriptionRepository } from '../subscriptions/fakes.js'
+import { InMemoryUsage } from '../usage/fakes.js'
 import { FakeIdentityProvider, InMemorySessionIssuer } from './fakes.js'
 import { signup } from './signup.js'
 
@@ -117,6 +118,25 @@ async function pegaErro(fn: () => Promise<unknown>) {
 }
 
 describe('cadastro de conta', () => {
+  it('conta como cadastro concluido da loja nova, e a tentativa recusada nao conta — NR-413', async () => {
+    const c = cenario()
+    const usage = new InMemoryUsage()
+    const deps = { ...(c.deps as object), usage } as never
+
+    const sessao = await signup(deps, entrada, AGORA)
+    await pegaErro(() => signup(deps, entrada, AGORA))
+
+    expect(await usage.events()).toEqual([
+      {
+        name: 'signup_completed',
+        platform: 'server',
+        companyId: sessao.activeCompanyId,
+        userId: c.criados[0]?.id,
+        occurredAt: AGORA,
+      },
+    ])
+  })
+
   it('cria pessoa, loja e vinculo, e devolve a sessao ABERTA', async () => {
     const c = cenario()
 
@@ -190,6 +210,19 @@ describe('cadastro de conta', () => {
     expect(isAppError(erro) && erro.code).toBe('CONFLICT')
     /* RF-002: a mensagem fala do que fazer, e nao de quem ja tem o cadastro. */
     expect((erro as Error).message).not.toContain('Mercearia da Ana')
+  })
+
+  it('CNPJ e e-mail repetidos mandam entrar, e nao pedir acesso a si mesma — TRI-013', async () => {
+    const c = cenario()
+    await signup(c.deps, entrada, AGORA)
+
+    const erro = await pegaErro(() => signup(c.deps, entrada, AGORA))
+
+    expect(isAppError(erro) && erro.code).toBe('CONFLICT')
+    expect((erro as Error).message).toMatch(/^Já existe uma conta com este CNPJ e este e-mail/)
+    expect((erro as Error).message).not.toMatch(/quem administra/)
+    /* A tela mostra a do campo. */
+    expect(isAppError(erro) && erro.fields[0]?.message).toBe((erro as Error).message)
   })
 
   it('CNPJ repetido nao deixa credencial orfa no provedor', async () => {

@@ -177,6 +177,7 @@ sequenceDiagram
     participant DB as invoices
 
     Q->>W: sale_id + kind
+    W->>DB: pedido ainda vale? carimba o envio
     W->>FI: emite com ref = id da invoice
 
     alt NFC-e (síncrona)
@@ -198,6 +199,11 @@ sequenceDiagram
 | -------------- | ---------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
 | NFC-e          | `/v2/nfce?ref=`  | Autorização ou rejeição           | Mesmo POST; GET se timeout; hooks só `nfce_contingencia` / `nfce_consulta_automatica` |
 | NFS-e Nacional | `/v2/nfsen?ref=` | `202` + `processando_autorizacao` | Hook `nfsen` ou GET `/v2/nfsen/{ref}`                                                 |
+
+**Repetir não emite duas** (TRI-038). Depois do primeiro envio, todo job consulta antes de
+enviar de novo, e o `ref` é o mesmo. A consulta distingue três respostas: a nota, "em
+processamento" e 404, que é "não conheço". Queda de rede, 5xx e resposta que não
+reconhecemos são "não sei", e nunca viram recusa.
 
 Não reimplementamos XML. A Focus assina e fala com a SEFAZ (NFC-e) ou com o
 Ambiente Nacional (NFS-e).

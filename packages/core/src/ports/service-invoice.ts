@@ -20,6 +20,8 @@ import type { CompanyId } from '../context.js'
 export type ItemDaVendaParaNfse = {
   readonly description: string
   readonly quantity: number
+  /** Quanto desta linha o cliente ja devolveu: nao vai na nota — TRI-094. */
+  readonly returnedQuantity: number
   readonly unitPriceCents: number
   readonly nbsCode: string | null
 }
@@ -28,9 +30,10 @@ export type VendaParaNfse = {
   readonly saleId: string
   /** Quando a venda aconteceu — o dia de competencia do ISS. */
   readonly soldAt: Date
-  readonly grossAmountCents: number
   /** Desconto no total da venda, dividido entre mercadoria e servico. */
   readonly discountCents: number
+  /** Preco cheio do que ja voltou, ANTES do desconto da venda — TRI-094. */
+  readonly returnedAmountCents: number
   readonly items: readonly ItemDaVendaParaNfse[]
   readonly customer:
     { readonly document?: string; readonly name?: string; readonly email?: string } | undefined
@@ -45,6 +48,13 @@ export type EmpresaParaNfse = {
   readonly taxRegime: string
   readonly nationalServiceCode: string | null
   readonly issRatePercent: number | null
+}
+
+/** O que a NFS-e diz do servico, e o que a tela mostra dela. */
+export type ServiceInvoiceContent = {
+  readonly amountCents: number
+  readonly discountCents: number
+  readonly description: string
 }
 
 export type EstadoDaNfse = 'processing' | 'authorized' | 'rejected' | 'cancelled'
@@ -64,6 +74,8 @@ export type NfseGuardada = {
   readonly publicUrl: string | null
   readonly rejection: InvoiceRejection | null
   readonly requestedAt: string
+  /** O estorno parou os envios: so se consulta — TRI-038. */
+  readonly isWithdrawn: boolean
   readonly issuedAt: string | null
   readonly cancelledAt: string | null
   readonly lastCheckedAt: string | null
@@ -77,27 +89,49 @@ export type ServiceInvoiceRepository = {
   saveCityCode(companyId: CompanyId, cityIbgeCode: string): Promise<void>
   find(companyId: CompanyId, saleId: string): Promise<NfseGuardada | undefined>
   /**
-   * Abre o pedido como "processando": cria a linha, ou devolve a rejeitada a
-   * esse estado. `false` quando ja ha uma que nao foi rejeitada — dois cliques
-   * ao mesmo tempo, e so um pode mandar a nota.
+   * Abre o pedido como "processando", com a venda TRAVADA: cria a linha, ou devolve
+   * a rejeitada a esse estado. `already-open` quando ja ha uma que nao foi rejeitada
+   * — dois cliques ao mesmo tempo, e so um pode mandar a nota. `sale-reversed`
+   * quando o estorno chegou antes (TRI-038).
    */
   open(
     companyId: CompanyId,
     saleId: string,
-    pedido: {
-      readonly amountCents: number
-      readonly discountCents: number
-      readonly description: string
-      readonly requestedAt: Date
-    },
+    pedido: ServiceInvoiceContent & { readonly requestedAt: Date },
+  ): Promise<'opened' | 'already-open' | 'sale-reversed'>
+  /**
+   * Carimba o envio ANTES de falar com o provedor — TRI-038. `false` quando este
+   * pedido nao vale mais: outro no lugar, ja resolvido, ou retirado pelo estorno.
+   * Grava junto o que esta sendo enviado: a venda pode ter sido devolvida em parte
+   * desde o pedido (TRI-094).
+   */
+  markSent(
+    companyId: CompanyId,
+    saleId: string,
+    requestedAt: string,
+    content: ServiceInvoiceContent,
   ): Promise<boolean>
-  /** Grava o que o provedor disse, e conta a consulta. */
+  /** Para os envios. `undefined` quando nao ha pedido andando. */
+  withdraw(
+    companyId: CompanyId,
+    saleId: string,
+  ): Promise<{ readonly lastSentAt: string | null } | undefined>
+  /**
+   * Encerra o pedido que o provedor nao conhece. `false`, sem mudar nada, se um
+   * envio ainda pode estar chegando la (`JANELA_DO_ENVIO_MS`).
+   */
+  closeNotSent(companyId: CompanyId, saleId: string, rejection: InvoiceRejection): Promise<boolean>
+  /**
+   * Grava o que o provedor disse, e conta a consulta. `false` quando a nota ja nao
+   * estava processando: a fila, o aviso da Focus e a tela perguntam pela mesma, e
+   * so um deles a tira desse estado.
+   */
   record(
     companyId: CompanyId,
     saleId: string,
     resultado: ServiceInvoiceResult,
     em: Date,
-  ): Promise<void>
+  ): Promise<boolean>
   markCancelled(
     companyId: CompanyId,
     saleId: string,
@@ -125,6 +159,8 @@ export type ServiceInvoiceCheck = {
   readonly checks: number
   /** Avulsa (aviso da Focus — NR-245): consulta uma vez e nao agenda a proxima. */
   readonly oneOff?: true | undefined
+  /** Quem pediu a nota. Ausente no aviso da Focus, que nao sabe. */
+  readonly requestedBy?: string | undefined
 }
 
 export type ServiceInvoiceQueue = {

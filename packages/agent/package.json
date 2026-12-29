@@ -13,9 +13,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
-    "eval": "vitest run --config vitest.eval.config.ts",
+    "eval": "tsx --env-file-if-exists=../../.env eval/main.ts",
     "clean": "rm -rf dist .turbo",
-    "lint": "eslint src"
+    "lint": "eslint src eval"
   },
   "dependencies": {
     "@mastra/core": "^1.91.0",
@@ -25,7 +25,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@na-regua/env": "workspace:*",
     "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   }

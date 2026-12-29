@@ -12,6 +12,7 @@ import {
 import { formatCentavos } from '@/lib/format'
 import { abrirWhatsApp, enderecoDoWeb } from '@/lib/whatsapp'
 import { useDialogo } from '@/components/app/useDialogo'
+import { useTrackOnOpen } from '@/components/uso/use-track-on-open'
 import { Button } from '@/components/ui/Button'
 import { SkeletonLinhas } from '@/components/ui/Skeleton'
 import { IconClose } from '@/components/Icons'
@@ -49,6 +50,7 @@ export default function CobrancaDialog({
   const ref = useRef<HTMLDivElement>(null)
 
   useDialogo(ref, onFechar, abrindo)
+  useTrackOnOpen('charge_started')
 
   useEffect(() => {
     let cancelado = false
@@ -66,6 +68,26 @@ export default function CobrancaDialog({
   async function cobrar() {
     if (rascunho === null) return
     setAbrindo(true)
+    setErro(null)
+
+    /* A janela pode estar aberta ha tempo: outra aba registrou que o cliente nao
+       quer mensagem, ou recebeu parte da divida — TRI-037. */
+    const atual = await prepararCobranca(clienteId, tituloId)
+    if (!atual.ok) {
+      setAbrindo(false)
+      /* A sessao vencida nao recusa a cobranca: ela entra e toca de novo. */
+      const recusada = atual.status !== undefined && atual.status < 500 && atual.status !== 401
+      if (recusada) setRascunho(null)
+      setErro(atual.erro)
+      return
+    }
+    if (atual.dados.text !== rascunho.text || atual.dados.phone !== rascunho.phone) {
+      setAbrindo(false)
+      setRascunho(atual.dados)
+      setErro('A cobrança mudou desde que você abriu esta janela. Confira e abra o WhatsApp.')
+      return
+    }
+
     /* Os dois no mesmo clique: abrir aba fora do gesto e barrado como pop-up,
        e no celular a pagina some assim que o WhatsApp abre. */
     const registro = registrarCobranca(clienteId, rascunho.receivableIds)

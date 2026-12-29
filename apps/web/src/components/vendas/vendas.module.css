@@ -71,6 +71,12 @@
   .step:not(.stepAtual) .stepRotulo {
     display: none;
   }
+
+  /* So o passo atual tem rotulo, e ele ocupa a largura que precisa: dividindo a linha por
+     igual, "Pagamento" passava por cima do numero seguinte (TRI-099). */
+  .stepAtual {
+    flex: 1 0 auto;
+  }
 }
 
 /* ===================== Busca / filtros ===================== */
@@ -371,11 +377,21 @@
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--app-surface);
   transform: translateY(100%);
-  transition: transform 280ms var(--ease);
+  /* O mesmo do menu lateral: fechado, nao recebe o Tab (TRI-012). */
+  visibility: hidden;
+  transition:
+    transform 280ms var(--ease),
+    visibility 0s linear 280ms;
 }
 
 .carrinhoAberto {
   transform: translateY(0);
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.carrinho:focus {
+  outline: none;
 }
 
 .carrinhoCabecalho {
@@ -629,7 +645,7 @@
   z-index: 110;
   left: 12px;
   right: 12px;
-  bottom: 12px;
+  bottom: calc(var(--rodape-ocupado, 0px) + 12px);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -899,6 +915,11 @@
   color: var(--app-warn);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* Vem acima das formas de pagamento, e nao embaixo do botao. */
+.remainder {
+  margin: 0 0 12px;
 }
 
 /* ===================== Etapa 4: fiscal ===================== */
@@ -1668,6 +1689,7 @@
     inset: auto;
     max-height: none;
     transform: none;
+    visibility: visible;
     border: 1px solid var(--app-border);
     border-radius: var(--radius-lg);
   }

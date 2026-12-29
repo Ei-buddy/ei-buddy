@@ -10,6 +10,7 @@ import {
   registrarCobranca,
 } from '@/lib/cobranca-api'
 import { formatMoney } from '@/lib/format'
+import { trackUsage } from '@/lib/usage-events'
 import Botao from '@/components/ui/Botao'
 import { Vazio } from '@/components/ui/Cartao'
 import { cores, espaco, fonte, peso, raio, vidro } from '@/theme/tokens'
@@ -45,6 +46,9 @@ export default function CobrancaModal({
   const [erro, setErro] = useState<string | null>(null)
   const [abrindo, setAbrindo] = useState(false)
 
+  /* O modal so existe aberto: montar e comecar a cobranca — NR-414. */
+  useEffect(() => trackUsage('charge_started'), [])
+
   useEffect(() => {
     let cancelado = false
     void (async () => {
@@ -68,6 +72,23 @@ export default function CobrancaModal({
 
     setAbrindo(true)
     setErro(null)
+
+    /* A janela pode estar aberta ha tempo: outra tela registrou que o cliente nao
+       quer mensagem, ou recebeu parte da divida — TRI-037. */
+    const atual = await prepararCobranca(clienteId, tituloId)
+    if (!atual.ok) {
+      setAbrindo(false)
+      if (atual.status >= 400 && atual.status < 500) setRascunho(null)
+      setErro(atual.message)
+      return
+    }
+    if (atual.dados.text !== rascunho.text || atual.dados.phone !== rascunho.phone) {
+      setAbrindo(false)
+      setRascunho(atual.dados)
+      setErro('A cobrança mudou desde que você abriu esta janela. Confira e abra o WhatsApp.')
+      return
+    }
+
     try {
       await Linking.openURL(conversa)
     } catch {

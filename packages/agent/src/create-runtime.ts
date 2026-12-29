@@ -1,9 +1,10 @@
-import type { AiUsageCounter } from './ai-usage.js'
+import type { UsageRecorder } from '@na-regua/core'
 import { createBuddyBrain, type CreateBuddyBrainOptions } from './buddy-brain.js'
 import type { AgentUseCases } from './catalog.js'
 import { InMemoryConfirmations } from './confirmations.js'
 import { InMemoryConversationStore } from './conversations.js'
 import { CONFIRMATION_TTL_MS } from './process-message.js'
+import type { ReportAgentFailure } from './report-failure.js'
 import type {
   AgentRuntime,
   BuddyBrain,
@@ -17,11 +18,17 @@ export type CreateRuntimeOptions = {
   readonly confirmationTtlMs?: number
   readonly confirmations?: ConfirmationStore
   readonly peers?: PeerDirectory
-  readonly aiUsage?: AiUsageCounter
+  readonly aiBudget?: NonNullable<AgentRuntime['aiBudget']>
+  readonly aiTurns?: NonNullable<AgentRuntime['aiTurns']>
+  readonly reportFailure?: ReportAgentFailure
   readonly conversations?: ConversationStore
 } & (
   | { readonly brain: BuddyBrain }
-  | { readonly model: CreateBuddyBrainOptions['model']; readonly useCases: AgentUseCases }
+  | {
+      readonly model: CreateBuddyBrainOptions['model']
+      readonly useCases: AgentUseCases
+      readonly usage?: UsageRecorder
+    }
 )
 
 /**
@@ -31,6 +38,8 @@ export type CreateRuntimeOptions = {
 export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
   const confirmations = opcoes.confirmations ?? new InMemoryConfirmations()
   const confirmationTtlMs = opcoes.confirmationTtlMs ?? CONFIRMATION_TTL_MS
+  const reporting =
+    opcoes.reportFailure === undefined ? {} : { reportFailure: opcoes.reportFailure }
   const brain =
     'brain' in opcoes
       ? opcoes.brain
@@ -39,6 +48,8 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
           useCases: opcoes.useCases,
           confirmations,
           ttlMs: confirmationTtlMs,
+          ...reporting,
+          ...(opcoes.usage === undefined ? {} : { usage: opcoes.usage }),
         })
 
   return {
@@ -47,7 +58,9 @@ export function createAgentRuntime(opcoes: CreateRuntimeOptions): AgentRuntime {
     timeZone: opcoes.timeZone ?? 'America/Sao_Paulo',
     confirmationTtlMs,
     ...(opcoes.peers === undefined ? {} : { peers: opcoes.peers }),
-    ...(opcoes.aiUsage === undefined ? {} : { aiUsage: opcoes.aiUsage }),
+    ...(opcoes.aiBudget === undefined ? {} : { aiBudget: opcoes.aiBudget }),
+    ...(opcoes.aiTurns === undefined ? {} : { aiTurns: opcoes.aiTurns }),
+    ...reporting,
     conversations: opcoes.conversations ?? new InMemoryConversationStore(),
   }
 }

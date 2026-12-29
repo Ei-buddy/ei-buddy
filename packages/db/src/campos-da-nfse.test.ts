@@ -49,11 +49,11 @@ describe.skipIf(!DATABASE_URL)('campos da NFS-e — NR-222', () => {
       nationalServiceCode: '010701',
       issRatePercent: 2.79,
     })
-    expect(com).toMatchObject({ nationalServiceCode: '010701', issRatePercent: 2.79 })
+    expect(com?.company).toMatchObject({ nationalServiceCode: '010701', issRatePercent: 2.79 })
 
     /* Mexer noutro campo nao apaga os da NFS-e. */
     const depois = await empresas.update(sem.id, { businessSegment: 'Oficina' })
-    expect(depois).toMatchObject({ nationalServiceCode: '010701', issRatePercent: 2.79 })
+    expect(depois?.company).toMatchObject({ nationalServiceCode: '010701', issRatePercent: 2.79 })
 
     const criada = await empresaNova({ nationalServiceCode: '170101', issRatePercent: 5 })
     expect(criada).toMatchObject({ nationalServiceCode: '170101', issRatePercent: 5 })

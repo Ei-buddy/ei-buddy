@@ -112,7 +112,12 @@ describe.skipIf(!DATABASE_URL)('store de confirmacao — NR-061 US2', () => {
       expiresAt: pending.expiresAt,
     })
 
-    await depoisDoReinicio.resolve(empresa, pending.id, 'accepted')
+    /* Duas respostas ao mesmo tempo: so uma decide — NR-413. */
+    const respostas = await Promise.all([
+      depoisDoReinicio.resolve(empresa, pending.id, 'accepted'),
+      depoisDoReinicio.resolve(empresa, pending.id, 'rejected'),
+    ])
+    expect(respostas.filter(Boolean)).toHaveLength(1)
     expect(await depoisDoReinicio.getOpen(empresa, conversationKey, agora)).toBeUndefined()
 
     const [mensagens] = await withTenant(
@@ -288,6 +293,59 @@ describe.skipIf(!DATABASE_URL)('store de confirmacao — NR-061 US2', () => {
       expect(depoisDoSegundo[0]?.resolved_at?.getTime()).toBe(resolvedAt.getTime())
     },
   )
+
+  it('a primeira entrega fica, e sobrevive ao reinicio — NR-427', async () => {
+    const conversationKey = `app:${empresa}:${randomUUID()}`
+    const store = createConfirmationStore(sql)
+    const pending = proposta({ companyId: empresa, conversationKey })
+    await store.put(pending)
+    expect((await store.getOpen(empresa, conversationKey, agora))?.deliveredAt).toBeUndefined()
+
+    const depois = new Date(agora.getTime() + 60_000)
+    await store.markDelivered(empresaB, pending.id, depois)
+    await store.markDelivered(empresa, pending.id, agora)
+    await store.markDelivered(empresa, pending.id, depois)
+
+    const reiniciado = createConfirmationStore(sql)
+    const aberta = await reiniciado.getOpen(empresa, conversationKey, agora)
+    expect(aberta).toEqual({ ...pending, deliveredAt: agora })
+  })
+
+  it('o desfecho fica com a decidida, da mais nova para a mais antiga — NR-427', async () => {
+    const conversationKey = `app:${empresa}:${randomUUID()}`
+    const store = createConfirmationStore(sql)
+    const [trocada, aceita] = [
+      proposta({ companyId: empresa, conversationKey, summary: 'trocada' }),
+      proposta({ companyId: empresa, conversationKey, summary: 'aceita' }),
+    ]
+    const outcome = { status: 'recorded', facts: ['venda nº 7 registrada'] } as const
+    const inicio = new Date(Date.now() - 60_000)
+
+    await store.put(trocada)
+    await store.put(aceita)
+    /* Aberta ainda nao tem desfecho. */
+    await store.recordOutcome(empresa, aceita.id, outcome)
+    await store.resolve(empresa, aceita.id, 'accepted')
+    expect((await store.listDecided(empresa, conversationKey, inicio))[0]?.outcome).toBeUndefined()
+
+    await store.recordOutcome(empresaB, aceita.id, { status: 'declined', facts: [] })
+    await store.recordOutcome(empresa, aceita.id, outcome)
+
+    const reiniciado = createConfirmationStore(sql)
+    expect(await reiniciado.listDecided(empresa, conversationKey, inicio)).toEqual([
+      {
+        id: aceita.id,
+        summary: 'aceita',
+        decision: 'accepted',
+        decidedAt: expect.any(Date),
+        outcome,
+      },
+      { id: trocada.id, summary: 'trocada', decision: 'rejected', decidedAt: expect.any(Date) },
+    ])
+    const amanha = new Date(Date.now() + 86_400_000)
+    expect(await reiniciado.listDecided(empresa, conversationKey, amanha)).toEqual([])
+    expect(await reiniciado.listDecided(empresaB, conversationKey, inicio)).toEqual([])
+  })
 
   it('a conexao sob teste nao escapa da RLS (US5 / T033)', async () => {
     const status = await checkRlsEnforcement(sql)

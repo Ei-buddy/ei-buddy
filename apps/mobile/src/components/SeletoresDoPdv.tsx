@@ -87,6 +87,8 @@ function useBusca<T>(
         setCarregando(false)
         if (!r.ok) {
           setErro(r.erro)
+          /* A lista de antes nao responde ao termo novo — TRI-029. */
+          setItens([])
           return
         }
         setErro(null)

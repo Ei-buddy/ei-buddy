@@ -47,6 +47,11 @@ import type {
   SendCustomerChargeResult,
 } from '@na-regua/core'
 
+/** RNF-073 — o teto de IA do mes acabou. */
+export const TEXTO_TETO_IA =
+  'O teto mensal de IA desta empresa foi atingido. Nada foi gravado. ' +
+  'Consultas e ações que usam o modelo ficam pausadas até o próximo mês.'
+
 /** RF-149 — recusa de certificado A1 / emitente; nada e guardado. */
 export const TEXTO_RECUSA_CERTIFICADO =
   'Não envio certificado, senha de A1 nem cadastro de emitente por esta conversa. Nada foi guardado. Faça isso no aplicativo, em dados fiscais.'

@@ -1,5 +1,6 @@
 import type { AppointmentOutput, ListDayAppointmentsInput } from '@na-regua/contracts'
 import type { ExecutionContext } from '../context.js'
+import { intervaloDeDias } from '../dia-no-fuso.js'
 import type { AppointmentRepository } from '../ports/appointment-repository.js'
 
 export type ListDayAppointmentsDeps = {
@@ -30,17 +31,9 @@ export async function listDayAppointments(
   ctx: ExecutionContext,
   input: ListDayAppointmentsInput,
 ): Promise<DayAgenda> {
-  /*
-   * O dia chega no fuso de exibicao e o armazenamento e UTC. A conversao
-   * correta depende do fuso da empresa, que ainda nao existe no contexto —
-   * ate la, o intervalo e o dia em UTC.
-   *
-   * Nao e detalhe: para o fuso de Sao Paulo (UTC-3), um compromisso das 22h
-   * cai no dia seguinte em UTC e sumiria da agenda de hoje. Quando o fuso da
-   * empresa entrar no ExecutionContext, e aqui que ele se aplica.
-   */
-  const from = new Date(`${input.day}T00:00:00.000Z`)
-  const to = new Date(`${input.day}T23:59:59.999Z`)
+  /* O dia e o da loja, e nao o de UTC: um compromisso das 22h de Brasilia ja e
+     o dia seguinte em Londres, e sumiria da agenda de hoje — NR-438. */
+  const { from, to } = intervaloDeDias(input.day, input.day)
 
   const appointments = await deps.appointments.listBetween(ctx.companyId, from, to)
 

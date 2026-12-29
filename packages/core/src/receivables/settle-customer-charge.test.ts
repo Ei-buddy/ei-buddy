@@ -8,6 +8,7 @@ import type {
 } from '../ports/customer-charge-repository.js'
 import { ATOR_DO_SISTEMA, usuarioReal } from '../system-actor.js'
 import { empresaDaReferencia, referenciaDaCobranca } from './referencia-da-cobranca.js'
+import { settleReceivable } from '../settlements/settle.js'
 import { settleCustomerCharge } from './settle-customer-charge.js'
 
 const EMPRESA = '11111111-1111-4111-8111-111111111111'
@@ -65,6 +66,7 @@ function cenario(registrada: CobrancaRegistrada | null = cobranca()) {
 
   const charges: CustomerChargeRepository = {
     registrar: async () => undefined,
+    saveLink: async () => undefined,
     porReferencia: async () => atual,
     marcarPaga: async ({ chargeId }) => {
       pagas.push(chargeId)
@@ -128,6 +130,122 @@ describe('baixa pelo pagamento do link — RF-068, RF-059', () => {
        a caixa de entrada nao pegaria esse caso. */
     expect(segunda.status).toBe('ignored')
     expect(c.uow.totalDeBaixas).toBe(2)
+  })
+
+  it('dois avisos que viram a cobranca pendente baixam cada titulo uma vez — TRI-034', async () => {
+    const c = cenario()
+    /* O segundo leu a cobranca antes de o primeiro marca-la como paga. */
+    const charges = { ...c.deps.charges, porReferencia: async () => cobranca() }
+    const deps = { ...c.deps, charges }
+    const nextDay = new Date('2026-09-21T15:00:00.000Z')
+
+    await settleCustomerCharge(deps, evento(), EMPRESA, AGORA)
+    const second = await settleCustomerCharge(deps, evento({ eventId: 'evt_2' }), EMPRESA, nextDay)
+
+    expect([second.status, second.titulosBaixados]).toEqual(['settled', 0])
+    expect(c.uow.totalDeBaixas).toBe(2)
+  })
+})
+
+describe('o aviso chega depois de uma baixa a mao — NR-440, TRI-036', () => {
+  /** A lojista ja recebeu parte ou tudo do titulo, pelo mesmo caminho da tela. */
+  const settleByHand = (c: ReturnType<typeof cenario>, receivableId: string, amountCents: number) =>
+    settleReceivable(
+      { uow: c.uow },
+      {
+        companyId: EMPRESA,
+        userId: 'user-1',
+        role: 'owner',
+        channel: 'app',
+        requestId: 'req-mao',
+        now: AGORA,
+      },
+      { receivableId, amountCents, method: 'cash', settledOn: '2026-09-20' },
+    )
+
+  const linkTrail = (c: ReturnType<typeof cenario>) =>
+    c.audit
+      .daEmpresa(EMPRESA)
+      .filter((e) => e.after !== null && 'paymentLink' in e.after)
+      .map((e) => [e.entityId, e.after?.['paymentLink']])
+
+  it('pula o titulo ja quitado, baixa o outro e fecha a cobranca', async () => {
+    const c = cenario()
+    await settleByHand(c, 'rec_1', 5_000)
+
+    const r = await settleCustomerCharge(c.deps, evento(), EMPRESA, AGORA)
+
+    expect([r.status, r.titulosBaixados]).toEqual(['settled', 1])
+    expect(c.uow.tituloDe('rec_1')?.settledAmountCents).toBe(5_000)
+    expect(c.uow.tituloDe('rec_2')).toMatchObject({ settledAmountCents: 3_000, status: 'settled' })
+    expect(c.uow.totalDeBaixas).toBe(2)
+    expect(c.pagas).toEqual(['chg_1'])
+    /* A lojista ve que o pagamento dele tambem veio pelo link. */
+    expect(linkTrail(c)).toEqual([
+      ['rec_1', expect.stringMatching(/pagou R\$\s50,00 .*pelo link.*R\$\s0,00/u)],
+    ])
+  })
+
+  it('o titulo com baixa parcial recebe no maximo o que falta, e a baixa diz por que', async () => {
+    const c = cenario()
+    await settleByHand(c, 'rec_1', 2_000)
+
+    await settleCustomerCharge(c.deps, evento(), EMPRESA, AGORA)
+
+    expect(c.uow.tituloDe('rec_1')).toMatchObject({ settledAmountCents: 5_000, status: 'settled' })
+    expect(c.uow.baixasDe('rec_1').map((b) => b.amountCents)).toEqual([2_000, 3_000])
+    expect(c.uow.baixasDe('rec_1')[1]?.notes).toMatch(/evt_1.*pagou R\$\s50,00.*R\$\s30,00/u)
+    expect(linkTrail(c)).toHaveLength(1)
+  })
+
+  it('titulo cancelado nao recebe baixa, e nao segura os outros', async () => {
+    const c = cenario()
+    c.uow.adicionarTitulo(EMPRESA, 'receivable', {
+      id: 'rec_x',
+      amountCents: 1_000,
+      settledAmountCents: 0,
+      status: 'cancelled',
+      customerId: 'cli_1',
+    })
+    const charges = {
+      ...c.deps.charges,
+      porReferencia: async () =>
+        cobranca({
+          titulos: [
+            { receivableId: 'rec_x', amountCents: 1_000 },
+            { receivableId: 'rec_2', amountCents: 3_000 },
+          ],
+        }),
+    }
+
+    const r = await settleCustomerCharge({ ...c.deps, charges }, evento(), EMPRESA, AGORA)
+
+    expect([r.status, r.titulosBaixados]).toEqual(['settled', 1])
+    expect(c.uow.tituloDe('rec_x')?.settledAmountCents).toBe(0)
+    expect(linkTrail(c).map(([id]) => id)).toEqual(['rec_x'])
+  })
+
+  it('dois avisos que viram a cobranca pendente nao repetem a baixa nem o registro', async () => {
+    const c = cenario()
+    await settleByHand(c, 'rec_1', 5_000)
+    const deps = {
+      ...c.deps,
+      charges: { ...c.deps.charges, porReferencia: async () => cobranca() },
+    }
+
+    await settleCustomerCharge(deps, evento(), EMPRESA, AGORA)
+    const second = await settleCustomerCharge(deps, evento({ eventId: 'evt_2' }), EMPRESA, AGORA)
+
+    expect([second.status, second.titulosBaixados]).toEqual(['settled', 0])
+    expect(c.uow.totalDeBaixas).toBe(2)
+    expect(linkTrail(c)).toHaveLength(1)
+  })
+
+  it('pagamento normal nao deixa aviso nenhum', async () => {
+    const c = cenario()
+    await settleCustomerCharge(c.deps, evento(), EMPRESA, AGORA)
+    expect(linkTrail(c)).toEqual([])
+    expect(c.uow.baixasDe('rec_1')[0]?.notes).toBe('Pagamento do link enviado ao cliente (evt_1).')
   })
 })
 

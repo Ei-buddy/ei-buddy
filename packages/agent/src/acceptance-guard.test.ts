@@ -53,4 +53,39 @@ describe('ehConcordanciaPura — a trava do aceite', () => {
     expect(ehConcordanciaPura('SIM, JOAO', resumo)).toBe(false)
     expect(ehConcordanciaPura('Pódé', resumo)).toBe(true)
   })
+
+  describe('nome cadastrado com sinal — NR-437, TRI-020', () => {
+    const comNome = (rotulo: string): ResumoDeEntidades => ({
+      entidades: [{ tipo: 'produto', ref: 'p-1', rotulo }],
+    })
+
+    it.each([
+      'Cafe (pacote 500g)',
+      'Vestido (P',
+      'Camiseta 100%*',
+      'Vitamina C++ forte',
+      'Kit [festa',
+      'Pano a\\b limpo',
+      'Bala ?sortida',
+      'Fio 2.5mm.',
+      '*** Promo +++',
+      'Fita {3',
+      'Chip sim-card',
+    ])('"pode" e "sim" continuam valendo com "%s" na conversa', (rotulo) => {
+      expect(ehConcordanciaPura('pode', comNome(rotulo))).toBe(true)
+      expect(ehConcordanciaPura('sim', comNome(rotulo))).toBe(true)
+    })
+
+    it.each([
+      ['Cafe (pacote 500g)', 'pode, o pacote'],
+      ['Cafe (pacote 500g)', 'pode (pacote)'],
+      ['Vestido (longo)', 'sim, longo'],
+      ['Coca-Cola lata', 'pode, coca cola'],
+      ['Vitamina C++', 'pode c++'],
+      ['Bala ?sortida', 'pode a sortida'],
+      ['Café* especial', 'pode o cafe'],
+    ])('"%s": "%s" cita o nome, e não grava', (rotulo, texto) => {
+      expect(ehConcordanciaPura(texto, comNome(rotulo))).toBe(false)
+    })
+  })
 })

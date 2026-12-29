@@ -2,6 +2,7 @@ import type { AuditActorsOutput, AuditLogOutput, AuditQueryInput } from '@na-reg
 import { AppError } from '../app-error.js'
 import type { ExecutionContext } from '../context.js'
 import type { AuditQueries } from '../ports/audit-trail.js'
+import { withActorName } from '../system-actor.js'
 
 /**
  * Consultar a trilha de auditoria — US-061, RF-123.
@@ -42,7 +43,7 @@ export async function listAuditTrail(
   const { entries, total } = await deps.auditQueries.list(ctx.companyId, input)
 
   return {
-    entries: [...entries],
+    entries: entries.map(withActorName),
     total,
     page: input.page,
     pageSize: input.pageSize,
@@ -64,5 +65,5 @@ export async function listAuditActors(
     throw AppError.forbidden('Somente o responsável pela loja vê a trilha de auditoria.')
   }
 
-  return { actors: [...(await deps.auditQueries.listActors(ctx.companyId))] }
+  return { actors: (await deps.auditQueries.listActors(ctx.companyId)).map(withActorName) }
 }

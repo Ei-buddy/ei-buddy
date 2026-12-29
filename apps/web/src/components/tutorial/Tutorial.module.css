@@ -42,6 +42,10 @@
   box-shadow: var(--glass-shadow-panel);
 }
 
+.cartao:focus {
+  outline: none;
+}
+
 @keyframes cartaoEntrada {
   from {
     opacity: 0;

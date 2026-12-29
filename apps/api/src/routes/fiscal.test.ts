@@ -1,10 +1,13 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { registerErrorHandler } from '../plugins/error-handler.js'
+import { registerErrorReporting } from '../plugins/error-reporting.js'
 import type { AuthenticatedPrincipal } from '../plugins/execution-context.js'
 import { registerRateLimit } from '../plugins/rate-limit.js'
 import { ErroDeIntegracao } from '@na-regua/contracts'
 import { criarCadastroDeEmpresasFocusFalso } from '@na-regua/fiscal'
+import { createErrorReporter } from '@na-regua/observability/node'
+import { createCapturingTransport, FAKE_DSN } from '@na-regua/observability/test-support'
 import {
   A1_ANTIGO_RC2,
   A1_MODERNO_ATE_2099,
@@ -539,15 +542,28 @@ describe('cadastro na Focus como revenda — NR-183', () => {
       },
     })
     app = c.app
+    const sentry = createCapturingTransport()
+    const { reporter } = await createErrorReporter({
+      service: 'api',
+      dsn: FAKE_DSN,
+      environment: 'staging',
+      release: undefined,
+      transport: sentry.transport,
+    })
+    registerErrorReporting(app, reporter)
 
     const r = await app.inject({
       method: 'PUT',
       url: '/empresa/credenciais-fiscais',
       payload: COMPLETO,
     })
+    await reporter.flush(1_000)
 
     expect(r.statusCode).toBe(200)
     expect(r.json().focus.error).toMatch(/salve de novo/)
+    /* A tela mostra a frase, e o time tambem precisa saber — NR-401. */
+    expect(sentry.events()[0]?.transaction).toBe('PUT /empresa/credenciais-fiscais')
+    expect(sentry.events()[0]?.exception.values[0]?.value).toContain('provider=focusnfe status=503')
   })
 })
 

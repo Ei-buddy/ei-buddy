@@ -28,6 +28,7 @@
  */
 
 import type { AmbienteFiscal } from '@na-regua/contracts'
+import { bffFetch } from './bff-fetch'
 import { pedir, type Resultado } from './http'
 
 /* -------------------------------------------------------------------------- */
@@ -207,7 +208,7 @@ async function chamarFiscal(
 ): Promise<{ ok: true; dados: SituacaoFiscal } | { ok: false; error: string }> {
   let resposta: Response
   try {
-    resposta = await fetch('/api/empresa/credenciais-fiscais', {
+    resposta = await bffFetch('/api/empresa/credenciais-fiscais', {
       ...init,
       headers: { 'content-type': 'application/json' },
       credentials: 'same-origin',

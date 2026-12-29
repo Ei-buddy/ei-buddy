@@ -1,7 +1,8 @@
 # Contract: runtime do Buddy (agente de várias etapas)
 
 Interfaces internas entre `apps/api` e `packages/agent`, e entre o modelo e as
-tools. Nenhum schema de `@na-regua/contracts` muda nesta fatia.
+tools. Nenhum schema de `@na-regua/contracts` mudou nesta fatia; a NR-427 mudou o
+que está marcado abaixo.
 
 ---
 
@@ -11,15 +12,21 @@ tools. Nenhum schema de `@na-regua/contracts` muda nesta fatia.
 processMessage(runtime: AgentRuntime, input: IncomingMessage): Promise<AgentReply>
 ```
 
-- `IncomingMessage` e `AgentReply` mantêm a forma atual.
+- `AgentReply` mantém a forma atual.
+- `IncomingMessage` ganhou, na NR-427, `sentAt?` (quando a pessoa escreveu; no
+  WhatsApp, ausente = nenhum aceite vale) e `confirmationId?` (a proposta do botão).
+  Na TRI-093, `visibleConfirmationId?` (a que a tela mostra; `null` = nenhuma), que no
+  site e no app decide se um aceite digitado vale. No WhatsApp é ignorado.
+- Quem entrega a resposta chama `confirmDelivery(runtime, companyId, reply, hora)`
+  depois de ela sair. Sem isso, um "pode" digitado não grava (NR-427).
 - `AgentReply.kind` emitido: `confirmation` (com `confirmationId`) quando a
-  mensagem terminou com proposta nova pendente; `answer` nos demais casos;
+  mensagem terminou com proposta pendente, nova ou mostrada de novo; `answer` nos demais casos;
   `ignored` para peer não vinculado. `clarify` e `unknown` não são mais
   emitidos.
 - `input.image` presente → `answer` com a frase de pedido de texto, sem chamar
   o modelo.
 
-Chamadores que não mudam: `apps/api/src/routes/whatsapp-webhook.ts`,
+Chamadores: `apps/api/src/routes/whatsapp-webhook.ts`,
 `apps/api/src/routes/agent.ts`, `packages/agent/src/studio/relay-agent.ts`.
 
 ---
@@ -29,7 +36,7 @@ Chamadores que não mudam: `apps/api/src/routes/whatsapp-webhook.ts`,
 ```text
 AgentRuntime {
   brain: BuddyBrain                 // substitui `llm: LlmPort` e `tools: AgentTool[]`
-  confirmations: ConfirmationStore  // porta de core, inalterada
+  confirmations: ConfirmationStore  // porta de core
   conversations?: ConversationStore // porta de core, inalterada
   peers?: PeerDirectory
   aiUsage?: AiUsageCounter
@@ -48,15 +55,24 @@ BuddyBrain {
     janela: readonly { role: 'user' | 'assistant'; body: string }[]  // 0..12
     resumo: ResumoDeEntidades
     pendente?: PendingConfirmation
+    hasSeenPending?: boolean        // ausente = não se sabe, e o aceite não vale (NR-427)
+    lastAccepted?: DecidedConfirmation // "pode" repetido, sem pendente (NR-427)
     hoje: string                    // AAAA-MM-DD no fuso da loja
   }): Promise<{
     texto: string                   // já limpo (FR-004)
     etapas: number                  // para aiUsage
     snapshot: SnapshotDeTurno       // ver data-model
     propostaNova?: { id: string }
+    closing?: { text: string; proposal?: { id: string } } // substitui `texto` (NR-427)
   }>
 }
 ```
+
+`closing` é o texto que o código monta do resultado das ferramentas. Vem quando o
+modelo não pode ser quem diz: resposta vazia, gravação que quebrou no meio, aceite
+repetido ou de proposta que não chegou. Se o modelo cai, `InterruptedTurnError`
+leva o mesmo `closing` em `progress`, e só sem ele a dona lê a frase de "tenta de
+novo".
 
 `createBuddyBrain({ model, useCases, confirmations, ttlMs })` monta o `Agent`
 Mastra. `model` aceita a string do registro (`openai/gpt-5.4-mini`) ou um
@@ -72,7 +88,7 @@ agent.generate(mensagensDaJanela + mensagemAtual, {
   maxProcessorRetries: 1,
   requestContext,          // execucao, textoDaDona, resumo, pendente, coletor
   system: [dataDaLoja, resumoDeEntidades, propostaPendente?],
-  activeTools,             // accept_proposal / cancel_proposal só com pendente
+  activeTools,             // cancel_proposal só com pendente; accept_proposal também no aceite repetido
   prepareStep: na etapa 5 → toolChoice 'none' + instrução de saída elegante,
 })
 ```
@@ -97,7 +113,9 @@ centavos, nenhum nome de campo do domínio nas chaves.
 { status: 'ja_cadastrado', ref, rotulo, mensagem }  // create_customer com nome de cliente já no contexto
 { status: 'nao_e_aceite', orientacao: string }   // trava
 { status: 'ja_tem_proposta', orientacao: string } // segunda proposta no mesmo turno (FR-019)
-{ status: 'ja_decidida' }                        // segundo aceite no mesmo turno
+{ status: 'ja_decidida', orientacao?: string }   // segundo aceite; orientacao = o que já foi gravado
+{ status: 'proposta_nao_vista', orientacao: string } // aceite escrito antes de a proposta chegar
+{ status: 'gravacao_incerta', orientacao: string }   // a gravação quebrou: não propor de novo no turno
 { status: 'expirada' }
 { status: 'cancelada' }
 { status: 'recusado', mensagem: string }         // AppError humano, sem path
@@ -129,7 +147,7 @@ Exemplo de `check_stock` para o caso do teste manual:
 | `create_sale`, `cancel_sale`                                                                         | proposta | não            | Preço de tabela e qtd 1 assumidos vêm em `assumido` |
 | `create_payable`, `create_receivable`, `settle_payable`, `settle_receivable`                         | proposta | não            |                                                     |
 | `adjust_stock`, `create_appointment`, `send_charge`                                                  | proposta | não            |                                                     |
-| `accept_proposal`                                                                                    | execução | sim            | Só com pendente; trava determinística               |
+| `accept_proposal`                                                                                    | execução | sim            | Com pendente, ou no aceite repetido (só responde)   |
 | `cancel_proposal`                                                                                    | execução | não            | Só com pendente                                     |
 | `refuse_certificate`, `refuse_banking`, `refuse_invoice_command`, `refuse_delete_account_or_contact` | regra    | não            |                                                     |
 

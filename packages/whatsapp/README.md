@@ -100,8 +100,8 @@ de verificação, `POST` com corpo bruto e HMAC, `readInbound` e envio via
 `core` + `agent`; este pacote só traduz Graph e webhook.
 
 **Fora desta fatia da NR-046:** cobrança ao cliente final (`sendCustomerCharge`,
-fila `whatsapp-send`) e envio de modelo aprovado — continuam no remetente falso
-até tarefa própria. A recusa `outside_service_window` não ganha retentativa com
+fila `whatsapp-send`) e envio de modelo aprovado. Até tarefa própria, o Buddy só
+prepara a cobrança e o link, e diz que quem manda é a loja (NR-436). A recusa `outside_service_window` não ganha retentativa com
 template aqui.
 
 Detalhe de arquitetura: [`meta-cloud-api.md`](../../docs/arquitetura/integracoes/meta-cloud-api.md).
@@ -151,6 +151,105 @@ reentregar para sempre.
 > conhece a empresa, e ele não tem como ligar os dois — esse mapa é de `core`
 > (RF-094). O adapter real troca isso pelo id de conversa da Cloud API.
 
+## Fake WhatsApp
+
+O modo falso troca o **adapter**. O Fake WhatsApp (`src/fake-meta/`) troca a
+**Meta**: é um servidor HTTP que recebe o que o adapter real envia e entrega ao
+webhook real a mensagem assinada. Com ele a conversa inteira roda sem credencial.
+
+```ts
+import { startFakeMeta } from '@na-regua/whatsapp/fake-meta'
+
+const fake = await startFakeMeta({ phoneNumberId, apiToken, appSecret })
+// a api sobe com WHATSAPP_PROVIDER=meta e WHATSAPP_API_BASE_URL=fake.url
+await fake.connectWebhook('http://127.0.0.1:3333/webhooks/whatsapp', verifyToken)
+
+await fake.sendText({ from: '5541988887777', text: 'quanto tenho de café?' })
+const respostas = await fake.waitForMessages('5541988887777', 1)
+```
+
+| Função              | O que faz                                                               |
+| ------------------- | ----------------------------------------------------------------------- |
+| `connectWebhook`    | handshake `GET`, como o painel da Meta, e guarda o endereço             |
+| `sendText`          | escreve como a lojista; `sentAt` permite atrasar                        |
+| `sendBatch`         | várias mensagens, ou mensagens e recibos, em uma entrega só             |
+| `redeliver`         | entrega de novo o mesmo corpo                                           |
+| `deliver`           | entrega um corpo qualquer, assinado                                     |
+| `sent`, `presence`  | o que saiu para o WhatsApp, e os sinais de lido e digitando             |
+| `waitForMessages`   | espera as respostas a um número                                         |
+| `onSent`            | avisa a cada mensagem que sai                                           |
+| `onRefused`         | avisa a cada envio recusado                                             |
+| `openServiceWindow` | o número escreveu agora, sem passar pelo webhook                        |
+| `interceptSend`     | opção de partida: recusa ou atrasa um envio (`graphError` monta o erro) |
+
+O que a Meta faz de ruim:
+
+| Situação             | Como ligar                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| Duplicata            | `redeliver(id)`                                                                     |
+| Atraso               | `sendText({ ..., sentAt })`                                                         |
+| Rajada               | vários `sendText` com `Promise.all`, porque o webhook só responde depois do turno   |
+| Ordem trocada        | na rajada, `sentAt` da segunda antes da primeira                                    |
+| Lote                 | `sendBatch(itens, { groupedBy: 'messages' \| 'changes' \| 'entry' })`               |
+| Janela de 24 horas   | é regra: só sai texto para quem escreveu há até 24 horas; `advanceTime(ms)` a vence |
+| Número sem WhatsApp  | `removeFromWhatsApp(numero)`; `returnToWhatsApp(numero)` desfaz                     |
+| Limite de envio      | `limitSends(quantas)`; `limitSends(undefined)` tira                                 |
+| Queda                | `goDown()` e `comeBack()`                                                           |
+| Falha avisada depois | `sendBatch([{ messageId, to, status: 'failed', errorCode }])`                       |
+
+A Meta recusa na resposta do envio ou depois, em um recibo `failed`. As recusas
+do Fake saem na resposta.
+
+Exemplos: `conversa-pelo-whatsapp.test.ts` e `whatsapp-com-falhas.test.ts`, em
+`apps/api/src/e2e/`.
+
+**Não vai para produção.** O `.dockerignore` deixa a pasta fora das imagens, o
+`pnpm boundaries` reprova código de produção que a importe, e a api não sobe em
+produção com `WHATSAPP_API_BASE_URL` diferente do endereço oficial.
+
+O Fake também aceita botões e listas (`type: interactive`), com os limites da
+Meta, e entrega o toque neles por `sendBatch`. O Buddy ainda não manda nenhum dos
+dois, e o adapter lê o toque como mensagem sem texto.
+
+## Chat local
+
+Uma tela no navegador para conversar com o Buddy, sem credencial da Meta:
+
+```bash
+pnpm infra:up      # Postgres e Redis no ar
+pnpm db:migrate    # tabelas em dia
+pnpm chat:local    # abre em http://127.0.0.1:4020
+```
+
+É preciso ter o `.env` do `pnpm setup`. Não é preciso ter o `pnpm dev` no ar, nem
+mudar o `.env`: o comando sobe o próprio Fake e a própria rota do webhook, com a
+mesma composição da api. Se faltar algo, ele diz o quê e qual comando resolve.
+
+1. Clique em **Criar loja de teste**. Ela nasce pelo cadastro de verdade, com dois
+   produtos, e fica na lista nas próximas vezes. Para falar como dona de uma loja
+   que já existe no seu banco, digite o celular do cadastro dela.
+2. Escreva, ou escolha uma das frases que a tela mostra.
+3. Use os botões de **Problemas da Meta** para ver duplicata, queda, limite de
+   envio, número sem WhatsApp e janela de 24 horas. O atraso e as mensagens juntas
+   ficam em **Como chega**.
+
+| Modelo                          | Custo                          | O que responde                                                    |
+| ------------------------------- | ------------------------------ | ----------------------------------------------------------------- |
+| dublê (padrão)                  | nenhum                         | frases prontas, com dados reais da loja; o resto recebe uma ajuda |
+| `pnpm chat:local --modelo=real` | cobrado na sua conta da OpenAI | tudo; a tela mostra a estimativa por mensagem e o gasto acumulado |
+
+Sem `OPENAI_API_KEY`, o modelo real cai no dublê, e a tela diz isso. Porta ocupada:
+`--porta=4021`.
+
+O que se aceita na conversa **grava no banco local**. O comando só usa banco e Redis
+em `localhost`, só escuta em 127.0.0.1 e recusa `NODE_ENV=production`. Não o rode com
+um túnel aberto para o banco de um servidor: para ele, o túnel parece local. Fora a
+OpenAI, quando pedida, nenhum provedor de verdade é chamado. A tela só aceita comando
+dela mesma, e não de outro site aberto no navegador.
+
+A tela está em `src/fake-meta/chat/`, e o comando em `apps/api/src/local-chat/`. As
+duas pastas ficam fora das imagens de deploy.
+
 ## Testes
 
 | Camada                     | Onde roda                                      |
@@ -187,7 +286,7 @@ no WhatsApp. O assistente do aplicativo não passa por elas.
 ## Variáveis de ambiente
 
 `WHATSAPP_PROVIDER`, `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
-`WHATSAPP_WEBHOOK_SECRET`.
+`WHATSAPP_WEBHOOK_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_API_BASE_URL`.
 
 Em desenvolvimento, o webhook exige URL HTTPS pública — `localhost` é recusado.
 Use um túnel e coloque a URL em `PUBLIC_WEBHOOK_URL`.

@@ -25,6 +25,7 @@ import {
   diaLocal,
   formatDate,
   formatDateTime,
+  formatDateTimeInBrasilia,
   formaPagamentoLabel,
   formatCentavos,
   hoje,
@@ -216,6 +217,20 @@ describe('instante da api na hora de quem esta olhando — NR-276', () => {
     expect(formatDateTime(VENDA)).toBe('31/12/2026 21:30')
     expect(formatDate(VENDA)).toBe('31/12/2026')
     expect(diaDe(VENDA)).toBe('2026-12-31')
+  })
+
+  it('o texto do servidor nao muda com o fuso da maquina', () => {
+    const before = process.env.TZ
+    try {
+      process.env.TZ = 'America/Manaus'
+      expect(formatDateTime(VENDA)).toBe('31/12/2026 20:30')
+      expect(formatDateTimeInBrasilia(VENDA)).toBe('31/12/2026 21:30')
+      process.env.TZ = 'UTC'
+      expect(formatDateTimeInBrasilia(VENDA)).toBe('31/12/2026 21:30')
+      expect(formatDateTimeInBrasilia('2026-12-31')).toBe('31/12/2026')
+    } finally {
+      process.env.TZ = before
+    }
   })
 
   it('data pura nao tem fuso: vencimento nao anda para tras', () => {

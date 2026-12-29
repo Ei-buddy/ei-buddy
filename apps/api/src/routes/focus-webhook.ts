@@ -1,6 +1,7 @@
 import type { ServiceInvoiceCheck } from '@na-regua/core'
 import type { FastifyInstance } from 'fastify'
 import { confereSegredo, pareceUuid, vendaDaReferencia } from '../gatilho-da-nfse.js'
+import { reportRequestError } from '../plugins/error-reporting.js'
 
 export type FocusWebhookDeps = {
   readonly chave: Buffer
@@ -62,6 +63,7 @@ export function registerFocusWebhookRoutes(
         await deps.consultarAgora({ companyId, saleId, checks: 0, oneOff: true })
       } catch (erro) {
         request.log.error({ err: erro, companyId, saleId }, 'aviso da Focus nao enfileirado')
+        reportRequestError(request, erro)
         return reply.code(503).send({ error: 'Tente de novo mais tarde.' })
       }
 

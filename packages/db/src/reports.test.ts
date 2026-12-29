@@ -180,6 +180,27 @@ describe.skipIf(!DATABASE_URL)('relatorios de venda — NR-077', () => {
       expect(marco?.salesCount).toBe(1)
     })
 
+    it('venda devolvida em parte: bruto menos desconto e o que ficou com o cliente — TRI-098', async () => {
+      const id = await criarVenda(empresaB, {
+        createdAt: '2026-08-10T15:00:00.000Z',
+        netCents: 9_000,
+      })
+      /* R$ 100 com R$ 10 de desconto, e metade voltou. */
+      await withTenant(
+        sql,
+        empresaB,
+        (tx) => tx`
+          UPDATE sales SET gross_amount_cents = 10000, discount_cents = 1000,
+                           returned_amount_cents = 5000
+           WHERE id = ${id}
+        `,
+      )
+
+      const [agosto] = await repo.revenueByMonth(empresaB, '2026-08-01', '2026-08-31')
+
+      expect(agosto).toMatchObject({ grossCents: 5_000, discountsCents: 500, netCents: 4_500 })
+    })
+
     it('inclui os dois extremos do periodo, no fuso de exibicao', async () => {
       /* 01/04 00h05 e 30/04 23h55 em Sao Paulo — as duas pontas do mes. A
          segunda e 01/05 em UTC, e um filtro por dia UTC a deixaria de fora. */

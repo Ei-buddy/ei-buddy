@@ -41,6 +41,7 @@ async function montar(
   nota?: InvoiceIssueResult,
   situacao?: SituacaoDaNfce,
   findBySale: InvoiceXmlArchive['findBySale'] = async () => undefined,
+  readInvoice: () => InvoiceIssueResult | undefined = () => nota,
 ) {
   const naoUsado = async () => {
     throw new Error('nao usado neste teste')
@@ -51,11 +52,15 @@ async function montar(
     sales: { forInvoice: naoUsado },
     queue: { enqueue: naoUsado },
     store: {
-      findBySale: async () => (nota === undefined ? undefined : { resultado: nota }),
+      findBySale: async () => {
+        const resultado = readInvoice()
+        return resultado === undefined ? undefined : { resultado }
+      },
       listContingency: async () => [],
       markAuthorized: naoUsado,
       situationOf: async () => situacao,
-      discardRejected: naoUsado,
+      open: naoUsado,
+      markCancelled: naoUsado,
     },
     invoices: { issue: naoUsado, consult: naoUsado, cancel: naoUsado },
     audit: { record: naoUsado },
@@ -104,10 +109,33 @@ describe('GET /vendas/:id/nota — NR-264', () => {
     },
   )
 
+  it('a SEFAZ responde entre as duas leituras: a nota vai inteira, com numero e chave', async () => {
+    const reads = [undefined, AUTORIZADA]
+    await montar('producao', undefined, { status: 'authorized' }, undefined, () => reads.shift())
+    const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota' })
+    expect(r.json()).toMatchObject({
+      status: 'authorized',
+      number: 12,
+      accessKey: AUTORIZADA.accessKey,
+    })
+  })
+
   it('cancelada diz que foi cancelada: a venda nao tem segunda nota — NR-265', async () => {
     await montar('producao', undefined, { status: 'cancelled' })
     const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota' })
     expect(r.json()).toEqual({ status: 'cancelled', environment: 'producao' })
+  })
+
+  /* TRI-024: aparecia igual a "nunca pedida", e a loja pedia de novo ou desistia. */
+  it('pedida e sem resposta diz que esta processando, e desde quando', async () => {
+    const processing = {
+      status: 'processing',
+      requestedAt: '2026-12-22T12:00:00.000Z',
+      isWithdrawn: false,
+    } as const
+    await montar('producao', undefined, processing)
+    const r = await app.inject({ method: 'GET', url: '/vendas/venda-1/nota' })
+    expect(r.json()).toEqual({ ...processing, environment: 'producao' })
   })
 
   it('sem nota, segue "pending", com o ambiente', async () => {

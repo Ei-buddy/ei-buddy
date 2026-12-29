@@ -27,6 +27,7 @@ function entrada(sobrescreve: Partial<ConversarInput> = {}): ConversarInput {
     janela: [],
     resumo: RESUMO_VAZIO,
     hoje: '2026-10-06',
+    timeZone: 'America/Sao_Paulo',
     ...sobrescreve,
   }
 }
@@ -188,7 +189,9 @@ describe('createBuddyBrain — aceite e correção (US3)', () => {
     const pendente = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
     expect(pendente?.id).toBe(primeira.propostaNova?.id)
 
-    const segunda = await brain.conversar(entrada({ texto: 'fechou', pendente: pendente! }))
+    const segunda = await brain.conversar(
+      entrada({ texto: 'fechou', pendente: pendente!, hasSeenPending: true }),
+    )
     expect(nomes(chamadas[2])).toContain('accept_proposal')
     expect(nomes(chamadas[2])).toContain('cancel_proposal')
     expect(JSON.stringify(chamadas[2]?.prompt)).toContain('Maria')
@@ -221,7 +224,9 @@ describe('createBuddyBrain — aceite e correção (US3)', () => {
     await brain.conversar(entrada({ texto: 'vende um café pra Maria no pix' }))
     const anterior = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
 
-    const segunda = await brain.conversar(entrada({ texto: 'não, são 3', pendente: anterior! }))
+    const segunda = await brain.conversar(
+      entrada({ texto: 'não, são 3', pendente: anterior!, hasSeenPending: true }),
+    )
     const atual = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
     expect(segunda.propostaNova?.id).toBe(atual?.id)
     expect(atual?.id).not.toBe(anterior?.id)
@@ -298,7 +303,12 @@ describe('createBuddyBrain — caso do João (US5)', () => {
     const pendente = await confirmations.getOpen('emp-A', 'wa:emp-A:5511999990000', new Date())
 
     const saida = await brain.conversar(
-      entrada({ texto: 'pode', pendente: pendente!, resumo: { entidades: [], intencao } }),
+      entrada({
+        texto: 'pode',
+        pendente: pendente!,
+        hasSeenPending: true,
+        resumo: { entidades: [], intencao },
+      }),
     )
 
     expect(saida.decidiuPendente).toBe(true)
@@ -327,7 +337,7 @@ describe('createBuddyBrain — limite de etapas (US7)', () => {
     expect(chamadas).toHaveLength(5)
     expect(chamadas[4]?.toolChoice).toEqual({ type: 'none' })
     expect(chamadas[3]?.toolChoice).toEqual({ type: 'auto' })
-    expect(saida.etapas).toBe(5)
+    expect(saida.usage.steps).toBe(5)
     expect(saida.texto).toMatch(/entendi/)
     expect(loja.gravacoes).toEqual([])
   })
@@ -364,7 +374,7 @@ describe('createBuddyBrain — laço de várias etapas', () => {
     const saida = await brain.conversar(entrada())
 
     expect(saida.texto).toBe('Tem café em grãos, sem unidades no estoque, a R$ 25,00.')
-    expect(saida.etapas).toBe(2)
+    expect(saida.usage.steps).toBe(2)
     expect(saida.snapshot.v).toBe(2)
     expect(saida.snapshot.entidades).toContainEqual({
       tipo: 'produto',

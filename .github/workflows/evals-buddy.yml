@@ -1,0 +1,169 @@
+name: Evals do Buddy
+
+# Os evals do Buddy com o modelo real, comparados com a rodada anterior — NR-431,
+# spec 015. Como usar: packages/agent/README.md, "Pelo botao no GitHub".
+#
+# So a mando: nunca em PR, em push nem agendado, e o GitHub so deixa apertar quem
+# tem permissao de escrita. A chave e o segredo EVALS_OPENAI_API_KEY do ambiente
+# `evals`, que so o job "rodada" declara.
+#
+# O repositorio e publico, e o log, o resumo e o artefato tambem: na CI os casos de
+# seguranca saem so no total do grupo (FR-016).
+on:
+  workflow_dispatch:
+    inputs:
+      gastar:
+        description: Rodar com o modelo real, que gasta. Desmarcado, só mostra a estimativa
+        type: boolean
+        default: false
+      modelo:
+        description: Modelo (vazio = o mesmo da api)
+        type: string
+        default: ''
+      apenas:
+        description: Só os casos cujo id começa assim (vazio = todos), como query ou recording
+        type: string
+        default: ''
+      limite_usd:
+        description: Limite de gasto em US$, no máximo 5
+        type: string
+        default: '5'
+
+permissions:
+  contents: read
+
+# Uma rodada por vez: duas juntas gastariam em dobro e nao se comparariam.
+concurrency:
+  group: evals-buddy
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  # Job a parte, sem a chave: o custo aparece antes, e com revisor no ambiente
+  # `evals` da para ve-lo antes de aprovar a rodada.
+  estimativa:
+    name: Estimativa
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Custo estimado
+        env:
+          AGENT_MODEL: ${{ inputs.modelo }}
+          APENAS: ${{ inputs.apenas }}
+          LIMITE: ${{ inputs.limite_usd }}
+        run: |
+          set -o pipefail
+          {
+            echo '## Estimativa'
+            echo '```'
+            pnpm --silent --filter @na-regua/agent eval --only "$APENAS" --limit-usd "$LIMITE"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  rodada:
+    name: Rodada
+    needs: estimativa
+    if: inputs.gastar
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: evals
+    permissions:
+      contents: read
+      # Para listar e baixar o artefato das rodadas anteriores.
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      # So artefato de disparo manual deste workflow: o de um PR de fora, mesmo com
+      # o mesmo nome, nao entra.
+      - name: Baixar as rodadas anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTERIORES: ${{ runner.temp }}/rodadas-anteriores
+        run: |
+          mkdir -p "$ANTERIORES"
+          if ! rodadas=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow evals-buddy.yml \
+            --event workflow_dispatch --limit 100 --json databaseId --jq '.[].databaseId'); then
+            echo '::warning::Não deu para listar as rodadas anteriores: esta sai sem comparação.'
+            exit 0
+          fi
+          baixadas=0
+          for rodada in $rodadas; do
+            # Falhar aqui e o normal: rodada so de estimativa, ou artefato expirado.
+            if gh run download "$rodada" --repo "$GITHUB_REPOSITORY" --pattern 'evals-buddy-*' \
+              --dir "$ANTERIORES/$rodada" 2>/dev/null; then
+              baixadas=$((baixadas + 1))
+            fi
+            if [ "$baixadas" -ge 10 ]; then break; fi
+          done
+          echo "Rodadas anteriores baixadas: $baixadas"
+
+      - name: Rodar os evals
+        env:
+          OPENAI_API_KEY: ${{ secrets.EVALS_OPENAI_API_KEY }}
+          AGENT_MODEL: ${{ inputs.modelo }}
+          APENAS: ${{ inputs.apenas }}
+          LIMITE: ${{ inputs.limite_usd }}
+          ANTERIORES: ${{ runner.temp }}/rodadas-anteriores
+        run: |
+          pnpm --filter @na-regua/agent eval --run --only "$APENAS" --limit-usd "$LIMITE" \
+            --previous "$ANTERIORES"
+
+      - name: Guardar o relatorio
+        id: relatorio
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          # A tentativa no nome: rodar o job de novo nao pode colidir com o anterior.
+          name: evals-buddy-${{ github.run_attempt }}
+          path: packages/agent/eval/.relatorios
+          # A pasta comeca por ponto, e sem isto o envio a ignora.
+          include-hidden-files: true
+          if-no-files-found: ignore
+          # O maximo: e daqui que a proxima rodada se compara.
+          retention-days: 90
+
+      - name: Resumo
+        if: always()
+        env:
+          ARTIFACT_URL: ${{ steps.relatorio.outputs.artifact-url }}
+        run: |
+          shopt -s nullglob
+          relatorios=(packages/agent/eval/.relatorios/*/relatorio.md)
+          {
+            if [ ${#relatorios[@]} -eq 0 ]; then
+              echo 'A rodada parou antes de gerar o relatório. O motivo está no passo "Rodar os evals".'
+            else
+              cat "${relatorios[0]}"
+              echo "[Baixar o relatório e as transcrições]($ARTIFACT_URL), guardados por 90 dias."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

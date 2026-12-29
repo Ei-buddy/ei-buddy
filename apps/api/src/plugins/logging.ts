@@ -89,22 +89,25 @@ function serializarRequisicao(req: FastifyRequest): Record<string, unknown> {
   }
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
 /**
  * Aceita o id que vem de fora, mas nao qualquer coisa.
  *
  * Propagar o `x-request-id` do chamador e o que permite seguir uma operacao
  * entre servicos. Aceitar o valor cru, porem, deixa qualquer cliente escrever
  * o que quiser no nosso log — inclusive quebra de linha, que forja uma
- * entrada inteira. Por isso o filtro de formato e de tamanho.
+ * entrada inteira.
+ *
+ * So UUID, e nao "letras, numeros e ponto" como antes (NR-401): esse formato
+ * deixava passar um CPF ou um telefone, e o `requestId` vai para o log e para o
+ * Sentry. Quem manda outro formato recebe um id nosso, no mesmo cabecalho.
  */
 function sanitizeIncomingId(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
 
   const trimmed = value.trim()
-  if (trimmed.length === 0 || trimmed.length > 64) return undefined
-  if (!/^[\w.:-]+$/.test(trimmed)) return undefined
-
-  return trimmed
+  return UUID.test(trimmed) ? trimmed : undefined
 }
 
 /** Reaproveita o id de quem chamou; se nao houver, gera um. */

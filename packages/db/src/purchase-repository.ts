@@ -79,7 +79,8 @@ function escopo(tx: TransactionSql, companyId: string): PurchaseTransaction {
         SELECT id, description, cost_price_cents, stock, tracks_stock, is_active
           FROM products
          WHERE id = ${productId} AND company_id = ${companyId} AND deleted_at IS NULL
-         FOR UPDATE
+         /* NO KEY: a venda que cita o produto nao espera pela compra — TRI-090. */
+         FOR NO KEY UPDATE
       `
       if (l === undefined) return undefined
       const snapshot: PurchaseProductSnapshot = {
@@ -210,6 +211,7 @@ function escopo(tx: TransactionSql, companyId: string): PurchaseTransaction {
       >`
         SELECT id, status, settled_amount_cents FROM payables
          WHERE purchase_id = ${purchaseId} AND company_id = ${companyId}
+         ORDER BY id
          FOR UPDATE
       `
       return linhas.map((l) => ({

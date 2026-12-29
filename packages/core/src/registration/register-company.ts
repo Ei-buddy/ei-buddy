@@ -5,7 +5,9 @@ import { PLANO_DE_CONTAS_PADRAO } from '../accounting/default-chart.js'
 import type { ChartOfAccountsRepository } from '../ports/chart-of-accounts.js'
 import type { AddressGeocoder, CepLookup } from '../ports/cep-lookup.js'
 import type { CompanyRepository } from '../ports/registration-repositories.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 import { startTrial, type StartTrialDeps } from '../subscriptions/start-trial.js'
+import { isCompanyDataComplete } from './company-data.js'
 import { resolveCoordinates } from './geocoding.js'
 
 export type RegisterCompanyDeps = {
@@ -24,6 +26,8 @@ export type RegisterCompanyDeps = {
    * menos e melhor que um cadastro que nao conclui.
    */
   readonly assinatura?: StartTrialDeps | undefined
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /**
@@ -104,6 +108,10 @@ export async function registerCompany(
    */
   if (deps.assinatura !== undefined) {
     await startTrial(deps.assinatura, { companyId: empresa.id, criadaEm: ctx.now })
+  }
+
+  if (isCompanyDataComplete(empresa)) {
+    deps.usage?.record({ ...ctx, companyId: empresa.id }, 'company_completed')
   }
 
   return empresa

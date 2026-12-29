@@ -1,4 +1,4 @@
-import { rotuloDaNota } from '@na-regua/contracts'
+import { CONTINGENCY_NOTICE, rotuloDaNota } from '@na-regua/contracts'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -47,6 +47,12 @@ function inicioDoPeriodo(periodo: Periodo): string | undefined {
   const d = new Date()
   d.setDate(d.getDate() - dias)
   return hojeLocal(d)
+}
+
+/** O XML e o que o contador pede — NR-267. */
+async function baixarXmlDaNota(vendaId: string) {
+  const r = await compartilharXmlDaNota(vendaId, 'nota')
+  if (!r.ok) Alert.alert('Nota fiscal', r.erro)
 }
 
 /** Abre o DANFE da venda — o link vem da consulta da nota (NR-169). */
@@ -297,6 +303,9 @@ export default function Vendas() {
                     }
                   />
 
+                  {v.nota?.isInContingency === true ? (
+                    <Text style={estilos.contingencia}>Em contingência. {CONTINGENCY_NOTICE}</Text>
+                  ) : null}
                   <AvisoDeHomologacao ambiente={v.nota?.ambiente} />
 
                   {/* Recibo nao fiscal, para a venda estornada tambem (sai
@@ -314,15 +323,7 @@ export default function Vendas() {
                     {v.nota !== null ? (
                       <>
                         <Acao rotulo="PDF da nota" onPress={() => void abrirPdfDaNota(v.id)} />
-                        {/* O XML e o que o contador pede — NR-267. */}
-                        <Acao
-                          rotulo="XML da nota"
-                          onPress={() =>
-                            void compartilharXmlDaNota(v.id, 'nota').then((r) => {
-                              if (!r.ok) Alert.alert('Nota fiscal', r.erro)
-                            })
-                          }
-                        />
+                        <Acao rotulo="XML da nota" onPress={() => void baixarXmlDaNota(v.id)} />
                       </>
                     ) : null}
                   </View>
@@ -343,8 +344,13 @@ export default function Vendas() {
 
                   {/* A nota que nao saiu no PDV, ou que a SEFAZ recusou, e pedida
                       daqui — NR-265. */}
-                  {v.nota === null && !estornada ? (
-                    <EmitirNfce vendaId={v.id} onEmitida={recarregar} />
+                  {v.nota === null ? (
+                    <EmitirNfce
+                      vendaId={v.id}
+                      isSaleReversed={estornada}
+                      onEmitida={recarregar}
+                      onBaixarXml={() => void baixarXmlDaNota(v.id)}
+                    />
                   ) : null}
 
                   {/* Os servicos da venda saem na NFS-e nacional — NR-242. So
@@ -485,6 +491,7 @@ const estilos = criarEstilos(() => ({
   divisor: { height: 1, backgroundColor: cores.borda, marginVertical: espaco.xs },
 
   detalhe: { flexDirection: 'row', justifyContent: 'space-between', gap: espaco.md },
+  contingencia: { fontSize: fonte.micro, color: cores.atencao },
   detalheRotulo: { fontSize: fonte.micro, color: cores.textoFraco },
   detalheValor: { fontSize: fonte.micro, color: cores.texto },
   detalheForte: { fontSize: fonte.pequeno, fontWeight: peso.pesado },

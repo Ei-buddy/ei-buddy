@@ -1,0 +1,103 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.filter {
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+
+.context {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
+
+.partial {
+  color: var(--app-warn);
+}
+
+.cards {
+  display: grid;
+  /* `minmax(0, …)`: sem ele, uma tabela larga estica a pagina inteira. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.intro {
+  max-width: 75ch;
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.explained {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  max-width: 62ch;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--app-muted);
+}
+
+.value {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.noData {
+  font-weight: 600;
+  color: var(--app-muted);
+}
+
+.steps {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.step {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+@media (min-width: 860px) {
+  .steps,
+  .value,
+  .tokens {
+    white-space: nowrap;
+  }
+
+  /* `anywhere` deixaria a coluna estreitar ate partir "Conveniencia" no meio. */
+  .strong {
+    overflow-wrap: break-word;
+  }
+}

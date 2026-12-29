@@ -128,6 +128,7 @@ para propaganda nem para rastrear.
 | Fotos                   | só as que a pessoa escolhe para um produto ou um chamado           | não         |
 | Mensagens no app        | perguntas ao assistente e chamados de suporte                      | não         |
 | Outros dados da pessoa  | cadastro dos clientes da loja, digitado por ela (inclui documento) | não         |
+| Registros de falha      | qual tela quebrou e os números internos da pessoa e da loja        | sim         |
 
 - Criptografados no caminho: **sim**.
 - A pessoa pode pedir para apagar: **sim**, em

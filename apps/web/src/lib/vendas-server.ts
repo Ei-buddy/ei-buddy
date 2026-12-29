@@ -30,7 +30,7 @@ type VendaDaApi = {
   netAmountCents: number
   taxAmountCents: number
   cardFeeAmountCents: number
-  returnedAmountCents: number
+  refundedAmountCents: number
   changeCents?: number
   items: {
     productId: string | null
@@ -48,6 +48,7 @@ type VendaDaApi = {
   invoiceNumber: number | null
   invoiceAccessKey: string | null
   invoiceEnvironment?: AmbienteFiscal | null
+  isInvoiceInContingency?: boolean
 }
 
 const reais = (centavos: number) => centavos / 100
@@ -103,7 +104,7 @@ export async function buscarVenda(id: string): Promise<VendaDoHistorico | null> 
     liquido: reais(v.netAmountCents),
     imposto: reais(v.taxAmountCents),
     taxaCartao: reais(v.cardFeeAmountCents),
-    devolvidoValor: reais(v.returnedAmountCents),
+    devolvidoValor: reais(v.refundedAmountCents),
     troco: reais(v.changeCents ?? 0),
     itens: v.items.map((i) => ({
       produtoId: i.productId,
@@ -121,5 +122,6 @@ export async function buscarVenda(id: string): Promise<VendaDoHistorico | null> 
     notaNumero: v.invoiceNumber,
     notaChave: v.invoiceAccessKey,
     notaAmbiente: v.invoiceEnvironment ?? null,
+    isNotaInContingency: v.isInvoiceInContingency ?? false,
   }
 }

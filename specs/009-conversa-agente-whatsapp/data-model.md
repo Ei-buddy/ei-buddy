@@ -68,7 +68,7 @@ Estados do pedido HTTP, não de uma linha de negócio:
 | Dona ativa, mesmo id de novo            | já existe               | não                  | não                            |
 | Dona ativa, sem texto                   | sim                     | não (frase fixa)     | sim                            |
 
-`webhook_events.provider` desta fatia é `meta`. `company_id` só entra depois da barragem. `payload` é `{ "kind": "text" | "empty" }` mais o id, sem corpo da mensagem e sem telefone completo. `processed_at` marca o fim do turno ou da frase fixa.
+`webhook_events.provider` desta fatia é `meta`. `company_id` só entra depois da barragem. `payload` é `{ "kind": "text" | "empty" }` mais o id, sem corpo da mensagem e sem telefone completo. Quando o envio falha, ganha `reply`: onde a resposta está em `messages` e o que já saiu, também sem texto (NR-442). `processed_at` marca o fim do turno ou da frase fixa.
 
 A conversa em si continua no store que `processMessage` já usa (`wa:{companyId}:…`). Esta fatia não cria memória nova.
 

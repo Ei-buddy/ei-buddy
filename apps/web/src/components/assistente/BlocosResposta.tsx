@@ -16,7 +16,8 @@ export default function BlocosResposta({
   onAcao,
 }: {
   blocos: BlocoResposta[]
-  onAcao: (acao: string) => void
+  /** `confirmationId` diz a qual proposta do agente o botao responde. */
+  onAcao: (acao: string, confirmationId?: string) => void
 }) {
   return (
     <>
@@ -90,13 +91,13 @@ export default function BlocosResposta({
               <div key={i} className={styles.blocoConfirmacao}>
                 <p>{bloco.pergunta}</p>
                 <div className={styles.blocoConfirmacaoAcoes}>
-                  <Button size="sm" onClick={() => onAcao(bloco.acao)}>
+                  <Button size="sm" onClick={() => onAcao(bloco.acao, bloco.confirmationId)}>
                     Confirmar
                   </Button>
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => onAcao(bloco.acaoRecusar ?? 'cancelar')}
+                    onClick={() => onAcao(bloco.acaoRecusar ?? 'cancelar', bloco.confirmationId)}
                   >
                     Agora não
                   </Button>

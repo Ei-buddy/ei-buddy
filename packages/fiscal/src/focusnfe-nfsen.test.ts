@@ -361,6 +361,16 @@ describe('emissor NFS-e nacional — NR-240', () => {
     ).toMatchObject({ status: 'rejected', rejection: { code: LOCAL_REJECTION_CODES.notFound } })
   })
 
+  it('a consulta de uma nota cancelada traz o XML do evento — NR-441', async () => {
+    const { f } = fetchEmFila([
+      { status: 200, corpo: { status: 'cancelado', caminho_xml_cancelamento: '/arquivos/ev.xml' } },
+    ])
+    expect(await emissor(f).consult({ companyId: 'empresa-1', saleId: 'venda-1' })).toEqual({
+      status: 'cancelled',
+      cancellationXmlPath: '/arquivos/ev.xml',
+    })
+  })
+
   it('justificativa curta e recusada sem ir a rede', async () => {
     const { f, pedidos } = fetchEmFila([])
     const r = await emissor(f).cancel({ companyId: 'e', saleId: 'v', reason: 'curta' })
@@ -401,5 +411,16 @@ describe('emissor falso de NFS-e — NR-240', () => {
     expect((await falso.consult({ companyId: 'empresa-1', saleId: 'venda-2' }))?.status).toBe(
       'cancelled',
     )
+  })
+})
+
+describe('sem credencial — TRI-038', () => {
+  it('a consulta e falha de integracao, e nao "nota desconhecida"', async () => {
+    const neverCalled = async (): Promise<Response> => {
+      throw new Error('sem token nao ha chamada')
+    }
+    await expect(
+      emissor(neverCalled, null).consult({ companyId: 'empresa-1', saleId: 'venda-1' }),
+    ).rejects.toBeInstanceOf(ErroDeIntegracao)
   })
 })

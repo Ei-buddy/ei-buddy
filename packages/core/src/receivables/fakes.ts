@@ -50,15 +50,20 @@ export class InMemoryReceivables implements ReceivableQueries, ChargeLog {
     return gravado
   }
 
-  async recordCharge(entrada: Parameters<ChargeLog['recordCharge']>[0]): Promise<void> {
+  async recordCharge(entrada: Parameters<ChargeLog['recordCharge']>[0]) {
+    const previous: number[] = []
     for (const [i, r] of this.registros.entries()) {
       if (r.companyId !== entrada.companyId || !entrada.receivableIds.includes(r.id)) continue
+      const isSameChannel = r.lastChargeChannel === entrada.channel && r.lastChargedAt !== null
+      previous.push(isSameChannel ? Date.parse(r.lastChargedAt!) : 0)
       this.registros[i] = {
         ...r,
         lastChargedAt: entrada.at.toISOString(),
         lastChargeChannel: entrada.channel,
       }
     }
+    const oldest = Math.min(...previous)
+    return { previousAt: oldest === 0 ? null : new Date(oldest) }
   }
 
   async list(

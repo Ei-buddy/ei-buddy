@@ -48,7 +48,7 @@ export type VendaDoHistorico = {
   readonly netAmountCents: number
   readonly taxAmountCents: number
   readonly cardFeeAmountCents: number
-  /** Ja devolvido ao cliente, cumulativo — RF-044. */
+  /** Preco cheio do que ja voltou, cumulativo, ANTES do desconto da venda — RF-044. */
   readonly returnedAmountCents: number
   /** Troco devolvido em dinheiro — NR-156. */
   readonly changeCents: number
@@ -59,6 +59,8 @@ export type VendaDoHistorico = {
   readonly invoiceAccessKey: string | null
   /** Onde a nota saiu — NR-264. Nulo sem nota. */
   readonly invoiceEnvironment: AmbienteFiscal | null
+  /** A nota saiu em contingencia, e a SEFAZ ainda nao autorizou — TRI-043. */
+  readonly isInvoiceInContingency: boolean
 }
 
 export type FiltroDoHistorico = {

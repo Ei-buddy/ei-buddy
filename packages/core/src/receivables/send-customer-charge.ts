@@ -1,4 +1,9 @@
-import type { SendChargeInput, SendRejectionReason, SendTextRequest } from '@na-regua/contracts'
+import type {
+  PaymentLink,
+  SendChargeInput,
+  SendRejectionReason,
+  SendTextRequest,
+} from '@na-regua/contracts'
 import { sendTextRequestSchema } from '@na-regua/contracts'
 import { AppError } from '../app-error.js'
 import type { CustomerChargeRepository } from '../ports/customer-charge-repository.js'
@@ -9,6 +14,7 @@ import type { ExecutionContext } from '../context.js'
 import type { MessageSender } from '../ports/message-sender.js'
 import type { ChargeLog, ReceivableQueries } from '../ports/receivable-repository.js'
 import type { CompanyRepository, CustomerRepository } from '../ports/registration-repositories.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 import {
   contatoParaCobrar,
   textoDaCobrancaAoCliente,
@@ -20,7 +26,14 @@ import {
 export type SendCustomerChargeDeps = {
   readonly receivables: ReceivableQueries
   readonly customers: CustomerRepository
-  readonly messages: MessageSender
+  /**
+   * Quem manda a mensagem ao cliente. Ausente = o EiBuddy ainda nao fala com o
+   * cliente da loja, e e o caso de hoje: o envio espera um modelo aprovado pela
+   * Meta (NR-436, NR-046). Sem ele a cobranca e preparada, com o link, e o
+   * resultado diz que nada saiu. Um remetente falso aqui faria a lojista esperar
+   * um pagamento que ninguem pediu.
+   */
+  readonly messages?: MessageSender | undefined
   readonly consents: WhatsappConsentReader
   /**
    * Gateway de pagamento — RF-068, opcional de proposito.
@@ -31,6 +44,8 @@ export type SendCustomerChargeDeps = {
    * nao cobrar.
    */
   readonly gateway?: PaymentGateway | undefined
+  /** O link falhou. A lojista e avisada pelo resultado; por aqui, o time — NR-439. */
+  readonly onPaymentLinkFailure?: ((charge: FailedPaymentLink, cause: unknown) => void) | undefined
   /**
    * Onde a cobranca fica registrada, para o aviso do provedor achar os titulos
    * — RF-068.
@@ -45,17 +60,37 @@ export type SendCustomerChargeDeps = {
   readonly chargeLog?: ChargeLog | undefined
   /** Para a mensagem dizer de que loja e. */
   readonly companies?: Pick<CompanyRepository, 'findById'> | undefined
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
+}
+
+/** So identificadores: nome e telefone do cliente nao vao para o log. */
+export type FailedPaymentLink = {
+  readonly companyId: string
+  readonly requestId: string
+  readonly externalReference: string
+}
+
+type ChargeLink = {
+  /** Ausente quando nao houve gateway, ou quando ele falhou. */
+  readonly paymentLinkUrl?: string | undefined
+  /** Era para ter link, e nao teve. */
+  readonly hasLinkFailed?: true | undefined
 }
 
 export type SendCustomerChargeResult =
-  | {
+  | (ChargeLink & {
       readonly status: 'sent'
       readonly customerName: string
       readonly amountCents: number
       readonly to: string
-      /** Ausente quando nao houve gateway, ou quando ele nao respondeu. */
-      readonly paymentLinkUrl?: string | undefined
-    }
+    })
+  /** Ninguem falou com o cliente: a loja e quem manda, com o link se houver. */
+  | (ChargeLink & {
+      readonly status: 'not_delivered'
+      readonly customerName: string
+      readonly amountCents: number
+    })
   | {
       readonly status: 'nothing_to_charge'
       readonly customerName: string
@@ -93,28 +128,10 @@ export async function sendCustomerCharge(
   const loja = await deps.companies?.findById(ctx.companyId)
 
   const amountCents = titulos.reduce((soma, t) => soma + t.amountCents, 0)
-  const link = await criarLink(deps, ctx, { amountCents, titulos })
-  const linkDePagamento = link?.url
+  const link = await criarLink(deps, ctx, { customerId: cliente.id, amountCents, titulos })
 
-  /*
-   * O registro acontece ANTES do envio, de proposito.
-   *
-   * Depois, uma falha de escrita deixaria o cliente com um link vivo que nao
-   * leva a titulo nenhum: ele paga e nada baixa. Antes, uma falha de escrita
-   * impede o envio — o lojista tenta de novo, e o `externalReference` e o
-   * mesmo, entao nao nasce cobranca duplicada.
-   */
-  if (link !== undefined && deps.charges !== undefined) {
-    await deps.charges.registrar({
-      companyId: ctx.companyId,
-      customerId: cliente.id,
-      externalReference: referenciaDaCobranca(ctx.companyId, ctx.requestId),
-      amountCents,
-      providerLinkId: link.linkId,
-      checkoutUrl: link.url,
-      titulos: titulos.map((t) => ({ receivableId: t.id, amountCents: t.amountCents })),
-      createdAt: ctx.now,
-    })
+  if (deps.messages === undefined) {
+    return { status: 'not_delivered', customerName: cliente.name, amountCents, ...link }
   }
 
   const pedido = montarPedido({
@@ -125,12 +142,13 @@ export async function sendCustomerCharge(
       customerName: cliente.name,
       storeName: loja?.tradeName,
       titulos,
-      ...(linkDePagamento === undefined ? {} : { paymentLinkUrl: linkDePagamento }),
+      paymentLinkUrl: link.paymentLinkUrl,
     }),
   })
 
   const r = await deps.messages.sendText(pedido)
   if (r.status === 'rejected') {
+    deps.usage?.record(ctx, 'charge_declined')
     return {
       status: 'rejected',
       customerName: cliente.name,
@@ -139,6 +157,8 @@ export async function sendCustomerCharge(
     }
   }
 
+  deps.usage?.record(ctx, 'charge_sent')
+
   await registrarUltimaCobranca(deps, ctx, titulos)
 
   return {
@@ -146,7 +166,7 @@ export async function sendCustomerCharge(
     customerName: cliente.name,
     amountCents,
     to: r.to,
-    ...(linkDePagamento === undefined ? {} : { paymentLinkUrl: linkDePagamento }),
+    ...link,
   }
 }
 
@@ -155,39 +175,75 @@ export async function sendCustomerCharge(
  *
  * Falha do provedor NAO derruba a cobranca. O lojista pediu para cobrar; o
  * link e uma facilidade em cima disso, e trocar "mensagem sem link" por
- * "nenhuma mensagem" seria piorar o resultado para proteger um detalhe.
+ * "nenhuma mensagem" seria piorar o resultado para proteger um detalhe. Mas ela
+ * nao some: volta no resultado, para a lojista, e em `onPaymentLinkFailure`,
+ * para o time — NR-439.
  *
  * `externalReference` carrega EMPRESA e pedido — ver `referencia-da-cobranca`.
  * A empresa vai junto porque o aviso de pagamento chega sem contexto de tenant,
  * e sem ela a baixa nao teria como achar a cobranca. O pedido garante que
  * reenviar o mesmo pedido reaproveite o link, em vez de criar um segundo para
  * a mesma divida.
+ *
+ * ## A cobranca e gravada ANTES de pedir o link
+ *
+ * O provedor pode criar o link e a resposta se perder no caminho. Se o registro
+ * so viesse depois, aquele link estaria vivo e nao levaria a titulo nenhum: o
+ * cliente paga e nada baixa. Falha de escrita aqui impede o envio, e o lojista
+ * tenta de novo.
  */
 async function criarLink(
   deps: SendCustomerChargeDeps,
   ctx: ExecutionContext,
-  dados: { readonly amountCents: number; readonly titulos: readonly TituloAberto[] },
-): Promise<{ readonly url: string; readonly linkId: string } | undefined> {
-  if (deps.gateway === undefined) return undefined
+  dados: {
+    readonly customerId: string
+    readonly amountCents: number
+    readonly titulos: readonly TituloAberto[]
+  },
+): Promise<ChargeLink> {
+  if (deps.gateway === undefined) return {}
+
+  const externalReference = referenciaDaCobranca(ctx.companyId, ctx.requestId)
+  await deps.charges?.registrar({
+    companyId: ctx.companyId,
+    customerId: dados.customerId,
+    externalReference,
+    amountCents: dados.amountCents,
+    titulos: dados.titulos.map((t) => ({ receivableId: t.id, amountCents: t.amountCents })),
+    createdAt: ctx.now,
+  })
 
   /* O vencimento do link e o mais PROXIMO em aberto: usar o mais distante
      daria ao cliente a impressao de que tudo vence la na frente. */
   const vencimento = [...dados.titulos].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
     ?.dueDate
 
+  let link: PaymentLink
   try {
-    const link = await deps.gateway.createPaymentLink({
+    link = await deps.gateway.createPaymentLink({
       companyId: ctx.companyId,
-      externalReference: referenciaDaCobranca(ctx.companyId, ctx.requestId),
+      externalReference,
       amountCents: dados.amountCents,
       description: 'Pagamento de valores em aberto',
       ...(vencimento === undefined ? {} : { dueDate: vencimento }),
       requestedAt: ctx.now.toISOString(),
     })
-    return { url: link.url, linkId: link.linkId }
-  } catch {
-    return undefined
+  } catch (cause) {
+    deps.onPaymentLinkFailure?.(
+      { companyId: ctx.companyId, requestId: ctx.requestId, externalReference },
+      cause,
+    )
+    return { hasLinkFailed: true }
   }
+
+  await deps.charges?.saveLink({
+    companyId: ctx.companyId,
+    externalReference,
+    providerLinkId: link.linkId,
+    checkoutUrl: link.url,
+    savedAt: ctx.now,
+  })
+  return { paymentLinkUrl: link.url }
 }
 
 /**

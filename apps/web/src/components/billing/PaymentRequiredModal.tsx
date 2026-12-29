@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { ACOES_BLOQUEADAS, ACOES_LIBERADAS } from '@/lib/access'
+import { useDialogo } from '../app/useDialogo'
 import { IconCheck, IconClose } from '../Icons'
 import { useSubscription } from './SubscriptionProvider'
 import styles from './billing.module.css'
@@ -15,26 +16,14 @@ import styles from './billing.module.css'
  */
 export default function PaymentRequiredModal() {
   const { modalAberto, fecharModal } = useSubscription()
+
+  return modalAberto ? <Aberto fecharModal={fecharModal} /> : null
+}
+
+function Aberto({ fecharModal }: { fecharModal: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
-  /* Fecha no Esc e devolve o foco ao fechar. */
-  useEffect(() => {
-    if (!modalAberto) return
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') fecharModal()
-    }
-    document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    dialogRef.current?.focus()
-
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-    }
-  }, [modalAberto, fecharModal])
-
-  if (!modalAberto) return null
+  useDialogo(dialogRef, fecharModal)
 
   return (
     <div className={styles.modalRoot}>

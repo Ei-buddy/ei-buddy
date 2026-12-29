@@ -81,6 +81,16 @@ export type CompanyChanges = {
   readonly coordinates?: CompanyCoordinates | undefined
 }
 
+export type CompanyUpdate = {
+  /** O que ficou gravado. */
+  readonly company: CompanyOutput
+  /**
+   * Se foi ESTA gravacao que completou o cadastro (`isCompanyDataComplete`). So
+   * uma vez por loja, mesmo que ela apague um dado e o preencha de novo.
+   */
+  readonly hasCompletedData: boolean
+}
+
 export type CompanyRepository = {
   /**
    * Grava a empresa e devolve o que ficou gravado.
@@ -110,8 +120,8 @@ export type CompanyRepository = {
    */
   findById(companyId: CompanyId): Promise<CompanyOutput | undefined>
 
-  /** Atualiza o cadastro e devolve o que ficou gravado — RF-003. */
-  update(companyId: CompanyId, mudancas: CompanyChanges): Promise<CompanyOutput>
+  /** Atualiza o cadastro — RF-003. */
+  update(companyId: CompanyId, mudancas: CompanyChanges): Promise<CompanyUpdate>
 }
 
 export type NewCustomer = {

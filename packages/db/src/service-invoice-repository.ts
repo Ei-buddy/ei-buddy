@@ -1,9 +1,10 @@
 import type { AmbienteFiscal, ServiceInvoiceResult } from '@na-regua/contracts'
-import type {
-  EmpresaParaNfse,
-  NfseGuardada,
-  ServiceInvoiceRepository,
-  VendaParaNfse,
+import {
+  type EmpresaParaNfse,
+  JANELA_DO_ENVIO_MS,
+  type NfseGuardada,
+  type ServiceInvoiceRepository,
+  type VendaParaNfse,
 } from '@na-regua/core'
 import type { Sql } from 'postgres'
 import { withTenant } from './tenant.js'
@@ -33,6 +34,7 @@ type Linha = {
   rejection_code: string | null
   rejection_message: string | null
   requested_at: Date
+  withdrawn_at: Date | null
   issued_at: Date | null
   cancelled_at: Date | null
   last_checked_at: Date | null
@@ -58,6 +60,7 @@ function paraGuardada(l: Linha): NfseGuardada {
         ? { code: l.rejection_code ?? 'DESCONHECIDO', message: l.rejection_message ?? '' }
         : null,
     requestedAt: l.requested_at.toISOString(),
+    isWithdrawn: l.withdrawn_at !== null,
     issuedAt: iso(l.issued_at),
     cancelledAt: iso(l.cancelled_at),
     lastCheckedAt: iso(l.last_checked_at),
@@ -76,15 +79,15 @@ export function createServiceInvoiceRepository(
           {
             id: string
             created_at: Date
-            gross_amount_cents: string | number
             discount_cents: string | number
+            returned_amount_cents: string | number
             customer_id: string | null
           }[]
         >`
-          SELECT id, created_at, gross_amount_cents, discount_cents, customer_id
-          FROM sales WHERE id = ${saleId} AND status <> 'cancelled'
+          SELECT id, created_at, discount_cents, returned_amount_cents, customer_id
+          FROM sales WHERE id = ${saleId} AND status NOT IN ('cancelled', 'returned')
         `
-        /* Venda cancelada nao vira nota: o servico foi desfeito. */
+        /* Venda cancelada ou devolvida nao vira nota: o servico foi desfeito. */
         if (venda === undefined) return undefined
 
         const [itens, clientes] = await Promise.all([
@@ -92,11 +95,12 @@ export function createServiceInvoiceRepository(
             {
               description: string
               quantity: number
+              returned_quantity: number
               unit_price_cents: string | number
               nbs_code: string | null
             }[]
           >`
-            SELECT i.description, i.quantity, i.unit_price_cents, p.nbs_code
+            SELECT i.description, i.quantity, i.returned_quantity, i.unit_price_cents, p.nbs_code
             FROM sale_items i
             LEFT JOIN products p ON p.id = i.product_id
             WHERE i.sale_id = ${saleId}
@@ -113,11 +117,12 @@ export function createServiceInvoiceRepository(
         return {
           saleId: venda.id,
           soldAt: venda.created_at,
-          grossAmountCents: Number(venda.gross_amount_cents),
           discountCents: Number(venda.discount_cents),
+          returnedAmountCents: Number(venda.returned_amount_cents),
           items: itens.map((i) => ({
             description: i.description,
             quantity: i.quantity,
+            returnedQuantity: i.returned_quantity,
             unitPriceCents: Number(i.unit_price_cents),
             nbsCode: i.nbs_code,
           })),
@@ -188,13 +193,19 @@ export function createServiceInvoiceRepository(
 
     /**
      * Cria a linha, ou devolve a REJEITADA a `processing`. Qualquer outro
-     * estado fica como esta e a resposta e `false`: o segundo clique perde.
+     * estado fica como esta, e o segundo clique perde. A venda e travada pela
+     * mesma linha do estorno, e antes da nota: quem chega depois enxerga (TRI-038).
      */
-    open: async (companyId, saleId, p) => {
-      const linhas = await withTenant(
-        sql,
-        companyId,
-        (tx) => tx<{ id: string }[]>`
+    open: async (companyId, saleId, p) =>
+      withTenant(sql, companyId, async (tx) => {
+        const [active] = await tx`
+          SELECT id FROM sales
+          WHERE id = ${saleId} AND status NOT IN ('cancelled', 'returned')
+          FOR NO KEY UPDATE
+        `
+        if (active === undefined) return 'sale-reversed'
+
+        const linhas = await tx<{ id: string }[]>`
           INSERT INTO service_invoices (
             company_id, sale_id, environment, status, amount_cents, discount_cents, description,
             requested_at
@@ -212,13 +223,59 @@ export function createServiceInvoiceRepository(
             rejection_code = NULL,
             rejection_message = NULL,
             last_checked_at = NULL,
+            last_sent_at = NULL,
+            withdrawn_at = NULL,
             checks = 0,
             updated_at = now()
           WHERE service_invoices.status = 'rejected'
           RETURNING id
+        `
+        return linhas.length > 0 ? 'opened' : 'already-open'
+      }),
+
+    markSent: async (companyId, saleId, requestedAt, content) => {
+      const sent = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          UPDATE service_invoices
+          SET last_sent_at = clock_timestamp(), updated_at = now(),
+              amount_cents = ${content.amountCents}, discount_cents = ${content.discountCents},
+              description = ${content.description}
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
+            AND requested_at = ${requestedAt} AND withdrawn_at IS NULL
         `,
       )
-      return linhas.length > 0
+      return sent.count > 0
+    },
+
+    withdraw: async (companyId, saleId) => {
+      const [row] = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx<{ last_sent_at: Date | null }[]>`
+          UPDATE service_invoices SET withdrawn_at = COALESCE(withdrawn_at, now())
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
+          RETURNING last_sent_at
+        `,
+      )
+      return row === undefined ? undefined : { lastSentAt: iso(row.last_sent_at) }
+    },
+
+    closeNotSent: async (companyId, saleId, rejection) => {
+      const closed = await withTenant(
+        sql,
+        companyId,
+        (tx) => tx`
+          UPDATE service_invoices
+          SET status = 'rejected', rejection_code = ${rejection.code},
+              rejection_message = ${rejection.message}, updated_at = now()
+          WHERE sale_id = ${saleId} AND environment = ${ambiente} AND status = 'processing'
+            AND (last_sent_at IS NULL
+                 OR last_sent_at < now() - ${JANELA_DO_ENVIO_MS} * interval '1 millisecond')
+        `,
+      )
+      return closed.count > 0
     },
 
     /**
@@ -227,7 +284,7 @@ export function createServiceInvoiceRepository(
      * cancelada.
      */
     record: async (companyId, saleId, r: ServiceInvoiceResult, em) => {
-      await withTenant(sql, companyId, (tx) => {
+      const updated = await withTenant(sql, companyId, (tx) => {
         switch (r.status) {
           case 'processing':
             return tx`
@@ -265,6 +322,7 @@ export function createServiceInvoiceRepository(
             `
         }
       })
+      return updated.count > 0
     },
 
     markCancelled: async (companyId, saleId, motivo, em, xmlPath) => {

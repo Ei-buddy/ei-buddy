@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
+import { identifySession } from './error-capture'
 
 /**
  * Sessao do usuario no aplicativo — NR-070.
@@ -80,7 +81,27 @@ export type Sessao = {
   readonly admin?: boolean
 }
 
+let donoDaSessao: string | undefined
+
+/**
+ * Quem esta dentro e em que loja, so pelos numeros internos. `undefined` = ninguem.
+ * O evento de uso de uma sessao nao pode sair com o token de outra — NR-414.
+ */
+export const sessionOwner = (): string | undefined => donoDaSessao
+
+/** O erro de tela leva os ids de quem esta dentro, e nunca o nome — NR-403. */
+const identificar = ({ userId, empresaId }: Pick<Sessao, 'userId' | 'empresaId'>) => {
+  donoDaSessao = `${userId}:${empresaId ?? ''}`
+  identifySession({ userId, companyId: empresaId ?? undefined })
+}
+
+const esquecer = () => {
+  donoDaSessao = undefined
+  identifySession({})
+}
+
 export async function abrirSessao(sessao: Sessao, token: string): Promise<void> {
+  identificar(sessao)
   await Promise.all([
     AsyncStorage.setItem(CHAVE_PERFIL, JSON.stringify(sessao)).catch(() => undefined),
     guardarToken(token),
@@ -97,6 +118,7 @@ export async function atualizarEmpresaAtiva(
 ): Promise<void> {
   const atual = await lerSessao()
   if (atual === null) return
+  identificar({ ...atual, empresaId })
   await AsyncStorage.setItem(CHAVE_PERFIL, JSON.stringify({ ...atual, empresaId, empresa })).catch(
     () => undefined,
   )
@@ -105,13 +127,20 @@ export async function atualizarEmpresaAtiva(
 export async function lerSessao(): Promise<Sessao | null> {
   try {
     const bruto = await AsyncStorage.getItem(CHAVE_PERFIL)
-    return bruto ? (JSON.parse(bruto) as Sessao) : null
+    if (!bruto) {
+      esquecer()
+      return null
+    }
+    const sessao = JSON.parse(bruto) as Sessao
+    identificar(sessao)
+    return sessao
   } catch {
     return null
   }
 }
 
 export async function encerrarSessao(): Promise<void> {
+  esquecer()
   tokenDaExecucao = null
   await Promise.all([
     AsyncStorage.removeItem(CHAVE_PERFIL).catch(() => undefined),

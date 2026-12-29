@@ -2,6 +2,7 @@ import type { AmbienteFiscal, PaymentMethod } from '@na-regua/contracts'
 import type { FiltroDoHistorico, SaleHistoryRepository, VendaDoHistorico } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
 import {
+  descontoDoQueFicou,
   impostoComNota,
   liquidoComNota,
   semDevolucao,
@@ -58,6 +59,7 @@ type LinhaVenda = {
   invoice_number: number | null
   invoice_access_key: string | null
   invoice_environment: AmbienteFiscal | null
+  invoice_status: string | null
 }
 
 type LinhaResumo = {
@@ -105,6 +107,7 @@ const paraVenda = (l: LinhaVenda): VendaDoHistorico => ({
   invoiceAccessKey: l.invoice_access_key,
   /* So com nota: a rejeitada tem linha e nao tem numero, e nao e nota. */
   invoiceEnvironment: l.invoice_number === null ? null : l.invoice_environment,
+  isInvoiceInContingency: l.invoice_status === 'contingency',
 })
 
 /**
@@ -128,7 +131,7 @@ export function createSaleHistoryRepository(
     s.returned_amount_cents, s.change_cents,
     i.itens, p.pagamentos,
     nf.number AS invoice_number, nf.access_key AS invoice_access_key,
-    nf.environment AS invoice_environment
+    nf.environment AS invoice_environment, nf.status AS invoice_status
   `
 
   /*
@@ -234,7 +237,7 @@ export function createSaleHistoryRepository(
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_liquido,
                    COALESCE(SUM(v.card_fee_amount_cents)
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_tarifa,
-                   COALESCE(SUM(${semDevolucao(tx, tx`v.discount_cents`)})
+                   COALESCE(SUM(${descontoDoQueFicou(tx)})
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_desconto,
                    COALESCE(SUM(${semDevolucao(tx, tx`v.imposto_cents`)})
                      FILTER (WHERE ${conta(tx)}), 0) AS resumo_imposto

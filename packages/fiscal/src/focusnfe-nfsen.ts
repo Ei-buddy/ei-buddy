@@ -14,6 +14,7 @@ import {
   falhaDoProvedor,
   provedorIndisponivel,
   referenciaFocus,
+  semCredencial,
 } from './focusnfe-http.js'
 import { type AmbienteFocusNfe, FOCUS_NFE_URLS, reaisDeCentavos } from './focusnfe-issuer.js'
 
@@ -236,6 +237,9 @@ export function paraResultadoDaNfsen(corpo: RespostaDaNfsen): ServiceInvoiceResu
         status: 'cancelled',
         ...(corpo.numero === undefined ? {} : { number: String(corpo.numero) }),
         ...(chave === undefined ? {} : { accessKey: chave }),
+        ...(corpo.caminho_xml_cancelamento
+          ? { cancellationXmlPath: corpo.caminho_xml_cancelamento }
+          : {}),
       }
     }
 
@@ -288,7 +292,7 @@ export function criarEmissorNfsenFocus(opcoes: EmissorNfsenOptions): EmissorNfse
   async function tokenDe(companyId: string): Promise<string> {
     const token = await opcoes.credenciais.tokenDe(companyId)
     if (token === undefined) {
-      throw new Error(`Empresa ${companyId} não tem emissão fiscal habilitada (token ausente).`)
+      throw semCredencial(companyId, 'token')
     }
     return token
   }

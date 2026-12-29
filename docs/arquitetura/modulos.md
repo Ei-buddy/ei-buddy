@@ -94,6 +94,19 @@ externo. O que ainda não foi escolhido continua atrás de `DEC`.
 | `packages/payments` | `PaymentGateway`                                    | PSP — Pix, boleto, link, cartão ([Asaas](integracoes/asaas.md))                   | [ADR-0004](../decisoes/adr/0004-asaas.md)                | 🟠 2   | [README](../../packages/payments/README.md) |
 | `packages/email`    | `EmailSender`, `EmailTester`                        | SMTP (hoje, Gmail)                                                                | —                                                        | 🟠 2   | [README](../../packages/email/README.md)    |
 
+### Observabilidade
+
+| Módulo                   | Responsabilidade                                               | Provedor        | Decisão                                              | Doc                                              |
+| ------------------------ | -------------------------------------------------------------- | --------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `packages/observability` | Leva o erro inesperado para fora, só com o que a lista permite | Sentry, Discord | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/observability/README.md) |
+| `packages/usage-events`  | Envia os eventos de uso, só com o que a lista permite          | PostHog         | [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md) | [README](../../packages/usage-events/README.md)  |
+
+### Teste
+
+| Módulo                     | Responsabilidade                                              | Doc                                                |
+| -------------------------- | ------------------------------------------------------------- | -------------------------------------------------- |
+| `packages/provider-faults` | Queda e lentidão nos provedores falsos. Não vai para produção | [README](../../packages/provider-faults/README.md) |
+
 ### Interface
 
 | Módulo        | Responsabilidade                                                 | Depende de          | Trilha | Doc                                   |
@@ -122,8 +135,10 @@ agent      →  core, contracts, money
 adapters   →  contracts, money            ← nunca core
 payments   →  contracts, money            ← idem: PSP é adapter
 ui         →  contracts, money
+observability → contracts                ← só os apps a importam
+usage-events → contracts                 ← só api e worker a importam
 api/worker →  core, contracts, adapters, db  ← adapters e db SÓ na composição
-mobile/web →  contracts, ui, money        ← nunca core, nunca db
+mobile/web →  contracts, ui, money, observability ← nunca core, nunca db
 ```
 
 ## Onde escrever cada tipo de código

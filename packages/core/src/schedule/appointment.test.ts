@@ -5,6 +5,7 @@ import { cancelAppointment } from './cancel-appointment.js'
 import { createAppointment, reminderFireAt } from './create-appointment.js'
 import { InMemoryAuditTrail } from '../audit/fakes.js'
 import { InMemoryAppointmentRepository, InMemoryReminderScheduler } from './fakes.js'
+import { listAppointmentRange } from './list-appointment-range.js'
 import { listDayAppointments } from './list-day-appointments.js'
 
 const AGORA = new Date('2026-09-02T12:00:00.000Z')
@@ -253,6 +254,26 @@ describe('agenda do dia — RF-093', () => {
     const agenda = await listDayAppointments(d, contexto(), { day: '2026-09-02' })
 
     expect(agenda.appointments.map((a) => a.title)).toEqual(['Hoje'])
+  })
+
+  /* 22h30 e 23h59 do dia 10 em Brasilia ja sao dia 11 em UTC — NR-438. */
+  it('o compromisso perto da meia-noite fica no dia da loja', async () => {
+    const d = deps()
+    const marcar = (title: string, startsAt: string) =>
+      createAppointment(d, contexto(), { title, startsAt })
+    await marcar('Vespera 23h59', '2026-09-10T02:59:00.000Z')
+    await marcar('Meia-noite', '2026-09-10T03:00:00.000Z')
+    await marcar('Fechamento', '2026-09-11T01:30:00.000Z')
+    await marcar('Dia seguinte', '2026-09-11T03:00:00.000Z')
+
+    const titulos = async (day: string) =>
+      (await listDayAppointments(d, contexto(), { day })).appointments.map((a) => a.title)
+    expect(await titulos('2026-09-10')).toEqual(['Meia-noite', 'Fechamento'])
+    expect(await titulos('2026-09-11')).toEqual(['Dia seguinte'])
+
+    const intervalo = { from: '2026-09-10', to: '2026-09-10' }
+    const { appointments } = await listAppointmentRange(d, contexto(), intervalo)
+    expect(appointments.map((a) => a.title)).toEqual(['Meia-noite', 'Fechamento'])
   })
 })
 

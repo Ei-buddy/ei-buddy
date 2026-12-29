@@ -1,5 +1,6 @@
 import type { ServiceInvoiceRequest } from '@na-regua/contracts'
 import type { ServiceInvoiceQueue } from '@na-regua/core'
+import { queueTrace } from '@na-regua/observability/node'
 import { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
 import { motivoDoErro } from '@na-regua/contracts'
@@ -40,6 +41,7 @@ export function createServiceInvoiceQueue(connection: Redis): ServiceInvoiceQueu
         backoff: { type: 'exponential', delay: 5_000 },
         removeOnComplete: { age: 24 * 3600, count: 1_000 },
         removeOnFail: false,
+        ...queueTrace(),
       })
     },
     /*
@@ -54,6 +56,7 @@ export function createServiceInvoiceQueue(connection: Redis): ServiceInvoiceQueu
         backoff: { type: 'exponential', delay: 5_000 },
         removeOnComplete: { age: 24 * 3600, count: 1_000 },
         removeOnFail: { age: 7 * 24 * 3600 },
+        ...queueTrace(),
       })
     },
   }

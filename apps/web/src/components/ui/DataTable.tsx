@@ -8,6 +8,8 @@ export type Column<T> = {
   align?: 'left' | 'right'
   /** Some no empilhamento mobile (dado secundario). */
   hideOnMobile?: boolean
+  /** No celular, o conteudo desce para baixo do titulo: texto longo ao lado dele espreme. */
+  stackOnMobile?: boolean
 }
 
 type DataTableProps<T> = {
@@ -15,6 +17,8 @@ type DataTableProps<T> = {
   rows: T[]
   getKey: (row: T) => string
   emptyMessage?: string
+  /** O nome da tabela para quem usa leitor de tela. */
+  label?: string
 }
 
 /**
@@ -26,6 +30,7 @@ export default function DataTable<T>({
   rows,
   getKey,
   emptyMessage = 'Nada por aqui ainda.',
+  label,
 }: DataTableProps<T>) {
   if (rows.length === 0) {
     return <p className={styles.empty}>{emptyMessage}</p>
@@ -33,7 +38,7 @@ export default function DataTable<T>({
 
   return (
     <div className={styles.wrap}>
-      <table className={styles.table}>
+      <table className={styles.table} aria-label={label}>
         <thead>
           <tr>
             {columns.map((col) => (
@@ -57,6 +62,7 @@ export default function DataTable<T>({
                   className={[
                     col.align === 'right' ? styles.right : '',
                     col.hideOnMobile ? styles.hideMobile : '',
+                    col.stackOnMobile ? styles.stackMobile : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}

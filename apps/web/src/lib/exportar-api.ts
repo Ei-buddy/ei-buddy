@@ -5,6 +5,8 @@
  * quebraria ali. O sucesso e um ARQUIVO, que ja sai como download.
  */
 
+import { bffFetch } from './bff-fetch'
+
 export type ListaExportavel =
   | 'clientes'
   | 'produtos'
@@ -47,7 +49,7 @@ export async function baixarArquivo(
   let resposta: Response
   let conteudo: Blob
   try {
-    resposta = await fetch(url, { method, credentials: 'same-origin' })
+    resposta = await bffFetch(url, { method, credentials: 'same-origin' })
     if (!resposta.ok) {
       const corpo = (await resposta.json().catch(() => ({}))) as { error?: { message?: string } }
       return { ok: false, erro: corpo.error?.message ?? erroPadrao }

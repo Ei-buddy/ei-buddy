@@ -1,0 +1,105 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# Segunda leitura dos PRs pelo CodeRabbit — NR-434, spec 015 FR-034.
+#
+# Ele COMENTA e nunca bloqueia: não aprova, não pede mudança, não marca o PR como
+# reprovado e não escreve na branch. Quem decide o merge continua sendo a CI e uma
+# pessoa. Por isso `CodeRabbit` também não pode entrar nos checks obrigatórios do
+# GitHub (docs/engenharia/ci-cd.md#branch-protection).
+language: pt-BR
+tone_instructions: >-
+  Direto e curto. Diga o que quebra, em que situação e como corrigir. Sem elogio e
+  sem repetir o que o diff já mostra.
+
+reviews:
+  profile: chill
+  auto_approvals:
+    enabled: false
+  commit_status: true
+  fail_commit_status: false
+
+  # A descrição do PR é de quem o escreveu.
+  high_level_summary: false
+  high_level_summary_in_walkthrough: true
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  suggested_labels: false
+  suggested_reviewers: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - '^dev$'
+      - '^main$'
+
+  # Título e descrição já são conferidos por `pr-checks.yml`.
+  pre_merge_checks:
+    title:
+      mode: 'off'
+    description:
+      mode: 'off'
+    issue_assessment:
+      mode: 'off'
+
+  # Tudo que faria o robô escrever na branch.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+
+  path_filters:
+    - '!pnpm-lock.yaml'
+    - '!docs/processo/monday-import.csv'
+    - '!docs/assets/**'
+
+  path_instructions:
+    - path: '**'
+      instructions: |
+        As cinco regras do CONTRIBUTING.md vêm antes de qualquer outra observação.
+        Ao apontar uma delas, diga o número da regra.
+        1. Regra de negócio vive em `packages/core` ou `packages/domain`, nunca em `apps/*`.
+        2. Dinheiro é `Money` em centavos inteiros. Nunca `number` com decimal.
+        3. Nenhum handler importa `@na-regua/db`. Só a raiz de composição (`composition.ts`).
+        4. `companyId` vem do contexto de execução, nunca do corpo, da query ou do cliente.
+        5. Nada é apagado: venda se cancela ou se devolve, e auditoria é somente-inserção.
+
+        Dado pessoal (nome, CPF, telefone, e-mail, endereço, texto de conversa) e
+        segredo nunca vão para log, mensagem de erro ou serviço externo.
+        O repositório é público: aponte segredo ou dado real de cliente em qualquer arquivo.
+        Formatação e estilo são do Prettier e do ESLint: não comente.
+    - path: 'apps/{api,worker}/src/**/*.ts'
+      instructions: |
+        Aponte todo import de `@na-regua/db` fora de `composition.ts` e de teste (regra 3).
+        Aponte cálculo de preço, imposto, desconto, estoque ou permissão feito aqui (regra 1).
+    - path: 'packages/db/src/migrations/*.sql'
+      instructions: |
+        Tabela de loja tem `company_id` e RLS habilitado. `SECURITY DEFINER` fixa o
+        `search_path` e confere quem pede. A migration explica como reverter.
+    - path: 'packages/agent/**/*.ts'
+      instructions: |
+        Escrita com valor passa por proposta e aceite explícito da pessoa. O erro cru de
+        uma ferramenta não pode voltar ao modelo.
+
+chat:
+  art: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - CONTRIBUTING.md
+      - docs/arquitetura/principios.md
+      - docs/engenharia/code-style.md
+
+issue_enrichment:
+  planning:
+    enabled: false

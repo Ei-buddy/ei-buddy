@@ -224,6 +224,8 @@ export function criarLojaDeTeste(
         sale: {
           id: `venda-${numero}`,
           number: numero,
+          grossAmountCents: bruto,
+          discountCents: input.discountCents ?? 0,
           netAmountCents: bruto,
         },
         replayed: repetida !== undefined,

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Linking,
@@ -28,13 +28,13 @@ import {
   validatePassword,
   validatePhone,
 } from '@/lib/validation'
+import { trackSignupStarted } from '@/lib/usage-events'
+import { WEB_URL } from '@/lib/web-url'
 import { TIPOS_DE_CHAVE, type TipoDeChave } from '@/lib/parceiro-api'
 import Botao from '@/components/ui/Botao'
 import Campo from '@/components/ui/Campo'
 import { cores, espaco, fonte, peso, raio } from '@/theme/tokens'
 import { criarEstilos } from '@/theme/estilos'
-
-const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3100'
 
 /**
  * Criar conta — RF-001, a mesma rota do web.
@@ -68,6 +68,15 @@ export default function CriarConta() {
   /* O valor de cada campo na hora em que a resposta chega: so marca o campo
      se a pessoa nao o mudou enquanto a conferencia andava. */
   const atuais = useRef({ email: '', cnpj: '', phone: '' })
+
+  /* Comecou quem preencheu algo; abrir a tela e olhar nao e iniciar — NR-414. */
+  const preencheu = [nome, email, celular, senha, cnpj, razaoSocial].some((v) => v !== '')
+  const jaContou = useRef(false)
+  useEffect(() => {
+    if (!preencheu || jaContou.current) return
+    jaContou.current = true
+    trackSignupStarted()
+  }, [preencheu])
 
   /** Pergunta ao servidor e marca os campos em uso. Devolve se algum esta. */
   async function conferirUnicos(campos: {

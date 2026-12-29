@@ -1,11 +1,19 @@
-/* Posicionamento sem transform horizontal, para nao conflitar com a
-   animacao de entrada (que usa translateY). */
+/*
+ * Posicionamento sem transform horizontal, para nao conflitar com a animacao de
+ * entrada (que usa translateY).
+ *
+ * No celular a mensagem fica em cima, logo abaixo da barra do topo: o pe da tela e
+ * onde estao o botao de confirmar, o carrinho e o aviso de cookies, e ela cobria o
+ * que a pessoa tocaria em seguida (TRI-100). No computador sobra espaco no canto, e
+ * ela so desvia do que estiver preso ao rodape (TRI-092).
+ */
 .toast {
+  --toast-vem-de: -12px;
   position: fixed;
   z-index: 300;
   left: 16px;
   right: 16px;
-  bottom: 20px;
+  top: calc(72px + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
   gap: 11px;
@@ -24,7 +32,7 @@
 @keyframes subir {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(var(--toast-vem-de));
   }
   to {
     opacity: 1;
@@ -88,9 +96,11 @@
 
 @media (min-width: 640px) {
   .toast {
+    --toast-vem-de: 12px;
+    top: auto;
     left: auto;
     right: 24px;
-    bottom: 24px;
+    bottom: calc(var(--rodape-ocupado, 12px) + 12px);
     width: 100%;
     max-width: 440px;
   }

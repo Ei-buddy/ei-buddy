@@ -6,7 +6,7 @@ import type {
   TotalDaConta,
 } from '@na-regua/core'
 import type { Sql, TransactionSql } from 'postgres'
-import { vendasDoPeriodo } from './imposto-da-venda.js'
+import { devolvidoEmDinheiro, vendasDoPeriodo } from './imposto-da-venda.js'
 import { withTenant } from './tenant.js'
 
 /**
@@ -253,7 +253,8 @@ export function createChartOfAccountsRepository(
           partes AS MATERIALIZED (
             SELECT v.gross_amount_cents AS vendas,
                    v.discount_cents AS descontos,
-                   v.returned_amount_cents AS devolucoes,
+                   /* O que saiu do caixa: o desconto ja esta inteiro na linha dele. */
+                   ${devolvidoEmDinheiro(tx)}::bigint AS devolucoes,
                    /* O arredondamento e por venda, e nao no total: e o centavo
                       que a nota de cada uma tem. */
                    ROUND(v.imposto_cents * (v.gross_amount_cents - v.returned_amount_cents)::numeric

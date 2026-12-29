@@ -4,12 +4,18 @@ import {
   CONTEXTO_VAZIO,
   RESPOSTA_NAO,
   RESPOSTA_SIM,
+  FALHA_DO_AGENTE,
+  blocosVisiveis,
+  propostaNaTela,
+  responderProposta,
+  respostaDoAgente,
   enviarMensagem,
   responder,
   resumoDasCompras,
   viraSugestao,
   type EnviarAoAgente,
   type FontesDoAssistente,
+  type Mensagem,
 } from './assistente-api'
 
 /**
@@ -380,8 +386,8 @@ describe('resumo das compras do cliente', () => {
 /**
  * O agente responde na web — NR-254.
  *
- * O caminho por palavra-chave so entra quando a instalacao nao tem modelo
- * (503). Falha de rede ou erro da api aparece como falha, e nao como uma
+ * O caminho por palavra-chave so entra quando a api diz que a instalacao nao tem
+ * modelo. Falha de rede ou erro da api aparece como falha, e nao como uma
  * resposta de outro "cerebro".
  */
 describe('enviarMensagem — agente primeiro', () => {
@@ -392,7 +398,7 @@ describe('enviarMensagem — agente primeiro', () => {
 
   it('devolve o texto do agente, sem blocos, e nao mexe no contexto', async () => {
     const r = await enviarMensagem(
-      'quanto vendi hoje?',
+      { texto: 'quanto vendi hoje?', propostaNaTela: null },
       CONTEXTO_VAZIO,
       agenteQue({ status: 'respondeu', resposta: { kind: 'answer', text: 'Hoje: R$ 120,00.' } }),
       fontes({}),
@@ -405,7 +411,7 @@ describe('enviarMensagem — agente primeiro', () => {
 
   it('proposta do agente vira sim/nao que voltam como mensagem', async () => {
     const r = await enviarMensagem(
-      'cadastra o cliente Joao',
+      { texto: 'cadastra o cliente Joao', propostaNaTela: null },
       CONTEXTO_VAZIO,
       agenteQue({
         status: 'respondeu',
@@ -420,13 +426,14 @@ describe('enviarMensagem — agente primeiro', () => {
         pergunta: 'Confirma?',
         acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
         acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+        confirmationId: 'c-1',
       },
     ])
   })
 
   it('resposta ignorada nao vira balao vazio', async () => {
     const r = await enviarMensagem(
-      'oi',
+      { texto: 'oi', propostaNaTela: null },
       CONTEXTO_VAZIO,
       agenteQue({ status: 'respondeu', resposta: { kind: 'ignored', text: '' } }),
       fontes({}),
@@ -437,9 +444,9 @@ describe('enviarMensagem — agente primeiro', () => {
   it('falha da api aparece como falha, sem cair na palavra-chave', async () => {
     let consultou = false
     const r = await enviarMensagem(
-      'quanto vendi hoje?',
+      { texto: 'quanto vendi hoje?', propostaNaTela: null },
       CONTEXTO_VAZIO,
-      agenteQue({ status: 'falhou', erro: 'Sem conexão. Verifique sua internet.' }),
+      agenteQue({ status: 'falhou', erro: 'Limite de mensagens atingido.' }),
       fontes({
         historico: async () => {
           consultou = true
@@ -447,14 +454,14 @@ describe('enviarMensagem — agente primeiro', () => {
         },
       }),
     )
-    expect(r.texto).toBe('Sem conexão. Verifique sua internet.')
+    expect(r.texto).toBe('Limite de mensagens atingido.')
     expect(r.intencao).toBe('agente:falha')
     expect(consultou).toBe(false)
   })
 
-  it('instalacao sem modelo (503) responde pela palavra-chave', async () => {
+  it('instalacao sem modelo responde pela palavra-chave', async () => {
     const r = await enviarMensagem(
-      'bom dia, tudo bem?',
+      { texto: 'bom dia, tudo bem?', propostaNaTela: null },
       CONTEXTO_VAZIO,
       agenteQue({ status: 'indisponivel' }),
       fontes({}),
@@ -485,5 +492,102 @@ describe('viraSugestao', () => {
 
   it('mensagem que falhou nao vira', () => {
     expect(viraSugestao('agente:falha', 'digitada')).toBe(false)
+  })
+})
+
+describe('os botoes de uma proposta — TRI-032', () => {
+  const proposta = (id: string, confirmationId: string): Mensagem => ({
+    id,
+    autor: 'assistente',
+    canal: 'app',
+    texto: 'Posso confirmar?',
+    blocos: [
+      {
+        tipo: 'confirmacao',
+        pergunta: 'Confirma?',
+        acao: `${ACAO_RESPONDER}${RESPOSTA_SIM}`,
+        acaoRecusar: `${ACAO_RESPONDER}${RESPOSTA_NAO}`,
+        confirmationId,
+      },
+    ],
+    data: HOJE,
+  })
+  const antiga = proposta('m-1', 'c-1')
+  const nova = proposta('m-2', 'c-2')
+
+  it('so a ultima proposta tem botoes, e so ate o toque', () => {
+    expect(blocosVisiveis(antiga, [antiga], null)).toHaveLength(1)
+    expect(blocosVisiveis(antiga, [antiga, nova], null)).toEqual([])
+    expect(blocosVisiveis(nova, [antiga, nova], null)).toHaveLength(1)
+    expect(blocosVisiveis(nova, [antiga, nova], 'm-2')).toEqual([])
+  })
+
+  it('o que nao e proposta continua na tela', () => {
+    const comTela: Mensagem = {
+      ...antiga,
+      id: 'm-0',
+      blocos: [{ tipo: 'confirmacao', pergunta: 'Abrir contas?', acao: '/contas' }],
+    }
+    expect(blocosVisiveis(comTela, [comTela, nova], null)).toEqual(comTela.blocos)
+  })
+
+  it('o toque diz a proposta ao agente', async () => {
+    const enviados: unknown[][] = []
+    const r = await responderProposta(
+      { texto: RESPOSTA_SIM, confirmationId: 'c-1' },
+      CONTEXTO_VAZIO,
+      async (...args) => {
+        enviados.push(args)
+        return { status: 'respondeu', resposta: { kind: 'answer', text: 'Pronto.' } }
+      },
+      fontes({}),
+    )
+    expect(enviados).toEqual([[RESPOSTA_SIM, { confirmationId: 'c-1' }]])
+    expect(r.texto).toBe('Pronto.')
+  })
+
+  it('a proposta na tela e a ultima, ate o toque; sem conversa, nenhuma — TRI-093', () => {
+    const comProposta = (id: string, confirmationId: string): Mensagem => ({
+      id,
+      autor: 'assistente',
+      canal: 'app',
+      texto: 'Posso?',
+      data: '2026-12-23',
+      blocos: respostaDoAgente(
+        { kind: 'confirmation', text: 'Posso?', confirmationId },
+        CONTEXTO_VAZIO,
+      ).blocos,
+    })
+    const conversa = [comProposta('m-1', 'c-1'), comProposta('m-2', 'c-2')]
+    expect(propostaNaTela(conversa, null)).toBe('c-2')
+    expect(propostaNaTela(conversa, 'm-1')).toBe('c-2')
+    expect(propostaNaTela(conversa, 'm-2')).toBeNull()
+    expect(propostaNaTela([], null)).toBeNull()
+  })
+
+  it('texto digitado diz ao servidor qual proposta a tela mostra', async () => {
+    const enviados: unknown[] = []
+    const agente: EnviarAoAgente = async (...args) => {
+      enviados.push(args)
+      return { status: 'respondeu', resposta: { kind: 'answer', text: 'Pronto.' } }
+    }
+    for (const naTela of ['c-1', null]) {
+      await enviarMensagem({ texto: 'pode', propostaNaTela: naTela }, CONTEXTO_VAZIO, agente)
+    }
+    expect(enviados).toEqual([
+      ['pode', { visibleConfirmationId: 'c-1' }],
+      ['pode', { visibleConfirmationId: null }],
+    ])
+  })
+
+  it('toque sem resposta: diz que repetir o toque nao grava duas vezes', async () => {
+    const r = await responderProposta(
+      { texto: RESPOSTA_SIM, confirmationId: 'c-1' },
+      CONTEXTO_VAZIO,
+      async () => ({ status: 'sem_resposta', motivo: 'Sem conexão.' }),
+      fontes({}),
+    )
+    expect(r.intencao).toBe(FALHA_DO_AGENTE)
+    expect(r.texto).toMatch(/^Sem conexão\. .*não grava duas vezes/)
   })
 })

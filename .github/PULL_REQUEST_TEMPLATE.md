@@ -37,6 +37,8 @@ Refs: NR-
 - [ ] **Nova escrita com valor** → é idempotente ([RNF-043](../docs/produto/requisitos-nao-funcionais.md))
 - [ ] **Tabela nova** → tem `company_id` e RLS habilitado ([dados.md](../docs/arquitetura/dados.md))
 - [ ] **Tomei decisão de arquitetura** → virou ADR ou `DEC` em [decisões](../docs/decisoes/README.md)
+- [ ] **Promovo `dev` para `main` com mudança grande** → rodei a [Campanha de QA](../docs/engenharia/testes.md#campanha-de-qa--suíte-completa-só-a-mando) (lembrete, não bloqueia)
+- [ ] **Mudei o modelo ou as instruções do Buddy** → rodei os [evals](../docs/engenharia/testes.md#evals-do-buddy) e a jornada `buddy` da campanha (lembrete, não bloqueia)
 - [ ] **Mudei uma fronteira entre módulos** → atualizei a matriz _e_ o `.dependency-cruiser.cjs`
 
 ## Notas para quem revisa

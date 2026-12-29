@@ -5,8 +5,23 @@ import { MastraLanguageModelV2Mock } from '@mastra/core/test-utils/llm-mock'
 export type ModeloDoAgente = ConstructorParameters<typeof Agent>[0]['model']
 
 /** Uma resposta do modelo dublê: chamar uma tool ou escrever texto. */
-export type EtapaRoteirizada =
-  { readonly tool: string; readonly args?: unknown } | { readonly texto: string }
+export type EtapaRoteirizada = (
+  | { readonly tool: string; readonly args?: unknown }
+  | { readonly texto: string }
+  /** O provedor cai nesta etapa e não volta: as novas tentativas também falham. */
+  | { readonly erro: string }
+) & {
+  readonly usage?: ConsumoRoteirizado
+  /** O modelo lento: a etapa só responde quando esta promessa resolve. */
+  readonly aguarda?: Promise<void>
+}
+
+/** `undefined` no lugar do número = o provedor não informou. */
+export type ConsumoRoteirizado = {
+  readonly inputTokens: number | undefined
+  readonly outputTokens: number | undefined
+  readonly cachedInputTokens?: number
+}
 
 export type ChamadaRecebida = {
   readonly prompt: unknown
@@ -25,21 +40,42 @@ export type ModeloRoteirizado = {
  * ordem. Etapas além do roteiro respondem texto vazio, para o teste falhar
  * pela asserção e não por estouro.
  */
-export function roteiroDoModelo(etapas: readonly EtapaRoteirizada[]): ModeloRoteirizado {
+export function roteiroDoModelo(
+  etapas: readonly EtapaRoteirizada[],
+  modelId = 'openai/modelo-de-teste',
+): ModeloRoteirizado {
+  return modelThatAnswers((_chamada, indice) => etapas[indice] ?? { texto: '' }, modelId)
+}
+
+/** O mesmo dublê, com a etapa decidida na hora a partir do que o Agent mandou. */
+export function modelThatAnswers(
+  nextStep: (
+    chamada: ChamadaRecebida,
+    indice: number,
+  ) => EtapaRoteirizada | Promise<EtapaRoteirizada>,
+  modelId: string,
+): ModeloRoteirizado {
   const chamadas: ChamadaRecebida[] = []
   let indice = 0
 
   const modelo = new MastraLanguageModelV2Mock({
+    modelId,
     doGenerate: async (opcoes) => {
-      chamadas.push({
+      const chamada = {
         prompt: opcoes.prompt,
         toolChoice: opcoes.toolChoice,
         tools: (opcoes.tools ?? []).map((t) => ({ name: t.name })),
-      })
-      const etapa = etapas[indice] ?? { texto: '' }
+      }
+      chamadas.push(chamada)
+      const etapa = await nextStep(chamada, indice)
+      if (etapa.aguarda !== undefined) await etapa.aguarda
+      if ('erro' in etapa) throw new Error(etapa.erro)
       const id = `etapa-${indice}`
       indice += 1
-      const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 }
+      const usage = {
+        totalTokens: undefined,
+        ...(etapa.usage ?? { inputTokens: 1, outputTokens: 1 }),
+      }
 
       if ('tool' in etapa) {
         return {

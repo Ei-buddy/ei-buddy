@@ -367,14 +367,14 @@ inventário de fato e é gerada a partir de
 
 **O que falta, e não dá para inferir de código nenhum:**
 
-| Lacuna                                       | Por que só o negócio decide                                                                                                                                           |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Razão social e CNPJ do controlador           | Nome do produto é EiBuddy ([ADR-0011](adr/0011-eibuddy-nome-e-dominio.md)); razão social e CNPJ ainda são da empresa                                                  |
-| Contato do encarregado (LGPD art. 41)        | Exige uma pessoa designada, não um endereço genérico                                                                                                                  |
-| Prazo de retenção após encerramento da conta | Escolha de negócio acima do mínimo fiscal, que já são 5 anos                                                                                                          |
-| Lista completa de operadores                 | Asaas, OpenAI e Meta ([ADR-0014](adr/0014-meta-cloud-api.md)) já são; faltam DEC-005 (Open Finance) e o provedor da VPS na [ADR-0015](adr/0015-vps-docker-compose.md) |
-| Preço, prazo de pagamento e nível de serviço | [QST-002](#qst-002) — o provedor já é Asaas ([ADR-0004](adr/0004-asaas.md))                                                                                           |
-| Limite de responsabilidade, rescisão e foro  | Cláusula contratual; escrita por quem responde por ela                                                                                                                |
+| Lacuna                                       | Por que só o negócio decide                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Razão social e CNPJ do controlador           | Nome do produto é EiBuddy ([ADR-0011](adr/0011-eibuddy-nome-e-dominio.md)); razão social e CNPJ ainda são da empresa                                                                                                                                                                                        |
+| Contato do encarregado (LGPD art. 41)        | Exige uma pessoa designada, não um endereço genérico                                                                                                                                                                                                                                                        |
+| Prazo de retenção após encerramento da conta | Escolha de negócio acima do mínimo fiscal, que já são 5 anos                                                                                                                                                                                                                                                |
+| Lista completa de operadores                 | Asaas, OpenAI e Meta ([ADR-0014](adr/0014-meta-cloud-api.md)) já são, assim como Focus NFe, BrasilAPI (CEP, CNPJ, NCM e município), Nominatim (endereço da empresa, para a coordenada) e o envio de e-mail; faltam DEC-005 (Open Finance) e o provedor da VPS na [ADR-0015](adr/0015-vps-docker-compose.md) |
+| Preço, prazo de pagamento e nível de serviço | [QST-002](#qst-002) — o provedor já é Asaas ([ADR-0004](adr/0004-asaas.md))                                                                                                                                                                                                                                 |
+| Limite de responsabilidade, rescisão e foro  | Cláusula contratual; escrita por quem responde por ela                                                                                                                                                                                                                                                      |
 
 **Por que as lacunas estão visíveis na página, e não preenchidas com texto
 plausível.** Documento com cara de oficial e conteúdo inventado é pior que a
@@ -384,6 +384,26 @@ proteção que ninguém se comprometeu a dar.
 
 Cada lacuna aparece marcada no ponto exato do documento, e não num aviso geral
 no topo, que se aprende a ignorar na segunda visita.
+
+**Sentry e PostHog — 22/12/2026 (NR-402).** A política passou a declarar o envio
+de erros e a medição de uso ([spec 014](../../specs/014-observabilidade-analytics/spec.md)).
+O texto foi publicado antes da revisão jurídica: a coleta não espera por ela e,
+se o jurídico pedir, o texto muda depois. Falta validar:
+
+- o legítimo interesse (art. 7º, IX) como base para o envio de erros e a medição
+  de uso, com o teste de balanceamento;
+- o pedido para não ser medido só pelo Suporte, ou se precisa de controle na tela;
+- o envio de erros continuar para quem pediu para não ser medido;
+- o tratamento na União Europeia como transferência internacional (art. 33) e se
+  a política precisa citar o fundamento dela (a spec aponta a Resolução ANPD nº
+  32/2026, que o texto publicado não cita);
+- os contratos de tratamento de dados com Sentry e PostHog;
+- os prazos de até 90 dias (erros) e até 12 meses (cliques);
+- o canal interno do time no Discord (NR-405), que recebe alertas com ids internos de
+  loja e de usuário, sem nome, contato nem valor. A política não o cita: falta dizer
+  se id interno basta para tratá-lo como operador;
+- se o aceite de novo, pedido por causa da nova versão, basta enquanto o aviso
+  prévio de mudança (NR-415) não existe.
 
 **O que esta decisão exige.** Um profissional revisar o que está escrito e
 preencher o que está marcado. O material factual já está pronto — a revisão
@@ -462,6 +482,7 @@ links que já apontam para cá.
 | [ADR-0015](adr/0015-vps-docker-compose.md)                     | Produção em VPS com Docker Compose                                | 2026-09-15 |
 | [ADR-0016](adr/0016-memoria-da-conversa-tabelas-nossas.md)     | Memória da conversa nas tabelas nossas; sem Memory Mastra         | 2026-09-16 |
 | [ADR-0017](adr/0017-rag-com-tools-e-rls.md)                    | RAG auxiliar com store nosso; tools/domain são a verdade de valor | 2026-09-16 |
+| [ADR-0018](adr/0018-sentry-e-posthog.md)                       | Sentry para erros e PostHog para uso, na União Europeia           | 2026-12-22 |
 
 ### <a id="dec-001"></a>DEC-001 — Nome do produto
 
@@ -797,27 +818,30 @@ servir a todos. Os três campos são os do padrão nacional da NFS-e.
 
 ---
 
-### <a id="dec-032"></a>DEC-032 — Produção só com aprovação
+### <a id="dec-032"></a>DEC-032 — Publicar em produção sem aprovação no GitHub
 
-|             |                                                                 |
-| ----------- | --------------------------------------------------------------- |
-| **Status**  | 🟢 Ligada em 2026-12-22 — falta trocar o aprovador              |
-| **Escolha** | Todo deploy em produção precisa de aprovação de Gustavo Guerios |
-| **Data**    | 2026-11-15                                                      |
+|             |                                                                      |
+| ----------- | -------------------------------------------------------------------- |
+| **Status**  | 🟢 Revista em 2026-12-23 — a aprovação obrigatória foi retirada      |
+| **Escolha** | Deploy em produção disparado à mão, sem um segundo clique de ninguém |
+| **Data**    | 2026-11-15, revista em 2026-12-23                                    |
 
-Fluxo: quem responde pelo produto diz "pode publicar", a publicação é
-disparada e o aprovador aprova no GitHub (Environment `production` →
-Required reviewers).
+**Por que mudou.** A primeira versão pedia a aprovação de Gustavo Guerios em todo
+deploy (Environment `production` → Required reviewers). Ligada em 2026-12-22, ela
+segurou a primeira publicação por um dia, e também parava as conferências do
+servidor e o ensaio mensal do backup, que usam o mesmo Environment. Quem responde
+pelo produto preferiu publicar sem ela.
 
-**Como está.** A trava foi ligada no GitHub em 2026-12-22, e o aprovador cadastrado
-é `gupoletto`. Para cumprir a decisão falta acrescentar o usuário de Gustavo Guerios
-em _Settings → Environments → production → Required reviewers_.
+**O que continua valendo:**
 
-A aprovação vale para **todo** workflow que usa o Environment `production`: o deploy,
-"Conferir integracoes", "Diagnostico", "Testar aviso de chamado", "Recuperar Redis" e o
-**ensaio mensal de restauração do backup** ([RNF-014](../produto/requisitos-nao-funcionais.md)),
-que é agendado: ele espera o clique, e o GitHub desiste depois de 30 dias. O "Vigia da
-producao" e o backup diário não passam por ela.
+- o deploy é disparado à mão (ou por tag `v*`), nunca por push;
+- por combinado, só se publica a `main`, com a esteira verde;
+- a publicação que falhar devolve a versão anterior.
+
+**O que se perde.** O segundo item é combinado, e não trava: quem tem escrita no
+repositório consegue publicar outra branch e alcança os segredos do Environment.
+Se isso incomodar, limitar _Settings → Environments → production → Deployment
+branches and tags_ a `main` e `v*` fecha essa porta sem trazer a aprovação de volta.
 
 ---
 

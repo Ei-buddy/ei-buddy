@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { ErroDeIntegracao } from '@na-regua/contracts'
 import type {
+  FailedDelivery,
+  InboundMessage,
   InboundReadResult,
   SendMediaRequest,
   SendResult,
@@ -43,10 +45,13 @@ export type MetaOptions = {
   readonly webhookSecret?: string
   readonly fetch?: typeof globalThis.fetch
   readonly timeoutMs?: number
+  /** Sem barra no fim. So muda para falar com o Fake WhatsApp (NR-418). */
+  readonly baseUrl?: string
   /** Versao do Graph. Fixada por quem compoe, para nao mudar sozinha. */
   readonly versao?: string
 }
 
+export const ENDERECO_DA_META = 'https://graph.facebook.com'
 export const VERSAO_DA_META = 'v25.0'
 const TIMEOUT_PADRAO_MS = 15_000
 
@@ -74,8 +79,8 @@ const RECUSAS: Record<number, { razao: SendRejectionReason; mensagem: string }> 
     mensagem: 'Este número não tem WhatsApp.',
   },
   131051: {
-    razao: 'invalid_number',
-    mensagem: 'Número inválido para WhatsApp.',
+    razao: 'unsupported_message',
+    mensagem: 'O WhatsApp não aceita este tipo de mensagem.',
   },
   130429: {
     razao: 'rate_limited',
@@ -84,6 +89,10 @@ const RECUSAS: Record<number, { razao: SendRejectionReason; mensagem: string }> 
   131048: {
     razao: 'rate_limited',
     mensagem: 'O WhatsApp limitou o envio para este cliente. Tente de novo mais tarde.',
+  },
+  131056: {
+    razao: 'rate_limited',
+    mensagem: 'Muitas mensagens em pouco tempo. Tente de novo em instantes.',
   },
 }
 
@@ -116,7 +125,7 @@ export function criarRemetenteMeta(opcoes: MetaOptions) {
   const enviadas = new Map<string, SendResult>()
   const versao = opcoes.versao ?? VERSAO_DA_META
   const timeoutMs = opcoes.timeoutMs ?? TIMEOUT_PADRAO_MS
-  const url = `https://graph.facebook.com/${versao}/${opcoes.phoneNumberId}/messages`
+  const url = `${opcoes.baseUrl ?? ENDERECO_DA_META}/${versao}/${opcoes.phoneNumberId}/messages`
 
   async function enviar(
     corpo: Record<string, unknown>,
@@ -265,7 +274,7 @@ export function criarRemetenteMeta(opcoes: MetaOptions) {
         return { status: 'malformed', reason: 'Corpo do webhook nao e JSON.' }
       }
 
-      return lerMensagem(corpo)
+      return lerMensagens(corpo)
     },
   }
 }
@@ -298,58 +307,130 @@ function traduzirErro(dados: Record<string, unknown>, status: number): SendResul
 }
 
 /**
- * A mensagem dentro do envelope da Meta.
+ * As mensagens dentro do envelope da Meta.
  *
- * O corpo vem em tres niveis — `entry[].changes[].value` — e quase tudo que
- * chega ali NAO e mensagem: recibo de entrega, atualizacao de status, evento
- * de outra versao da API. Esses viram `ignored`, e nao erro: 4xx faria a Meta
- * reentregar para sempre algo que nunca vamos querer.
+ * O corpo vem em tres niveis — `entry[].changes[].value.messages[]` —, e a Meta
+ * pode juntar avisos em qualquer um deles. Ler so o primeiro perderia os outros
+ * com um 200, e ela nao os mandaria de novo — NR-419.
+ *
+ * Quase tudo que chega ali NAO e mensagem: recibo de entrega, atualizacao de
+ * status, evento de outra versao da API. Sem mensagem nenhuma o corpo vira
+ * `ignored`, e nao erro: 4xx faria a Meta reentregar para sempre algo que nunca
+ * vamos querer. O recibo de falha e a mensagem sem telefone tambem nao viram
+ * mensagem, mas saem contados: quem responde 200 a eles precisa registrar.
  */
-function lerMensagem(corpo: Record<string, unknown>): InboundReadResult {
-  const entradas = Array.isArray(corpo.entry) ? (corpo.entry as Record<string, unknown>[]) : []
-  const mudancas = entradas.flatMap((e) =>
-    Array.isArray(e.changes) ? (e.changes as Record<string, unknown>[]) : [],
+function lerMensagens(corpo: Record<string, unknown>): InboundReadResult {
+  const valores = listaDe(corpo.entry)
+    .flatMap((entrada) => listaDe(entrada.changes))
+    .map((mudanca) => objetoDe(mudanca.value))
+  const failedDeliveries = valores
+    .flatMap((valor) => listaDe(valor.statuses))
+    .filter((recibo) => recibo.status === 'failed')
+    .map(lerFalhaDeEntrega)
+  const brutas = valores.flatMap((valor) =>
+    listaDe(valor.messages).map((mensagem) => ({
+      mensagem,
+      to: String(objetoDe(valor.metadata).display_phone_number ?? ''),
+    })),
   )
-
-  const valores = mudancas.map((c) => (c.value ?? {}) as Record<string, unknown>)
-
-  const comMensagem = valores.find((v) => Array.isArray(v.messages) && v.messages.length > 0)
-  if (comMensagem === undefined) {
-    return { status: 'ignored', reason: 'Aviso sem mensagem — recibo ou status.' }
+  if (brutas.length === 0) {
+    return {
+      status: 'ignored',
+      reason: 'Aviso sem mensagem — recibo ou status.',
+      withoutPhone: 0,
+      failedDeliveries,
+    }
   }
 
-  const mensagem = (comMensagem.messages as Record<string, unknown>[])[0]!
-  const metadados = (comMensagem.metadata ?? {}) as Record<string, unknown>
+  const comTelefone = brutas.filter(({ mensagem }) => !veioSemTelefone(mensagem))
+  const withoutPhone = brutas.length - comTelefone.length
+  if (comTelefone.length === 0) {
+    return {
+      status: 'ignored',
+      reason: 'Mensagem de quem nao mostra o telefone.',
+      withoutPhone,
+      failedDeliveries,
+    }
+  }
 
-  const providerMessageId = String(mensagem.id ?? '')
-  const from = String(mensagem.from ?? '')
-  const to = String(metadados.display_phone_number ?? '')
-
-  if (providerMessageId === '' || from === '' || to === '') {
+  const messages = comTelefone.flatMap(({ mensagem, to }) => lerMensagem(mensagem, to) ?? [])
+  if (messages.length === 0) {
     return { status: 'malformed', reason: 'Mensagem sem id, remetente ou destino.' }
   }
-
-  const texto = (mensagem.text ?? {}) as Record<string, unknown>
-
   return {
     status: 'accepted',
-    message: {
-      providerMessageId,
-      from,
-      to,
-      text: typeof texto.body === 'string' ? texto.body : null,
-      /*
-       * Midia recebida fica de fora deste recorte: a Meta entrega um ID, e
-       * baixar o arquivo e outra chamada autenticada, com guarda propria de
-       * tamanho e tipo. Anunciar `media` sem baixar daria a `core` uma URL que
-       * nao abre.
-       */
-      media: null,
-      /* `timestamp` vem em SEGUNDOS, como string. Tratar como milissegundos
-         poria toda conversa em 1970. */
-      receivedAt: instanteDaMeta(mensagem.timestamp),
-    },
+    messages,
+    unreadable: comTelefone.length - messages.length,
+    withoutPhone,
+    failedDeliveries,
   }
+}
+
+/**
+ * Quem usa nome de usuario no WhatsApp pode chegar so com `from_user_id` —
+ * TRI-001. Conferido em 22/12/2026:
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/text
+ */
+function veioSemTelefone(mensagem: Record<string, unknown>): boolean {
+  return String(mensagem.from ?? '') === '' && String(mensagem.from_user_id ?? '') !== ''
+}
+
+function lerFalhaDeEntrega(recibo: Record<string, unknown>): FailedDelivery {
+  const to = String(recibo.recipient_id ?? '')
+  const codigo = Number(listaDe(recibo.errors)[0]?.code ?? NaN)
+  return {
+    to: to === '' ? null : to,
+    reason: RECUSAS[codigo]?.razao ?? null,
+    code: Number.isInteger(codigo) ? codigo : null,
+  }
+}
+
+function lerMensagem(mensagem: Record<string, unknown>, to: string): InboundMessage | undefined {
+  const providerMessageId = String(mensagem.id ?? '')
+  const from = String(mensagem.from ?? '')
+  if (providerMessageId === '' || from === '' || to === '') return undefined
+
+  return {
+    providerMessageId,
+    from,
+    to,
+    text: textoDaMensagem(mensagem),
+    /*
+     * Midia recebida fica de fora deste recorte: a Meta entrega um ID, e
+     * baixar o arquivo e outra chamada autenticada, com guarda propria de
+     * tamanho e tipo. Anunciar `media` sem baixar daria a `core` uma URL que
+     * nao abre.
+     */
+    media: null,
+    /* `timestamp` vem em SEGUNDOS, como string. Tratar como milissegundos
+       poria toda conversa em 1970. */
+    receivedAt: instanteDaMeta(mensagem.timestamp),
+  }
+}
+
+/**
+ * O que ela escreveu, ou o titulo do que ela tocou — TRI-054.
+ *
+ * O toque em botao ou item de lista chega sem `text`: vem em `interactive`, e o
+ * do botao de um modelo aprovado, em `button`.
+ */
+function textoDaMensagem(mensagem: Record<string, unknown>): string | null {
+  const interativo = objetoDe(mensagem.interactive)
+  const candidatos = [
+    objetoDe(mensagem.text).body,
+    objetoDe(interativo.button_reply).title,
+    objetoDe(interativo.list_reply).title,
+    objetoDe(mensagem.button).text,
+  ]
+  return candidatos.find((texto) => typeof texto === 'string') ?? null
+}
+
+function objetoDe(valor: unknown): Record<string, unknown> {
+  return typeof valor === 'object' && valor !== null ? (valor as Record<string, unknown>) : {}
+}
+
+function listaDe(valor: unknown): readonly Record<string, unknown>[] {
+  return Array.isArray(valor) ? valor.map(objetoDe) : []
 }
 
 /**

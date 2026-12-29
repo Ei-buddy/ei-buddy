@@ -95,6 +95,10 @@ ou `a` (emulador Android).
 | `pnpm lint`                       | lint                                                |
 | `pnpm format`                     | formata com Prettier                                |
 | `pnpm boundaries`                 | **verifica a matriz de dependências** entre módulos |
+| `pnpm chat:local`                 | conversa com o Buddy no navegador, sem a Meta       |
+
+O `pnpm chat:local` está explicado no
+[README do WhatsApp](../../packages/whatsapp/README.md#chat-local).
 
 ### Infraestrutura
 

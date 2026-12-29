@@ -17,12 +17,11 @@ export function createCustomerChargeRepository(sql: Sql): CustomerChargeReposito
         const [cobranca] = await tx<{ id: string }[]>`
           INSERT INTO customer_charges (
             company_id, customer_id, external_reference, amount_cents,
-            provider_link_id, checkout_url, status, created_at, updated_at
+            status, created_at, updated_at
           )
           VALUES (
             ${entrada.companyId}, ${entrada.customerId}, ${entrada.externalReference},
-            ${entrada.amountCents}, ${entrada.providerLinkId}, ${entrada.checkoutUrl},
-            'pending', ${entrada.createdAt}, ${entrada.createdAt}
+            ${entrada.amountCents}, 'pending', ${entrada.createdAt}, ${entrada.createdAt}
           )
           /*
            * Idempotencia no BANCO, pelo indice unico de referencia.
@@ -56,6 +55,21 @@ export function createCustomerChargeRepository(sql: Sql): CustomerChargeReposito
           `
         }
       })
+    },
+
+    saveLink: async (entrada) => {
+      await withTenant(
+        sql,
+        entrada.companyId,
+        (tx) => tx`
+          UPDATE customer_charges
+             SET provider_link_id = ${entrada.providerLinkId},
+                 checkout_url = ${entrada.checkoutUrl},
+                 updated_at = ${entrada.savedAt}
+           WHERE external_reference = ${entrada.externalReference}
+             AND deleted_at IS NULL
+        `,
+      )
     },
 
     porReferencia: async (companyId, externalReference) => {

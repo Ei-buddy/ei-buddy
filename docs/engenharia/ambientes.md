@@ -108,17 +108,22 @@ vão ao cofre, referenciados pelo satélite de integração da empresa.
 
 Detalhes em [`integracoes/meta-cloud-api.md`](../arquitetura/integracoes/meta-cloud-api.md).
 
-| Variável                   | Obr. | Seg. | local  | Descrição                                                               |
-| -------------------------- | :--: | :--: | ------ | ----------------------------------------------------------------------- |
-| `WHATSAPP_PROVIDER`        |  ✅  |      | `fake` | `fake` \| `meta`                                                        |
-| `WHATSAPP_API_TOKEN`       |      |  🔒  | vazio  | Bearer de envio. Obrigatório se `provider=meta`. Não confere o webhook  |
-| `WHATSAPP_PHONE_NUMBER_ID` |      |      | vazio  | ID Graph do número da plataforma                                        |
-| `WHATSAPP_WEBHOOK_SECRET`  |      |  🔒  | vazio  | App Secret do HMAC `X-Hub-Signature-256` — não é o `WHATSAPP_API_TOKEN` |
-| `WHATSAPP_VERIFY_TOKEN`    |      |  🔒  | vazio  | String do handshake `GET` do webhook (cadastrada no painel)             |
+| Variável                   | Obr. | Seg. | local  | Descrição                                                                                                 |
+| -------------------------- | :--: | :--: | ------ | --------------------------------------------------------------------------------------------------------- |
+| `WHATSAPP_PROVIDER`        |  ✅  |      | `fake` | `fake` \| `meta`                                                                                          |
+| `WHATSAPP_API_TOKEN`       |      |  🔒  | vazio  | Bearer de envio. Obrigatório se `provider=meta`. Não confere o webhook                                    |
+| `WHATSAPP_PHONE_NUMBER_ID` |      |      | vazio  | ID Graph do número da plataforma                                                                          |
+| `WHATSAPP_WEBHOOK_SECRET`  |      |  🔒  | vazio  | App Secret do HMAC `X-Hub-Signature-256` — não é o `WHATSAPP_API_TOKEN`                                   |
+| `WHATSAPP_VERIFY_TOKEN`    |      |  🔒  | vazio  | String do handshake `GET` do webhook (cadastrada no painel)                                               |
+| `WHATSAPP_API_BASE_URL`    |      |      | vazio  | Endereço da API da Meta. Só muda para usar o Fake WhatsApp (NR-418). Vazio = `https://graph.facebook.com` |
 
 O **ID da conta WhatsApp Business** não é variável de ambiente: o adapter usa
 só o Phone Number ID. No deploy, os três segredos vêm de secrets do Environment e
 o Phone Number ID de uma variable; com os quatro, o provider vira `meta` (NR-286).
+
+O deploy **não repassa** `WHATSAPP_API_BASE_URL`, de propósito: com `NODE_ENV=production`,
+qualquer endereço que não seja o oficial impede a api de subir, porque ele receberia o
+token de envio e a conversa das lojas.
 
 ### Fiscal — [DEC-004](../decisoes/README.md#dec-004)
 
@@ -148,13 +153,14 @@ do sistema — ver [`seguranca.md`](../arquitetura/seguranca.md#certificado-digi
 
 ### Agente / LLM — [ADR-0010](../decisoes/adr/0010-mastra-e-gpt-4o-mini.md)
 
-| Variável                     | Obr. | Seg. | local                                | Descrição                                                                                                   |
-| ---------------------------- | :--: | :--: | ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`             |      |  🔒  | vazio                                | opcional no parse; obrigatória só para o assistente montar. No deploy vem do secret do Environment (NR-286) |
-| `AGENT_MODEL`                |      |      | `openai/gpt-6-luna`                  | formato Mastra `provedor/modelo`; trocar só com a avaliação `pnpm --filter @na-regua/agent eval`            |
-| `AGENT_HARNESS`              |      |      | ausente                              | `1` libera o Studio (`/api/agents`) em produção (staging). Não toca o assistente da web/WhatsApp            |
-| `AGENT_STUDIO_PRESETS`       |      |      | `packages/agent/studio/presets.json` | path do JSON de presets do Studio (NR-121). Ausente/vazio = esse default. IDs reais fora do git             |
-| `AGENT_MONTHLY_BUDGET_CENTS` |      |      | —                                    | teto por empresa ([RNF-073](../produto/requisitos-nao-funcionais.md))                                       |
+| Variável                         | Obr. | Seg. | local                                | Descrição                                                                                                                                                                                     |
+| -------------------------------- | :--: | :--: | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                 |      |  🔒  | vazio                                | opcional no parse; obrigatória só para o assistente montar. No deploy vem do secret do Environment (NR-286)                                                                                   |
+| `AGENT_MODEL`                    |      |      | `openai/gpt-6-luna`                  | formato Mastra `provedor/modelo`; trocar só com a avaliação `pnpm --filter @na-regua/agent eval --run`                                                                                        |
+| `AGENT_HARNESS`                  |      |      | ausente                              | `1` libera o Studio (`/api/agents`) em produção (staging). Não toca o assistente da web/WhatsApp                                                                                              |
+| `AGENT_STUDIO_PRESETS`           |      |      | `packages/agent/studio/presets.json` | path do JSON de presets do Studio (NR-121). Ausente/vazio = esse default. IDs reais fora do git                                                                                               |
+| `AGENT_MONTHLY_BUDGET_USD_CENTS` |      |      | —                                    | teto por empresa e por mês, em centavos de dólar; vazio = sem teto. Substitui `AGENT_MONTHLY_BUDGET_CENTS`, sem efeito desde a NR-409 ([RNF-073](../produto/requisitos-nao-funcionais.md))    |
+| `USD_BRL_RATE`                   |      |      | —                                    | reais por dólar (`5.40` ou `5,40`), entre 1 e 100. Converte o custo de IA da M7 (NR-410). Vazio = M7 sem dado; a api nunca consulta câmbio. Trocar o valor recalcula também os meses passados |
 
 São dois porteiros (NR-254). `motivoDoAgenteIndisponivel` decide o
 assistente do lojista (web e WhatsApp) só pela `OPENAI_API_KEY`: sem ela,
@@ -183,6 +189,50 @@ de segurança (RLS furada, `AUTH_PROVIDER=fake`).
 | `SMTP_FROM`            |      |      | vazio   | remetente; obrigatório com `smtp` — sem ele a api cai para `log` e avisa na subida             |
 | `SMTP_SECURE`          |      |      | `false` | TLS na conexão (porta 465)                                                                     |
 | `AVISO_PARCEIRO_EMAIL` |      |      | vazio   | quem recebe o aviso de nova candidatura de Parceiro. Vazio = sem aviso; a fila do painel segue |
+
+### Erros — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
+
+| Variável                     | Obr. | Seg. | local                     | Descrição                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | :--: | :--: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SENTRY_DSN`                 |      |  🔒  | vazio                     | api, worker e servidor do site: para onde vão os erros inesperados (NR-401). O navegador e o app não a recebem: mandam o erro ao site, que repassa (NR-403). Vazio = desligado, e nada mais muda. Só aceita chave da região da União Europeia (`…de.sentry.io`). Em produção só envia com a política de privacidade que cita o Sentry no ar (NR-402). No deploy vem do secret do Environment                                                 |
+| `SENTRY_ENVIRONMENT`         |      |      | vazio (`NODE_ENV` decide) | `development` \| `test` \| `dev` \| `staging` \| `production`. O deploy grava o nome do Environment: a VM de dev também roda com `NODE_ENV=production`. Valor desconhecido vale `production`                                                                                                                                                                                                                                                 |
+| `SENTRY_TRACES_SAMPLE_RATE`  |      |      | vazio (`0.1`)             | api e worker: quantas requisições viram traço no Sentry, de 0 a 1 (NR-407). `0` desliga só os traços; valor fora disso também, com aviso no log. Só vale com `SENTRY_DSN`. O tempo de resposta por rota é contado sempre, no Redis, sem depender dela. No deploy vem da variable de mesmo nome do Environment                                                                                                                                |
+| `DEPLOY_TAG`                 |      |      | vazio                     | commit que gerou a imagem; vira a versão do erro. O `infra/deploy.sh` define e o compose repassa, também ao site — não se preenche à mão                                                                                                                                                                                                                                                                                                     |
+| `DISCORD_ALERTS_WEBHOOK_URL` |      |  🔒  | vazio                     | api, worker e vigia externo: canal do time que recebe os alertas imediatos (NR-405) e, em produção, o resumo de segunda-feira ([NR-406](../../infra/README.md#resumo-da-semana-no-discord-nr-406)). Vazio = desligado. Formato `https://discord.com/api/webhooks/ID/TOKEN`; fora de produção aceita também um destino falso em `http://127.0.0.1`. No deploy vem do secret, que fica no **repositório**, porque o vigia roda sem Environment |
+| `SENTRY_ORG_SLUG`            |      |      | vazio                     | só para o alerta ter link: o `NOME` de `https://NOME.sentry.io`. Vazio = o alerta leva só o link da Plataforma. No deploy vem da variable `SENTRY_ORG`, a mesma dos mapas de código                                                                                                                                                                                                                                                          |
+
+Os mapas de código (NR-403) usam três valores que só existem no **deploy** e no build do
+app, e nunca em container nenhum. Sem os três, o erro chega com o código minificado:
+
+| Variável            | Seg. | Onde                                                            |
+| ------------------- | :--: | --------------------------------------------------------------- |
+| `SENTRY_AUTH_TOKEN` |  🔒  | secret do Environment (site) e do repositório (app)             |
+| `SENTRY_ORG`        |      | variable, nos mesmos dois lugares: o nome curto da organização  |
+| `SENTRY_PROJECT`    |      | variable, nos mesmos dois lugares: o nome curto do projeto      |
+| `SOURCE_MAPS`       |      | argumento do build do site; o compose põe `yes` quando há token |
+
+No app, `EXPO_PUBLIC_RELEASE` é o commit do pacote e **liga** o envio. O workflow
+`Build — mobile` a define; no desenvolvimento ela fica vazia e nada é enviado.
+
+O que sai é uma lista fechada, em
+[`packages/observability`](../../packages/observability/README.md).
+
+### Eventos de uso — [ADR-0018](../decisoes/adr/0018-sentry-e-posthog.md)
+
+Só a api e o worker as leem (NR-412, NR-413). O site e o app mandam o evento para a api e não
+têm chave nenhuma.
+
+| Variável               | Obr. | Seg. | local                              | Descrição                                                                                                                                                                                                               |
+| ---------------------- | :--: | :--: | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `USAGE_EVENTS_ENABLED` |      |      | `false`                            | o interruptor geral: só `true` liga. No deploy vem da variable de mesmo nome do Environment, e apagá-la desliga                                                                                                         |
+| `POSTHOG_PROJECT_KEY`  |      |  🔒  | vazio                              | a chave de **envio** do projeto (`phc_…`). A pessoal (`phx_…`) é recusada: ela lê e apaga. Em produção só envia com a política de privacidade que cita o PostHog no ar (NR-402). No deploy vem do secret do Environment |
+| `POSTHOG_HOST`         |      |      | vazio (`https://eu.i.posthog.com`) | não se preenche. Fora de produção aceita um destino falso em `http://127.0.0.1`; qualquer outro endereço desliga o envio                                                                                                |
+| `POSTHOG_DELETION_KEY` |      |  🔒  | vazio                              | a chave que **apaga** os eventos da loja encerrada (`phx_…`, NR-416). Lê e apaga o projeto inteiro: só na api. Em produção fica no `infra/.env`, e não no `.env.production`                                             |
+| `POSTHOG_PROJECT_ID`   |      |      | vazio                              | o número do projeto, que a chave acima exige. Fica no mesmo arquivo                                                                                                                                                     |
+
+O que sai é a lista de
+[`usage-catalog.ts`](../../packages/contracts/src/usage/usage-catalog.ts), a mesma que a
+política de privacidade publica.
 
 ### Webhooks em desenvolvimento
 
@@ -217,13 +267,17 @@ Isso é decisão de arquitetura, não conveniência:
 Regra: **o adapter falso implementa a mesma porta**, inclusive os caminhos de
 erro. Falso que só devolve sucesso esconde exatamente o que precisa ser testado.
 
+`PROVIDER_FAULTS=1` (vazia por padrão, api e worker) deixa um teste derrubar ou atrasar
+os provedores falsos: [`testes.md`](testes.md#provedor-fora-do-ar-ou-lento). Só `1` liga;
+em produção, com `1` o processo não sobe.
+
 ## Gestão de segredos
 
 | Ambiente             | Onde ficam                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | local                | `.env`, no `.gitignore`, com valores de mentira                                                |
 | staging / production | `.env.production` na VPS, fora do git — [ADR-0015](../decisoes/adr/0015-vps-docker-compose.md) |
-| CI                   | GitHub Secrets, por ambiente, com aprovação para produção                                      |
+| CI                   | GitHub Secrets, por ambiente                                                                   |
 
 ### Se vazar
 

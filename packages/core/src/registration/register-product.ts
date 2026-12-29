@@ -19,6 +19,7 @@ import type { InventoryUnitOfWork } from '../ports/inventory-writers.js'
 import type { ProductRepository } from '../ports/registration-repositories.js'
 import type { NcmLookup } from '../ports/ncm-lookup.js'
 import type { RetrievalStore } from '../ports/retrieval.js'
+import type { UsageRecorder } from '../ports/usage-events.js'
 
 export type RegisterProductDeps = {
   readonly products: ProductRepository
@@ -35,6 +36,8 @@ export type RegisterProductDeps = {
    * confere o formato (8 digitos), como antes.
    */
   readonly ncmLookup?: NcmLookup | undefined
+  /** Conta o que aconteceu, depois de gravado — FR-030. Sem ela, nada e medido. */
+  readonly usage?: UsageRecorder | undefined
 }
 
 /**
@@ -168,6 +171,7 @@ export async function registerProduct(
     createdBy: ctx.userId,
     createdAt: ctx.now,
   })
+  deps.usage?.record(ctx, 'product_created')
 
   await indexarProduto(deps, ctx.companyId, criado, ctx.now)
 

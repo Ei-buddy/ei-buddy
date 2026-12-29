@@ -61,7 +61,25 @@ WORKDIR /app/apps/web
 # deploy de volta bastam), o pnpm reinstala antes do `next build`, sem o
 # `--store-dir` de cima, quer apagar o node_modules e aborta sem TTY
 # (ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY) — deploy da dev em 14/12.
-RUN pnpm --config.verify-deps-before-run=false build
+#
+# `SOURCE_MAPS=yes` so vem no deploy que tem o token do Sentry — NR-403.
+ARG SOURCE_MAPS=
+RUN SOURCE_MAPS="$SOURCE_MAPS" pnpm --config.verify-deps-before-run=false build
+
+# Os mapas de codigo vao ao Sentry e sao apagados AQUI, no estagio do build: a
+# imagem final copia o que sobrou, e sem nenhum. Roda sempre, tambem sem token, e
+# falha se algum `.map` sobrar.
+#
+# O token entra como secret do BuildKit: nao vira camada, nem argumento, nem
+# aparece no historico da imagem. Os ARG ficam depois do build de proposito, para
+# o commit novo nao invalidar o cache dele.
+ARG DEPLOY_TAG=
+ARG SENTRY_ORG=
+ARG SENTRY_PROJECT=
+RUN --mount=type=secret,id=sentry_auth_token \
+    SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" \
+    DEPLOY_TAG="$DEPLOY_TAG" SENTRY_ORG="$SENTRY_ORG" SENTRY_PROJECT="$SENTRY_PROJECT" \
+    node ../../scripts/source-maps.mjs web
 
 # A imagem que roda leva so o servidor standalone do Next e os arquivos que ele
 # carrega (~65 MB), e nao o node_modules do build (~2 GB) — NR-238. Na VPS,

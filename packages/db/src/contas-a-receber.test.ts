@@ -176,6 +176,32 @@ describe.skipIf(!DATABASE_URL)('contas a receber — NR-074', () => {
     })
   })
 
+  it('diz quando TODOS os titulos ja tinham sido cobrados por este canal — NR-413', async () => {
+    const [um, outro] = [
+      await criarRecebivel(empresaA, { vencimento: '2026-09-05', clienteId: clienteA }),
+      await criarRecebivel(empresaA, { vencimento: '2026-09-06', clienteId: clienteA }),
+    ]
+    const registro = createChargeLog(sql)
+    const cobrar = async (
+      receivableIds: string[],
+      minuto: number,
+      channel: 'whatsapp_loja' | 'whatsapp_eibuddy' = 'whatsapp_loja',
+    ) => {
+      const at = new Date(Date.UTC(2026, 11, 22, 14, minuto))
+      return (await registro.recordCharge({ companyId: empresaA, receivableIds, channel, at }))
+        .previousAt
+    }
+
+    expect(await cobrar([um], 0)).toBeNull()
+    expect(await cobrar([um], 1)).toEqual(new Date('2026-12-22T14:00:00.000Z'))
+    expect(await cobrar([um, outro], 2)).toBeNull()
+    expect(await cobrar([um, outro], 3, 'whatsapp_eibuddy')).toBeNull()
+
+    /* Dois toques ao mesmo tempo: o segundo espera e enxerga o primeiro. */
+    const juntos = await Promise.all([cobrar([um, outro], 4), cobrar([outro, um], 4)])
+    expect(juntos.filter((previousAt) => previousAt === null)).toHaveLength(1)
+  })
+
   it('data sem canal o banco recusa: e metade da resposta', async () => {
     const id = await criarRecebivel(empresaA, { vencimento: '2026-09-04' })
     await expect(

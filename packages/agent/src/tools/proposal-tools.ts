@@ -18,12 +18,17 @@ import {
   type CreateSaleInput,
   type PaymentMethod,
 } from '@na-regua/contracts'
-import { isAppError, type ConfirmationStore, type ExecutionContext } from '@na-regua/core'
-import { Money } from '@na-regua/money'
+import {
+  calculateSaleCharge,
+  isAppError,
+  type ConfirmationStore,
+  type ExecutionContext,
+} from '@na-regua/core'
 import { z } from 'zod'
 import type { AgentUseCases } from '../catalog.js'
 import { novaConfirmacao } from '../confirmations.js'
 import type { EntidadeDaConversa, IntencaoEmAndamento } from '../conversation-context.js'
+import { diaEHora } from '../format.js'
 import { pagamento, reais, type Recusado } from '../views.js'
 import { emErroHumano, semNulos, turnoDe, type EstadoDoTurno } from './shared.js'
 
@@ -45,6 +50,8 @@ export type ArgsGuardados = {
 export type ResultadoDaExecucao = {
   readonly status: 'gravado' | 'parecido'
   readonly fatos: readonly string[]
+  /** Terminou sem mudar nada, como a cobrança de quem não deve. Não vai ao modelo. */
+  readonly hasNoEffect?: true
   readonly entidades?: readonly EntidadeDaConversa[]
   readonly opcoes?: readonly {
     readonly ref: string
@@ -93,6 +100,14 @@ type NaoPronto =
 
 type Preparo = Pronto | (NaoPronto & { readonly intencao?: IntencaoEmAndamento })
 
+/**
+ * Dito antes e depois do aceite: enquanto o envio não existe, ela não pode ficar
+ * esperando um pagamento que ninguém pediu — NR-436.
+ */
+const WHO_SENDS_THE_CHARGE = 'a mensagem ao cliente quem manda é você, pelo botão Cobrar'
+const HOW_TO_CHARGE =
+  'para cobrar, abra Contas a receber no app ou no site e toque em Cobrar: o WhatsApp da loja abre com a mensagem pronta'
+
 export type DefinicaoDeProposta = {
   readonly id: string
   readonly descricao: string
@@ -102,6 +117,8 @@ export type DefinicaoDeProposta = {
     casos: AgentUseCases,
     ctx: ExecutionContext,
     guardado: ArgsGuardados,
+    /** Fuso da loja, para o que a confirmação diz. */
+    timeZone: string,
   ) => Promise<ResultadoDaExecucao>
 }
 
@@ -248,7 +265,12 @@ const itemDaVendaParaOModelo = z
     productId: z.string().min(1).describe('Nome do produto ou ref devolvido por uma consulta'),
     quantity: z.number().int().positive().optional().describe('Ausente = 1'),
     unitPriceCents: z.number().int().nonnegative().optional().describe('Ausente = preço de tabela'),
-    discountCents: z.number().int().nonnegative().optional(),
+    discountCents: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Desconto só deste item, na linha toda. Não repita no desconto da venda'),
   })
   .strict()
 
@@ -270,16 +292,17 @@ const vendaParaOModelo = z
     customerId: z.string().min(1).optional().describe('Nome do cliente ou ref'),
     items: z.array(itemDaVendaParaOModelo).min(1),
     payments: z.array(pagamentoParaOModelo).optional(),
-    discountCents: z.number().int().nonnegative().optional(),
+    discountCents: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Desconto na venda inteira, além dos descontos por item'),
     notes: z.string().max(500).optional(),
   })
   .strict()
 
 type VendaDoModelo = z.infer<typeof vendaParaOModelo>
-
-function semDesconto(centavos: number | undefined): centavos is undefined | 0 {
-  return centavos === undefined || centavos === 0
-}
 
 async function prepararVenda(
   input: VendaDoModelo,
@@ -314,6 +337,8 @@ async function prepararVenda(
 
   const assumido: string[] = []
   const itens: CreateSaleInput['items'] = []
+  /* O desconto vive so no total da venda: o do item entra na soma — TRI-097. */
+  let discountCents = input.discountCents ?? 0
   for (const item of input.items) {
     const p = await resolverProduto(casos, turno, item.productId)
     if (!ok(p)) {
@@ -331,25 +356,27 @@ async function prepararVenda(
     if (item.unitPriceCents === undefined) {
       assumido.push(`preço de tabela ${reais(p.preco ?? 0)} (${p.rotulo})`)
     }
-    itens.push({
-      productId: p.id,
-      quantity: item.quantity ?? 1,
-      unitPriceCents: item.unitPriceCents ?? p.preco ?? 0,
-      ...(semDesconto(item.discountCents) ? {} : { discountCents: item.discountCents }),
-    })
+    const quantity = item.quantity ?? 1
+    const unitPriceCents = item.unitPriceCents ?? p.preco ?? 0
+    const itemDiscountCents = item.discountCents ?? 0
+    if (itemDiscountCents > unitPriceCents * quantity) {
+      return {
+        status: 'recusado',
+        mensagem:
+          `O desconto de ${reais(itemDiscountCents)} em ${p.rotulo} é maior que o valor do item, ` +
+          `${reais(unitPriceCents * quantity)}.`,
+      }
+    }
+    discountCents += itemDiscountCents
+    itens.push({ productId: p.id, quantity, unitPriceCents })
   }
 
   if (input.payments === undefined || input.payments.length === 0) {
     return { status: 'faltando', faltando: ['forma de pagamento'], intencao }
   }
 
-  const total = Money.sum(
-    itens.map((i) =>
-      Money.fromCents(i.unitPriceCents)
-        .multiply(i.quantity)
-        .subtract(Money.fromCents(i.discountCents ?? 0)),
-    ),
-  ).subtract(Money.fromCents(input.discountCents ?? 0))
+  const sale = { items: itens, ...(discountCents === 0 ? {} : { discountCents }) }
+  const { charged } = calculateSaleCharge({ ...sale, payments: [] })
 
   const semValor = input.payments.filter((p) => p.amountCents === undefined)
   if (semValor.length > 0 && input.payments.length > 1) {
@@ -359,19 +386,19 @@ async function prepararVenda(
     const aVista = p.installments === undefined || (p.installments === 1 && p.method !== 'credit')
     return {
       method: p.method,
-      amountCents: p.amountCents ?? Number(total.cents),
+      amountCents: p.amountCents ?? Number(charged.cents),
       ...(aVista ? {} : { installments: p.installments }),
     }
   })
 
   const venda = validar(createSaleInputSchema, {
     ...(customerId === undefined ? {} : { customerId }),
-    items: itens,
+    ...sale,
     payments: pagamentos,
-    ...(semDesconto(input.discountCents) ? {} : { discountCents: input.discountCents }),
     ...(input.notes === undefined ? {} : { notes: input.notes }),
   })
   if (ehRecusado(venda)) return venda
+  const { change } = calculateSaleCharge(venda)
 
   const fatos = [
     ...(rotulos.cliente === undefined
@@ -384,6 +411,8 @@ async function prepararVenda(
       (p) => `pagamento: ${pagamento(p.method as PaymentMethod)} ${reais(p.amountCents)}`,
     ),
     ...(venda.discountCents === undefined ? [] : [`desconto: ${reais(venda.discountCents)}`]),
+    `total: ${reais(Number(charged.cents))}`,
+    ...(change.isZero() ? [] : [`troco: ${reais(Number(change.cents))}`]),
   ]
   return { status: 'pronto', guardado: { entrada: venda, rotulos }, fatos, assumido, entidades }
 }
@@ -469,13 +498,16 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
       preparar: (input, turno, casos) => prepararVenda(input as VendaDoModelo, turno, casos),
       executar: async (casos, ctx, g) => {
         const out = await casos.registerSale(ctx, g.entrada as CreateSaleInput)
+        /* O que a cliente paga, como na proposta. O liquido ja tira imposto e
+           tarifa, e ela leria um total diferente do que confirmou. */
+        const chargedCents = out.sale.grossAmountCents - out.sale.discountCents
         return {
           status: 'gravado',
           fatos: [
             out.replayed
               ? `a venda nº ${out.sale.number} já estava registrada`
               : `venda nº ${out.sale.number} registrada`,
-            `total ${reais(out.sale.netAmountCents)}`,
+            `total ${reais(chargedCents)}`,
           ],
           entidades: [{ tipo: 'venda', ref: out.sale.id, rotulo: `venda nº ${out.sale.number}` }],
         }
@@ -721,6 +753,7 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
         const primeira = out[0]
         return {
           status: 'gravado',
+          ...(primeira === undefined ? { hasNoEffect: true as const } : {}),
           fatos:
             primeira === undefined
               ? ['nenhuma conta foi lançada']
@@ -870,17 +903,20 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
           guardado: { entrada, rotulos: {} },
           fatos: [
             `marcar "${c.title}"`,
-            `início: ${c.startsAt}`,
+            `início: ${diaEHora(c.startsAt, turno.timeZone)}`,
             ...(c.location === undefined ? [] : [`local: ${c.location}`]),
             ...(rotulo === undefined ? [] : [`com ${rotulo}`]),
           ],
         }
       },
-      executar: async (casos, ctx, g) => {
+      executar: async (casos, ctx, g, timeZone) => {
         const out = await casos.createAppointment(ctx, g.entrada as never)
         return {
           status: 'gravado',
-          fatos: [`compromisso "${out.title}" marcado`, `início ${out.startsAt}`],
+          fatos: [
+            `compromisso "${out.title}" marcado`,
+            `início ${diaEHora(out.startsAt, timeZone)}`,
+          ],
           entidades: [{ tipo: 'compromisso', ref: out.id, rotulo: out.title }],
         }
       },
@@ -888,7 +924,9 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
     {
       id: 'send_charge',
       descricao:
-        'Propõe enviar cobrança por mensagem a um cliente com dívida em aberto (customerId: nome ou ref).',
+        'Propõe preparar a cobrança de um cliente com dívida em aberto (customerId: nome ou ref), com o ' +
+        'link de pagamento quando a loja tem conta de recebimento. Não manda mensagem ao cliente: ' +
+        'quem manda é a loja, pelo botão Cobrar.',
       entrada: sendChargeInputSchema,
       preparar: async (input, turno, casos) => {
         const c = input as z.infer<typeof sendChargeInputSchema>
@@ -896,7 +934,7 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
           return {
             status: 'pronto',
             guardado: { entrada: c, rotulos: {} },
-            fatos: [`enviar cobrança para o telefone ${c.phone ?? ''}`],
+            fatos: [`preparar a cobrança do telefone ${c.phone ?? ''}`, WHO_SENDS_THE_CHARGE],
           }
         }
         const r = await resolverCliente(casos, turno, c.customerId)
@@ -904,7 +942,7 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
         return {
           status: 'pronto',
           guardado: { entrada: { ...c, customerId: r.id }, rotulos: { cliente: r.rotulo } },
-          fatos: [`enviar cobrança para ${r.rotulo}`],
+          fatos: [`preparar a cobrança de ${r.rotulo}`, WHO_SENDS_THE_CHARGE],
           entidades: [{ tipo: 'cliente', ref: r.id, rotulo: r.rotulo }],
         }
       },
@@ -913,18 +951,41 @@ export function definicoesDeProposta(): readonly DefinicaoDeProposta[] {
         if (out.status === 'nothing_to_charge') {
           return {
             status: 'gravado',
+            hasNoEffect: true,
             fatos: [`${out.customerName} não tem dívida em aberto; nada foi enviado`],
           }
         }
         if (out.status === 'rejected') {
           return {
             status: 'gravado',
+            hasNoEffect: true,
             fatos: [`não deu para enviar a cobrança para ${out.customerName}`],
+          }
+        }
+        const missingLink =
+          out.hasLinkFailed === true
+            ? ['ficou sem link de pagamento: não consegui criar o link agora']
+            : []
+        if (out.status === 'not_delivered') {
+          const link = out.paymentLinkUrl
+          const charge = `${reais(out.amountCents)} para ${out.customerName}`
+          return {
+            status: 'gravado',
+            ...(link === undefined ? { hasNoEffect: true } : {}),
+            fatos: [
+              ...(link === undefined ? [] : [`link de pagamento de ${charge} criado: ${link}`]),
+              `a cobrança de ${charge} não foi enviada: eu ainda não mando mensagem a cliente`,
+              ...missingLink,
+              HOW_TO_CHARGE,
+            ],
           }
         }
         return {
           status: 'gravado',
-          fatos: [`cobrança de ${reais(out.amountCents)} enviada para ${out.customerName}`],
+          fatos: [
+            `cobrança de ${reais(out.amountCents)} enviada para ${out.customerName}`,
+            ...missingLink,
+          ],
         }
       },
     },
@@ -942,6 +1003,13 @@ export function ferramentasDeProposta(casos: AgentUseCases, confirmations: Confi
       inputSchema: entrada(def.entrada),
       execute: async (input, context) => {
         const turno = turnoDe(context)
+        if (turno.coletor.pendingOutcome === 'failed') {
+          return {
+            status: 'gravacao_incerta',
+            orientacao:
+              'A gravação que ela confirmou falhou no meio e pode ter entrado. Não proponha de novo: peça para ela conferir antes.',
+          }
+        }
         if (turno.coletor.propostaNova !== undefined) {
           return {
             status: 'ja_tem_proposta',
@@ -949,6 +1017,11 @@ export function ferramentasDeProposta(casos: AgentUseCases, confirmations: Confi
               'Uma proposta por vez: espere a dona confirmar a que já foi feita antes de propor outra.',
           }
         }
+        /* Refazer o mesmo pedido, com a pendente ainda sem aceite, é corrigir. */
+        const wasAccepted =
+          turno.coletor.decidiuPendente && turno.coletor.pendingOutcome !== 'declined'
+        if (turno.pendente?.toolId === def.id && !wasAccepted) turno.coletor.wasCorrected = true
+
         return emErroHumano(async () => {
           const preparo = await def.preparar(input as never, turno, casos)
           if (preparo.status !== 'pronto') {
@@ -970,7 +1043,7 @@ export function ferramentasDeProposta(casos: AgentUseCases, confirmations: Confi
             expiresAt: new Date(turno.execucao.now.getTime() + turno.ttlMs),
           })
           await confirmations.put(pendente)
-          turno.coletor.propostaNova = { id: pendente.id }
+          turno.coletor.propostaNova = { id: pendente.id, summary: pendente.summary }
           turno.coletor.intencao = preparo.intencao
           turno.coletor.registrar(...(preparo.entidades ?? []))
           return { status: 'proposta', fatos: preparo.fatos, assumido: preparo.assumido ?? [] }

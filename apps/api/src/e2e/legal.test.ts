@@ -72,7 +72,7 @@ describe.skipIf(!DATABASE_URL)('documentos legais, ponta a ponta — RF-02/RF-03
     const authDeps = composicao.buildAuthDeps()
     registerSession(app, authDeps.sessions)
     registerAuthRoutes(app, authDeps)
-    registerLegalRoutes(app, authDeps)
+    registerLegalRoutes(app, composicao.buildLegalDeps(authDeps))
 
     await app.ready()
   }, 90_000)
@@ -87,14 +87,15 @@ describe.skipIf(!DATABASE_URL)('documentos legais, ponta a ponta — RF-02/RF-03
     vi.unstubAllEnvs()
   })
 
-  async function cadastrar(): Promise<{ token: string; userId: string }> {
+  async function cadastrar(): Promise<{ token: string; userId: string; email: string }> {
     const sufixo = randomUUID().slice(0, 8)
+    const email = `titular-${sufixo}@teste.local`
     const res = await app.inject({
       method: 'POST',
       url: '/auth/signup',
       payload: {
         name: `Titular ${sufixo}`,
-        email: `titular-${sufixo}@teste.local`,
+        email,
         phone: celularDeTeste(),
         secret: 'senha-de-teste-longa',
         legalName: `Loja do Titular ${sufixo} LTDA`,
@@ -104,7 +105,7 @@ describe.skipIf(!DATABASE_URL)('documentos legais, ponta a ponta — RF-02/RF-03
     })
     expect(res.statusCode).toBe(201)
     const corpo = JSON.parse(res.body) as { token: string; userId: string }
-    return corpo
+    return { ...corpo, email }
   }
 
   const comToken = (token: string, url: string, method: 'GET' | 'POST' = 'GET') =>
@@ -213,6 +214,38 @@ describe.skipIf(!DATABASE_URL)('documentos legais, ponta a ponta — RF-02/RF-03
        WHERE user_id = ${userId}::uuid AND document_type = 'terms'
     `
     expect(contagem?.n).toBe(2)
+  })
+
+  it('quem ainda nao escolheu a loja ve a pendencia e aceita — TRI-071', async () => {
+    const { userId, email } = await cadastrar()
+    /* A segunda loja: com duas, o login nao escolhe nenhuma sozinho. */
+    const other = await cadastrar()
+    await admin`
+      INSERT INTO company_users (company_id, user_id, role)
+      SELECT company_id, ${userId}::uuid, role FROM company_users
+       WHERE user_id = ${other.userId}::uuid
+    `
+    await admin`
+      UPDATE user_consents SET document_version = 'versao-anterior'
+       WHERE user_id = ${userId}::uuid AND document_type = 'privacy'
+    `
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: { identifier: email, secret: 'senha-de-teste-longa' },
+    })
+    expect(login.statusCode, login.body).toBe(200)
+    const session = JSON.parse(login.body) as { token: string; activeCompanyId: string | null }
+    expect(session.activeCompanyId).toBeNull()
+
+    const pending = await comToken(session.token, '/legal/pendencias')
+    expect(pending.statusCode).toBe(200)
+    expect(JSON.parse(pending.body)).toMatchObject({ pendentes: [{ type: 'privacy' }] })
+
+    const accepted = await comToken(session.token, '/legal/aceites', 'POST')
+    expect(accepted.statusCode).toBe(200)
+    expect(JSON.parse(accepted.body)).toEqual({ pendentes: [] })
   })
 
   it('sem sessao nao da para ver pendencia nem aceitar', async () => {

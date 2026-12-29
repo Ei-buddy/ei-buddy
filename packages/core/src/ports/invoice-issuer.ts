@@ -1,6 +1,7 @@
 import type {
   CancelInvoiceRequest,
   InvoiceCancellation,
+  InvoiceConsultation,
   InvoiceIssueResult,
   IssueInvoiceRequest,
 } from '@na-regua/contracts'
@@ -63,9 +64,10 @@ export type InvoiceIssuer = {
    * nao tem protocolo da SEFAZ; quando a SEFAZ volta, ela e autorizada — e a
    * unica forma de saber e perguntar.
    *
-   * `undefined` quando o provedor nao conhece a referencia: resultado, e nao
-   * excecao, porque "essa venda nunca foi transmitida" e uma resposta que a
-   * reconciliacao precisa tratar.
+   * `undefined` quando o provedor nao conhece a referencia, e SO nesse caso: e a
+   * prova de que nada saiu, e quem a recebe pode enviar ou liberar o estorno
+   * (TRI-038). Nota andando ou cancelada volta com o proprio estado, e resposta que
+   * nao se entende LANCA.
    *
    * NAO emite. Se a nota nao existe la, este metodo nao a cria — criar e
    * `issue`, e confundir os dois faria uma consulta virar uma segunda nota.
@@ -73,5 +75,5 @@ export type InvoiceIssuer = {
   consult(request: {
     readonly companyId: string
     readonly saleId: string
-  }): Promise<InvoiceIssueResult | undefined>
+  }): Promise<InvoiceConsultation | undefined>
 }

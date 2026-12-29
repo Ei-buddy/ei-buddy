@@ -258,6 +258,8 @@ histórico e permitir fiado.
 - **DADO** pagamento em `cash` maior que o total **QUANDO** confirmo **ENTÃO** vejo o troco calculado
 - **DADO** pagamento em `wallet` **QUANDO** confirmo **ENTÃO** exige cliente identificado e gera conta a receber
 - **DADO** uma falha ao fechar **QUANDO** tento de novo **ENTÃO** não é criada uma venda duplicada ([RNF-043](requisitos-nao-funcionais.md))
+- **DADO** uma venda que entrou sem a resposta chegar **QUANDO** mudo o carrinho e tento de novo **ENTÃO** vejo o que já entrou e o que não entrou, e posso vender só o que faltou
+- **DADO** um orçamento que já virou venda **QUANDO** tento vendê-lo de novo, em outra aba ou aparelho **ENTÃO** a venda é recusada antes de gravar, com o número da que existe
 
 #### US-019 — Pagamento misto e parcelado
 

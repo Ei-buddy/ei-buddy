@@ -1,9 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import type { ServiceInvoiceCheck } from '@na-regua/core'
+import type { ErrorReporter } from '@na-regua/observability'
+import { createErrorReporter } from '@na-regua/observability/node'
+import { createCapturingTransport, FAKE_DSN } from '@na-regua/observability/test-support'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { segredoDoGatilho } from '../gatilho-da-nfse.js'
 import { registerErrorHandler } from '../plugins/error-handler.js'
+import { registerErrorReporting } from '../plugins/error-reporting.js'
 import { type FocusWebhookDeps, registerFocusWebhookRoutes } from './focus-webhook.js'
 
 /**
@@ -25,9 +29,10 @@ afterEach(async () => {
   await app?.close()
 })
 
-async function montar(deps?: Partial<FocusWebhookDeps> | null) {
+async function montar(deps?: Partial<FocusWebhookDeps> | null, reporter?: ErrorReporter) {
   const consultas: ServiceInvoiceCheck[] = []
   const a = Fastify({ logger: false })
+  if (reporter !== undefined) registerErrorReporting(a, reporter)
   registerErrorHandler(a)
   registerFocusWebhookRoutes(
     a,
@@ -104,13 +109,29 @@ describe('aviso da Focus — NR-245', () => {
   })
 
   it('fila fora do ar: 503, e o reenvio da Focus faz o papel de nova tentativa', async () => {
-    await montar({
-      consultarAgora: async () => {
-        throw new Error('redis fora')
-      },
+    const sentry = createCapturingTransport()
+    const { reporter } = await createErrorReporter({
+      service: 'api',
+      dsn: FAKE_DSN,
+      environment: 'staging',
+      release: undefined,
+      transport: sentry.transport,
     })
+    await montar(
+      {
+        consultarAgora: async () => {
+          throw new Error('redis fora')
+        },
+      },
+      reporter,
+    )
     const r = await avisar(EMPRESA, { ref: REF }, segredoDoGatilho(CHAVE, EMPRESA))
+    await reporter.flush(1_000)
+
     expect(r.statusCode).toBe(503)
+    /* A rota respondeu sozinha: sem relatar, o time nao saberia. A rota modelo
+       nao leva o id da empresa que veio na URL. */
+    expect(sentry.events()[0]?.transaction).toBe('POST /webhooks/focus/nfsen/:companyId')
   })
 
   it('servidor sem chave de segredos: 503, e nao 404', async () => {

@@ -52,3 +52,6 @@ export const MSG_CELULAR_EM_USO =
   'Este celular já está em uso por outra conta. Use outro número ou entre na conta que já existe.'
 export const MSG_CNPJ_EM_USO =
   'Este CNPJ já tem cadastro. Se a empresa é sua, peça acesso a quem administra a conta.'
+/** Os dois repetidos: o caso comum e a propria pessoa, depois de perder a resposta — TRI-013. */
+export const MSG_CONTA_JA_EXISTE =
+  'Já existe uma conta com este CNPJ e este e-mail. Se foi você que criou, entre com o e-mail e a senha que escolheu.'

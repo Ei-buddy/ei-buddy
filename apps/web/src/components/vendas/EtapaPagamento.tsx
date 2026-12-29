@@ -10,6 +10,7 @@ import Toast from '@/components/ui/Toast'
 import { Spinner } from '@/components/auth/Fields'
 import { IconCheck, IconTrash } from '@/components/Icons'
 import styles from './vendas.module.css'
+import { novoId } from '@/lib/id'
 import { reaisDoTexto } from '@/lib/valor'
 import { parcelasOferecidas, rotuloDaTaxa, taxaDaForma } from '@/lib/taxas-api'
 import { useTaxasDaLoja } from '@/lib/use-taxas-da-loja'
@@ -42,6 +43,16 @@ export default function EtapaPagamento({
   const [parcelas, setParcelas] = useState(1)
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null)
   const formasRef = useRef<HTMLDivElement>(null)
+  /*
+   * Depois de uma parte, o campo fica vazio, e vazio quer dizer "tudo o que
+   * falta": o segundo toque quitava a venda com dinheiro que nao entrou —
+   * TRI-026. Por isso o resto so se lanca depois de a pessoa escolher a forma.
+   * E estado, e nao relogio: vale para o toque lento e para o Enter segurado.
+   * Ja comeca assim quando se volta do carrinho com uma parte lancada.
+   */
+  const [mustPickMethod, setMustPickMethod] = useState(pagamentos.length > 0)
+  const remainderRef = useRef<HTMLParagraphElement>(null)
+  const settledRef = useRef<HTMLDivElement>(null)
   /* A tabela da loja (DEC-027): a mesma que o servidor usa no fechamento. */
   const tabela = useTaxasDaLoja()
   const maxParcelas = parcelasOferecidas(tabela)
@@ -52,8 +63,11 @@ export default function EtapaPagamento({
     .filter((p) => p.status === 'confirmado')
     .reduce((acc, p) => acc + p.valor, 0)
 
-  const restante = Math.max(0, total - confirmado)
-  const quitado = restante <= 0.01
+  /* Em centavos: a folga de "um centavo" liberava a venda que o servidor recusa — TRI-019. */
+  const restante = Math.max(0, Math.round((total - confirmado) * 100) / 100)
+  const quitado = restante === 0
+  /* Sem nada recebido nao ha "resto": remover tudo volta ao comeco. */
+  const isAwaitingMethod = mustPickMethod && confirmado > 0 && !quitado
   /* So dinheiro vira troco (RF-035): o cliente da R$ 50 numa compra de R$ 30.
      O servidor abate o troco do pagamento em dinheiro, e o comprovante mostra
      recebido e troco. A mais no cartao e erro de digitacao, e e recusado. */
@@ -83,17 +97,18 @@ export default function EtapaPagamento({
       setToast({ msg: 'Informe um valor maior que zero.', tone: 'error' })
       return
     }
-    if (valor > restante + 0.01 && forma !== 'dinheiro') {
+    if (valor > restante && forma !== 'dinheiro') {
       setToast({
         msg: 'O valor é maior que o restante a pagar. Só pagamento em dinheiro pode ter troco.',
         tone: 'error',
       })
       return
     }
-    const trocoDeste = forma === 'dinheiro' ? Math.max(0, valor - restante) : 0
+    const trocoDeste =
+      forma === 'dinheiro' ? Math.max(0, Math.round((valor - restante) * 100) / 100) : 0
 
     const novo: Pagamento = {
-      id: `pg-${Date.now()}`,
+      id: novoId(),
       forma,
       valor,
       status: 'confirmado',
@@ -103,10 +118,14 @@ export default function EtapaPagamento({
     onPagamentos([...pagamentos, novo])
     setValorParcial('')
     setParcelas(1)
+    setMustPickMethod(true)
+    /* O botao tocado se desliga ou some: o foco vai para o que diz o proximo
+       passo, que nao e acionavel — Enter ainda segurado nao faz nada ali. */
+    requestAnimationFrame(() => (remainderRef.current ?? settledRef.current)?.focus())
 
     setToast({
       msg:
-        trocoDeste > 0.009
+        trocoDeste > 0
           ? `Dinheiro: ${formatMoney(valor)} recebido. Troco: ${formatMoney(trocoDeste)}.`
           : forma === 'carteira'
             ? `Fiado: ${formatMoney(valor)} fica em aberto no contas a receber.`
@@ -130,6 +149,7 @@ export default function EtapaPagamento({
     const restanteDepois = Math.max(0, total - (confirmado - p.valor))
     onPagamentos(pagamentos.filter((x) => x.id !== p.id))
     setForma(p.forma)
+    setMustPickMethod(false)
     setValorParcial(Math.min(p.valor, restanteDepois).toFixed(2).replace('.', ','))
     setParcelas(p.parcelas ?? 1)
     setToast({
@@ -146,29 +166,41 @@ export default function EtapaPagamento({
       <div className={styles.pagamentoGrid}>
         {/* ============ Formas ============ */}
         <Card title="Como o cliente vai pagar">
+          {isAwaitingMethod ? (
+            <p ref={remainderRef} tabIndex={-1} className={`${styles.aviso} ${styles.remainder}`}>
+              Falta {formatMoney(restante)}. Escolha a forma de pagamento do restante.
+            </p>
+          ) : null}
+
           <div
             ref={formasRef}
             className={styles.formas}
             role="group"
             aria-label="Forma de pagamento"
           >
-            {FORMAS.map((f) => (
-              <button
-                key={f.valor}
-                type="button"
-                className={`${styles.formaBotao} ${forma === f.valor ? styles.formaAtiva : ''}`}
-                onClick={() => setForma(f.valor)}
-                aria-pressed={forma === f.valor}
-                disabled={quitado}
-              >
-                <strong>{rotuloNoPdv(f)}</strong>
-                {f.valor === 'carteira' && !temCliente ? (
-                  <span>precisa de cliente</span>
-                ) : (
-                  <span>{rotuloDaTaxa(taxaDaForma(tabela, f.valor))}</span>
-                )}
-              </button>
-            ))}
+            {FORMAS.map((f) => {
+              const isChosen = forma === f.valor && !isAwaitingMethod
+              return (
+                <button
+                  key={f.valor}
+                  type="button"
+                  className={`${styles.formaBotao} ${isChosen ? styles.formaAtiva : ''}`}
+                  onClick={() => {
+                    setForma(f.valor)
+                    setMustPickMethod(false)
+                  }}
+                  aria-pressed={isChosen}
+                  disabled={quitado}
+                >
+                  <strong>{rotuloNoPdv(f)}</strong>
+                  {f.valor === 'carteira' && !temCliente ? (
+                    <span>precisa de cliente</span>
+                  ) : (
+                    <span>{rotuloDaTaxa(taxaDaForma(tabela, f.valor))}</span>
+                  )}
+                </button>
+              )
+            })}
           </div>
 
           {!quitado ? (
@@ -206,10 +238,12 @@ export default function EtapaPagamento({
                 </label>
               ) : null}
 
-              <Button block onClick={lancar}>
-                {forma === 'carteira'
-                  ? 'Lançar no fiado'
-                  : `Confirmar recebimento em ${formaAtual.rotulo}`}
+              <Button block onClick={lancar} disabled={isAwaitingMethod}>
+                {isAwaitingMethod
+                  ? 'Escolha a forma do restante'
+                  : forma === 'carteira'
+                    ? 'Lançar no fiado'
+                    : `Confirmar recebimento em ${formaAtual.rotulo}`}
               </Button>
 
               {forma === 'carteira' ? (
@@ -221,7 +255,7 @@ export default function EtapaPagamento({
               ) : null}
             </>
           ) : (
-            <div className={styles.quitado}>
+            <div ref={settledRef} tabIndex={-1} className={styles.quitado}>
               <IconCheck size={22} />
               <strong>Pagamento completo</strong>
               <span>Siga para a nota fiscal.</span>

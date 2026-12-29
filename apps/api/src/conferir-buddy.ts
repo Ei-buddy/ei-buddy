@@ -1,4 +1,4 @@
-import { VERSAO_DA_META } from '@na-regua/whatsapp'
+import { ENDERECO_DA_META, VERSAO_DA_META } from '@na-regua/whatsapp'
 
 /**
  * O Buddy responde? — NR-286.
@@ -102,14 +102,18 @@ export type SituacaoDoNumero =
 
 /** O numero do WhatsApp, perguntado a Meta com o mesmo token do envio. */
 export function criarConsultaDoNumero(
-  opcoes: { readonly apiToken: string; readonly phoneNumberId: string },
+  opcoes: {
+    readonly apiToken: string
+    readonly phoneNumberId: string
+    readonly baseUrl?: string
+  },
   buscar: Buscar = fetch,
 ): () => Promise<SituacaoDoNumero> {
   return async () => {
     let r: Response
     try {
       r = await buscar(
-        `https://graph.facebook.com/${VERSAO_DA_META}/${encodeURIComponent(opcoes.phoneNumberId)}?fields=quality_rating`,
+        `${opcoes.baseUrl ?? ENDERECO_DA_META}/${VERSAO_DA_META}/${encodeURIComponent(opcoes.phoneNumberId)}?fields=quality_rating`,
         {
           headers: { authorization: `Bearer ${opcoes.apiToken}` },
           signal: AbortSignal.timeout(ESPERA_MS),

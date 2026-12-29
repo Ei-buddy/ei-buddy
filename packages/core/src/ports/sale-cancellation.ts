@@ -1,5 +1,6 @@
 import type { CompanyId, UserId } from '../context.js'
 import type { TransactionalAuditTrail } from './audit-trail.js'
+import type { PendingInvoice, PendingInvoiceWriter } from './pending-invoice.js'
 
 /**
  * Portas do cancelamento de venda — RF-043, US-021.
@@ -29,12 +30,14 @@ export type SaleToCancel = {
   /** O que volta para a prateleira. */
   readonly items: readonly { readonly productId: string; readonly quantity: number }[]
   /**
-   * NFC-e ou NFS-e valendo, ou a caminho de valer, no ambiente em uso. Trava o
-   * cancelamento aqui: a nota e cancelada ANTES (RF-050), e estornar com ela
-   * de pe deixaria o documento valido e o estoque de volta na loja. A nota
-   * rejeitada nao conta — nao ha documento para cancelar.
+   * NFC-e ou NFS-e valendo, no ambiente em uso. Trava o cancelamento aqui: a
+   * nota e cancelada ANTES (RF-050), e estornar com ela de pe deixaria o
+   * documento valido e o estoque de volta na loja. A nota rejeitada nao conta —
+   * nao ha documento para cancelar.
    */
   readonly hasIssuedInvoice: boolean
+  /** As notas pedidas e ainda sem resposta — TRI-038. */
+  readonly pendingInvoices: readonly PendingInvoice[]
   /**
    * Quanto ja foi baixado dos recebiveis desta venda.
    *
@@ -47,33 +50,38 @@ export type SaleToCancel = {
   readonly walletCents: number
 }
 
-export type SaleCancellationTransaction = TransactionalAuditTrail & {
-  findSale(saleId: string): Promise<SaleToCancel | undefined>
+export type SaleCancellationTransaction = TransactionalAuditTrail &
+  PendingInvoiceWriter & {
+    /**
+     * A venda e os recebiveis dela, TRAVADOS ate o fim da transacao — TRI-034. Sem a
+     * trava, a baixa entra entre a conferencia e a escrita.
+     */
+    findSale(saleId: string): Promise<SaleToCancel | undefined>
 
-  /**
-   * Devolve os itens ao estoque, como movimento `sale_cancelled`.
-   *
-   * Movimento, e nao UPDATE no saldo: a trilha de estoque e somente-insercao
-   * (RF-123), e um saldo que muda sem linha e exatamente o que ela existe para
-   * impedir.
-   */
-  restoreStock(
-    itens: readonly { readonly productId: string; readonly quantity: number }[],
-    origem: { readonly saleId: string; readonly createdBy: UserId; readonly createdAt: Date },
-  ): Promise<void>
+    /**
+     * Devolve os itens ao estoque, como movimento `sale_cancelled`.
+     *
+     * Movimento, e nao UPDATE no saldo: a trilha de estoque e somente-insercao
+     * (RF-123), e um saldo que muda sem linha e exatamente o que ela existe para
+     * impedir.
+     */
+    restoreStock(
+      itens: readonly { readonly productId: string; readonly quantity: number }[],
+      origem: { readonly saleId: string; readonly createdBy: UserId; readonly createdAt: Date },
+    ): Promise<void>
 
-  /** Cancela os recebiveis abertos da venda. Nenhum tem baixa — o caso de uso ja conferiu. */
-  cancelReceivables(saleId: string): Promise<void>
+    /** Cancela os recebiveis abertos da venda. Nenhum tem baixa — o caso de uso ja conferiu. */
+    cancelReceivables(saleId: string): Promise<void>
 
-  /** Devolve ao cliente o que foi lancado em carteira por esta venda. */
-  decreaseWalletBalance(customerId: string, amountCents: number): Promise<void>
+    /** Devolve ao cliente o que foi lancado em carteira por esta venda. */
+    decreaseWalletBalance(customerId: string, amountCents: number): Promise<void>
 
-  /** Marca a venda como cancelada. Cancela, nunca apaga — RNF-040. */
-  markCancelled(
-    saleId: string,
-    dados: { readonly reason: string; readonly by: UserId; readonly at: Date },
-  ): Promise<void>
-}
+    /** Marca a venda como cancelada. Cancela, nunca apaga — RNF-040. */
+    markCancelled(
+      saleId: string,
+      dados: { readonly reason: string; readonly by: UserId; readonly at: Date },
+    ): Promise<void>
+  }
 
 export type SaleCancellationUnitOfWork = {
   transaction<T>(

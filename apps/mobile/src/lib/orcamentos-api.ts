@@ -154,14 +154,6 @@ export const cancelarOrcamento = async (id: string) =>
     }),
   )
 
-export const converterOrcamento = async (id: string, saleId: string) =>
-  resultado(
-    await chamarApi<Orcamento>(`/orcamentos/${encodeURIComponent(id)}/converter`, {
-      method: 'POST',
-      body: { saleId },
-    }),
-  )
-
 const telefone = (ddd: string, numero: string) =>
   numero === ''
     ? null

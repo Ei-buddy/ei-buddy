@@ -1,5 +1,6 @@
 'use client'
 
+import { CONTINGENCY_NOTICE } from '@na-regua/contracts/contingency-notice'
 import { rotuloDaNota } from '@/lib/ambiente-fiscal'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -12,7 +13,8 @@ import {
   FORMAS,
   type VendaDoHistorico,
 } from '@/lib/vendas-api'
-import { formatDateTime, formatMoney } from '@/lib/format'
+import { formatMoney } from '@/lib/format'
+import { useLocalDateTime } from '@/lib/use-local-date-time'
 import { Badge, Card, PageHeader, Stat } from '@/components/ui/UI'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import Toast from '@/components/ui/Toast'
@@ -25,6 +27,7 @@ import { quantos } from '@/lib/plural'
 
 export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
   const router = useRouter()
+  const soldAt = useLocalDateTime(venda.data)
   const [status, setStatus] = useState(venda.status)
   const [estornando, setEstornando] = useState(false)
   const [processando, setProcessando] = useState(false)
@@ -57,9 +60,16 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
   const [nota, setNota] = useState(
     venda.notaNumero === null
       ? null
-      : { numero: venda.notaNumero, chave: venda.notaChave ?? '', ambiente: venda.notaAmbiente },
+      : {
+          numero: venda.notaNumero,
+          chave: venda.notaChave ?? '',
+          ambiente: venda.notaAmbiente,
+          isInContingency: venda.isNotaInContingency,
+        },
   )
-  const [notaCancelada, setNotaCancelada] = useState(false)
+  /* O estorno recusado pode ter parado os envios da nota: muda, e ela e
+     consultada de novo — TRI-038. */
+  const [estornosRecusados, setEstornosRecusados] = useState(0)
   const [cancelandoNota, setCancelandoNota] = useState(false)
   const [justificativa, setJustificativa] = useState('')
 
@@ -93,6 +103,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
 
     if (!r.ok) {
       setEstornando(false)
+      setEstornosRecusados((n) => n + 1)
       setToast({ msg: r.error, tone: 'error' })
       return
     }
@@ -123,6 +134,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     setProcessando(false)
 
     if (!r.ok) {
+      setEstornosRecusados((n) => n + 1)
       setToast({ msg: r.error, tone: 'error' })
       return
     }
@@ -157,26 +169,29 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
     const r = await cancelarNota(venda.id, justificativa)
     setProcessando(false)
 
-    if (!r.ok) {
-      setCancelandoNota(false)
+    setCancelandoNota(false)
+
+    /* Recusada, ou sem resposta: a nota pode ja estar cancelada, por outra aba ou
+       por um pedido cuja resposta se perdeu — TRI-042. */
+    if (!r.ok && (await estadoDaNota(venda.id))?.status !== 'cancelled') {
       setToast({ msg: r.error, tone: 'error' })
       return
     }
-    setCancelandoNota(false)
     setJustificativa('')
     setNota(null)
-    setNotaCancelada(true)
     setToast({
-      msg: 'Nota cancelada na SEFAZ. Agora a venda pode ser estornada ou devolvida.',
+      msg: `${r.ok ? 'Nota cancelada na SEFAZ.' : 'Esta nota já está cancelada na SEFAZ.'} Agora a venda pode ser estornada ou devolvida.`,
       tone: 'success',
     })
+    /* O imposto da venda era o da nota: o topo recarrega. */
+    router.refresh()
   }
 
   return (
     <>
       <PageHeader
         title={`Venda #${venda.numero}`}
-        subtitle={`${venda.clienteNome ?? 'Venda de balcão'} · ${formatDateTime(venda.data)}`}
+        subtitle={`${venda.clienteNome ?? 'Venda de balcão'} · ${soldAt}`}
         actions={
           <>
             <ButtonLink href="/app/vendas" variant="secondary">
@@ -312,20 +327,24 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
                   Cancelar nota
                 </Button>
               ) : null}
+              {nota.isInContingency ? (
+                <p className={styles.homologacao} role="note">
+                  <strong>Em contingência.</strong> {CONTINGENCY_NOTICE}
+                </p>
+              ) : null}
               <AvisoDeHomologacao ambiente={nota.ambiente} />
             </div>
-          ) : notaCancelada ? (
-            <p className={styles.semNota}>NFC-e cancelada.</p>
-          ) : estornada ? (
-            <p className={styles.semNota}>Nenhuma NFC-e emitida para esta venda.</p>
           ) : (
             <EmitirNfce
+              key={estornosRecusados}
               vendaId={venda.id}
+              isSaleReversed={estornada}
               onEmitida={(n) => {
                 setNota(n)
                 /* O imposto da venda nasce com a nota: o topo recarrega. */
                 router.refresh()
               }}
+              onBaixarXml={() => void baixarXml()}
             />
           )}
           <NfseDaVenda vendaId={venda.id} podeCancelar={!estornada} />
@@ -367,7 +386,7 @@ export default function VendaDetalhe({ venda }: { venda: VendaDoHistorico }) {
       {devolvendo ? (
         <ConfirmarDialog
           titulo="Devolver itens"
-          descricao="Escolha o que o cliente trouxe de volta. Os itens voltam ao estoque, e o valor proporcional sai primeiro do que ainda estava em aberto; o resto é entregue ao cliente."
+          descricao="Escolha o que o cliente trouxe de volta. Os itens voltam ao estoque, e a parte deles no que o cliente pagou, já com o desconto da venda, sai primeiro do que ainda estava em aberto; o resto é entregue a ele."
           rotuloConfirmar="Devolver"
           processando={processando}
           detalhe={

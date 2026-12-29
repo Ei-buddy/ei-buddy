@@ -80,7 +80,7 @@ IDs cancelados não se reaproveitam. RF-146 é elegibilidade de emissão na Focu
 | RF-033 | Permitir venda sem cliente identificado, exceto quando a forma de pagamento for `wallet`                   | US-017 | `core`      |  M  | ✅  |
 | RF-034 | Registrar pagamento em `cash`, `pix`, `debit`, `credit` ou `wallet`                                        | US-018 | `core`      |  M  | ✅  |
 | RF-035 | Calcular troco para pagamento em `cash` superior ao total                                                  | US-018 | `domain`    |  M  | ✅  |
-| RF-036 | Garantir idempotência no fechamento da venda, impedindo duplicidade em caso de reenvio                     | US-018 | `core`      |  M  | ✅  |
+| RF-036 | Garantir idempotência no fechamento da venda, impedindo duplicidade e recusando reenvio alterado           | US-018 | `core`      |  M  | ✅  |
 | RF-037 | Aceitar pagamento dividido entre várias formas, exigindo que a soma seja exatamente o total                | US-019 | `core`      |  M  | ✅  |
 | RF-038 | Gerar uma conta a receber por parcela em pagamento `credit` parcelado, com vencimento e tarifa de cada uma | US-019 | `domain`    |  M  | ✅  |
 | RF-039 | Distribuir resto de divisão entre parcelas de forma que a soma seja exatamente o total                     | US-019 | `money`     |  M  | ✅  |

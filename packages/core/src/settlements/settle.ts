@@ -13,6 +13,7 @@ import { usuarioReal } from '../system-actor.js'
 import type { SettlementTransaction, SettlementUnitOfWork } from '../ports/settlement-writers.js'
 import type { BankAccountRepository } from '../ports/bank-account-repository.js'
 import { mexeNoSaldoDoCliente } from './customer-balance.js'
+import { settleOnce, type SettleResult } from './settle-once.js'
 
 export type SettleDeps = {
   readonly uow: SettlementUnitOfWork
@@ -154,21 +155,19 @@ export async function settlePayable(
   deps: SettleDeps,
   ctx: ExecutionContext,
   input: SettlePayableInput,
-): Promise<SettlementOutput> {
+): Promise<SettleResult> {
   assertCanWrite(ctx)
   const conta = await contaCadastrada(deps.bankAccounts, ctx, input.bankAccount)
 
-  return deps.uow.transaction(ctx.companyId, (tx) =>
-    lancarBaixa(tx, ctx, {
-      kind: 'payable',
-      tituloId: input.payableId,
-      amountCents: input.amountCents,
-      method: null,
-      bankAccount: conta,
-      settledOn: input.settledOn,
-      notes: input.notes ?? null,
-    }),
-  )
+  return settleByAttempt(deps, ctx, {
+    kind: 'payable',
+    tituloId: input.payableId,
+    amountCents: input.amountCents,
+    method: null,
+    bankAccount: conta,
+    settledOn: input.settledOn,
+    notes: input.notes ?? null,
+  })
 }
 
 /**
@@ -181,24 +180,41 @@ export async function settleReceivable(
   deps: SettleDeps,
   ctx: ExecutionContext,
   input: SettleReceivableInput,
-): Promise<SettlementOutput> {
+): Promise<SettleResult> {
   assertCanWrite(ctx)
   const conta =
     input.bankAccount === undefined
       ? null
       : await contaCadastrada(deps.bankAccounts, ctx, input.bankAccount)
 
-  return deps.uow.transaction(ctx.companyId, (tx) =>
-    lancarBaixa(tx, ctx, {
-      kind: 'receivable',
-      tituloId: input.receivableId,
-      amountCents: input.amountCents,
-      method: input.method,
-      bankAccount: conta,
-      settledOn: input.settledOn,
-      notes: input.notes ?? null,
-    }),
-  )
+  return settleByAttempt(deps, ctx, {
+    kind: 'receivable',
+    tituloId: input.receivableId,
+    amountCents: input.amountCents,
+    method: input.method,
+    bankAccount: conta,
+    settledOn: input.settledOn,
+    notes: input.notes ?? null,
+  })
+}
+
+/**
+ * A baixa que uma pessoa pediu — RNF-043, TRI-035.
+ *
+ * A chave vem do CONTEXTO, como na venda: identifica a tentativa. O conteudo
+ * inteiro e comparado, porque a pessoa pode mudar o formulario e reenviar. Sem
+ * chave (cliente antigo), cada pedido e uma baixa.
+ */
+function settleByAttempt(
+  deps: SettleDeps,
+  ctx: ExecutionContext,
+  baixa: BaixaNaTransacao,
+): Promise<SettleResult> {
+  const attempt =
+    ctx.idempotencyKey === undefined
+      ? undefined
+      : { key: `settlement:${ctx.idempotencyKey}`, content: baixa }
+  return settleOnce(deps.uow, ctx, attempt, (tx) => lancarBaixa(tx, ctx, baixa))
 }
 
 /**
