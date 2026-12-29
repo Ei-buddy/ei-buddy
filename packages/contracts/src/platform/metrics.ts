@@ -150,7 +150,7 @@ export const platformMetricsOutputSchema = z.object({
     isPartial: z.boolean(),
   }),
   stores: metricStoresSchema,
-  /** Quantas lojas existem em cada lado do filtro, para a tela explicar o vazio. */
+  /** Quantas lojas existiam no fim do periodo, em cada lado do filtro. */
   storeCounts: z.object({ real: z.number().int(), test: z.number().int() }),
   /** M1 a M7, nesta ordem. */
   metrics: z.array(platformMetricSchema),

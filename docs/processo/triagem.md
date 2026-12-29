@@ -58,15 +58,12 @@ Revisado em 2026-12-23 (NR-435). O que mais atrapalha a loja vem primeiro. Quem 
 | 16  | [TRI-010](triagem/TRI-010.md) | texto da busca do topo com pouco contraste                          |
 | 17  | [TRI-100](triagem/TRI-100.md) | no celular, a mensagem passageira cobre o botão de confirmar        |
 | 18  | [TRI-070](triagem/TRI-070.md) | no app, o aceite da política nova fica escondido                    |
-| 19  | [TRI-027](triagem/TRI-027.md) | rotina diária perde o dia se o worker reiniciar na hora             |
-| 20  | [TRI-004](triagem/TRI-004.md) | falha de entrega avisada depois pela Meta é ignorada                |
-| 21  | [TRI-002](triagem/TRI-002.md) | dois erros da Meta são traduzidos errado                            |
-| 22  | [TRI-007](triagem/TRI-007.md) | turno recusado pela OpenAI fica sem custo conhecido                 |
-| 23  | [TRI-054](triagem/TRI-054.md) | toque em botão do WhatsApp não é lido; hoje o Buddy não manda botão |
-| 24  | [TRI-055](triagem/TRI-055.md) | só teste: a janela do Fake não reabre depois de 24 horas            |
-| 25  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                              |
-| 26  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies               |
-| 27  | [TRI-099](triagem/TRI-099.md) | S4: no celular, o rótulo "Pagamento" passa por cima do passo 4      |
-| 28  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente          |
-| 29  | [TRI-011](triagem/TRI-011.md) | S4: mês antigo em Métricas conta lojas de hoje                      |
-| 30  | [TRI-028](triagem/TRI-028.md) | melhoria: Métricas não mostra o ID da loja                          |
+| 19  | [TRI-004](triagem/TRI-004.md) | falha de entrega avisada depois pela Meta é ignorada                |
+| 20  | [TRI-002](triagem/TRI-002.md) | dois erros da Meta são traduzidos errado                            |
+| 21  | [TRI-007](triagem/TRI-007.md) | turno recusado pela OpenAI fica sem custo conhecido                 |
+| 22  | [TRI-054](triagem/TRI-054.md) | toque em botão do WhatsApp não é lido; hoje o Buddy não manda botão |
+| 23  | [TRI-055](triagem/TRI-055.md) | só teste: a janela do Fake não reabre depois de 24 horas            |
+| 24  | [TRI-015](triagem/TRI-015.md) | S4: o aviso de "já tem cadastro" pisca                              |
+| 25  | [TRI-092](triagem/TRI-092.md) | S4: a mensagem do canto cobre o "Entendi" dos cookies               |
+| 26  | [TRI-099](triagem/TRI-099.md) | S4: no celular, o rótulo "Pagamento" passa por cima do passo 4      |
+| 27  | [TRI-071](triagem/TRI-071.md) | S4: sem escolher a loja, não dá para ver o aceite pendente          |

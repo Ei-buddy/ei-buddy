@@ -188,6 +188,7 @@ test('numeros com contagem e definicao, loja parada, e custo que nao se confunde
   const stalled = rowOf(page, 'Funil por loja', STALLED)
   await expect(stalled).toContainText('Primeiro produto')
   await expect(stalled).toContainText('parada há 3 dias')
+  await expect(stalled).toContainText(`ID ${STORES[0]!.companyId}`)
 
   const cost = rowOf(page, 'Custo de IA por loja', STALLED)
   await expect(cost).toContainText(/ao menos US\$\s0,0123/)

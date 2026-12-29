@@ -69,18 +69,34 @@ export const AGENDA: readonly Agendamento[] = [
  */
 export const idDoAgendamento = (fila: QueueName): string => `${fila}-diaria`
 
+/** O disparo venceu com o worker parado, e o job dele ainda espera na fila. */
+async function esperaPeloDisparoVencido(
+  queue: Queue,
+  fila: QueueName,
+  cron: string,
+): Promise<boolean> {
+  const id = idDoAgendamento(fila)
+  const atual = await queue.getJobScheduler(id)
+  if (atual?.next === undefined || atual.next > Date.now()) return false
+  /* O horario mudou neste deploy: vale o novo. */
+  if (atual.pattern !== cron || atual.tz !== FUSO) return false
+  /* Sem o job, so registrar de novo faz a rotina voltar a existir. */
+  return (await queue.getJob(`repeat:${id}:${atual.next}`)) !== undefined
+}
+
 /**
  * Registra os agendamentos no Redis. Idempotente: cada deploy reinicia o
  * worker, e um agendamento novo por deploy rodaria a varredura varias vezes.
  *
- * Registrar de novo troca o disparo que venceu com o worker parado pelo proximo:
- * a rotina diaria perde o dia, a menos que um worker a pegue antes desta chamada.
- * O resumo da semana tem `enqueueOverdueDigest` para isso.
+ * O disparo que venceu com o worker parado fica como esta — TRI-027. Registrar
+ * por cima dele o trocaria pelo proximo, e a rotina diaria perderia o dia. O
+ * worker que sobe o pega na hora, e o BullMQ marca o seguinte sozinho.
  */
 export async function registrarAgenda(filas: ReadonlyMap<QueueName, Queue>): Promise<void> {
   for (const { fila, cron, opts } of AGENDA) {
     const queue = filas.get(fila)
     if (queue === undefined) throw new Error(`Fila desconhecida na agenda: ${fila}`)
+    if (await esperaPeloDisparoVencido(queue, fila, cron)) continue
     await queue.upsertJobScheduler(
       idDoAgendamento(fila),
       { pattern: cron, tz: FUSO },
@@ -90,7 +106,8 @@ export async function registrarAgenda(filas: ReadonlyMap<QueueName, Queue>): Pro
 }
 
 /**
- * O worker que sobe na segunda depois das 8h pede o resumo na hora — NR-406.
+ * O worker que sobe na segunda depois das 8h pede o resumo na hora — NR-406. Vale
+ * para o Redis que nunca teve a agenda: o disparo que ja existia espera sozinho.
  *
  * Pede sempre, sem saber se ele ja saiu: quem impede a repeticao e a memoria do
  * envio, a mesma que vale entre dois workers.

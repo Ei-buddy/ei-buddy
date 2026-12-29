@@ -112,7 +112,7 @@ export default function AdminMetricsView() {
         </Card>
       ) : !result.ok ? (
         <LoadError result={result} onRetry={() => changeFilter({})} />
-      ) : result.dados.storeCounts[filter.stores] === 0 ? (
+      ) : result.dados.funnel.length === 0 ? (
         <NoStores
           stores={filter.stores}
           counts={result.dados.storeCounts}
