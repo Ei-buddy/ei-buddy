@@ -197,8 +197,11 @@ describe.skipIf(!DATABASE_URL)('chat local — NR-420', () => {
     expect(await productsNamed('caneca')).toHaveLength(1)
   })
 
-  it('atraso: o Buddy se cala; queda: responde na reentrega depois da volta', async () => {
-    const before = await replies()
+  it('atraso: avisa e não age; queda: responde na reentrega depois da volta', async () => {
+    const before = [
+      ...(await replies()),
+      'Fiquei sem conexão e um pedido seu ficou sem resposta. Se ainda precisar, mande de novo.',
+    ]
     let count = (await entries()).length
     await command('messages', { phone: shop.phone, text: 'quem me deve?', delayMinutes: 5 })
     await settled(count + 2)

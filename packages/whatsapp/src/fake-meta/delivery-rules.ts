@@ -36,8 +36,10 @@ export function createDeliveryRules(): DeliveryRules {
 
   return {
     recordInbound: (phone, at) => {
+      /* No mesmo relogio de `isWindowOpen`: `at` nao sabe do tempo adiantado. */
+      const adjusted = at.getTime() + elapsedMs
       /* Mensagem antiga que chega depois nao encurta a janela. */
-      lastInboundAt.set(phone, Math.max(lastInboundAt.get(phone) ?? 0, at.getTime()))
+      lastInboundAt.set(phone, Math.max(lastInboundAt.get(phone) ?? 0, adjusted))
     },
     removeFromWhatsApp: (phone) => {
       withoutWhatsApp.add(phone)

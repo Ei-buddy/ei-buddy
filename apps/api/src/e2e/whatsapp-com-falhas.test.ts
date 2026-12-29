@@ -257,23 +257,24 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
 
       expect(received(owner)).toEqual(['Entendi.'])
       expect(model.chamadas).toHaveLength(callsBefore + 1)
+      /* Na ordem em que ela escreveu, e nao na que a Meta entregou — TRI-003. */
       const prompt = JSON.stringify(model.chamadas.at(-1)?.prompt)
-      expect(prompt).toContain('vendi 1 café')
-      expect(prompt).toContain('e 2 pães')
+      expect(prompt).toContain('vendi 1 café\\ne 2 pães')
     })
 
-    it('mensagem que chega com mais de 3 minutos de atraso nao tem resposta', async () => {
+    it('mensagem com mais de 3 minutos de atraso: o Buddy nao le, e avisa que se perdeu', async () => {
       const { owner } = await newShop()
       const callsBefore = model.chamadas.length
 
       const late = await fake.sendText({
         from: owner,
-        text: 'oi',
+        text: 'vendi 2 cafés',
         sentAt: new Date(Date.now() - 4 * MINUTE_MS),
       })
 
       expect(late.status).toBe(200)
-      expect(received(owner)).toEqual([])
+      expect(received(owner)).toEqual([FRASE_DE_PEDIDO_PERDIDO])
+      expect(logs.join('')).toMatch(/"atrasoMin":4/)
       expect(model.chamadas).toHaveLength(callsBefore)
       expect(await isProcessed([late.messageId])).toEqual([true])
     })
@@ -352,6 +353,49 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
       const raw = logs.join('')
       expect(raw).not.toContain(owner.slice(2))
       expect(raw).not.toMatch(/quanto vendi|Você vendeu/)
+    })
+
+    it('a Meta aceita e depois avisa que nao entregou: aparece no log — TRI-004', async () => {
+      const { owner, companyId } = await newShop()
+      modelAnswers({ texto: 'Você vendeu R$ 10,00.' })
+      await fake.sendText({ from: owner, text: 'quanto vendi?' })
+      const failed = { messageId: 'wamid.nossa', to: owner, status: 'failed' } as const
+
+      const receipts = await fake.sendBatch([
+        { ...failed, errorCode: 131_047 },
+        { ...failed, errorCode: 999_999 },
+      ])
+
+      expect(receipts.status).toBe(200)
+      expect(received(owner)).toEqual(['Você vendeu R$ 10,00.'])
+      expect(refusals()).toMatchObject([
+        { reason: 'outside_service_window', code: 131_047, companyId },
+        { reason: null, code: 999_999, companyId },
+      ])
+      expect(logs.join('')).not.toContain(owner.slice(2))
+    })
+
+    it('mensagem de quem nao mostra o telefone: 200 e registro — TRI-001', async () => {
+      const callsBefore = model.chamadas.length
+      const value = {
+        metadata: { display_phone_number: '554130000000' },
+        messages: [
+          {
+            id: `wamid.sem-telefone-${Date.now()}`,
+            from_user_id: 'BR.0123456789',
+            timestamp: String(Math.floor(Date.now() / 1000)),
+            type: 'text',
+            text: { body: 'quanto vendi?' },
+          },
+        ],
+      }
+
+      const { status } = await fake.deliver({ entry: [{ changes: [{ value }] }] })
+
+      expect(status).toBe(200)
+      expect(model.chamadas).toHaveLength(callsBefore)
+      expect(logs.join('')).toMatch(/"withoutPhone":1/)
+      expect(logs.join('')).not.toMatch(/quanto vendi|BR\.0123456789/)
     })
 
     it('limite de envio: a resposta se perde com registro, e a proxima sai', async () => {
@@ -635,15 +679,17 @@ describe.skipIf(!DATABASE_URL)('WhatsApp quando a Meta falha — NR-419', () => 
       },
     )
 
-    it('conversa ja apagada: nao ha o que mandar, e a mensagem velha nao vira outra vez', async () => {
+    it('conversa ja apagada: a mensagem velha nao vira outra vez, e ela sabe que se perdeu', async () => {
       const { owner, companyId } = await newShop()
       modelAnswers({ texto: 'Você tem 7 cafés.' }, { texto: 'OUTRA RESPOSTA' })
       const lost = await writeAndRestart(owner, 'quanto tenho de café?')
       await sql()`DELETE FROM messages WHERE company_id = ${companyId}`
 
       clockOffsetMs = 30 * MINUTE_MS
+      const callsBefore = model.chamadas.length
       expect(await redeliverAll(lost)).toEqual([200])
-      expect(received(owner)).toEqual([])
+      expect(received(owner)).toEqual([FRASE_DE_PEDIDO_PERDIDO])
+      expect(model.chamadas).toHaveLength(callsBefore)
       expect(await isProcessed(lost)).toEqual([true])
     })
   })

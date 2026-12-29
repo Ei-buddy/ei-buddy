@@ -177,7 +177,7 @@ describe('conversa', () => {
     await command('messages/choose', { ...missing, optionId: 'sim' })
 
     await settled(3)
-    expect(await texts()).toEqual(['buddy: Posso?', 'owner: Pode', 'buddy: eco: sem texto'])
+    expect(await texts()).toEqual(['buddy: Posso?', 'owner: Pode', 'buddy: eco: Pode'])
   })
 
   it('numero sem loja: diz que ninguem respondeu', async () => {

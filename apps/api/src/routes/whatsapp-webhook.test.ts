@@ -19,6 +19,7 @@ import { registerErrorHandler } from '../plugins/error-handler.js'
 import { registerErrorReporting } from '../plugins/error-reporting.js'
 import { generateRequestId } from '../plugins/logging.js'
 import {
+  FRASE_DE_PEDIDO_PERDIDO,
   FRASE_PEDIDO_DE_TEXTO_WHATSAPP,
   registerWhatsAppWebhookRoutes,
   type WhatsAppWebhookRouteDeps,
@@ -536,20 +537,39 @@ describe('POST /webhooks/whatsapp com Meta — US1', () => {
     expect(sendText).toHaveBeenCalledOnce()
   })
 
-  it('texto com carimbo da Meta atrasado nao chama o assistente nem responde', async () => {
-    const enviadaEm = '2026-09-02T12:00:00.000Z'
-    const { deps, remetente, processMessage, sendText, inbox } = montar({
-      agora: () => new Date(RECEBIDA_EM),
-    })
+  it('texto atrasado nao chama o assistente, e ela sabe uma vez que se perdeu — TRI-005', async () => {
+    let agora = new Date(RECEBIDA_EM)
+    const { deps, remetente, processMessage, sendText, inbox } = montar({ agora: () => agora })
     app = await buildApp(deps)
-    const corpo = corpoTexto('Oi', 'wamid.antiga', FROM, enviadaEm)
+    const umaHoraAntes = '2026-09-02T12:00:00.000Z'
+    const entregar = (id: string, enviadaEm = umaHoraAntes) =>
+      postarMensagem(app!, remetente, corpoTexto('vendi 2 cafés', id, FROM, enviadaEm))
 
-    const resposta = await postar(app, corpo, assinar(remetente, corpo))
+    /* Na volta da queda a Meta entrega todas de uma vez. */
+    const respostas = [await entregar('wamid.a1'), await entregar('wamid.a2')]
 
-    expect(resposta.statusCode).toBe(200)
+    expect(respostas.map(({ statusCode }) => statusCode)).toEqual([200, 200])
+    expect(processMessage).not.toHaveBeenCalled()
+    expect(sendText.mock.calls.map(([pedido]) => (pedido as SendTextRequest).body)).toEqual([
+      FRASE_DE_PEDIDO_PERDIDO,
+    ])
+
+    agora = new Date(agora.getTime() + 10 * 60_000)
+    await entregar('wamid.a3')
+    expect(sendText).toHaveBeenCalledTimes(2)
+    expect(inbox.marcados).toEqual(['wamid.a1', 'wamid.a2', 'wamid.a3'])
+  })
+
+  it('texto de mais de 24 horas atras so fica no log: a Meta recusaria o aviso', async () => {
+    const { deps, remetente, processMessage, sendText, inbox } = montar()
+    app = await buildApp(deps)
+    const anteontem = '2026-08-31T12:00:00.000Z'
+
+    await postarMensagem(app, remetente, corpoTexto('oi', 'wamid.velha', FROM, anteontem))
+
     expect(processMessage).not.toHaveBeenCalled()
     expect(sendText).not.toHaveBeenCalled()
-    expect(inbox.marcados).toEqual(['wamid.antiga'])
+    expect(inbox.marcados).toEqual(['wamid.velha'])
   })
 
   it('reentrega com processed_at nulo chama processMessage de novo', async () => {

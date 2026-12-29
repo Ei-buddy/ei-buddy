@@ -7,7 +7,7 @@ import { nextSecond } from '../../apps/api/src/e2e/next-second'
 import { newMessageId } from '../../packages/whatsapp/src/fake-meta/webhook-payload'
 import { produtoNovo } from '../../e2e/apoio'
 import { checkAccessibility } from '../accessibility'
-import { cell, expect, type KnownError } from '../campaign'
+import { cell, expect } from '../campaign'
 import { query } from '../database'
 import { newDebt, newDebtor, type Store } from './billing-support'
 import {
@@ -54,12 +54,6 @@ const DEBTOR_PHONE = '41988887777'
 const FAILED = /não consegui responder agora/iu
 const PROPOSAL = 'Posso?'
 const TWO_COFFEES = { product: COFFEE, quantity: 2, gross: 5000 }
-
-/* Os erros ja registrados, cada um com o trecho da mensagem que o teste da. */
-const TAP_IGNORED: KnownError = {
-  triage: 'TRI-054',
-  error: 'o toque no botão deveria valer como resposta',
-}
 
 const totalIsTheProposed = (reply: string) =>
   expect(reply, 'o total confirmado é o proposto').toContain('R$ 50,00')
@@ -137,11 +131,13 @@ test(
 
 test(
   'WhatsApp: toque em botão vale como resposta',
-  cell({ journey: 'buddy', condition: 'caminho-feliz', known: [TAP_IGNORED] }),
+  cell({ journey: 'buddy', condition: 'caminho-feliz' }),
   async ({ page, whatsApp }) => {
     const store = await storeWithCoffee(page)
     await writeOnWhatsApp(whatsApp, store, `vende 2 ${COFFEE} no pix`)
 
+    /* Um "pode" no segundo da entrega nao vale: e a hora que a Meta manda. */
+    await nextSecond()
     const { status } = await whatsApp.sendBatch([
       {
         from: ownerPhone(store),
@@ -150,7 +146,7 @@ test(
       },
     ])
     expect(status).toBe(200)
-    expect.soft(await soldBy(store.cnpj), TAP_IGNORED.error).toEqual([TWO_COFFEES])
+    expect(await soldBy(store.cnpj)).toEqual([TWO_COFFEES])
   },
 )
 

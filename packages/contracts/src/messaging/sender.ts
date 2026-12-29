@@ -106,6 +106,8 @@ export type SendMediaRequest = z.infer<typeof sendMediaRequestSchema>
  *   do cliente, e fora dela so mensagem de modelo aprovado sai. **Nao e erro
  *   nosso e retentar nao resolve**; e a regra do provedor.
  * - `rate_limited` — retentar mais tarde, com recuo.
+ * - `unsupported_message` — o provedor nao aceita este tipo de mensagem. O
+ *   numero esta certo; o erro e de quem montou o envio.
  */
 export const sendRejectionReasonSchema = z.enum([
   'invalid_number',
@@ -113,6 +115,7 @@ export const sendRejectionReasonSchema = z.enum([
   'blocked_by_recipient',
   'outside_service_window',
   'rate_limited',
+  'unsupported_message',
 ])
 export type SendRejectionReason = z.infer<typeof sendRejectionReasonSchema>
 
@@ -172,6 +175,25 @@ export const inboundMessageSchema = z
 
 export type InboundMessage = z.infer<typeof inboundMessageSchema>
 
+/** Envio que o provedor aceitou e depois avisou que nao entregou — TRI-004. */
+export const failedDeliverySchema = z
+  .object({
+    /** Para quem era, para achar a loja. Nao vai ao log. */
+    to: whatsappNumberSchema.nullable(),
+    /** `null`: o codigo do provedor nao tem razao nossa. */
+    reason: sendRejectionReasonSchema.nullable(),
+    code: z.number().int().nullable(),
+  })
+  .strict()
+
+export type FailedDelivery = z.infer<typeof failedDeliverySchema>
+
+const inboundNotices = {
+  /** Mensagem de quem usa nome de usuario: veio sem telefone, e sem ele nao ha loja — TRI-001. */
+  withoutPhone: z.number().int().nonnegative(),
+  failedDeliveries: z.array(failedDeliverySchema),
+}
+
 /**
  * Resultado da leitura de um webhook de mensagem.
  *
@@ -186,6 +208,9 @@ export type InboundMessage = z.infer<typeof inboundMessageSchema>
  * Uma entrega pode juntar varias mensagens, ate de numeros diferentes — NR-419.
  * `accepted` traz todas as legiveis, na ordem, e quantas nao deu para ler; quando
  * nenhuma e legivel, o resultado e `malformed`.
+ *
+ * O que nao e mensagem mas precisa aparecer no log vai em `inboundNotices`, nos
+ * dois casos que respondem 200.
  */
 export const inboundReadResultSchema = z.discriminatedUnion('status', [
   z
@@ -193,9 +218,10 @@ export const inboundReadResultSchema = z.discriminatedUnion('status', [
       status: z.literal('accepted'),
       messages: z.array(inboundMessageSchema).min(1),
       unreadable: z.number().int().nonnegative(),
+      ...inboundNotices,
     })
     .strict(),
-  z.object({ status: z.literal('ignored'), reason: z.string().min(1) }).strict(),
+  z.object({ status: z.literal('ignored'), reason: z.string().min(1), ...inboundNotices }).strict(),
   z.object({ status: z.literal('invalid_signature') }).strict(),
   z.object({ status: z.literal('malformed'), reason: z.string().min(1) }).strict(),
 ])

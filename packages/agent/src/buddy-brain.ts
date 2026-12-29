@@ -16,6 +16,7 @@ import {
   type SnapshotDeTurno,
 } from './conversation-context.js'
 import { instrucoes } from './instructions.js'
+import { contradictsProposal } from './proposal-amounts.js'
 import type { ReportAgentFailure } from './report-failure.js'
 import {
   limparTermosTecnicos,
@@ -118,7 +119,18 @@ function processadorDeRespostaUtil(): {
 } {
   return {
     id: 'resposta-util',
-    processOutputStep: async ({ text, toolCalls, abort, retryCount, messages, requestContext }) => {
+    processOutputStep: async ({
+      text,
+      finishReason,
+      toolCalls,
+      abort,
+      retryCount,
+      messages,
+      requestContext,
+    }) => {
+      /* Sem motivo de término, a chamada nem terminou: o provedor recusou ou caiu.
+         Não há resposta vazia para corrigir, e outra só repetiria a falha — TRI-007. */
+      if (finishReason === undefined || finishReason === 'error') return messages
       if (retryCount > 0 || (toolCalls?.length ?? 0) > 0) return messages
       if (text === undefined || text.trim() === '')
         return abort(FEEDBACK_SEM_TEXTO, { retry: true })
@@ -272,8 +284,18 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
 
       const texto = limparTermosTecnicos(semRepeticao(result.text.trim()), proibidos)
 
+      const { propostaNova } = coletor
+      const hasOtherAmounts =
+        propostaNova !== undefined &&
+        contradictsProposal(texto, propostaNova.summary, coletor.seenAmounts)
+      if (hasOtherAmounts) {
+        console.warn(
+          `Proposta escrita pelo codigo: o modelo disse outro valor companyId=${input.execucao.companyId} requestId=${input.execucao.requestId}`,
+        )
+      }
+
       const closing =
-        texto === '' || mustUseClosing(coletor)
+        texto === '' || hasOtherAmounts || mustUseClosing(coletor)
           ? closeTurn(coletor, input.pendente, input.lastAccepted)
           : undefined
 
@@ -281,7 +303,7 @@ export function createBuddyBrain(opcoes: CreateBuddyBrainOptions): BuddyBrain {
         /* Mensagem vazia não chega ao WhatsApp; a dona ficaria sem resposta. */
         texto: texto === '' ? TEXTO_SEM_RESPOSTA_LIMPA : texto,
         snapshot: coletor.snapshot(),
-        ...(coletor.propostaNova === undefined ? {} : { propostaNova: coletor.propostaNova }),
+        ...(propostaNova === undefined ? {} : { propostaNova }),
         ...(closing === undefined ? {} : { closing }),
         ...(coletor.decidiuPendente ? { decidiuPendente: true } : {}),
         usage: consumption.total(),

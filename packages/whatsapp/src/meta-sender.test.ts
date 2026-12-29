@@ -88,6 +88,21 @@ describe('o que e proprio do adapter da Meta', () => {
     expect(r.message).toMatch(/24 horas/i)
   })
 
+  /* Codigos da lista da Meta, conferidos em 22/12/2026 — TRI-002. */
+  it.each([
+    [131_051, 'unsupported_message', /tipo de mensagem/i],
+    [131_056, 'rate_limited', /muitas mensagens/i],
+  ])('codigo %i vira %s, sem culpar o numero do cliente', async (code, reason, message) => {
+    const { fetchFalso } = metaFalsa({ status: 400, corpo: { error: { code, message: 'x' } } })
+
+    const r = await remetente({ fetchFalso }).sendText(pedidoDeTexto())
+
+    if (r.status !== 'rejected') throw new Error('esperava recusa')
+    expect(r.reason).toBe(reason)
+    expect(r.message).toMatch(message)
+    expect(r.message).not.toMatch(/n[uú]mero/i)
+  })
+
   it('erro de infraestrutura LANCA, porque a fila deve retentar', async () => {
     const { fetchFalso } = metaFalsa({
       status: 401,
@@ -221,6 +236,74 @@ describe('webhook da Meta — RNF-028', () => {
     const r = remetente().readInbound(corpo, assinar(corpo))
 
     expect(r).toMatchObject({ status: 'accepted', messages: [{ text: 'boa' }], unreadable: 1 })
+  })
+
+  it('quem usa nome de usuario chega sem telefone: e contado, e nao vira erro — TRI-001', () => {
+    const semTelefone = { id: 'wamid.user', from_user_id: 'BR.123', text: { body: 'oi' } }
+    const ler = (...mensagens: object[]) => {
+      const corpo = JSON.stringify({ entry: [{ changes: [valor(...mensagens)] }] })
+      return remetente().readInbound(corpo, assinar(corpo))
+    }
+
+    /* 400 faria a Meta reentregar por dias uma mensagem que continuaria igual. */
+    expect(ler(semTelefone)).toMatchObject({ status: 'ignored', withoutPhone: 1 })
+    expect(ler(semTelefone, texto('boa'))).toMatchObject({
+      status: 'accepted',
+      messages: [{ text: 'boa' }],
+      unreadable: 0,
+      withoutPhone: 1,
+    })
+  })
+
+  it('recibo de falha sai com o motivo e o destinatario, sozinho ou com mensagem — TRI-004', () => {
+    const falha = (code?: number) => ({
+      value: {
+        statuses: [
+          { id: 'wamid.nossa', status: 'delivered', recipient_id: '5541988887777' },
+          {
+            id: 'wamid.nossa',
+            status: 'failed',
+            recipient_id: '5541988887777',
+            ...(code === undefined ? {} : { errors: [{ code, title: 'falhou' }] }),
+          },
+        ],
+      },
+    })
+    const ler = (...changes: object[]) => {
+      const corpo = JSON.stringify({ entry: [{ changes }] })
+      return remetente().readInbound(corpo, assinar(corpo))
+    }
+    const to = '5541988887777'
+
+    expect(ler(falha(131_047))).toMatchObject({
+      status: 'ignored',
+      failedDeliveries: [{ to, reason: 'outside_service_window', code: 131_047 }],
+    })
+    expect(ler(falha(131_049), valor(texto('boa')), falha())).toMatchObject({
+      status: 'accepted',
+      failedDeliveries: [
+        { to, reason: null, code: 131_049 },
+        { to, reason: null, code: null },
+      ],
+    })
+  })
+
+  it.each([
+    ['botao', { interactive: { type: 'button_reply', button_reply: { id: 's', title: 'Pode' } } }],
+    [
+      'item de lista',
+      { interactive: { type: 'list_reply', list_reply: { id: 's', title: 'Pode' } } },
+    ],
+    ['botao de modelo aprovado', { type: 'button', button: { payload: 's', text: 'Pode' } }],
+  ])('o toque em %s vale como o texto dele — TRI-054', (_tipo, conteudo) => {
+    const corpo = JSON.stringify({
+      entry: [{ changes: [valor({ id: 'wamid.toque', from: '5541988887777', ...conteudo })] }],
+    })
+
+    expect(remetente().readInbound(corpo, assinar(corpo))).toMatchObject({
+      status: 'accepted',
+      messages: [{ text: 'Pode' }],
+    })
   })
 
   it('mensagem sem remetente responde malformed', () => {

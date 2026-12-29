@@ -10,6 +10,7 @@ import {
 import {
   ErroDeIntegracao,
   type AgentReply,
+  type FailedDelivery,
   type InboundMessage,
   type SendResult,
   type SendTextRequest,
@@ -81,7 +82,10 @@ export const FRASE_PEDIDO_DE_TEXTO_WHATSAPP = FRASE_PEDIDO_DE_TEXTO
 
 const FRASE_DE_FALHA_WHATSAPP = 'Não consegui responder agora. Tente de novo em instantes.'
 
-/** Vai no lugar de uma proposta que ela nao recebeu e que ja nao vale. */
+/**
+ * Vai no lugar de uma proposta que ela nao recebeu e que ja nao vale, e tambem
+ * quando a mensagem dela chegou tarde demais para o assistente ler.
+ */
 export const FRASE_DE_PEDIDO_PERDIDO =
   'Fiquei sem conexão e um pedido seu ficou sem resposta. Se ainda precisar, mande de novo.'
 
@@ -100,10 +104,14 @@ const INTERVALO_ENTRE_BALOES_MS = 800
 const RENOVACAO_DIGITANDO_MS = 20_000
 /**
  * Reentrega da Meta conserva o `timestamp` original. Acima disto a dona já
- * seguiu a conversa — responder agora parece mensagem espontânea.
+ * seguiu a conversa — responder ao pedido agora parece mensagem espontânea, e
+ * gravaria uma venda que ela pode ter lançado de outro jeito.
  * Entrega ao vivo chegou em ~6 s; as de “Oi” reentregues tinham 22–100 min.
  */
 const ATRASO_MAXIMO_MS = 3 * 60_000
+
+/** Na volta de uma queda chegam todas juntas, e um aviso por conversa basta. */
+const INTERVALO_DO_AVISO_DE_ATRASO_MS = 10 * 60_000
 
 /** Depois disto a janela da Meta fechou, e a resposta seria recusada. */
 const VALIDADE_DA_RESPOSTA_MS = 24 * 60 * 60_000
@@ -208,6 +216,8 @@ export function registerWhatsAppWebhookRoutes(
    */
   const respostasGuardadas = new Map<string, Resposta>()
   let limiteAvisadoEm = Number.NEGATIVE_INFINITY
+  /** Por conversa, quando ela soube que uma mensagem se perdeu — TRI-005. */
+  const atrasosAvisados = new Map<string, number>()
 
   void app.register(
     async (escopo) => {
@@ -265,6 +275,16 @@ export function registerWhatsAppWebhookRoutes(
         if (leitura.status === 'malformed') {
           return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: leitura.reason } })
         }
+
+        if (leitura.withoutPhone > 0) {
+          /* O vinculo da loja e pelo telefone. Sem ele nao ha a quem responder,
+             e o 200 e para a Meta nao insistir. */
+          request.log.warn(
+            { requestId: request.id, withoutPhone: leitura.withoutPhone },
+            'mensagem do WhatsApp sem o telefone de quem escreveu',
+          )
+        }
+        await registrarFalhasDeEntrega(meta, leitura.failedDeliveries, request.id)
         if (leitura.status === 'ignored') {
           return reply.code(200).send()
         }
@@ -370,7 +390,7 @@ export function registerWhatsAppWebhookRoutes(
     const enviadaEm = Date.parse(inbound.receivedAt)
     const idadeMs = Number.isFinite(enviadaEm) ? relogio().getTime() - enviadaEm : 0
     if (idadeMs > ATRASO_MAXIMO_MS) {
-      await marcarProcessado(meta, vinculo.companyId, [inbound.providerMessageId])
+      await avisarAtraso(meta, vinculo.companyId, inbound, { requestId, idadeMs })
       return CONCLUIDO
     }
 
@@ -413,6 +433,43 @@ export function registerWhatsAppWebhookRoutes(
       sentAt: horaDeEnvio(enviadaEm, chegouEm, { requestId, companyId: vinculo.companyId }),
     })
     return { conclusao }
+  }
+
+  /**
+   * O pedido se perdeu, e ela acha que o Buddy leu — TRI-005. Diz uma vez por
+   * conversa; depois de 24 horas a Meta recusaria o aviso, e fica so o log.
+   */
+  async function avisarAtraso(
+    meta: MetaPronta,
+    companyId: string,
+    inbound: InboundMessage,
+    { requestId, idadeMs }: { readonly requestId: string; readonly idadeMs: number },
+  ): Promise<void> {
+    const atrasoMin = Math.round(idadeMs / 60_000)
+    app.log.warn({ requestId, companyId, atrasoMin }, 'mensagem do WhatsApp chegou tarde demais')
+
+    const conversa = whatsappConversationKey(companyId, inbound.from)
+    const agora = relogio().getTime()
+    for (const [chave, avisadoEm] of atrasosAvisados) {
+      if (agora - avisadoEm >= INTERVALO_DO_AVISO_DE_ATRASO_MS) atrasosAvisados.delete(chave)
+    }
+    if (atrasosAvisados.has(conversa) || idadeMs > VALIDADE_DA_RESPOSTA_MS) {
+      await marcarProcessado(meta, companyId, [inbound.providerMessageId])
+      return
+    }
+    atrasosAvisados.set(conversa, agora)
+    await responder(
+      meta,
+      criarResposta({
+        conversa,
+        ids: [inbound.providerMessageId],
+        companyId,
+        to: inbound.from,
+        inboundAt: inbound.receivedAt,
+        requestId,
+        partes: [FRASE_DE_PEDIDO_PERDIDO],
+      }),
+    )
   }
 
   /**
@@ -507,7 +564,7 @@ export function registerWhatsAppWebhookRoutes(
     const meta = deps.meta
     if (meta === undefined) return
 
-    const fragmentos = [...sequencia.fragmentos]
+    const fragmentos = naOrdemEmQueElaEscreveu(sequencia.fragmentos)
     const primeiro = fragmentos[0]
     const ultimo = fragmentos[fragmentos.length - 1]
     if (primeiro === undefined || ultimo === undefined) return
@@ -764,16 +821,37 @@ export function registerWhatsAppWebhookRoutes(
   }
 
   /**
+   * A Meta aceitou o envio e so depois disse que nao entregou — TRI-004.
+   *
+   * Vai para o mesmo log da recusa imediata. A mensagem nao sai de novo: o
+   * motivo que a barrou continua valendo.
+   */
+  async function registrarFalhasDeEntrega(
+    meta: MetaPronta,
+    falhas: readonly FailedDelivery[],
+    requestId: string,
+  ): Promise<void> {
+    for (const { to, reason, code } of falhas) {
+      const vinculo = to === null ? null : await meta.peers.resolve(to)
+      registrarRecusa({ requestId, companyId: vinculo?.companyId }, reason, code)
+    }
+  }
+
+  /**
    * A lojista ficou sem resposta, e so nos sabemos — NR-419.
    *
    * Recusa pelo destinatario e resultado esperado e fica no log. Limite de envio
    * cala todas as lojas de uma vez, e por isso tambem vai ao Sentry.
    */
   function registrarRecusa(
-    { requestId, companyId }: { readonly requestId: string; readonly companyId: string },
-    reason: Extract<SendResult, { status: 'rejected' }>['reason'],
+    {
+      requestId,
+      companyId,
+    }: { readonly requestId: string; readonly companyId?: string | undefined },
+    reason: FailedDelivery['reason'],
+    code?: FailedDelivery['code'],
   ): void {
-    app.log.warn({ requestId, companyId, reason }, 'resposta recusada pelo WhatsApp')
+    app.log.warn({ requestId, companyId, reason, code }, 'resposta recusada pelo WhatsApp')
     if (reason !== 'rate_limited') return
 
     const agora = Date.now()
@@ -817,6 +895,14 @@ export function registerWhatsAppWebhookRoutes(
     if (!resultado.ok) throw resultado.erro
     return resultado.valor
   }
+}
+
+/**
+ * A Meta nao garante a ordem de entrega — TRI-003. O carimbo dela e em segundos,
+ * entao no mesmo segundo vale a de chegada, que `sort` conserva.
+ */
+function naOrdemEmQueElaEscreveu(fragmentos: readonly Fragmento[]): readonly Fragmento[] {
+  return [...fragmentos].sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt))
 }
 
 /** Numa rajada, uma parte escrita antes da entrega basta para o aceite nao valer. */

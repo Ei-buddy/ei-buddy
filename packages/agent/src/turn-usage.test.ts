@@ -49,8 +49,9 @@ type Opcoes = {
 function montar(etapas: readonly EtapaRoteirizada[], opcoes: Opcoes = {}) {
   const gravados: NewAiTurn[] = []
   const loja = criarLojaDeTeste()
+  const { modelo, chamadas } = roteiroDoModelo(etapas, opcoes.modelId ?? LUNA)
   const runtime = createAgentRuntime({
-    model: roteiroDoModelo(etapas, opcoes.modelId ?? LUNA).modelo,
+    model: modelo,
     useCases: { ...loja.useCases, ...opcoes.useCases },
     confirmations: new InMemoryConfirmations(),
     aiTurns: opcoes.aiTurns ?? { record: async (t) => void gravados.push(t) },
@@ -71,7 +72,7 @@ function montar(etapas: readonly EtapaRoteirizada[], opcoes: Opcoes = {}) {
     await confirmDelivery(runtime, 'emp-A', reply, AGORA)
     return reply
   }
-  return { runtime, falar, gravados, loja }
+  return { runtime, falar, gravados, loja, chamadas }
 }
 
 afterEach(() => {
@@ -140,6 +141,18 @@ describe('um registro por turno, com a soma das etapas', () => {
         costUsdMicros: 1_200 + 90 + 55,
         outcome: 'failed',
       },
+    ])
+  })
+
+  it('recusa na primeira chamada: não chama de novo, e o turno não consumiu nada — TRI-007', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { falar, gravados, chamadas } = montar([{ erro: 'Incorrect API key provided' }])
+
+    expect((await falar('oi')).text).toBe(FRASE_DE_FALHA)
+
+    expect(chamadas).toHaveLength(1)
+    expect(gravados).toMatchObject([
+      { steps: 0, inputTokens: 0, outputTokens: 0, costUsdMicros: 0, outcome: 'failed' },
     ])
   })
 
