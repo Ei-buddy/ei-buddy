@@ -136,6 +136,24 @@ describe('o que a Meta recusa — NR-419', () => {
     expect(fake.sent).toHaveLength(1)
   })
 
+  it('mensagem nova reabre a janela depois das 24 horas, e reentrega nao — TRI-055', async () => {
+    const { url } = await startWebhook()
+    await fake.connectWebhook(url, VERIFY_TOKEN)
+    const first = await fake.sendText({ from: OWNER, text: 'oi' })
+    const tryToSend = async (idempotencyKey: string) =>
+      (await sender().sendText(pedidoDeTexto({ to: OWNER, idempotencyKey }))).status
+
+    fake.advanceTime(25 * HOUR_MS)
+    await fake.redeliver(first.messageId)
+    expect(await tryToSend('reentrega')).toBe('rejected')
+
+    await fake.sendText({ from: OWNER, text: 'oi de novo' })
+    expect(await tryToSend('mensagem nova')).toBe('sent')
+
+    fake.advanceTime(25 * HOUR_MS)
+    expect(await tryToSend('outro dia')).toBe('rejected')
+  })
+
   it('numero que nunca escreveu esta fora da janela', async () => {
     expect(await sender().sendText(pedidoDeTexto({ to: '41911112222' }))).toMatchObject({
       reason: 'outside_service_window',
@@ -254,7 +272,7 @@ describe('o que o Fake entrega ao webhook', () => {
     })
   })
 
-  it('o toque em um botao chega como resposta interativa, e o adapter a le sem texto', async () => {
+  it('o toque em um botao chega como resposta interativa, e o adapter le o titulo', async () => {
     const { url, received } = await startWebhook()
     await fake.connectWebhook(url, VERIFY_TOKEN)
 
@@ -279,7 +297,7 @@ describe('o que o Fake entrega ao webhook', () => {
     expect(message).not.toHaveProperty('text')
     expect(sender().readInbound(received[0]!.raw, received[0]!.signature)).toMatchObject({
       status: 'accepted',
-      messages: [{ text: null }],
+      messages: [{ text: 'Pode' }],
     })
   })
 

@@ -196,8 +196,10 @@ export async function startFakeMeta(options: FakeMetaOptions): Promise<FakeMeta>
 
   function rememberInbound(payload: unknown): void {
     for (const { id, from, sentAt } of readMessages(payload)) {
+      const isRedelivery = inboundPayloads.has(id)
       inboundPayloads.set(id, payload)
-      if (from !== undefined) rules.recordInbound(from, sentAt)
+      /* Reentrega nao e mensagem nova: a janela conta de quando ela escreveu. */
+      if (from !== undefined && !isRedelivery) rules.recordInbound(from, sentAt)
     }
   }
 

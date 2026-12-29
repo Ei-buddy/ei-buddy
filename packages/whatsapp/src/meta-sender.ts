@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { ErroDeIntegracao } from '@na-regua/contracts'
 import type {
+  FailedDelivery,
   InboundMessage,
   InboundReadResult,
   SendMediaRequest,
@@ -78,8 +79,8 @@ const RECUSAS: Record<number, { razao: SendRejectionReason; mensagem: string }> 
     mensagem: 'Este número não tem WhatsApp.',
   },
   131051: {
-    razao: 'invalid_number',
-    mensagem: 'Número inválido para WhatsApp.',
+    razao: 'unsupported_message',
+    mensagem: 'O WhatsApp não aceita este tipo de mensagem.',
   },
   130429: {
     razao: 'rate_limited',
@@ -88,6 +89,10 @@ const RECUSAS: Record<number, { razao: SendRejectionReason; mensagem: string }> 
   131048: {
     razao: 'rate_limited',
     mensagem: 'O WhatsApp limitou o envio para este cliente. Tente de novo mais tarde.',
+  },
+  131056: {
+    razao: 'rate_limited',
+    mensagem: 'Muitas mensagens em pouco tempo. Tente de novo em instantes.',
   },
 }
 
@@ -311,27 +316,73 @@ function traduzirErro(dados: Record<string, unknown>, status: number): SendResul
  * Quase tudo que chega ali NAO e mensagem: recibo de entrega, atualizacao de
  * status, evento de outra versao da API. Sem mensagem nenhuma o corpo vira
  * `ignored`, e nao erro: 4xx faria a Meta reentregar para sempre algo que nunca
- * vamos querer.
+ * vamos querer. O recibo de falha e a mensagem sem telefone tambem nao viram
+ * mensagem, mas saem contados: quem responde 200 a eles precisa registrar.
  */
 function lerMensagens(corpo: Record<string, unknown>): InboundReadResult {
-  const brutas = listaDe(corpo.entry)
+  const valores = listaDe(corpo.entry)
     .flatMap((entrada) => listaDe(entrada.changes))
     .map((mudanca) => objetoDe(mudanca.value))
-    .flatMap((valor) =>
-      listaDe(valor.messages).map((mensagem) => ({
-        mensagem,
-        to: String(objetoDe(valor.metadata).display_phone_number ?? ''),
-      })),
-    )
+  const failedDeliveries = valores
+    .flatMap((valor) => listaDe(valor.statuses))
+    .filter((recibo) => recibo.status === 'failed')
+    .map(lerFalhaDeEntrega)
+  const brutas = valores.flatMap((valor) =>
+    listaDe(valor.messages).map((mensagem) => ({
+      mensagem,
+      to: String(objetoDe(valor.metadata).display_phone_number ?? ''),
+    })),
+  )
   if (brutas.length === 0) {
-    return { status: 'ignored', reason: 'Aviso sem mensagem — recibo ou status.' }
+    return {
+      status: 'ignored',
+      reason: 'Aviso sem mensagem — recibo ou status.',
+      withoutPhone: 0,
+      failedDeliveries,
+    }
   }
 
-  const messages = brutas.flatMap(({ mensagem, to }) => lerMensagem(mensagem, to) ?? [])
+  const comTelefone = brutas.filter(({ mensagem }) => !veioSemTelefone(mensagem))
+  const withoutPhone = brutas.length - comTelefone.length
+  if (comTelefone.length === 0) {
+    return {
+      status: 'ignored',
+      reason: 'Mensagem de quem nao mostra o telefone.',
+      withoutPhone,
+      failedDeliveries,
+    }
+  }
+
+  const messages = comTelefone.flatMap(({ mensagem, to }) => lerMensagem(mensagem, to) ?? [])
   if (messages.length === 0) {
     return { status: 'malformed', reason: 'Mensagem sem id, remetente ou destino.' }
   }
-  return { status: 'accepted', messages, unreadable: brutas.length - messages.length }
+  return {
+    status: 'accepted',
+    messages,
+    unreadable: comTelefone.length - messages.length,
+    withoutPhone,
+    failedDeliveries,
+  }
+}
+
+/**
+ * Quem usa nome de usuario no WhatsApp pode chegar so com `from_user_id` —
+ * TRI-001. Conferido em 22/12/2026:
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/text
+ */
+function veioSemTelefone(mensagem: Record<string, unknown>): boolean {
+  return String(mensagem.from ?? '') === '' && String(mensagem.from_user_id ?? '') !== ''
+}
+
+function lerFalhaDeEntrega(recibo: Record<string, unknown>): FailedDelivery {
+  const to = String(recibo.recipient_id ?? '')
+  const codigo = Number(listaDe(recibo.errors)[0]?.code ?? NaN)
+  return {
+    to: to === '' ? null : to,
+    reason: RECUSAS[codigo]?.razao ?? null,
+    code: Number.isInteger(codigo) ? codigo : null,
+  }
 }
 
 function lerMensagem(mensagem: Record<string, unknown>, to: string): InboundMessage | undefined {
@@ -339,12 +390,11 @@ function lerMensagem(mensagem: Record<string, unknown>, to: string): InboundMess
   const from = String(mensagem.from ?? '')
   if (providerMessageId === '' || from === '' || to === '') return undefined
 
-  const texto = objetoDe(mensagem.text)
   return {
     providerMessageId,
     from,
     to,
-    text: typeof texto.body === 'string' ? texto.body : null,
+    text: textoDaMensagem(mensagem),
     /*
      * Midia recebida fica de fora deste recorte: a Meta entrega um ID, e
      * baixar o arquivo e outra chamada autenticada, com guarda propria de
@@ -356,6 +406,23 @@ function lerMensagem(mensagem: Record<string, unknown>, to: string): InboundMess
        poria toda conversa em 1970. */
     receivedAt: instanteDaMeta(mensagem.timestamp),
   }
+}
+
+/**
+ * O que ela escreveu, ou o titulo do que ela tocou — TRI-054.
+ *
+ * O toque em botao ou item de lista chega sem `text`: vem em `interactive`, e o
+ * do botao de um modelo aprovado, em `button`.
+ */
+function textoDaMensagem(mensagem: Record<string, unknown>): string | null {
+  const interativo = objetoDe(mensagem.interactive)
+  const candidatos = [
+    objetoDe(mensagem.text).body,
+    objetoDe(interativo.button_reply).title,
+    objetoDe(interativo.list_reply).title,
+    objetoDe(mensagem.button).text,
+  ]
+  return candidatos.find((texto) => typeof texto === 'string') ?? null
 }
 
 function objetoDe(valor: unknown): Record<string, unknown> {

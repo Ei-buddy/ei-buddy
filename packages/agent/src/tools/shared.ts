@@ -13,6 +13,7 @@ import type {
   SnapshotDeTurno,
 } from '../conversation-context.js'
 import { errorCode } from '../error-code.js'
+import { amountsIn } from '../proposal-amounts.js'
 import type { ReportAgentFailure } from '../report-failure.js'
 import { erroHumano, type Recusado } from '../views.js'
 
@@ -62,6 +63,12 @@ export class ColetorDoTurno {
   alreadyDecided: DecidedConfirmation | undefined
   /** Ela aceitou uma proposta que ainda não tinha chegado: nada foi gravado. */
   hasAnsweredUnseen = false
+  /** Em centavos, todo valor que alguma ferramenta devolveu neste turno. */
+  readonly seenAmounts = new Set<number>()
+
+  noteAmounts(toolResult: unknown): void {
+    for (const cents of amountsIn(JSON.stringify(toolResult) ?? '')) this.seenAmounts.add(cents)
+  }
 
   registrar(...entidades: readonly EntidadeDaConversa[]): void {
     for (const e of entidades) {
@@ -143,7 +150,9 @@ export function comFalhaSemDetalhe<T extends Record<string, FerramentaExecutavel
     if (original === undefined) continue
     ferramenta.execute = async (...args) => {
       try {
-        return await original(...args)
+        const result = await original(...args)
+        estadoDoTurno(args[1])?.coletor.noteAmounts(result)
+        return result
       } catch (erro) {
         console.error(
           `Falha na ferramenta ferramenta=${id} ${idsDoTurno(args[1])} codigo=${errorCode(erro)}`,

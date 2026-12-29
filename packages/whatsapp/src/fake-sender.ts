@@ -28,6 +28,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 const SEGREDO_PADRAO = 'segredo-de-webhook-para-teste'
 const JANELA_DE_ATENDIMENTO_MS = 24 * 60 * 60 * 1000
 
+/** Quem precisa de recibo de falha ou de mensagem sem telefone usa o Fake WhatsApp. */
+const SEM_AVISOS = { withoutPhone: 0, failedDeliveries: [] }
+
 /** Lido ou digitando que o falso registrou, na ordem da chamada. */
 export type SinalDePresenca = {
   readonly messageId: string
@@ -149,6 +152,7 @@ export class FakeMessageSender {
       return {
         status: 'ignored',
         reason: temRecibo ? 'Recibo de entrega, nao mensagem recebida.' : 'Evento sem mensagem.',
+        ...SEM_AVISOS,
       }
     }
 
@@ -160,7 +164,9 @@ export class FakeMessageSender {
     }
 
     const ineditas = lidas.filter((lida) => !this.entradasVistas.has(lida.providerMessageId))
-    if (ineditas.length === 0) return { status: 'ignored', reason: 'Mensagem ja processada.' }
+    if (ineditas.length === 0) {
+      return { status: 'ignored', reason: 'Mensagem ja processada.', ...SEM_AVISOS }
+    }
 
     for (const lida of ineditas) {
       this.entradasVistas.add(lida.providerMessageId)
@@ -180,6 +186,7 @@ export class FakeMessageSender {
       status: 'accepted',
       messages: ineditas,
       unreadable: leituras.length - lidas.length,
+      ...SEM_AVISOS,
     }
   }
 
@@ -367,6 +374,8 @@ function mensagemDeRecusa(motivo: SendRejectionReason): string {
       return 'O cliente bloqueou as mensagens da loja.'
     case 'outside_service_window':
       return 'Passaram 24 horas desde a ultima mensagem do cliente. Só é possível enviar uma mensagem de modelo aprovado.'
+    case 'unsupported_message':
+      return 'O WhatsApp não aceita este tipo de mensagem.'
     case 'rate_limited':
       return 'Muitas mensagens em pouco tempo. A mensagem sera reenviada em instantes.'
   }
